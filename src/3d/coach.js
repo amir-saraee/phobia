@@ -162,7 +162,7 @@ function makeCreatureCoach(opts) {
     const b = verbBtn(want); if (b) b.classList.add("cmd-goal");
   }
   function setVerb(id, cmd) {
-    const g = goals.find((x) => x.id === id);
+    const g = goals.find((x) => x.id === id) || (dare && dare.id === id ? dare : null);
     if (!g || g.done || g.verb === cmd) return;
     g.verb = cmd; stuckT = 0; syncVerb();
   }
@@ -794,7 +794,7 @@ function makeCreatureCoach(opts) {
       heldWait += d;
       let calmBeat = true;
       try { calmBeat = !window.__holdCelebrationGate || !!window.__holdCelebrationGate(); } catch {}
-      if (heldWait > 1.4 && trusted && !readOpen && readResultT <= 0 && !HUD.open && (calmBeat || heldWait > 7)) raiseHeld();
+      if (heldWait > 1.4 && trusted && !readOpen && readResultT <= 0 && !HUD.open && !HUD.pressing && (calmBeat || heldWait > 7)) raiseHeld();
     }
 
     // Rise / fall teaching beats

@@ -799,7 +799,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
   ][rung];
   // One step further, once the trial is held.
   const eDare = [
-    { id: "hush", icon: "💡", verb: "light", text: window.t("dare.e.hush", "Switch the light off and stay 8 seconds") },
+    { id: "hush", icon: "💡", verb: "light", when: () => inside && lightOn, text: window.t("dare.e.hush", "Switch the light off and stay 8 seconds") },
     { id: "nose", icon: "👃", text: window.t("dare.e.nose", "Go nose to the wall for 8 seconds") },
     { id: "backRide", icon: "↕", verb: "ride", text: window.t("dare.e.back", "Ride once more with your back to the doors") },
     { id: "feel", icon: "✋", verb: "touch", text: window.t("dare.e.feel", "Light off: find the back wall by hand") },
@@ -1219,6 +1219,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
           : (inside && doorTarget > 0.5 ? "door" : null));
         if (rung <= 1) coach.setVerb(rung === 0 ? "shutTouch" : "touchWalls", inside && shut ? "touch" : "door");
         if (rung === 3 && inside && shut && !lightOn) { darkT += d; if (darkT > 5) coach.goalDone("dark"); } else if (rung === 3) darkT = 0;
+        if (rung === 3) coach.setVerb("feel", lightOn ? "light" : "touch");   // the light first, then the wall
         if (rung <= 1 && coach.dareOpen) {
           const fx = -Math.sin(controls.yaw), fz = -Math.cos(controls.yaw);
           const nose = (px - I.x0 - 0.05 < 0.40 && fx < -0.8) || (I.x1 - 0.05 - px < 0.40 && fx > 0.8) || (pz - I.z0 - 0.05 < 0.55 && fz < -0.8);

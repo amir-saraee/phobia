@@ -600,7 +600,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
     { id: "curtain",  icon: "🌙", text: window.t("dare.d.curtain", "Go to the window and look past the curtain") },
     { id: "touchCoat",icon: "✋", text: window.t("dare.d.coat", "Walk up to the tall shape and touch it") },
     { id: "turnBack", icon: "🔄", text: window.t("dare.d.turn", "Turn your back to the far end for 5 seconds") },
-    { id: "matchOut", icon: "🔥", verb: "match", text: window.t("dare.d.match", "Light a match, let it die, stay 8 seconds") },
+    { id: "matchOut", icon: "🔥", verb: "match", when: () => !burned, text: window.t("dare.d.match", "Light a match, let it die, stay 8 seconds") },
   ][rung];
   let dareT = 0, burned = false, lampOn = rung === 0, coatTouch = 0, curtainOpen = 0;
   const coach = makeCreatureCoach({

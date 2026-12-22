@@ -5004,6 +5004,9 @@ body.light-mode .realm-view .trial.future .trial-head strong { color: var(--text
 .fold-b > * { margin-block: 0 !important; }
 .fold-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .fold-b .btn-ghost { min-height: 44px; border-radius: 999px; padding: 0 16px; font-size: 14px; align-self: flex-start; }
+/* One gold button a page: what is folded away offers itself quietly. */
+.fold-b .btn-primary:not(.holding), .fold-b .btn-primary:not(.holding):hover { background: transparent; color: var(--text); border: 1px solid var(--border-2); box-shadow: none; }
+.fold-b .mirror-invite .btn-primary { color: #ddd6f7; border-color: rgba(195, 184, 236, .5); }
 
 /* ---- the realm: the place, one button, five lines ---- */
 .realm-view { max-width: 680px; margin-inline: auto; gap: 16px; }
@@ -5113,6 +5116,11 @@ body.light-mode .vc-open { color: #7a5200; }
 .debrief .story-card { grid-template-columns: auto 1fr auto; padding: 10px 14px; }
 .debrief .story-card:not(.closes) .sc-quote { display: none; }
 .debrief .story-card .sc-read { grid-column: auto; min-height: 44px; }
+/* The chapter's last page has a quote to read: on a phone its button goes under it. */
+@media (max-width: 560px) {
+  .debrief .story-card.closes { grid-template-columns: auto 1fr; }
+  .debrief .story-card.closes .sc-read { grid-column: 1 / -1; width: 100%; justify-self: stretch; }
+}
 .debrief .vc-goals { margin: 0; }
 .debrief .vc-goals li { font-size: 14px; }
 .debrief .vc-sl { font-size: 12px; letter-spacing: 0; text-transform: none; }
@@ -5308,6 +5316,7 @@ body.light-mode .menu-drawer .menu-list .hi { color: #a86a00; }
 @keyframes hintNudge { 50% { background: rgba(40, 34, 28, .8); } }
 .stage.lane-busy .reach-hint { opacity: 0 !important; }
 .stage-wrap:is(.hud-resting, .hud-open, .hud-holding, .hud-asking) .stage :is(.captions, .ctx-prompt, .reach-hint, .dc-callout, .controls-hint, .sound-cap) { opacity: 0 !important; }
+.stage-wrap:is(.hud-holding, .hud-asking) .stage .reach-hint { transition: none !important; }   /* a card has the floor: no overlap while it fades in */
 
 /* ---- the lantern's panel ---- */
 .hud-sheet {
@@ -5447,7 +5456,8 @@ div.exp-head { background: none; padding: 0; min-height: 32px; }
   .stage-wrap:has(.joystick) .stage :is(.captions, .ctx-prompt, .reach-hint, .dc-callout, .controls-hint) { max-width: min(420px, calc(100% - 440px)); font-size: 14.5px; }
   .stage-wrap:has(.joystick) .hud-act { max-width: 206px; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
   /* wide and low: the stars beside the things to do, nothing to scroll */
-  .hud-sheet:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto auto 1fr; gap: 0 24px; align-items: start; top: 10px; width: min(660px, calc(100% - 20px)); max-height: calc(100% - 20px); }
+  /* As wide as it can be without covering Step out and Calm. */
+  .hud-sheet:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto auto 1fr; gap: 0 20px; align-items: start; top: 10px; width: min(620px, calc(100% - 252px)); max-height: calc(100% - 20px); }
   .hs-head { grid-column: 1 / -1; }
   .hs-coach, .hs-hold, .hs-exp { grid-column: 1; }
   .hs-do, .hud-set { grid-column: 2; }

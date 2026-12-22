@@ -561,8 +561,9 @@ function viewArrival() {
   // months of it. Gentle, dismissable, and only once there's something to lose.
   const num = (k) => parseInt(prefGet(k) || "0", 10) || 0;
   const needBackup = (state.log || []).length >= 5 && Date.now() - num("fobia.lastExportAt") > 14 * 864e5 && Date.now() - num("fobia.backupSnooze") > 7 * 864e5;
-  // One quiet card under the fears at most: Mira's note, or this.
-  const backup = needBackup && !note ? `
+  // One quiet card under the fears at most: this when it is due (every two
+  // weeks at most), else Mira's note — which is back once this is answered.
+  const backup = needBackup ? `
       <div class="backup-nudge home-backup">
         <span>${t("camp.backup2", "Your journey is saved only on this device.")}</span>
         <span class="backup-nudge-btns">
@@ -580,8 +581,7 @@ function viewArrival() {
       ${cont}
       <h2 class="home-q">${t("home.fearsQ2", "Or choose any fear")}</h2>
       <div class="fear-tiles">${tiles}</div>
-      ${note}
-      ${backup}
+      ${backup || note}
     </div>
   </div>`;
 }

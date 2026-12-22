@@ -570,6 +570,9 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   // it under the glass (a 0.4 m nudge kept you "in zone"), so a player could
   // complete every rung, the wall included, without ever facing it free.
   const spContained = () => jarPhase === "held" && !!jar && !jar.userData.staleMiss;
+  // Under the glass it doesn't count as facing it, but the glass's second step
+  // (look closer, lift, carry out) is still to do: its button stays up.
+  const glassWhen = () => spContained() || spCoach.engaged;
   let spHeldFear = 0;   // the alarm when the glass came down — held there until it lifts
   // Release (carry outside) only after the hold — and on the glass rung only
   // once its own star is in (until then the second press just lifts it).
@@ -867,19 +870,19 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   // attention or approach — the glass only counts once it's lifted.
   const spSkill = [
     { id: "lookClose",  icon: "🔍", verb: "focus", text: window.tf("dc.sp.gLook", "Walk within {m} m, then look closer for 3 s", { m: spZoneTxt }) },
-    { id: "glassLift",  icon: "🫙", verb: "jar", need: 2, text: window.t("dc.sp.gGlass", "Lower the glass over it, then lift it") },
+    { id: "glassLift",  icon: "🫙", verb: "jar", when: glassWhen, need: 2, text: window.t("dc.sp.gGlass", "Lower the glass over it, then lift it") },
     { id: "watchMove",  icon: "🔍", verb: "focus", text: window.t("dc.sp.gWatch", "Look closer and watch it while it runs") },
     { id: "jumpCloser", icon: "→", text: window.t("dc.sp.gJumpCloser", "When it jumps, stay — then step closer again") },
     { id: "pounceHeld", icon: "»", text: window.t("dc.sp.gWall", "Stay put when it jumps off the wall") },
   ][rung];
   // One step further than the trial asked, once it's held. Never the thing
   // the rung's own star already was.
-  const carryOut = { id: "carryOut", icon: "🫙", verb: "jar", need: 1, text: window.t("dare.sp.out", "Carry it outside under the glass") };
+  const carryOut = { id: "carryOut", icon: "🫙", verb: "jar", when: glassWhen, need: 1, text: window.t("dare.sp.out", "Carry it outside under the glass") };
   const spDare = [
     carryOut,
     { id: "armsLength", icon: "🔍", verb: "focus", need: 1, text: window.t("dare.sp.arm", "Look closer from arm's length for 5\u00a0s") },
     { id: "oneStep", icon: "→", verb: "closer", need: 1, text: window.t("dare.sp.step", "Stand one step from it for 8\u00a0s") },
-    { id: "underGlass", icon: "🫙", verb: "jar", need: 1, text: window.t("dare.sp.glass", "Glass it, then look closer for 5\u00a0s") },
+    { id: "underGlass", icon: "🫙", verb: "jar", when: glassWhen, need: 1, text: window.t("dare.sp.glass", "Glass it, then look closer for 5\u00a0s") },
     Object.assign({}, carryOut, { text: window.t("dare.sp.outWall", "Carry the big one outside under the glass") }),
   ][rung];
   const spCoach = makeCreatureCoach({
@@ -1707,6 +1710,8 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
           // It's counted from when it has been asked, not from the hold: a
           // player already standing that close would be done before reading it.
           if (spCoach.dareOpen) spDareAge += d;
+          // Two steps: the glass, then the look — the button is the one still to do.
+          if (rung === 3) spCoach.setVerb("underGlass", spContained() ? "focus" : "jar");
           if (spCoach.dareOpen && spDareAge > 4 && !spiderReleased && spDare.id !== "carryOut") {
             const on = spDare.id === "armsLength" ? spZoomHeld && spOnScreen && jarPhase === "idle" && distP < 0.95
               : spDare.id === "oneStep" ? jarPhase === "idle" && distP < (B.guardDist ?? 0.4) + 0.35 + 0.08

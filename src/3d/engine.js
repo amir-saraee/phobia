@@ -1315,7 +1315,9 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
         // the same moment is already at hand: the ring on the ground and the
         // cursor keep showing what can be touched.
         const said = active._reachSaid || (active._reachSaid = new Map());
-        const wantHint = !!(probe.hint && active._reachHintOk) && !(window.TrialHud && window.TrialHud.busy)
+        // (Nor over the trial's opening line, which has the same spot.)
+        const introUp = hint.isConnected && hint.style.opacity !== "0" && !!hint.textContent;
+        const wantHint = !!(probe.hint && active._reachHintOk) && !introUp && !(window.TrialHud && window.TrialHud.busy)
           && (active._hintShown ? (active._hintUpT = (active._hintUpT || 0) + dt) < 4 : (said.get(probe.hint) || 0) < 2);
         // Hysteresis: a dog pacing at the reach line used to blink the hint
         // on and off several times a second. It now has to be wanted for a

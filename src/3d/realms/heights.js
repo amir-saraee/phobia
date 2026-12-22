@@ -501,7 +501,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
             // — and paid the lean star for a walk you never made. Within
             // ~0.6 m of the rail it leans; further back it says walk up first.
             if (leanT > 0) break;   // already leaning: a second tap used to start it over
-            if (c.position.z + 0.4 > 0.62) {
+            if (c.position.z + 0.4 > LEAN_REACH) {
               try { window.PhobiaFX && window.PhobiaFX.contextPrompt && window.PhobiaFX.contextPrompt(
                 window.t("sc.h.leanWalk", "Walk up to the railing first — then lean over."), 3200, { ttl: 4000, reply: true }); } catch {}
               break;
@@ -572,22 +572,26 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
   ][rung];
   const hZone = 1.1;   // within ~1 m of the rail
   let hLastDist = 9;
+  let hRailDist = 9;            // the rail itself: standing on glass counts as "at the edge" above, not here
+  // How near the rail a lean starts from. A lean sets you back at 0.65 m: with
+  // the reach at 0.62 the button went away after every one of them.
+  const LEAN_REACH = 0.7;
   // The skill star is something to do at the edge: drop a coin over
   // the low ledge; lean over the railing and look down; drop a coin from ten
   // floors and watch it all the way to the street; lean out into the wind.
   // (The skywalk is standing on glass and looking down.)
   // (A verb at the rail comes up only where it works: within a hand's reach.)
-  const atRail = (m) => () => hLastDist <= m;
+  const atRail = (m) => () => hRailDist <= m;
   const hSkill = [
     { id: "coinEdge",  icon: "🪙", verb: "coin", when: atRail(0.75), text: window.t("dc.h.gCoinEdge", "Step up to the edge and drop a coin over") },
-    { id: "leanLook",  icon: "⤴", verb: "lean", when: atRail(0.62), text: window.t("dc.h.gLeanLook", "Lean over the railing and look down") },
+    { id: "leanLook",  icon: "⤴", verb: "lean", when: atRail(LEAN_REACH), text: window.t("dc.h.gLeanLook", "Lean over the railing and look down") },
     { id: "coinWatch", icon: "🪙", verb: "coin", when: atRail(0.75), text: window.t("dc.h.gCoinWatch", "Drop a coin and watch it all the way down") },
-    { id: "leanGust",  icon: "💨", verb: "lean", when: atRail(0.62), text: window.t("dc.h.gLeanGust", "Lean over the edge while the wind blows") },
+    { id: "leanGust",  icon: "💨", verb: "lean", when: atRail(LEAN_REACH), text: window.t("dc.h.gLeanGust", "Lean over the edge while the wind blows") },
     { id: "glassLook", icon: "⤓", verb: "lookdown", when: () => _wasOnGlass, text: window.t("dc.h.gGlassLook", "On the glass, look straight down for 8 seconds") },
   ][rung];
   // One step further, for whoever wants it once the trial is met.
   const hDare = [
-    { id: "chalk",  icon: "🔎", verb: "lean", when: atRail(0.62), text: window.t("dc.h.dChalk", "Lean over and find the chalk lantern below") },
+    { id: "chalk",  icon: "🔎", verb: "lean", when: atRail(LEAN_REACH), text: window.t("dc.h.dChalk", "Lean over and find the chalk lantern below") },
     { id: "wish",   icon: "⛲", verb: "coin", when: atRail(0.75), text: window.t("dc.h.dWish", "Drop a coin into the little basin below") },
     { id: "glass",  icon: "⤓", verb: "lookdown", when: () => _wasOnGlass, text: window.t("dc.h.dGlass", "Step on the glass and look straight down") },
     { id: "find",   icon: "🔎", text: window.t("dc.h.dFind", "Find the fountain, far down in the square") },
@@ -976,6 +980,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
           hState.clock += dtN;
           // Standing on glass counts as standing right at the edge.
           const edgeDist = Math.max(0, controls.position.z + 0.4);
+          hRailDist = edgeDist;
           hLastDist = _wasOnGlass ? Math.min(edgeDist, 0.15) : edgeDist;
           const lookK = lookProx;
           hCoach.update(dtN, {
@@ -1071,7 +1076,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
         playerState.pressingAgainstRail = goingIn && controls.position.z <= minZ + 0.05 ? playerState.pressingAgainstRail + (dt || 0.016) : 0;
         if (playerState.pressingAgainstRail > 0.8) playerState.leanOffered = 12;
         else if (playerState.leanOffered > 0) playerState.leanOffered -= dt || 0.016;
-        window.TrialHud.want("spot", playerState.leanOffered > 0 && controls.position.z + 0.4 < 0.62 && leanT <= 0 ? "lean" : null);
+        window.TrialHud.want("spot", playerState.leanOffered > 0 && controls.position.z + 0.4 < LEAN_REACH && leanT <= 0 ? "lean" : null);
       }
 
       // Heartbeat audio now comes from the global body-feel rig (mount()),

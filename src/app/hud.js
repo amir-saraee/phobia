@@ -112,7 +112,7 @@ const TrialHud = (() => {
       stage, wrap, hud, lantern: $("#hudMore"), sheetEl: $("#hudSheet"), act: $(".hud-act"), heldEl: $(".hud-held"),
       bar: $(".scene-cmd-bar"), acts: $(".hs-acts"), exit: $("#continueBtn"), pips: $(".hud-pips"),
       want: { verb: null, read: null, spot: null, pin: null, pinUntil: 0, gold: false },
-      up: null, upKind: null, upAt: 0, swapT: 0, liveT: 0, heldT: 0, key: null,
+      up: null, upKind: null, upAt: 0, swapT: 0, liveT: 0, heldT: 0, key: null, press: null,
       sheet: false, calm: false, asking: false, held: false, stars: "", p: -1, timer: 0,
     };
     const s = S;
@@ -126,7 +126,14 @@ const TrialHud = (() => {
       if (!b || b.disabled) return;
       setTimeout(() => { if (S === s) { s.want.pin = b.dataset.cmd; s.want.pinUntil = performance.now() + PIN_MS; sheet(false); } }, 0);
     }, true);
-    s.act.addEventListener("pointerdown", () => { if (s.upKind === "pin") s.want.pinUntil = performance.now() + PIN_MS; }, true);
+    s.act.addEventListener("pointerdown", (e) => {
+      if (s.upKind === "pin") s.want.pinUntil = performance.now() + PIN_MS;
+      s.press = e.target.closest(".cmd-btn");
+    }, true);
+    // A button under your finger stays there until you let go: a question
+    // arriving mid-hold used to take "Look closer" away and end the look.
+    s.letGo = () => { s.press = null; };
+    for (const ev of ["pointerup", "pointercancel", "blur"]) window.addEventListener(ev, s.letGo);
     // Back to the room: a press on the scene closes the panel.
     s.onScene = (e) => { if (s.sheet && e.target && e.target.tagName === "CANVAS") sheet(false); };
     stage.addEventListener("pointerdown", s.onScene, true);
@@ -146,6 +153,7 @@ const TrialHud = (() => {
     window.removeEventListener("keydown", s.onKey);
     window.removeEventListener("keyup", s.onKeyUp);
     window.removeEventListener("blur", s.onKeyUp);
+    for (const ev of ["pointerup", "pointercancel", "blur"]) window.removeEventListener(ev, s.letGo);
   }
   const flag = (name, on) => { if (S) S.wrap.classList.toggle(name, !!on); };
   const btn = (cmd) => (cmd && S && S.bar ? S.bar.querySelector(`.cmd-btn[data-cmd="${cmd}"]`) : null);
@@ -168,6 +176,7 @@ const TrialHud = (() => {
     if (w.pin && now > w.pinUntil) w.pin = null;
     let el = null, kind = null;
     if (!(s.asking || s.calm || s.sheet || s.held)) {
+      if (s.press && s.press === s.up) return;
       if (w.read && !(s.upKind === "verb" && now - s.upAt < VERB_FRESH_MS)) { el = w.read; kind = "read"; }
       else if (w.pin && btn(w.pin)) { el = btn(w.pin); kind = w.pin === w.verb ? "verb" : "pin"; }
       else if (btn(w.verb)) { el = btn(w.verb); kind = "verb"; }
@@ -374,6 +383,7 @@ const TrialHud = (() => {
     // Is one of the tools (or a panel) up right now?
     get busy() { return !!(S && (S.up || S.sheet || S.asking || S.held || S.calm)); },
     get open() { return !!(S && S.sheet); },
+    get pressing() { return !!(S && S.press && S.press === S.up); },
     get resting() { return !!(S && S.calm); },
   };
   return api;
