@@ -10,6 +10,7 @@ import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 function disposeObject(root) {
   root.traverse((child) => {
     if (child.geometry) child.geometry.dispose();
+    if (child.isSkinnedMesh && child.skeleton) child.skeleton.dispose();   // its bone texture
     if (child.material) {
       const mats = Array.isArray(child.material) ? child.material : [child.material];
       for (const m of mats) {
@@ -197,6 +198,7 @@ function demoteAutoTier(current) {
   } catch {}
 }
 let QUALITY = resolveQuality(false);
+if (typeof window !== "undefined") window.__quality = QUALITY;   // read by the feedback report
 let IS_LOW_POWER = QUALITY === "low";
 // CSS backdrop blurs are dropped below the high tier (html.fx-lite — see the
 // end of the main style block). Re-synced whenever a renderer is made, so a
@@ -240,7 +242,7 @@ function halfFloatTargetsOK(renderer) {
 
 function makeRenderer(container) {
   // Re-evaluate every mount so settings changes apply immediately
-  QUALITY = resolveQuality();
+  QUALITY = window.__quality = resolveQuality();
   IS_LOW_POWER = QUALITY === "low";
   syncFxLite(QUALITY);
   const isMedium = QUALITY === "medium";

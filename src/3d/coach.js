@@ -34,6 +34,7 @@ function makeCreatureCoach(opts) {
     stage: null, levelIdx: 0, intensity: "calm", dogName: "the dog", title: null,
     inZoneDist: 3.0, sizeMul: 0.6, tau: 16, hFloor: 0.35, minHold: 12,
     coarse: false, goals: [], fears: null, kit: null,
+    dare: null,                        // { id, icon, text, need, verb }: offered once the hold is met
     nearD: 0.8, farSpan: 5.5,          // closeness ramps from full at nearD to none at nearD+farSpan
 
   }, opts || {});
@@ -139,8 +140,8 @@ function makeCreatureCoach(opts) {
   const verbBtn = (cmd) => cmd ? document.querySelector(`.scene-cmd-bar .cmd-btn[data-cmd="${cmd}"]`) : null;
   let litVerb = null;
   function syncVerb() {
-    const g = goals.find((x) => !x.done && x.verb);
-    const want = g ? g.verb : null;
+    const g = goals.find((x) => !x.done && x.verb) || (dareOpen() ? dare : null);
+    const want = (g && g.verb) || null;
     if (want === litVerb && (!want || (verbBtn(want) || {}).classList?.contains("cmd-goal"))) return;
     const old = verbBtn(litVerb); if (old) old.classList.remove("cmd-goal");
     litVerb = want;
@@ -151,6 +152,15 @@ function makeCreatureCoach(opts) {
     if (!g || g.done || g.verb === cmd) return;
     g.verb = cmd; syncVerb();
   }
+  // ---- the dare: one step further ----
+  // Once the hold is met the player may walk out, or take one more small step
+  // past what the trial asked. It never costs a star; it lights a gold flame
+  // for the trial and gives the free time after a hold something to be for.
+  const dare = o.dare ? Object.assign({ n: 0, need: 1, done: false }, o.dare) : null;
+  // Open only once it has been offered: a dare that completes itself before
+  // the player has read it was nobody's choice.
+  let dareShown = false, dareWait = 0;
+  const dareOpen = () => !!(dare && !dare.done && dareShown && window.__rungHoldComplete);
   const starRow = (n) => goals.map((_, i) =>
     `<i class="${i < n ? "on" : ""}">★</i>`).join("");
   function renderGoals() {
@@ -159,8 +169,33 @@ function makeCreatureCoach(opts) {
     goalsEl.innerHTML = `<li class="dc-stars-row"><span><span class="dc-lamp" aria-hidden="true" title="${esc(t("dc.lampTip", "This trial's flame — it lights when you've held the trial"))}">🏮</span> <span class="dc-stars-lbl">${t("dc.stars", "Trial stars")}</span></span><span class="dc-stars" aria-label="${esc(tf("dc.starsAria", "{n} of {m} stars", { n, m: goals.length }))}">${starRow(n)}</span></li>` + goals.map((g) => {
       const cnt = g.need > 1 ? ` <span class="dc-n">${window.fnum(Math.min(g.n, g.need))}/${window.fnum(g.need)}</span>` : "";
       return `<li class="dc-goal${g.done ? " done" : ""}${g.required ? " req" : ""}${g === next ? " next" : ""}"><i>${g.done ? "✓" : g.icon || "○"}</i><span>${esc(g.text)}${cnt}</span><b class="dc-gs" aria-hidden="true">★</b></li>`;
-    }).join("");
+    }).join("") + dareRow();
     syncVerb();
+  }
+  function dareRow() {
+    if (!dare || !dareShown) return "";
+    const cnt = dare.need > 1 && !dare.done ? ` <span class="dc-n">${window.fnum(Math.min(dare.n, dare.need))}/${window.fnum(dare.need)}</span>` : "";
+    return `<li class="dc-dare${dare.done ? " done" : ""}"><i>${dare.done ? "✓" : esc(dare.icon || "🔥")}</i><span><b class="dc-dare-l">${t("dc.dare", "One step further")}</b>${esc(dare.text)}${cnt}</span></li>`;
+  }
+  function dareCount(n) {
+    if (!dareOpen()) return;
+    const v = Math.max(dare.n, Math.min(dare.need, Math.floor(n)));
+    if (v >= dare.need) { dareDone(); return; }
+    if (v !== dare.n) { dare.n = v; renderGoals(); }
+  }
+  function dareDone() {
+    if (!dareOpen()) return;
+    dare.n = dare.need; dare.done = true; dareShown = true;
+    if (dare.verb) {
+      const b = verbBtn(dare.verb);
+      if (b) { b.classList.remove("cmd-goal"); b.classList.add("cmd-goal-done"); setTimeout(() => { try { b.classList.remove("cmd-goal-done"); } catch {} }, 1600); }
+    }
+    renderGoals();
+    root.classList.add("dc-gold");
+    root.classList.remove("dc-ping"); void root.offsetWidth; root.classList.add("dc-ping");
+    try { if (window.PhobiaFX && window.PhobiaFX.haptic) window.PhobiaFX.haptic([14, 50, 14, 50, 26]); } catch {}
+    retire("dare");
+    teach("dareDone", t("dc.tDareDone", "<b>One step further than you had to.</b> Nobody asked you to. That flame burns gold now."), 6500, true);
   }
   renderGoals();
   function goalDone(id) {
@@ -208,7 +243,7 @@ function makeCreatureCoach(opts) {
   let lessons = 0;
   function teach(key, html, ms = 7000, urgent = false) {
     if (said.has(key)) return false;
-    const counted = !urgent && key !== "play";
+    const counted = !urgent && key !== "play" && key !== "dare";
     if (counted && lessons >= LESSON_CAP) { said.add(key); return false; }
     said.add(key);
     if (counted) lessons++;
@@ -694,6 +729,15 @@ function makeCreatureCoach(opts) {
       }
     }
 
+    if (dare && !dareShown && window.__rungHoldComplete) {
+      // A breath after the hold's own praise, so the two aren't one noise.
+      dareWait += d;
+      if (dareWait > 2.5 && trusted) {
+        dareShown = true; renderGoals();
+        teach("dare", tf("dc.tDare", "<b>One step further?</b> {text}. Or step out whenever you like: you're done.", { text: esc(dare.text) }), 9000);
+      }
+    }
+
     // Rise / fall teaching beats
     if (engaged && cur > 22) teach("rise", K.texts.rise ? K.texts.rise() : t("dc.tRise",
       "That rise is your alarm doing its job: <b>loud, not necessarily right</b>. You don't have to do anything about it. Stay, and watch the line."), 7500);
@@ -1067,6 +1111,7 @@ function makeCreatureCoach(opts) {
     // that counts — "1/1 read right" next to an unearned read star read as a bug.
     out.goals = goals.map((g) => ({ id: g.id, done: !!g.done, text: g.text, n: g.need > 1 ? Math.min(g.n | 0, g.need) : undefined, need: g.need > 1 ? g.need : undefined }));
     out.stars = starsDone();
+    if (dare && dareShown) out.dare = { id: dare.id, text: dare.text, done: dare.done };
     return out;
   }
   function dispose() {
@@ -1077,6 +1122,10 @@ function makeCreatureCoach(opts) {
   }
   return {
     update, pulse, signal, answer, note, teach, retire, goalDone, goalCount, setVerb, setTrust, setFoot, safety, screenBox,
+    dareCount, dareDone, get dareOpen() { return dareOpen(); },
+    // "waiting" covers the couple of seconds between the hold and the offer:
+    // a realm must not let the thing the dare needs be used up in them.
+    get dareState() { return !dare ? "none" : dare.done ? "done" : dareOpen() ? "open" : "waiting"; },
     cancelRead: closeRead, endReadResult, setExpect: nameThePrediction,
     goalOpen: (id) => { const g = goals.find((x) => x.id === id); return !!g && !g.done; },
     target: () => alarm, holdPolicy, evidence, dispose,

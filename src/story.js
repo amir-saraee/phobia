@@ -266,7 +266,7 @@
         { id: "dogs.open", lesson: "c.conditioning",
           title: { en: "The gardener at the fence", fa: "باغبانِ پشتِ نرده" },
           recap: { en: "You met Aram, who has crossed the street for forty years.", fa: "با آرام آشنا شدی که چهل سال است خیابان را دور می‌زند." },
-          next: { en: "Trial 1: a small dog, far across the room. Aram will watch from the fence.", fa: "آزمون ۱: سگی کوچک، آن سرِ اتاق. آرام از پشتِ نرده نگاه می‌کند." },
+          next: { en: "Trial 1: a small dog, far across the yard. Aram will watch from the fence.", fa: "آزمون ۱: سگی کوچک، آن سرِ حیاط. آرام از پشتِ نرده نگاه می‌کند." },
           panels: [
             P("narrator", "The Meadow Yard's lantern went out years ago. Aram the gardener still tends its hedges — from the far side of the fence.",
               "فانوسِ حیاطِ چمن‌زار سال‌هاست خاموش است. آرامِ باغبان هنوز به پرچین‌هایش می‌رسد — از آن‌طرفِ نرده."),
@@ -527,7 +527,7 @@
           title: { en: "Dizzy on purpose", fa: "سرگیجه از روی عمد" },
           focus: { en: "Let the dizziness be there. Notice it rise, and pass.", fa: "بگذار سرگیجه باشد. بالا آمدن و گذشتنش را ببین." },
           recap: { en: "On the windy rooftop, Mira suggested practising the dizziness itself.", fa: "روی پشت‌بامِ بادگیر، میرا پیشنهاد کرد خودِ سرگیجه را تمرین کنی." },
-          next: { en: "The last trial: the glass skywalk, 165 metres up, at dusk.", fa: "آزمونِ آخر: پلِ شیشه‌ای، ۱۶۵ متر بالاتر، در غروب." },
+          next: { en: "The last trial: the glass skywalk, 165 metres up, at night.", fa: "آزمونِ آخر: پلِ شیشه‌ای، ۱۶۵ متر بالاتر، در دلِ شب." },
           panels: [
             P("sahar", "The wind pushed, and my body screamed 'get back'.", "باد هُل می‌داد و بدنم فریاد می‌زد «برگرد عقب»."),
             P("mira", "Sometimes the best practice is the sensation itself. Spin until you're dizzy, tip your head back to look up at a tall building — on purpose, somewhere safe. When dizziness stops meaning danger, heights lose their best weapon.",
@@ -539,8 +539,8 @@
           recap: { en: "The summit lantern is lit. Sahar is back on the viewing deck.", fa: "فانوسِ قله روشن است. سحر دوباره روی سکوی تماشاست." },
           next: { en: "Another lantern waits further down the valley.", fa: "فانوسِ دیگری پایین‌ترِ دره منتظر است." },
           panels: [
-            P("narrator", "The summit lantern burns against the evening sky. Sahar is on the viewing deck with her broom, looking out over the city.",
-              "فانوسِ قله در آسمانِ غروب می‌سوزد. سحر با جارویش روی سکوی تماشاست و به شهر نگاه می‌کند."),
+            P("narrator", "The summit lantern burns against the night sky. Sahar is on the viewing deck with her broom, looking out over the city.",
+              "فانوسِ قله در آسمانِ شب می‌سوزد. سحر با جارویش روی سکوی تماشاست و به شهر نگاه می‌کند."),
             P("sahar", "It still swoops in my stomach. I've stopped arguing with it. I just look.", "هنوز دلم هری می‌ریزد. دیگر با آن بحث نمی‌کنم. فقط نگاه می‌کنم."),
             P("mira", "That's the goal — not a fear that's gone, but a fear that no longer decides for you. Keep going up now and then: footbridges, top floors, a hill at sunset.",
               "هدف همین است — نه ترسی که رفته، بلکه ترسی که دیگر به‌جای تو تصمیم نمی‌گیرد. گاه‌به‌گاه بالا برو: پل‌های عابر، طبقه‌های آخر، تپه‌ای در غروب."),

@@ -98,7 +98,7 @@ const PhobiaExperiments = (() => {
   // whispers (translatable later); the chrome strings are t()'d at render.
   const DECKS = {
     dogs: [
-      { id: "watch", minRung: 0, title: "Watch him for 20 seconds", how: "Stay anywhere in the room. Just keep him in view.",
+      { id: "watch", minRung: 0, title: "Watch him for 20 seconds", how: "Stay anywhere in the yard. Just keep him in view.",
         predictions: ["He'll come at me", "He'll mostly ignore me", "I won't manage 20s"],
         out: "You watched. He did dog things — sniffed, wandered, lay down.", make: () => gaze(8, 20) },
       { id: "call", minRung: 1, maxRung: 3, title: "Call him over", how: "Press C (or the Call button), then hold your ground.",

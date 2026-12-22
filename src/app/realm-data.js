@@ -18,7 +18,7 @@ const PHOBIAS = {
       { title: "A first-floor balcony",desc: "About 3 metres up. A railing in front of you.", height: 0.20, minHold: 15 },
       { title: "Tenth-floor terrace",  desc: "30 metres up. The street is below — and some of the floor is glass.", height: 0.45, minHold: 18 },
       { title: "Rooftop edge",         desc: "Top of a tall building, 90 metres up. The wind is real.", height: 0.75, minHold: 22 },
-      { title: "The glass skywalk",    desc: "Out past the edge of the tallest tower, on glass, at dusk. 165 metres.", height: 1.00, minHold: 26 }
+      { title: "The glass skywalk",    desc: "Out past the edge of the tallest tower, on glass, at night. 165 metres.", height: 1.00, minHold: 26 }
     ],
     sceneClass: "scene-heights",
     render: renderHeights
@@ -58,7 +58,7 @@ const PHOBIAS = {
     //   inZoneDist   — engagement radius that feeds the fear 'duration' credit
     //   personalSpace / homeRadius — rung-5 stays behind a safety line (no charge)
     levels: [
-      { title: "Small dog, far away", desc: "A small dog across the room, busy with its own thing.", breed: "shiba", dogHeight: 0.48, size: 0.20, intensity: "calm", minHold: 12,
+      { title: "Small dog, far away", desc: "A small dog across the yard, busy with its own thing.", breed: "shiba", dogHeight: 0.48, size: 0.20, intensity: "calm", minHold: 12,
         behavior: { follow: false, homeRadius: 1.3, autoApproachTrust: 0.65, inZoneDist: 2.6 } },
       { title: "Small dog, near",     desc: "The same small dog. This time it wanders over to see you.", breed: "shiba", dogHeight: 0.56, size: 0.40, intensity: "calm", minHold: 15,
         behavior: { follow: true, followRadius: 2.5, followDelay: 8, autoApproachTrust: 0.5, inZoneDist: 2.6 } },
@@ -90,9 +90,9 @@ const PHOBIAS = {
     // distinct encounter (skitter cadence, whether it approaches/pounces,
     // the on-wall apex) instead of differing by `size` alone.
     levels: [
-      { title: "A tiny dot, far",     desc: "A dim cellar. Something small in the far corner.", size: 0.15, intensity: "calm", minHold: 12,
+      { title: "A tiny dot, far",     desc: "A warm old cellar. Something small on the pale stones.", size: 0.15, intensity: "calm", minHold: 12,
         behavior: { skitter: false, approach: false, pounce: false, homeRadius: 0.25, inZoneDist: 2.4, fearMul: 0.35, firstSkitterAt: Infinity, still: true } },
-      { title: "Small spider, near",  desc: "A small spider on the concrete. It shifts, then stills.", size: 0.35, intensity: "calm", minHold: 15,
+      { title: "Small spider, near",  desc: "A small spider on the flagstones. It shifts, then stills.", size: 0.35, intensity: "calm", minHold: 15,
         behavior: { skitter: true, approach: false, pounce: false, homeRadius: 0.35, inZoneDist: 1.7, fearMul: 0.55, firstSkitterAt: 6, skitterEvery: [3.0, 5.5], skitterSpeed: 0.34, jagAmt: 0.6, approachBias: 0.0, guardDist: 0.35 } },
       { title: "Medium spider, darts",desc: "Closer now — and it darts when it moves.", size: 0.55, intensity: "alert", minHold: 18,
         behavior: { skitter: true, approach: true, pounce: false, homeRadius: 0.7, inZoneDist: 1.5, fearMul: 0.72, firstSkitterAt: 5, skitterEvery: [2.5, 4.5], skitterSpeed: 0.5, jagAmt: 1.0, approachBias: 0.5, guardDist: 0.4, escalate: true, settleAfter: 40 } },
@@ -229,7 +229,7 @@ const PHOBIAS = {
       { title: "Curtains drawn",       desc: "Only a night-light by the wall. Long shadows.",             dimness: 0.45, minHold: 15 },
       { title: "Lights off",           desc: "Moonlight through the window, and your eyes adjusting.",    dimness: 0.70, minHold: 18 },
       { title: "The landing at night", desc: "The dark hallway outside your room. A streetlight far off.", dimness: 0.88, minHold: 22 },
-      { title: "Total dark",           desc: "Nothing to see. Only the house's sounds.",                  dimness: 1.00, minHold: 26 }
+      { title: "Total dark",           desc: "No light at all, until your eyes find the outlines.",                  dimness: 1.00, minHold: 26 }
     ],
     sceneClass: "scene-dark",
     render: renderDark
@@ -401,13 +401,13 @@ const DOG_READ_CLASSES = {
 // prompt describes (so the player learns WHAT to look at); `means` is the
 // reading, shown after they answer.
 const DOG_SIGNALS = {
-  sniff:       { cls: "calm",  icon: "👃", name: "Nose to the floor",   look: "nose down, tail loose, busy with the floor",
+  sniff:       { cls: "calm",  icon: "👃", name: "Nose to the ground",  look: "nose down, tail loose, busy with the ground",
                  means: "Sniffing is a dog reading its news. Relaxed — and not about you." },
   drink:       { cls: "calm",  icon: "💧", name: "Drinking",            look: "head in the bowl, lapping",
-                 means: "A dog that drinks with you in the room is at ease. Nobody stops for water mid-attack." },
+                 means: "A dog that drinks with you nearby is at ease. Nobody stops for water mid-attack." },
   sit:         { cls: "calm",  icon: "🐕", name: "Settles into a sit",  look: "weight back on its haunches, still",
                  means: "Sitting is a calm, low-energy pose. A dog about to charge doesn't sit down first." },
-  lie:         { cls: "calm",  icon: "💤", name: "Lies down",           look: "belly on the floor, chin low",
+  lie:         { cls: "calm",  icon: "💤", name: "Lies down",           look: "belly on the ground, chin low",
                  means: "Lying down is about as relaxed as a dog gets." },
   headTilt:    { cls: "calm",  icon: "❔", name: "Head tilt",           look: "head cocked to one side, ears forward",
                  means: "Curiosity — it's trying to place a sound or a word." },
@@ -421,8 +421,8 @@ const DOG_SIGNALS = {
                  means: "A friendly greeting. Loose and wiggly is exactly the body language you want to see." },
   alertWatch:  { cls: "alert", icon: "👀", name: "Ears up, watching",   look: "standing still, ears up, eyes on you",
                  means: "Alert means paying attention — not planning an attack. Most dogs look, decide, and relax." },
-  soundGlance: { cls: "alert", icon: "🪟", name: "Heard something",     look: "head snaps round to the window",
-                 means: "Something outside caught its ear. Alert — and not about you at all." },
+  soundGlance: { cls: "alert", icon: "👂", name: "Heard something",     look: "head snaps round to a sound",
+                 means: "Something past the fence caught its ear. Alert — and not about you at all." },
   alertBark:   { cls: "alert", icon: "🔊", name: "A bark or two",       look: "a bark, then back to watching",
                  means: "A bark is a dog's voice: \"hey — something's up\". Loud is not the same as dangerous." },
   excitedBark: { cls: "alert", icon: "🎉", name: "Excited barking",     look: "tail high and wagging hard, bouncing, barking",

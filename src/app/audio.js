@@ -533,7 +533,7 @@ const PhobiaAudio = (() => {
 
   function preloadFoley(realm) {
     const steps = {
-      dogs: ["wood", "grass"], spiders: ["hard"], snakes: ["grass"],
+      dogs: ["grass"], spiders: ["hard"], snakes: ["grass"],
       heights: ["hard", "glass"], dark: ["wood", "soft"], enclosed: ["wood", "soft", "hard"],
       water: ["soft", "splash"], needles: ["hard"], speaking: ["hard"],
       flying: ["hard"], driving: ["hard"], storms: ["hard"],
@@ -2504,7 +2504,11 @@ const PhobiaAudio = (() => {
   // click-train approaching through the HRTF panner.
   function dogFootfall(strength = 0.5, pos = null) {
     const space = { refDistance: 1.2, maxDistance: 20, rolloffFactor: 1.5, creature: true, reverb: 0.10, air: true };
-    if (playFoley("dog_paw", 0.10 * strength, pos, { ...space, lowpass: 3200 + 3000 * strength })) return;
+    // Pads on turf: the thud without the claws' click, and the grass giving.
+    if (playFoley("dog_paw", 0.075 * strength, pos, { ...space, lowpass: 900 + 700 * strength })) {
+      playFoley("step_grass", 0.04 * strength, pos, { ...space, rate: 1.45 });
+      return;
+    }
     const c = ensureCtx(); if (!c) return;
     const out = sfxOut("dogFootfall", pos, space);
     if (!out) return;
@@ -2558,7 +2562,7 @@ const PhobiaAudio = (() => {
   // Rubber ball on wood. v = normalized impact 0..1. Master bus (it's not a
   // creature vocal, so it correctly ducks under the therapist voice).
   function ballBounce(v = 0.5, pos = null) {
-    if (playFoley("bounce", 0.19 * v, pos, { refDistance: 1.2, maxDistance: 18, reverb: 0.12, air: true })) return;
+    if (playFoley("bounce", 0.17 * v, pos, { refDistance: 1.2, maxDistance: 18, reverb: 0.04, air: true, lowpass: 1500 })) return;
     const c = ensureCtx(); if (!c) return;
     const out = sfxOut("ballBounce", pos, { refDistance: 1.2, maxDistance: 18, reverb: 0.2 });
     const t0 = c.currentTime;
@@ -3408,7 +3412,7 @@ const PhobiaAudio = (() => {
       if (Math.random() < 0.5) _tone(bp, now + 0.4, "sawtooth", f * 1.1, f * 0.9, 0.35, 0.035, 0.03);
     };
     if (h < 0.3) { L.every(pigeon, 9000, 22000, 3000); L.every(wings, 20000, 45000); L.every(farVoices, 25000, 60000); }
-    if (h >= 0.3) { L.every(gull, 14000, 40000, 5000 + Math.random() * 5000); }
+    if (h >= 0.3 && opts.hour !== "night") { L.every(gull, 14000, 40000, 5000 + Math.random() * 5000); }
     if (h >= 0.6) { L.every(flag, 6000, 16000, 2500); }
     L.every(horn, 30000, 75000, 15000 + Math.random() * 15000);
     if (!low) L.every(siren, 70000, 160000, 40000 + Math.random() * 40000);
@@ -3588,11 +3592,12 @@ const PhobiaAudio = (() => {
     const bed = (name, gain, extra) => beds.push(Object.assign({ name, gain }, extra || {}));
     switch (realm) {
       case "dogs": {
-        const windowSound = { pos: { x: -2.2, y: 0.8, z: -5.6 }, spatial: { refDistance: 3, maxDistance: 30, rolloffFactor: 0.8 } };
-        bed("house_night", 0.12);
-        if (any || (!dusk && !rain)) bed("yard_day", 0.26, { ...windowSound, lowpass: 2400 });
-        if (any || (dusk && !rain)) bed("insects_dusk", 0.21, { ...windowSound, lowpass: 1850 });
-        if (any || rain) bed("rain_glass", 0.40, windowSound);
+        // Out in the yard: grass and pines moving, birds while there's sun,
+        // crickets once it's gone (the hour is the scene's own, see yard.js).
+        const eve = hour === "dusk" || hour === "night";
+        bed("meadow_breeze", 0.20);
+        if (any || !eve) bed("yard_day", 0.18);
+        if (any || eve) bed("insects_dusk", hour === "night" ? 0.17 : 0.14);
         break;
       }
       case "spiders": {
@@ -3690,7 +3695,7 @@ const PhobiaAudio = (() => {
     const rain = weather === "rain";
     switch (realm) {
       case "dogs":
-        H.push(startRoomLife({ window: { x: -2.2, y: 0.5, z: -5.6 }, room: { x: 0, z: -0.2, rx: 4.6, rz: 5.4 }, level: rain ? 0.5 : 1, birds: false }));
+        H.push(hour === "golden" ? startMeadowLife({ hour }) : startOutdoorLife({ night: true, level: 0.8 }));
         break;
       case "spiders":
         H.push(startCellarLife({ intensity: 0.3 + (lv.size || 0.5) * 0.6 }));

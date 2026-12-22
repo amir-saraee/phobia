@@ -2,11 +2,12 @@
 
 import * as THREE from "three";
 import { CREATURE_MODELS, buildCreature } from "../assets.js";
-import { IS_COARSE_POINTER, IS_LOW_POWER, sceneQuality, loadMeadowHDR } from "../renderer.js";
+import { IS_COARSE_POINTER, IS_LOW_POWER, sceneQuality, texAniso, loadMeadowHDR } from "../renderer.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { angleGap } from "../human-rig.js";
 import { sceneContext } from "../scene-context.js";
-import { makeEarthMaps, makeGrassMaps, makeLeafTexture } from "../textures.js";
-import { makeScaleNormal, makeFurMaps, ensureBoxUV, smoothCreaseNormals, coatFor, SNAKE_COATS } from "../creature-kit.js";
+import { makeEarthMaps, makeGrassMaps, heightCanvasToNormal } from "../textures.js";
+import { makeScaleNormal, coatFor, SNAKE_COATS } from "../creature-kit.js";
 import { _coachSize } from "../dog-controller.js";
 import { makeCreatureCoach } from "../coach.js";
 import { active } from "../live.js";
@@ -25,11 +26,10 @@ import { active } from "../live.js";
 //   - at rest it eases into a loose S-coil (per-visit handedness and wind);
 //   - in front of the base it can lift: the head carriage, a look, the cobra
 //     rear, the strike's drawn-back S and the lunge.
-// The clips still drive the jaw and the tongue; the face (Mouth, a Root-level
-// bone that carries 2464 of the 3258 vertices) is placed by the curve too.
-// Eight bones can only bend a body in eight places, so the body skin itself
-// (the DarkGreen + LightGreen meshes) is drawn on the CPU along the curve
-// (skin()); the head, face, jaw, eyes and tongue stay GPU-skinned.
+// The pack's own skin is never drawn: eight bones bend a body in eight places,
+// and its few hundred flat facets shimmered at any distance. The rig carries
+// the pose (the face bone every look-at and the strike are measured from);
+// what you see is SnakeSkin below, lofted along the same curve.
 const _spSegs = [   // bone, headward joint, tailward joint — parents before children (the solve needs them)
   ["Mouth", "S", "F"], ["Chest", "N", "C"], ["Neck", "H", "N"], ["Head", "F", "H"],
   ["Tail", "T", "T1"], ["Tail1", "T1", "T2"], ["Tail2", "T2", "T3"], ["Tail3", "T3", "E"],
@@ -88,42 +88,23 @@ class SnakeSpine {
     const org = (n) => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().multiplyMatrices(gInv, by[n].matrixWorld));
     J.H = org("Head"); J.N = org("Neck"); J.C = org("Chest"); J.T = org("Tail");
     J.T1 = org("Tail1"); J.T2 = org("Tail2"); J.T3 = org("Tail3");
-    // The bind skin, by dominant bone (body skin only for the shape; the
-    // snout tip from anything on the face).
-    const bindAll = {};
-    for (const b of bones) bindAll[b.name] = new THREE.Matrix4().multiplyMatrices(gInv, b.matrixWorld);
-    const v = new THREE.Vector3(), nv = new THREE.Vector3(), skin = {}, raw = [];
-    const mS = new THREE.Matrix4(), mF = new THREE.Matrix4(), nM = new THREE.Matrix3(), mT = new THREE.Matrix4();
+    // The bind skin, by dominant bone: the face's extent, the snout tip and
+    // how far the tail reaches past its last bone.
+    const v = new THREE.Vector3(), skin = {};
     let snout = null, snoutZ = -Infinity;
     for (const sk of skins) {
-      const g = sk.geometry, pos = g.attributes.position, nor = g.attributes.normal, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+      const g = sk.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
       const names = sk.skeleton.bones.map((b) => b.name);
       const mn = sk.material && sk.material.name;
       const body = mn === "DarkGreen" || mn === "LightGreen";
-      // The body skin is re-drawn along the curve on the CPU (see skin()):
-      // keep its bind positions, normals and weights in the snake's frame.
-      const R = body ? { mesh: sk, n: pos.count, p: new Float32Array(pos.count * 3), nr: new Float32Array(pos.count * 3), w: new Float32Array(pos.count * 4), b: [] } : null;
       for (let i = 0; i < pos.count; i++) {
         let wm = 0, im = 0;
         for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > wm) { wm = w; im = si.getComponent(i, k); } }
         const nm = names[im];
         sk.getVertexPosition(i, v); sk.localToWorld(v); v.applyMatrix4(gInv);
         if (nm === "Mouth" && v.z > snoutZ) { snoutZ = v.z; snout = { mesh: sk, i }; }
-        if (!body) continue;
-        (skin[nm] || (skin[nm] = [])).push(v.clone());
-        R.p[i * 3] = v.x; R.p[i * 3 + 1] = v.y; R.p[i * 3 + 2] = v.z;
-        // Bind normal through the same skinning transform.
-        mS.set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-        for (let k = 0; k < 4; k++) {
-          const w = sw.getComponent(i, k), bi = si.getComponent(i, k);
-          R.w[i * 4 + k] = w; R.b.push(names[bi]);
-          if (w > 0) { mT.multiplyMatrices(sk.skeleton.bones[bi].matrixWorld, sk.skeleton.boneInverses[bi]); for (let e = 0; e < 16; e++) mS.elements[e] += mT.elements[e] * w; }
-        }
-        mF.multiplyMatrices(gInv, sk.matrixWorld).multiply(sk.bindMatrixInverse).multiply(mS).multiply(sk.bindMatrix);
-        nv.fromBufferAttribute(nor, i).applyMatrix3(nM.getNormalMatrix(mF)).normalize();
-        R.nr[i * 3] = nv.x; R.nr[i * 3 + 1] = nv.y; R.nr[i * 3 + 2] = nv.z;
+        if (body) (skin[nm] || (skin[nm] = [])).push(v.clone());
       }
-      if (R) raw.push(R);
     }
     bones.forEach((b, i) => { b.position.copy(saved[i][0]); b.quaternion.copy(saved[i][1]); b.scale.copy(saved[i][2]); });
     snake.updateMatrixWorld(true);
@@ -151,18 +132,16 @@ class SnakeSpine {
       const uu = new THREE.Vector3().crossVectors(tt, left).normalize();  // dorsal
       const ll = new THREE.Vector3().crossVectors(uu, tt);
       const A = J[a].clone().add(J[b]).multiplyScalar(0.5);
-      // Belly depth: how far the skin reaches below this stretch of centreline.
-      const pts = n === "Mouth" ? face : (skin[n] || []);
-      let depth = 0;
-      for (const p of pts) depth = Math.max(depth, -_spV2.copy(p).sub(A).dot(uu));
       // Drawn scale along (st) and across (sx) the curve; the head's is uniform.
       const head = n === "Mouth" || n === "Head";
       const st = head ? hsc : P[n][0], sx = head ? hsc : P[n][1];
       return { n, sa: sJ[a], sb: sJ[b], A, t: tt, l: ll, u: uu, MbT: new THREE.Matrix4().makeBasis(tt, ll, uu).transpose(), bind: bind[n],
-        st, sx, depth: Math.max(depth * sx, 0.006 * acc), par: _spPar[n] || null, bone: by[n], W: new THREE.Matrix4() };
+        st, sx, depth: _skDown((sJ[a] + sJ[b]) / 2 / acc) * acc, par: _spPar[n] || null, bone: by[n], W: new THREE.Matrix4() };
     });
-    this._buildSkin(raw, bindAll, by);
-    this.faceDepth = this.segs[0].depth;
+    this.faceDepth = _skDown(0.04) * acc;
+    // The belly line: how far below the curve the drawn skin reaches, per sample.
+    this.depthC = new Float32Array(SNAKE_SPINE_N + 1);
+    for (let k = 0; k <= SNAKE_SPINE_N; k++) this.depthC[k] = _skDown(k / SNAKE_SPINE_N) * acc;
     this.snout = snout;
     // Sampling: the rear base sits a quarter-length behind the face; the
     // snake's position (what the scene measures distances from) is a point
@@ -181,127 +160,6 @@ class SnakeSpine {
     this.ok = true;
     return true;
   }
-  // Per-vertex influences for the CPU-drawn body skin. A vertex weighted to a
-  // BODY bone (Chest, Neck, Tail…Tail3) is placed by its arc position along
-  // the curve and its offset across it, in the curve's own frame at that
-  // exact point — so the body bends smoothly between the eight bones instead
-  // of in eight rigid sticks. A vertex weighted to the head, face, jaw or
-  // tongue follows that bone rigidly (linear blend, as on the GPU).
-  _buildSkin(raw, bindAll, by) {
-    const CURVE = { Chest: 1, Neck: 1, Tail: 1, Tail1: 1, Tail2: 1, Tail3: 1 };
-    const segOf = {}; this.segs.forEach((sg) => { segOf[sg.n] = sg; });
-    const rigid = [], rIdx = {};
-    const N = SNAKE_SPINE_N, ds = this.L / N, dep = new Float32Array(N + 1).fill(-1);
-    const d = new THREE.Vector3(), nn = new THREE.Vector3();
-    this.skinData = raw.map((R) => {
-      const n = R.n, typ = new Int8Array(n * 4), ref = new Int16Array(n * 4), q = new Float32Array(n * 12), qn = new Float32Array(n * 12);
-      for (let i = 0; i < n; i++) {
-        d.set(R.p[i * 3], R.p[i * 3 + 1], R.p[i * 3 + 2]); nn.set(R.nr[i * 3], R.nr[i * 3 + 1], R.nr[i * 3 + 2]);
-        let wBest = 0, sBest = -1, cBest = 0;
-        for (let k = 0; k < 4; k++) {
-          const j = i * 4 + k, w = R.w[j], nm = R.b[j];
-          if (!(w > 1e-4)) continue;
-          if (CURVE[nm] && segOf[nm]) {
-            const sg = segOf[nm], rel = _spV1.copy(d).sub(sg.A);
-            const a = rel.dot(sg.t), b = rel.dot(sg.l), c = rel.dot(sg.u);
-            typ[j] = 1;
-            q[j * 3] = (sg.sa + sg.sb) / 2 - a * sg.st; q[j * 3 + 1] = b * sg.sx; q[j * 3 + 2] = c * sg.sx;
-            qn[j * 3] = nn.dot(sg.t) / sg.st; qn[j * 3 + 1] = nn.dot(sg.l) / sg.sx; qn[j * 3 + 2] = nn.dot(sg.u) / sg.sx;
-            if (w > wBest) { wBest = w; sBest = q[j * 3]; cBest = c * sg.sx; }
-          } else if (bindAll[nm] && by[nm]) {
-            if (rIdx[nm] == null) { rIdx[nm] = rigid.length; rigid.push({ bone: by[nm], inv: bindAll[nm].clone().invert(), M: new THREE.Matrix4(), N3: new THREE.Matrix3() }); }
-            typ[j] = 2; ref[j] = rIdx[nm];
-            q[j * 3] = d.x; q[j * 3 + 1] = d.y; q[j * 3 + 2] = d.z;
-            qn[j * 3] = nn.x; qn[j * 3 + 1] = nn.y; qn[j * 3 + 2] = nn.z;
-          }
-        }
-        // The belly line: how far below the curve the skin reaches, per arc.
-        if (sBest >= 0) { const k = Math.max(0, Math.min(N, Math.round(sBest / ds))); dep[k] = Math.max(dep[k], -cBest); }
-      }
-      return { R, n, typ, ref, q, qn };
-    });
-    this.rigid = rigid;
-    // Fill the gaps (the head end has no body-skin rings) and smooth a touch.
-    let last = -1;
-    for (let k = 0; k <= N; k++) if (dep[k] >= 0) { if (last < 0) for (let j = 0; j < k; j++) dep[j] = dep[k]; else for (let j = last + 1; j < k; j++) dep[j] = dep[last] + (dep[k] - dep[last]) * (j - last) / (k - last); last = k; }
-    for (let k = last + 1; k <= N; k++) dep[k] = last >= 0 ? dep[last] : 0.01;
-    const sm = new Float32Array(N + 1);
-    for (let k = 0; k <= N; k++) { let a = 0, c = 0; for (let j = k - 2; j <= k + 2; j++) if (j >= 0 && j <= N) { a += dep[j]; c++; } sm[k] = Math.max(dep[k], a / c); }
-    this.depthC = sm;
-  }
-  // The drawn body skin: plain meshes in the model, written every frame.
-  _makeSkinMeshes() {
-    const model = this.model;
-    model.updateMatrix();
-    const inv = new THREE.Matrix4().copy(model.matrix).invert();   // model space → the snake's frame
-    for (const S of this.skinData) {
-      const sk = S.R.mesh;
-      if (!S.mesh) {
-        // Own float buffers: the decoded GLB's normals are packed (quantized,
-        // interleaved) and can't be written as floats.
-        const g = sk.geometry.clone();
-        g.deleteAttribute("skinIndex"); g.deleteAttribute("skinWeight");
-        g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(S.n * 3), 3).setUsage(THREE.DynamicDrawUsage));
-        g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(S.n * 3), 3).setUsage(THREE.DynamicDrawUsage));
-        const m = new THREE.Mesh(g, sk.material);
-        m.castShadow = sk.castShadow; m.receiveShadow = sk.receiveShadow; m.frustumCulled = false;
-        m.name = (sk.name || "snakeSkin") + "-drawn";
-        m.matrixAutoUpdate = false;
-        model.add(m);
-        S.mesh = m;
-      }
-      S.mesh.matrix.copy(inv); S.mesh.matrixWorldNeedsUpdate = true;
-      sk.visible = false;
-    }
-  }
-  // Draw the body skin for this frame (after the jaw and tongue have posed).
-  skin() {
-    if (!this.ok || !this.skinData || !this._cx) return;
-    const sn = this.snake, gInv = _spM3.copy(sn.matrixWorld).invert();
-    for (const r of this.rigid) { r.M.multiplyMatrices(gInv, r.bone.matrixWorld).multiply(r.inv); r.N3.getNormalMatrix(r.M); }
-    const N = this.N, ds = this.ds, cx = this._cx, fT = this._fT, fL = this._fL, fU = this._fU;
-    const v = _spV1, nv = _spV2;
-    for (const S of this.skinData) {
-      if (!S.mesh) continue;
-      const pa = S.mesh.geometry.attributes.position, na = S.mesh.geometry.attributes.normal, P = pa.array, NR = na.array;
-      const R = S.R;
-      for (let i = 0; i < S.n; i++) {
-        let x = 0, y = 0, z = 0, nx = 0, ny = 0, nz = 0, ws = 0;
-        for (let k = 0; k < 4; k++) {
-          const j = i * 4 + k, ty = S.typ[j];
-          if (!ty) continue;
-          const w = R.w[j];
-          if (ty === 1) {
-            const kk = Math.max(0, Math.min(N - 1e-4, S.q[j * 3] / ds)), i0 = Math.floor(kk), f = kk - i0, a = i0 * 3, b = a + 3;
-            const b1 = S.q[j * 3 + 1], c1 = S.q[j * 3 + 2];
-            for (let e = 0; e < 3; e++) {
-              const c0 = cx[a + e] + (cx[b + e] - cx[a + e]) * f;
-              const l0 = fL[a + e] + (fL[b + e] - fL[a + e]) * f, u0 = fU[a + e] + (fU[b + e] - fU[a + e]) * f, t0 = fT[a + e] + (fT[b + e] - fT[a + e]) * f;
-              const pv = c0 + l0 * b1 + u0 * c1;
-              const nvv = t0 * S.qn[j * 3] + l0 * S.qn[j * 3 + 1] + u0 * S.qn[j * 3 + 2];
-              if (e === 0) { x += pv * w; nx += nvv * w; } else if (e === 1) { y += pv * w; ny += nvv * w; } else { z += pv * w; nz += nvv * w; }
-            }
-          } else {
-            const r = this.rigid[S.ref[j]];
-            v.set(S.q[j * 3], S.q[j * 3 + 1], S.q[j * 3 + 2]).applyMatrix4(r.M);
-            nv.set(S.qn[j * 3], S.qn[j * 3 + 1], S.qn[j * 3 + 2]).applyMatrix3(r.N3).normalize();
-            x += v.x * w; y += v.y * w; z += v.z * w; nx += nv.x * w; ny += nv.y * w; nz += nv.z * w;
-          }
-          ws += w;
-        }
-        if (ws > 0) { x /= ws; y /= ws; z /= ws; }
-        const nl = Math.hypot(nx, ny, nz) || 1;
-        P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z;
-        NR[i * 3] = nx / nl; NR[i * 3 + 1] = ny / nl; NR[i * 3 + 2] = nz / nl;
-      }
-      pa.needsUpdate = true; na.needsUpdate = true;
-      const g = S.mesh.geometry;
-      if (!g.boundingBox) g.boundingBox = new THREE.Box3();
-      g.boundingBox.setFromBufferAttribute(pa);
-      if (!g.boundingSphere) g.boundingSphere = new THREE.Sphere();
-      g.boundingBox.getBoundingSphere(g.boundingSphere);
-    }
-  }
   // Scale the model so the body (snout to tail tip, along the centreline) is
   // `len` metres long, then re-measure at that size.
   fitLength(len) {
@@ -315,7 +173,8 @@ class SnakeSpine {
     // The spine writes these bones' matrices itself (stretched and slimmed
     // stretches aren't a position/rotation/scale); the clips keep the rest.
     for (const sg of this.segs) sg.bone.matrixAutoUpdate = false;
-    this._makeSkinMeshes();
+    this.model.traverse((o) => { if (o.isMesh) o.visible = false; });
+    this.drawn = new SnakeSkin(this);
     return true;
   }
   _wave(u) { return this.thA * Math.cos(this.kw * u + this.wph); }
@@ -465,7 +324,7 @@ class SnakeSpine {
       sg.bone.matrixWorldNeedsUpdate = true;
     }
     // The centreline in the snake's frame, with its frame at every sample, for
-    // the drawn body skin: the belly line (depthC) rests on the ground/rock.
+    // the drawn skin: the belly line (depthC) rests on the ground/rock.
     if (!this._cx) { this._cx = new Float32Array((N + 1) * 3); this._fT = new Float32Array((N + 1) * 3); this._fL = new Float32Array((N + 1) * 3); this._fU = new Float32Array((N + 1) * 3); }
     const cx = this._cx, fT = this._fT, fL = this._fL, fU = this._fU, dC = this.depthC;
     for (let i = 0; i <= N; i++) {
@@ -491,6 +350,209 @@ class SnakeSpine {
   bodyPoint(frac, out) {
     const k = Math.max(0, Math.min(this.N, Math.round(frac * this.N)));
     return out.set(this.px[k], this.groundY + this.py[k], this.pz[k]);
+  }
+}
+
+// ---------- The drawn snake ----------
+// A grass snake lofted along the spine: rings from snout to tail tip with a
+// real head (flat, a jaw that opens, round gold-ringed eyes, a forked tongue),
+// one painted skin. The skin's u is the angle from the back round to the
+// belly, the same on both sides, so there is no seam and the scales, bars and
+// yellow collar mip away with distance instead of flickering.
+const _skKeys = [0, 0.003, 0.010, 0.024, 0.044, 0.057, 0.074, 0.10, 0.20, 0.36, 0.58, 0.77, 0.90, 1];
+const _skProf = (vals) => {
+  const it = new THREE.CubicInterpolant(new Float32Array(_skKeys), new Float32Array(vals), 1, new Float32Array(1));
+  return (f) => it.evaluate(Math.max(0, Math.min(1, f)))[0];
+};
+// Half-width, height above and depth below the centreline, as fractions of length.
+const _skWide = _skProf([0.0004, 0.0052, 0.0088, 0.0118, 0.0162, 0.0164, 0.0124, 0.0118, 0.0148, 0.0186, 0.0180, 0.0122, 0.0070, 0.0006]);
+const _skUp   = _skProf([0.0004, 0.0036, 0.0062, 0.0086, 0.0100, 0.0104, 0.0102, 0.0106, 0.0136, 0.0170, 0.0164, 0.0112, 0.0064, 0.0005]);
+const _skDown = _skProf([0.0004, 0.0032, 0.0052, 0.0066, 0.0078, 0.0082, 0.0084, 0.0090, 0.0112, 0.0138, 0.0134, 0.0094, 0.0055, 0.0005]);
+const SK_JAW = 0.049, SK_LIP = 0.0014;    // the jaw's hinge, and the lip line below the centreline
+const SK_HEADV = 0.32;                    // share of the painted skin's length given to the first tenth of the snake
+const _skV = (f) => 1 - (f < 0.1 ? f / 0.1 * SK_HEADV : SK_HEADV + (f - 0.1) / 0.9 * (1 - SK_HEADV));
+const SK_U = 0.9;                         // u beyond this is the pink of the mouth
+const _skinTex = new Map();
+function snakeSkinTexture(coat) {
+  const low = sceneQuality() === "low", key = (coat ? coat.id : "") + low;
+  if (_skinTex.has(key)) return _skinTex.get(key).clone();
+  const W = low ? 128 : 256, H = low ? 512 : 1024;
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d"), img = g.createImageData(W, H), D = img.data;
+  const rgb = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
+  const [back, flank] = ({
+    olive: [0x7f8854, 0xa3a873], bronze: [0x94784a, 0xb59a68], slate: [0x7c867f, 0xa0a89d], sand: [0xa89666, 0xc6b687],
+  }[coat && coat.id] || [0x7f8854, 0xa3a873]).map(rgb);
+  const belly = rgb(0xd9d2b4), black = rgb(0x17160f), yellow = rgb(0xe3c253), pink = rgb(0xc98a84);
+  const ss = (a, b, x) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+  const hash = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
+  const mix = (o, b, k) => { o[0] += (b[0] - o[0]) * k; o[1] += (b[1] - o[1]) * k; o[2] += (b[2] - o[2]) * k; };
+  const o = [0, 0, 0];
+  for (let y = 0; y < H; y++) {
+    const v = y / H, f = v < SK_HEADV ? v / SK_HEADV * 0.1 : 0.1 + (v - SK_HEADV) / (1 - SK_HEADV) * 0.9;
+    for (let x = 0; x < W; x++) {
+      const u = x / W / SK_U, i = (y * W + x) * 4;
+      if (u > 1.01) { D[i] = pink[0]; D[i + 1] = pink[1]; D[i + 2] = pink[2]; D[i + 3] = 255; continue; }
+      o[0] = back[0]; o[1] = back[1]; o[2] = back[2];
+      mix(o, flank, ss(0.15, 0.6, u));
+      // Bars down the flanks and two rows of small spots along the back.
+      const bar = f / 0.027, bi = Math.floor(bar), bf = bar - bi;
+      if (f > 0.11) {
+        const fade = 1 - 0.5 * ss(0.7, 1, f);
+        const half = 0.07 + 0.06 * hash(bi);
+        mix(o, black, 0.88 * fade * (1 - ss(half, half + 0.10, Math.abs(bf - 0.5))) * ss(0.36 + 0.08 * hash(bi + 9), 0.46, u) * (1 - ss(0.70, 0.76, u)));
+        const sf = f / 0.0135, si = Math.floor(sf), d = Math.hypot((sf - si - 0.5) * 1.1, (u - (si % 2 ? 0.13 : 0.24)) * 11);
+        mix(o, black, 0.72 * fade * (1 - ss(0.22, 0.42, d)));
+      }
+      // Scales: rows along the body, staggered, darker where they overlap.
+      const a = u * 11, ai = Math.floor(a), l = f * 150 + (ai % 2) * 0.5, li = Math.floor(l);
+      const dx = Math.abs(a - ai - 0.5), dy = Math.abs(l - li - 0.5);
+      if (u < 0.74) { const k = 1 - 0.26 * ss(0.34, 0.52, dx * 0.62 + dy * 0.62) + 0.10 * (1 - ss(0.0, 0.14, dx)); o[0] *= k; o[1] *= k; o[2] *= k; }
+      // The belly: cream shields, checkered black.
+      const bk = ss(0.72, 0.77, u);
+      if (bk > 0) {
+        const vi = Math.floor(f * 105), vf = f * 105 - vi;
+        const q = [belly[0], belly[1], belly[2]];
+        if (f > 0.12 && hash(vi * 1.7 + Math.floor(u * 9) * 3.1) < 0.45) mix(q, black, 0.7);
+        const e = 1 - 0.22 * ss(0.38, 0.5, Math.abs(vf - 0.5)); q[0] *= e; q[1] *= e; q[2] *= e;
+        mix(o, q, bk);
+      }
+      // The collar that names it: yellow crescents, then black ones.
+      const cen = 0.071 + 0.004 * Math.cos(u * 5);
+      mix(o, yellow, 0.95 * (1 - ss(0.0075, 0.0095, Math.abs(f - cen))) * ss(0.10, 0.2, u) * (1 - ss(0.80, 0.9, u)));
+      mix(o, black, 0.94 * (1 - ss(0.0085, 0.012, Math.abs(f - cen - 0.018))) * ss(0.03, 0.10, u) * (1 - ss(0.64, 0.74, u)));
+      if (f < 0.062) {
+        // Head: plain plates above, pale lip scales with dark sutures below.
+        const top = 1 - ss(0.44, 0.5, u);
+        const e = 0.86 - 0.10 * (1 - ss(0.0, 0.05, Math.abs(u - 0.2))) * top; o[0] *= e; o[1] *= e; o[2] *= e;
+        const lip = ss(0.47, 0.52, u) * (1 - ss(0.062, 0.066, f));
+        const q = [belly[0], belly[1], belly[2]];
+        mix(q, black, 0.8 * (1 - ss(0.0006, 0.0014, Math.abs(((f + 0.002) % 0.0088) - 0.0044))) * (1 - ss(0.62, 0.7, u)));
+        mix(o, q, lip);
+      }
+      D[i] = o[0]; D[i + 1] = o[1]; D[i + 2] = o[2]; D[i + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = texAniso() * 2;
+  _skinTex.set(key, tx);
+  return tx.clone();
+}
+function snakeEyeTexture() {
+  const c = document.createElement("canvas"); c.width = c.height = 64;
+  const g = c.getContext("2d");
+  for (const [r, col] of [[46, "#0c0a07"], [27, "#b98a2c"], [24, "#e0b545"], [16.5, "#090806"]]) { g.fillStyle = col; g.beginPath(); g.arc(32, 32, r, 0, 6.29); g.fill(); }
+  g.fillStyle = "rgba(255,255,250,.92)"; g.beginPath(); g.ellipse(25, 20, 4.4, 3.2, -0.5, 0, 6.29); g.fill();
+  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; return tx;
+}
+
+class SnakeSkin {
+  constructor(spine) {
+    this.sp = spine;
+    const L = spine.L, SIDES = sceneQuality() === "low" ? 12 : 16;
+    // Rings: close together over the head, then evenly down the body.
+    const at = [];
+    for (let k = 0; k < 17; k++) at.push(0.08 * Math.pow(k / 16, 1.6));
+    const NB = sceneQuality() === "low" ? 52 : 72;
+    for (let k = 1; k <= NB; k++) at.push(0.08 + 0.92 * k / NB);
+    const ringAt = (f, th, jaw) => {      // offset across the body and its normal, at angle th from the back
+      const w = _skWide(f) * L * (jaw ? 0.96 : 1), up = _skUp(f) * L, dn = _skDown(f) * L;
+      const s = Math.sin(th), c = Math.cos(th);
+      let y = c >= 0 ? up * c : -dn * Math.pow(-c, 0.72);
+      const h = 0.004, sl = ((_skWide(f + h) - _skWide(f - h)) * s * s + (_skUp(f + h) - _skUp(f - h)) * c * c) / (Math.min(1, f + h) - Math.max(0, f - h));
+      let nl = s / w, nu = c / (c >= 0 ? up : dn); const n = Math.hypot(nl, nu) || 1; nl /= n; nu /= n;
+      // The mouth: above it the head is cut flat at the lip, below it the jaw is.
+      const lip = -SK_LIP * L * Math.min(1, f / 0.006);
+      if (jaw) { if (y > lip - 0.0004 * L) { y = lip - 0.0004 * L; nl *= 0.3; nu = 1; } }
+      else if (f < SK_JAW + 0.012) {
+        const k = _spSS(SK_JAW - 0.004, SK_JAW + 0.012, f), y2 = Math.max(y, lip);
+        if (y2 > y) { nu = nu * k - (1 - k); nl *= 0.4 + 0.6 * k; }
+        y = y2 + (y - y2) * k;
+      }
+      const m = Math.hypot(nl, nu, sl) || 1;
+      return [w * s, y, nl / m, nu / m, sl / m];
+    };
+    const mk = (n) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 2), 2)); return g; };
+    const skinIndex = (rings) => { const I = []; for (let k = 0; k < rings - 1; k++) for (let j = 0; j < SIDES; j++) { const a = k * SIDES + j, b = k * SIDES + (j + 1) % SIDES, c = a + SIDES, d = b + SIDES; I.push(a, c, b, b, c, d); } return I; };
+    // ---- body and upper head: offsets now, placed along the curve every frame ----
+    const nV = at.length * SIDES;
+    this.n = nV; this.arc = new Float32Array(nV); this.off = new Float32Array(nV * 5); this.swell = new Float32Array(nV);
+    const geo = mk(nV), uv = geo.attributes.uv;
+    at.forEach((f, k) => { for (let j = 0; j < SIDES; j++) {
+      const i = k * SIDES + j, th = j / SIDES * Math.PI * 2;
+      this.arc[i] = f * L; this.off.set(ringAt(f, th, false), i * 5);
+      this.swell[i] = 0.035 * _spSS(0.12, 0.25, f) * (1 - _spSS(0.45, 0.6, f));
+      uv.setXY(i, (th <= Math.PI ? th : 2 * Math.PI - th) / Math.PI * SK_U, _skV(f));
+    } });
+    geo.setIndex(skinIndex(at.length));
+    for (const k of ["position", "normal"]) geo.attributes[k].setUsage(THREE.DynamicDrawUsage);
+    geo.boundingBox = new THREE.Box3(); geo.boundingSphere = new THREE.Sphere();
+    const low = sceneQuality() === "low";
+    const mat = new THREE.MeshStandardMaterial({ map: snakeSkinTexture(coatFor("snake", SNAKE_COATS)), roughness: 0.52, metalness: 0, envMapIntensity: 0.45 });
+    if (!low) { mat.normalMap = makeScaleNormal().clone(); mat.normalMap.repeat.set(0.7, 9); mat.normalScale.set(0.4, 0.4); }
+    const add = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; spine.snake.add(o); return o; };
+    this.body = add(geo, mat); this.body.name = "snakeBody";
+    // ---- rigid head parts, in the face's frame: x left, y up, z forward, origin at the jaw's hinge ----
+    const zAt = (f) => (SK_JAW - f) * L;
+    const lipY = -SK_LIP * L;
+    const jr = [0.002, 0.005, 0.010, 0.018, 0.028, 0.038, 0.048, 0.056];
+    const floor = (y, up, s) => {        // the pink inside of the mouth, above or below the gap
+      const g = new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2 * up); g.scale(_skWide(0.030) * L * 0.62 * s, 1, SK_JAW * L * 0.38); g.translate(0, y, SK_JAW * L * 0.44);
+      const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, 0.965, 0.5); return g;
+    };
+    const jg = mk(jr.length * SIDES);
+    jr.forEach((f, k) => { for (let j = 0; j < SIDES; j++) {
+      const i = k * SIDES + j, th = j / SIDES * Math.PI * 2, q = ringAt(f, th, true);
+      jg.attributes.position.setXYZ(i, q[0], q[1], zAt(f)); jg.attributes.normal.setXYZ(i, q[2], q[3], q[4]);
+      jg.attributes.uv.setXY(i, Math.max(0.56, (th <= Math.PI ? th : 2 * Math.PI - th) / Math.PI) * SK_U, _skV(f));
+    } });
+    jg.setIndex(skinIndex(jr.length));
+    this.jaw = add(mergeGeometries([jg, floor(lipY - 0.0008 * L, 1, 0.94)]), mat);
+    this.palate = add(floor(lipY + 0.0006 * L, -1, 1), mat); this.palate.visible = false;
+    const eyes = [-1, 1].map((sd) => {
+      const r = 0.0044 * L, g = new THREE.SphereGeometry(r, 16, 12), p = g.attributes.position, u = g.attributes.uv;
+      for (let i = 0; i < p.count; i++) u.setXY(i, 0.5 - sd * p.getZ(i) / r * 0.5, 0.5 + p.getY(i) / r * 0.5);
+      return g.translate(sd * _skWide(0.0225) * L * 0.74, _skUp(0.0225) * L * 0.40, zAt(0.0225));
+    });
+    this.eyes = add(mergeGeometries(eyes), new THREE.MeshStandardMaterial({ map: snakeEyeTexture(), roughness: 0.12, envMapIntensity: 0.7 }));
+    // The tongue: a flat ribbon that splits, sliding out through the lip notch.
+    const T = this.tongueLen = 0.046 * L, tw = 0.0011 * L, P = [], I = [];
+    const strip = (pts) => pts.forEach(([x, z, w], k) => { P.push(x - w, 0, z, x + w, 0, z); if (k) { const b = P.length / 3; I.push(b - 4, b - 3, b - 2, b - 3, b - 1, b - 2); } });
+    strip([[0, 0, tw * 1.2], [0, T * 0.62, tw]]);
+    for (const sd of [-1, 1]) strip([[sd * tw * 0.4, T * 0.60, tw * 0.6], [sd * tw * 2.0, T * 0.82, tw * 0.45], [sd * tw * 3.8, T, tw * 0.12]]);
+    const tg = new THREE.BufferGeometry(); tg.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); tg.setIndex(I); tg.computeVertexNormals();
+    this.tongue = add(tg, new THREE.MeshStandardMaterial({ color: 0x3a1216, roughness: 0.4, side: THREE.DoubleSide }));
+    this.rigid = [this.jaw, this.palate, this.eyes, this.tongue];
+    this.rigid.forEach((o) => { o.matrixAutoUpdate = false; });
+    this.lipY = lipY; this.zSnout = zAt(0);
+    this._H = new THREE.Matrix4(); this._R = new THREE.Matrix4();
+  }
+  // breath −1…1 · jaw 0 shut…1 gaping · tongue 0 in…1 out · wave: the fork's flutter
+  update(breath, jaw, tongue, wave) {
+    const sp = this.sp, cx = sp._cx, fT = sp._fT, fL = sp._fL, fU = sp._fU, N = sp.N, ds = sp.ds;
+    if (!cx) return;
+    const pa = this.body.geometry.attributes.position, na = this.body.geometry.attributes.normal, P = pa.array, NR = na.array, O = this.off;
+    const lerp = (A, a, f) => A[a] + (A[a + 3] - A[a]) * f;
+    for (let i = 0; i < this.n; i++) {
+      const kk = Math.min(N - 1e-4, this.arc[i] / ds), i0 = Math.floor(kk), f = kk - i0, q = i * 5, sw = 1 + this.swell[i] * breath;
+      for (let e = 0; e < 3; e++) {
+        const a = i0 * 3 + e, l = lerp(fL, a, f), u = lerp(fU, a, f);
+        P[i * 3 + e] = lerp(cx, a, f) + l * O[q] * sw + u * O[q + 1];
+        NR[i * 3 + e] = l * O[q + 2] + u * O[q + 3] + lerp(fT, a, f) * O[q + 4];
+      }
+    }
+    pa.needsUpdate = na.needsUpdate = true;
+    const g = this.body.geometry; g.boundingBox.setFromBufferAttribute(pa); g.boundingBox.getBoundingSphere(g.boundingSphere);
+    // The face is one straight stretch of the curve: its frame at the hinge.
+    const kk = SK_JAW * N, i0 = Math.floor(kk), a = i0 * 3, b = 3;
+    _spV1.set(fL[b], fL[b + 1], fL[b + 2]); _spV2.set(fU[b], fU[b + 1], fU[b + 2]); _spV3.set(fT[b], fT[b + 1], fT[b + 2]);
+    this._H.makeBasis(_spV1, _spV2, _spV3).setPosition(lerp(cx, a, kk - i0), lerp(cx, a + 1, kk - i0), lerp(cx, a + 2, kk - i0));
+    this.eyes.matrix.copy(this._H); this.palate.matrix.copy(this._H);
+    this.palate.visible = jaw > 0.03;
+    this.jaw.matrix.copy(this._H).multiply(this._R.makeRotationX(jaw * 0.62));
+    this.tongue.visible = tongue > 0.02;
+    if (this.tongue.visible) this.tongue.matrix.copy(this._H).multiply(this._R.makeRotationX(0.16 - wave * 0.34).setPosition(0, this.lipY * 0.9, this.zSnout - this.tongueLen * (1 - tongue)));
+    for (const o of this.rigid) o.matrixWorldNeedsUpdate = true;
   }
 }
 
@@ -829,9 +891,7 @@ class SnakeController {
     // stretch of body it lies on, not the whole snake.)
     const yWant = spine ? this.baseY : this.baseY + poseYPrev + this.surfY;
     this.snake.position.y += (yWant - this.snake.position.y) * Math.min(1, d * 6);
-    // The body skin is drawn along the curve last, once the jaw and tongue
-    // have moved the face's bones for this frame.
-    if (spine) { this.snake.updateMatrixWorld(true); spine.skin(); }
+    if (spine) spine.drawn.update(br, this._jaw, ext, fork > 0 ? Math.sin(u * 44) * fork : 0);
 
     // ---- Additive-layer safety net (bookend) ----
     for (const r of this._lifeBones) {
@@ -839,6 +899,268 @@ class SnakeController {
     }
     for (const r of this._posNets) r.fin.copy(r.b.position);
   }
+}
+
+// ---------- The meadow's kit ----------
+// Everything the clearing is dressed with is painted once per tier and shared
+// by every visit (same contract as bakedOnce in textures.js: callers get
+// clones, so a mount disposing its textures never touches the cached ones).
+const _baked = new Map();
+function baked(key, make) {
+  key += "|" + sceneQuality();
+  let t = _baked.get(key);
+  if (!t) {
+    t = make(); _baked.set(key, t);
+    if (t.isTexture) { t.colorSpace = t.userData.data ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = texAniso(); }
+  }
+  return t.clone();
+}
+const _canvas = (w, h, draw) => { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); return c; };
+const _rand = (a, b) => a + Math.random() * (b - a);
+const _hsl = (h, s, l, a = 1) => `hsla(${h},${s}%,${l}%,${a})`;
+// Cut-out foliage sits on a faint wash of its own green: mip levels average
+// the empty texels in, and over plain black every distant leaf went dark.
+const _wash = (g, w, h, col) => { g.fillStyle = col; g.fillRect(0, 0, w, h); };
+function leafShape(g, x, y, len, wid, rot, col, rib) {
+  g.save(); g.translate(x, y); g.rotate(rot);
+  g.fillStyle = col; g.beginPath(); g.moveTo(0, 0);
+  g.bezierCurveTo(wid, -len * 0.25, wid * 0.8, -len * 0.75, 0, -len);
+  g.bezierCurveTo(-wid * 0.8, -len * 0.75, -wid, -len * 0.25, 0, 0); g.fill();
+  if (rib) { g.strokeStyle = rib; g.lineWidth = Math.max(0.6, wid * 0.14); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -len * 0.9); g.stroke(); }
+  g.restore();
+}
+// Leafy sprigs, two side by side: plain, and in white blossom.
+const sprigTexture = () => baked("sprig", () => {
+  const S = sceneQuality() === "low" ? 128 : 256;
+  return new THREE.CanvasTexture(_canvas(S * 2, S, (g) => {
+    _wash(g, S * 2, S, "rgba(62,84,38,0.08)");
+    for (let c = 0; c < 2; c++) {
+      g.save(); g.beginPath(); g.rect(c * S, 0, S, S); g.clip();
+      const twig = (x, y, a, n, len) => {
+        g.strokeStyle = "#4a3c26"; g.lineWidth = S * 0.012; g.beginPath(); g.moveTo(x, y);
+        const pts = [];
+        for (let k = 0; k < n; k++) { a += _rand(-0.22, 0.22); x += Math.cos(a) * len; y += Math.sin(a) * len; g.lineTo(x, y); pts.push([x, y, a]); }
+        g.stroke();
+        pts.forEach(([px, py, pa], k) => { for (const sd of [-1, 1]) {
+          const lit = 24 + 20 * (1 - py / S) + _rand(-5, 6);
+          leafShape(g, px, py, S * _rand(0.105, 0.15), S * _rand(0.036, 0.05), pa + Math.PI / 2 + sd * _rand(0.6, 1.25), _hsl(_rand(80, 104), _rand(32, 46), lit), _hsl(84, 34, lit + 12, 0.7));
+        } if (k === n - 1) leafShape(g, px, py, S * 0.13, S * 0.045, pa + Math.PI / 2, _hsl(88, 42, 44), "rgba(190,205,130,.6)"); });
+        return pts;
+      };
+      const cx = c * S + S / 2, tips = [];
+      for (const a of [-1.57, -2.2, -0.95, -2.75, -0.4]) tips.push(...twig(cx, S * 0.97, a, 6, S * 0.125));
+      for (const a of [-1.9, -1.25]) tips.push(...twig(cx, S * 0.6, a, 4, S * 0.105));
+      if (c) for (const [x, y] of tips) { if (Math.random() > 0.42) continue;
+        for (let k = 0; k < 5; k++) { const a = k * 1.2566 + x; g.fillStyle = k % 2 ? "#f7f1ea" : "#ece2dc"; g.beginPath(); g.arc(x + Math.cos(a) * S * 0.019, y + Math.sin(a) * S * 0.019, S * 0.017, 0, 6.29); g.fill(); }
+        g.fillStyle = "#d7b84e"; g.beginPath(); g.arc(x, y, S * 0.010, 0, 6.29); g.fill(); }
+      g.restore();
+    }
+  }));
+});
+// Meadow plants, four side by side: seeding grass, daisies, buttercups, poppies.
+const PLANTS = 4;
+const plantTexture = () => baked("plants", () => {
+  const S = sceneQuality() === "low" ? 128 : 256;
+  return new THREE.CanvasTexture(_canvas(S * PLANTS, S, (g) => {
+    _wash(g, S * PLANTS, S, "rgba(96,108,52,0.08)");
+    for (let c = 0; c < PLANTS; c++) {
+      g.save(); g.beginPath(); g.rect(c * S, 0, S, S); g.clip();
+      const blades = c ? 20 : 30;
+      for (let i = 0; i < blades; i++) {
+        const x0 = c * S + _rand(0.2, 0.8) * S, tip = S * (c ? _rand(0.45, 0.8) : _rand(0.12, 0.6)), lean = _rand(-0.2, 0.2) * S, w = S * _rand(0.012, 0.024), dry = Math.random() < (c ? 0.15 : 0.4);
+        const gr = g.createLinearGradient(0, S, 0, tip);
+        gr.addColorStop(0, dry ? "#5e5630" : "#3b4a20"); gr.addColorStop(0.6, dry ? "#9a8b50" : "#6b8036"); gr.addColorStop(1, dry ? "#cdbd85" : "#a3b264");
+        g.fillStyle = gr; g.beginPath(); g.moveTo(x0 - w, S); g.quadraticCurveTo(x0 + lean * 0.3 - w, (S + tip) / 2, x0 + lean, tip); g.quadraticCurveTo(x0 + lean * 0.3 + w, (S + tip) / 2, x0 + w, S); g.fill();
+        if (!c && dry) for (let k = 0; k < 7; k++) { g.fillStyle = k % 2 ? "#d8c892" : "#b9a468"; g.beginPath(); g.ellipse(x0 + lean * (1 - k * 0.03) + (k % 2 ? 1 : -1) * S * 0.011, tip + k * S * 0.021, S * 0.009, S * 0.019, k % 2 ? 0.5 : -0.5, 0, 6.29); g.fill(); }
+      }
+      if (c) for (let i = 0; i < 6; i++) {
+        const x = c * S + S * (0.17 + 0.132 * i + _rand(-0.03, 0.03)), y = S * _rand(0.10, 0.46), r = S * [0, 0.050, 0.040, 0.062][c];
+        g.strokeStyle = "#5d7233"; g.lineWidth = S * 0.011; g.beginPath(); g.moveTo(c * S + S * 0.5 + (x - c * S - S * 0.5) * 0.5, S); g.quadraticCurveTo(x, (S + y) / 2, x, y); g.stroke();
+        if (c === 1) { for (let k = 0; k < 11; k++) { g.save(); g.translate(x, y); g.scale(1, 0.72); g.rotate(k * 0.571); g.fillStyle = k % 2 ? "#fbf9f2" : "#e8e6de"; g.beginPath(); g.ellipse(0, -r * 0.66, r * 0.17, r * 0.42, 0, 0, 6.29); g.fill(); g.restore(); } g.fillStyle = "#e9b52c"; g.beginPath(); g.ellipse(x, y, r * 0.32, r * 0.24, 0, 0, 6.29); g.fill(); }
+        else { const [a, b, m] = c === 2 ? ["#f3cf34", "#dcaa1c", "#b98a16"] : ["#d5412c", "#b32c20", "#2a1512"];
+          for (let k = 0; k < 5; k++) { const t = k * 1.2566 + i; g.fillStyle = k % 2 ? a : b; g.beginPath(); g.ellipse(x + Math.cos(t) * r * 0.45, y + Math.sin(t) * r * 0.32, r * 0.52, r * 0.42, t, 0, 6.29); g.fill(); }
+          g.fillStyle = m; g.beginPath(); g.ellipse(x, y, r * 0.22, r * 0.17, 0, 0, 6.29); g.fill(); }
+      }
+      g.restore();
+    }
+  }));
+});
+// Trees for the middle distance and the horizon, three side by side, lit from
+// the upper right like everything else here.
+const treeTexture = () => baked("trees", () => {
+  const S = sceneQuality() === "low" ? 256 : 512;
+  return new THREE.CanvasTexture(_canvas(S * 3, S, (g) => {
+    _wash(g, S * 3, S, "rgba(58,74,42,0.06)");
+    const crowns = [   // x, y, r in cell units, bottom first
+      [[0.30, 0.55, 0.17], [0.70, 0.55, 0.17], [0.50, 0.52, 0.22], [0.24, 0.40, 0.16], [0.77, 0.40, 0.15], [0.42, 0.32, 0.19], [0.62, 0.30, 0.18], [0.51, 0.18, 0.15]],
+      [[0.50, 0.70, 0.12], [0.44, 0.57, 0.13], [0.57, 0.52, 0.13], [0.48, 0.40, 0.13], [0.54, 0.28, 0.11], [0.50, 0.16, 0.09]],
+      [[0.22, 0.62, 0.15], [0.80, 0.62, 0.14], [0.50, 0.60, 0.20], [0.35, 0.49, 0.17], [0.66, 0.48, 0.17], [0.50, 0.40, 0.15]],
+    ];
+    crowns.forEach((blobs, c) => {
+      g.save(); g.beginPath(); g.rect(c * S, 0, S, S); g.clip();
+      const X = (x) => (c + x) * S, hue = [88, 78, 96][c];
+      g.strokeStyle = "#4b3d2b"; g.lineCap = "round";
+      const limb = (x0, y0, x1, y1, w) => { g.lineWidth = w * S; g.beginPath(); g.moveTo(X(x0), y0 * S); g.quadraticCurveTo(X((x0 + x1) / 2), (y0 * 0.4 + y1 * 0.6) * S, X(x1), y1 * S); g.stroke(); };
+      limb(0.5, 1.02, 0.5, 0.45, c === 1 ? 0.026 : 0.046);
+      if (c !== 1) { limb(0.5, 0.80, 0.30, 0.52, 0.022); limb(0.5, 0.78, 0.72, 0.52, 0.022); }
+      for (const [bx, by, br] of blobs) for (let k = 0; k < 210; k++) {
+        const u = k / 210, a = _rand(0, 6.283), rr = br * Math.sqrt(Math.random()) * 1.04;
+        const dx = Math.cos(a) * rr, dy = Math.sin(a) * rr * 0.86;
+        const lit = 0.5 + (dx * 0.55 - dy) / br * 0.42 + (0.55 - by) * 0.18;        // sunlit top right, shaded underside
+        const L = (u < 0.35 ? 12 : 17) + 23 * Math.max(0, Math.min(1, lit)) * (0.45 + 0.55 * u) + _rand(-2, 3);
+        g.fillStyle = _hsl(hue + _rand(-7, 8), 26 + 10 * lit, L);
+        g.beginPath(); g.ellipse(X(bx + dx), (by + dy) * S, S * _rand(0.010, 0.021), S * _rand(0.007, 0.013), a, 0, 6.29); g.fill();
+      }
+      g.restore();
+    });
+  }));
+});
+const barkTexture = () => baked("bark", () => new THREE.CanvasTexture(_canvas(128, 256, (g) => {
+  g.fillStyle = "#57452f"; g.fillRect(0, 0, 128, 256);
+  for (let i = 0; i < 46; i++) {
+    const x0 = Math.random() * 128;
+    g.strokeStyle = Math.random() < 0.6 ? "rgba(34,25,16,0.8)" : "rgba(128,106,78,0.55)";
+    g.lineWidth = 1.5 + Math.random() * 4; g.beginPath(); g.moveTo(x0, 0);
+    for (let y = 0; y <= 256; y += 16) g.lineTo(x0 + Math.sin(y * 0.05 + i) * 3 + _rand(-1, 1), y);
+    g.stroke();
+  }
+  for (let i = 0; i < 380; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? "20,14,9" : "146,130,100"},${_rand(0.15, 0.4)})`; g.fillRect(Math.random() * 128, Math.random() * 256, _rand(1, 3), _rand(1, 4)); }
+})));
+const ringsTexture = () => baked("rings", () => new THREE.CanvasTexture(_canvas(128, 128, (g) => {
+  g.fillStyle = "#8a6f4b"; g.fillRect(0, 0, 128, 128);
+  for (let r = 4; r < 64; r += _rand(3, 6)) { g.strokeStyle = `rgba(66,46,26,${_rand(0.35, 0.65)})`; g.lineWidth = _rand(1, 2); g.beginPath(); g.arc(64 + _rand(-1, 1), 64 + _rand(-1, 1), r, 0, 6.29); g.stroke(); }
+  g.strokeStyle = "rgba(50,34,20,.8)"; g.lineWidth = 1.4; for (const a of [0.4, 2.1, 4.4]) { g.beginPath(); g.moveTo(64, 64); g.lineTo(64 + Math.cos(a) * 58, 64 + Math.sin(a) * 58); g.stroke(); }
+  g.strokeStyle = "#3a2b1c"; g.lineWidth = 6; g.beginPath(); g.arc(64, 64, 61, 0, 6.29); g.stroke();
+})));
+// Weathered stone seen from above: warm grey, stained, cracked, bloomed with
+// lichen. The slab and every loose rock are cut from it.
+const stoneMaps = () => {
+  const S = sceneQuality() === "low" ? 512 : 1024, cracks = [];
+  const paint = () => {
+    const h = _canvas(512, 512, (g) => { g.fillStyle = "#808080"; g.fillRect(0, 0, 512, 512); });
+    const hg = h.getContext("2d", { willReadFrequently: true });
+    const c = _canvas(S, S, (g) => {
+      const K = S / 1024, dab = (x, y, r, col) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, col); q.addColorStop(1, col.replace(/[\d.]+\)$/, "0)")); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); };
+      g.fillStyle = "#9a8f7c"; g.fillRect(0, 0, S, S);
+      for (let i = 0; i < 90; i++) dab(_rand(0, S), _rand(0, S), _rand(40, 190) * K, ["rgba(120,108,88,.34)", "rgba(178,166,142,.30)", "rgba(104,98,88,.28)", "rgba(168,140,104,.22)"][i % 4]);
+      // Grain.
+      for (let i = 0; i < 15000 * K; i++) { const v = Math.random() < 0.5; g.fillStyle = v ? `rgba(48,42,34,${_rand(0.10, 0.34)})` : `rgba(226,216,194,${_rand(0.10, 0.36)})`; const q = _rand(1, 3) * K; g.fillRect(_rand(0, S), _rand(0, S), q, q); }
+      for (let i = 0; i < 1500; i++) { const v = Math.random() < 0.6 ? _rand(96, 120) : _rand(136, 158); hg.fillStyle = `rgb(${v},${v},${v})`; hg.beginPath(); hg.arc(_rand(0, 512), _rand(0, 512), _rand(0.6, 2.2), 0, 6.29); hg.fill(); }
+      // Cracks: a few long ones wandering in from the rim, with side branches.
+      const crack = (x, y, a, n, w) => {
+        const pts = [[x, y]];
+        for (let k = 0; k < n * 2; k++) { a += _rand(-0.5, 0.5) + (k % 2 ? 0.16 : -0.16); const d = _rand(6, 18) * K; x += Math.cos(a) * d; y += Math.sin(a) * d; pts.push([x, y]); if (w > 1.6 && Math.random() < 0.07) crack(x, y, a + (Math.random() < 0.5 ? 0.9 : -0.9), n * 0.35 | 0, w * 0.55); }
+        cracks.push([pts, w]);
+      };
+      for (let i = 0; i < 6; i++) { const a = i * 1.05 + _rand(-0.3, 0.3), r = S * _rand(0.40, 0.47); crack(S / 2 + Math.cos(a) * r, S / 2 + Math.sin(a) * r, a + Math.PI + _rand(-0.6, 0.6), _rand(9, 20) | 0, _rand(1.5, 2.9)); }
+      const run = (ctx, k, col, dw, off) => { ctx.strokeStyle = col; ctx.lineCap = "round"; for (const [pts, w] of cracks) pts.forEach(([x, y], i) => { if (!i) return; const [px, py] = pts[i - 1]; ctx.lineWidth = Math.max(0.6, (w * K * k + dw) * (1.15 - i / pts.length)); ctx.beginPath(); ctx.moveTo((px + off) * k, (py + off) * k); ctx.lineTo((x + off) * k, (y + off) * k); ctx.stroke(); }); };
+      run(g, 1, "rgba(70,58,44,.10)", 9 * K, 0); run(g, 1, "rgba(214,202,178,.34)", 1.2 * K, 1.8 * K); run(g, 1, "rgba(52,43,33,.78)", 0, 0);
+      run(hg, 512 / S, "#4a4a4a", 1.4, 0); run(hg, 512 / S, "#161616", 0, 0);
+      // Lichen: pale sage and ochre rosettes, each a ring of small lobes.
+      for (let i = 0; i < 46; i++) {
+        const x = _rand(0, S), y = _rand(0, S), r = _rand(9, 42) * K, ochre = Math.random() < 0.24;
+        for (let k = 0; k < r / K * 7; k++) { const a = _rand(0, 6.283), q = r * Math.sqrt(Math.random()) * (0.78 + 0.22 * Math.sin(a * 3 + i)); g.fillStyle = ochre ? _hsl(_rand(36, 44), _rand(26, 40), _rand(44, 56), 0.34) : _hsl(_rand(78, 110), _rand(8, 16), _rand(56, 70), 0.34); g.beginPath(); g.arc(x + Math.cos(a) * q, y + Math.sin(a) * q, _rand(1.0, 3.2) * K, 0, 6.29); g.fill(); }
+        hg.fillStyle = "rgba(158,158,158,.5)"; hg.beginPath(); hg.arc(x / S * 512, y / S * 512, r / S * 512, 0, 6.29); hg.fill();
+      }
+    });
+    return { c, h };
+  };
+  const art = {};
+  const need = () => { if (!art.c) Object.assign(art, paint()); return art; };
+  return {
+    map: baked("stone", () => { const t = new THREE.CanvasTexture(need().c); t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; return t; }),
+    normal: sceneQuality() === "low" ? null : baked("stoneN", () => { const t = new THREE.CanvasTexture(heightCanvasToNormal(need().h, 1.7)); t.userData.data = true; t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; return t; }),
+  };
+};
+// One dropped leaf: a small ovate leaf on its stalk, green turning yellow.
+const fallenLeafTexture = () => baked("fallen", () => new THREE.CanvasTexture(_canvas(96, 128, (g) => {
+  _wash(g, 96, 128, "rgba(140,140,60,0.06)");
+  g.strokeStyle = "#7d7a3a"; g.lineWidth = 4; g.lineCap = "round"; g.beginPath(); g.moveTo(48, 126); g.quadraticCurveTo(50, 112, 48, 100); g.stroke();
+  const gr = g.createLinearGradient(10, 110, 80, 10); gr.addColorStop(0, "#6f8a34"); gr.addColorStop(0.55, "#a3a63c"); gr.addColorStop(1, "#cfa83a");
+  g.fillStyle = gr; g.beginPath(); g.moveTo(48, 106); g.bezierCurveTo(96, 92, 92, 40, 48, 4); g.bezierCurveTo(4, 40, 0, 92, 48, 106); g.fill();
+  g.strokeStyle = "rgba(236,226,150,.8)"; g.lineWidth = 2.4; g.beginPath(); g.moveTo(48, 104); g.lineTo(48, 12); g.stroke();
+  g.lineWidth = 1.2; for (let k = 0; k < 6; k++) for (const sd of [-1, 1]) { g.beginPath(); g.moveTo(48, 92 - k * 13); g.quadraticCurveTo(48 + sd * 16, 84 - k * 13, 48 + sd * (30 - k * 2.5), 72 - k * 12); g.stroke(); }
+  g.fillStyle = "rgba(110,70,30,.35)"; for (let k = 0; k < 9; k++) { g.beginPath(); g.arc(_rand(24, 72), _rand(26, 90), _rand(1, 3.4), 0, 6.29); g.fill(); }
+})));
+
+const _up = new THREE.Vector3(0, 1, 0);
+// Cut-out plants: instanced, lit from above like the turf (three flips the
+// normal of a back face, which lit half of every tuft from underneath, black),
+// with the cut-off eased as the texture mips away so far tufts keep their
+// body, a breeze that bends the tips, and one column of an atlas per instance.
+function plantMaterial(map, { cols = 1, wind = null, sway = 0.07, cut = 0.42, ...rest } = {}) {
+  const m = new THREE.MeshStandardMaterial({ map, alphaTest: map ? cut : 0, side: THREE.DoubleSide, roughness: 0.92, envMapIntensity: 0.3, ...rest });
+  const texel = map && map.image ? map.image.width : 256;
+  m.onBeforeCompile = (sh) => {
+    if (wind) sh.uniforms.uWind = wind;
+    sh.vertexShader = (wind ? "uniform float uWind;\n" : "") + (cols > 1 ? "attribute float aCol;\n" : "") + sh.vertexShader
+      .replace("#include <uv_vertex>", `#include <uv_vertex>\n${cols > 1 ? `vMapUv.x = (vMapUv.x + aCol) / ${cols.toFixed(1)};` : ""}`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>${wind ? `
+        float wph = instanceMatrix[3].x * 0.9 + instanceMatrix[3].z * 0.6;
+        float wb = (sin(uWind * 1.7 + wph) * 0.6 + sin(uWind * 2.9 + wph * 1.7) * 0.25) * (1.0 + 0.5 * sin(uWind * 0.43));
+        transformed.x += wb * ${sway.toFixed(3)} * uv.y * uv.y;
+        transformed.z += wb * ${(sway * 0.6).toFixed(3)} * uv.y * uv.y;` : ""}`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace("normal *= faceDirection;", ""));
+    if (map) sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+      { vec2 px = vMapUv * ${texel.toFixed(1)}; vec2 dx = dFdx(px), dy = dFdy(px);
+        diffuseColor.a *= 1.0 + 0.32 * max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))); }`);
+  };
+  m.customProgramCacheKey = () => `plant${cols}${wind ? sway : ""}${map ? texel : ""}`;
+  return m;
+}
+function instances(geo, mat, n, place, { cols = 0 } = {}) {
+  const im = new THREE.InstancedMesh(geo, mat, n), o = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3(1, 1, 1), c: new THREE.Color(1, 1, 1), col: 0 };
+  const M = new THREE.Matrix4(), colA = cols ? new Float32Array(n) : null;
+  let k = 0;
+  for (let tries = 0; k < n && tries < n * 6; tries++) {
+    if (place(o, k) === false) continue;
+    im.setMatrixAt(k, M.compose(o.p, o.q, o.s)); im.setColorAt(k, o.c); if (colA) colA[k] = o.col;
+    k++;
+  }
+  im.count = k;
+  if (colA) geo.setAttribute("aCol", new THREE.InstancedBufferAttribute(colA, 1));
+  im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+  im.computeBoundingSphere();
+  im.receiveShadow = true; im.castShadow = false;
+  // Screen-space AO draws every mesh solid: cut-out cards would shade the sky
+  // around each tree as a grey rectangle.
+  im.userData.noCollide = im.userData.noPick = im.userData.ssaoSkip = true;
+  return im;
+}
+// A card standing on the ground (or crossed pairs of them), normals up.
+function cardGeometry(w, h, n = 1, base = 0) {
+  const P = [], N = [], U = [], I = [];
+  for (let q = 0; q < n; q++) {
+    const a = q * Math.PI / n, ca = Math.cos(a), sa = Math.sin(a), b0 = P.length / 3;
+    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const lx = (u - 0.5) * w; P.push(lx * ca, base + v * h, lx * sa); N.push(0, 1, 0); U.push(u, v); }
+    I.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
+  g.setIndex(I); return g;
+}
+// A clump of real grass blades: tapered, bent, dark at the root. Crisp on any
+// screen, and no alpha test for a phone's GPU to choke on.
+function bladeClump(n, segs, r) {
+  const P = [], N = [], U = [], C = [], I = [];
+  for (let i = 0; i < n; i++) {
+    const a = _rand(0, 6.283), d = r * Math.sqrt(Math.random()), h = _rand(0.13, 0.36) * (1 - 0.35 * d / r), w = _rand(0.006, 0.0115), yaw = _rand(0, 6.283), lean = _rand(0.12, 0.62) * h;
+    const x = Math.cos(a) * d, z = Math.sin(a) * d, cx = Math.cos(yaw), sz = Math.sin(yaw), b0 = P.length / 3, dry = Math.random() < 0.24, tone = _rand(0.85, 1.12);
+    for (let k = 0; k <= segs; k++) {
+      const u = k / segs, ww = w * (1 - u * u * 0.9), off = lean * u * u, y = h * (u - 0.12 * u * u);
+      const root = dry ? [0.20, 0.17, 0.07] : [0.085, 0.125, 0.030], tip = dry ? [0.62, 0.52, 0.26] : [0.36, 0.47, 0.13];
+      for (const sd of k === segs ? [0] : [-1, 1]) {
+        P.push(x - sz * ww * sd + cx * off, y, z + cx * ww * sd + sz * off);
+        N.push(-cx * 0.35 * sd * 0.3 + cx * 0.2, 1, sz * 0.2); U.push(0.5, u * 0.7);
+        for (let e = 0; e < 3; e++) C.push((root[e] + (tip[e] - root[e]) * Math.pow(u, 0.8)) * tone);
+      }
+      if (k < segs - 1) { const b = b0 + k * 2; I.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } else if (k === segs - 1) { const b = b0 + k * 2; I.push(b, b + 1, b + 2); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
+  g.setIndex(I); return g;
 }
 
 // ---------- Snakes ----------
@@ -901,6 +1223,7 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
   ];
   const mood = MOODS[rung];
   scene.background = new THREE.Color(mood.bg);
+  const _snV0 = new THREE.Vector3();
   const _coolSun = new THREE.Color(0xcdd6dc);
   const _chargeBg = new THREE.Color(0x6f7a86);
   let _fearGrade = 0;
@@ -927,48 +1250,26 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
   const lightBase = { sunI: sun.intensity, sunC: sun.color.getHex(), hemiI: hemi.intensity, glowI: groundGlow.intensity };
 
   // ---- The meadow ----
-  // An open, rocky grassland at golden hour: the photographic sky the dog
-  // room already ships for its window (Poly Haven "meadow", CC0) wraps the
-  // clearing as a dome, and the ground fogs into its horizon. It replaces a
-  // painted backdrop of semicircle "trees" whose cream sky band blew out to
-  // white, translucent flat-colour grass cards, and an 11-sided puck of a
-  // rock — and it is the kind of place a grass snake really basks.
-  const FLOOR_W = 76;
-  const grassMaps = makeGrassMaps();
-  [grassMaps.albedo, grassMaps.normal, grassMaps.roughness].forEach(tx => { if (tx) tx.repeat.set(FLOOR_W / 4.4, FLOOR_W / 4.4); });
-  const floorGeo = new THREE.PlaneGeometry(FLOOR_W, FLOOR_W, 48, 48);
-  {
-    // Macro colour: drier and lusher patches over the tiled detail map, so
-    // the ground stops reading as one repeated swatch.
-    const pos = floorGeo.attributes.position, col = new Float32Array(pos.count * 3);
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), y = pos.getY(i);
-      const n = Math.sin(x * 0.21 + 1.3) * Math.cos(y * 0.17 - 0.4) * 0.5 + Math.sin(x * 0.07 - y * 0.09 + 2.1) * 0.5;
-      const dry = Math.max(0, Math.min(1, 0.5 + n * 0.65));
-      col[i * 3] = 0.90 + dry * 0.22; col[i * 3 + 1] = 0.98 + dry * 0.04; col[i * 3 + 2] = 0.84 - dry * 0.10;
-    }
-    floorGeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  }
-  const floor = new THREE.Mesh(floorGeo,
-    new THREE.MeshStandardMaterial({ map: grassMaps.albedo, normalMap: grassMaps.normal, roughnessMap: grassMaps.roughness, color: 0xffffff, vertexColors: true, envMapIntensity: 0.35 }));
-  if (floor.material.normalMap) floor.material.normalScale.set(0.9, 0.9);
-  floor.rotation.x = -Math.PI / 2; floor.position.y = -1; floor.receiveShadow = true;
-  scene.add(floor); shellPieces.push(floor);
-  const earthMaps = makeEarthMaps();
-  [earthMaps.albedo, earthMaps.normal, earthMaps.roughness].forEach(tx => { if (tx) tx.repeat.set(1.6, FLOOR_W / 4.4); });
-  const pathGeo = new THREE.PlaneGeometry(2.6, FLOOR_W, 1, 48);
-  { const pos = pathGeo.attributes.position; for (let i = 0; i < pos.count; i++) pos.setX(i, pos.getX(i) + 0.7 * Math.sin(pos.getY(i) * 0.28)); pos.needsUpdate = true; pathGeo.computeVertexNormals(); }
-  const path = new THREE.Mesh(pathGeo, new THREE.MeshStandardMaterial({ map: earthMaps.albedo, normalMap: earthMaps.normal, roughnessMap: earthMaps.roughness, color: 0xffffff, envMapIntensity: 0.3 }));
-  path.rotation.x = -Math.PI / 2; path.position.set(0, -0.985, 0); path.receiveShadow = true;
-  scene.add(path); shellPieces.push(path);
-  // World x of the path's centre line at depth z (the plane's y is world −z).
+  // An open, rocky grassland at golden hour, the kind of place a grass snake
+  // really basks: the photographic sky the dog room ships for its window
+  // (Poly Haven "meadow", CC0) as a dome, low hills and copses fogging into
+  // it, and a footpath up to a slab of warm bedrock.
+  const TIER = sceneQuality(), LOW = TIER === "low";
+  const tier = (hi, md, lo) => (TIER === "high" ? hi : TIER === "medium" ? md : lo);
+  const dress = (o) => { o.userData.noCollide = true; scene.add(o); shellPieces.push(o); return o; };
+  const _snakeZ = -(9 - size * 8);
+  // World x of the path's centre line at depth z.
   const pathX = (z) => 0.7 * Math.sin(-z * 0.28);
+  // The clearing is flat where anyone walks and swells into low hills beyond.
+  const groundY = (x, z) => {
+    const r = Math.hypot(x, z + 3), k = _spSS(11, 32, r);
+    return -1 + k * (1.5 + 1.15 * Math.sin(x * 0.17 + 0.8) * Math.cos(z * 0.13 + 0.4) + 0.7 * Math.sin(x * 0.07 - z * 0.11));
+  };
 
   // Sky dome + horizon haze. Until the HDR lands, the flat background colour
   // and a neutral haze stand in (and remain the low-tier look if it fails).
-  const backdropMat = null;
   const fogBase = new THREE.Color(0xb9bdb2);
-  scene.fog = new THREE.Fog(fogBase.clone(), 13, 33);
+  scene.fog = new THREE.Fog(fogBase.clone(), 12, 44);
   let skyDome = null, skyEnv = null;
   const SKY_GAIN = 0.62, SKY_YAW = -1.34;   // HDR sun turned to sit behind-right, with the scene's key light
   loadMeadowHDR().then((hdr) => {
@@ -1008,76 +1309,76 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
     } catch (e) { console.warn("[snakes] sky:", e); }
   });
 
-  // No canopy over an open meadow: the god-ray shaft and the dappled "leaf"
-  // gobo are gone. Pollen still drifts in the low sun over the rock.
+  // Pollen drifting in the low sun over the rock.
   const _rayTop = new THREE.Vector3(2.0, 8.0, -4.0);
   const _sdir = new THREE.Vector3(0, -1, -6).sub(new THREE.Vector3(...mood.sunPos)).normalize();
   const _rayLen = (_rayTop.y - (-1)) / Math.max(0.05, -_sdir.y);
   const _rayFloor = _rayTop.clone().addScaledVector(_sdir, _rayLen);
   groundGlow.position.copy(_rayFloor).add(new THREE.Vector3(0, 0.8, 0));
-  let gobo = null, dustPoints = null, dustPos = null, dustAttr = null; const dustData = [];
-  const dustCount = sceneQuality() === "high" ? 90 : sceneQuality() === "medium" ? 50 : 24;
+  let dustPoints = null, dustPos = null, dustAttr = null; const dustData = [];
+  const dustCount = tier(90, 50, 24);
   dustPos = new Float32Array(dustCount * 3);
   const spawnMote = (i) => { const s = Math.random() * _rayLen; const p = _rayTop.clone().addScaledVector(_sdir, s); dustPos[i * 3] = p.x + (Math.random() - 0.5) * 1.6; dustPos[i * 3 + 1] = p.y + (Math.random() - 0.5) * 0.6; dustPos[i * 3 + 2] = p.z + (Math.random() - 0.5) * 1.6; };
   for (let i = 0; i < dustCount; i++) { spawnMote(i); dustData.push({ vx: (Math.random() - 0.5) * 0.03, vy: -0.02 - Math.random() * 0.03, vz: (Math.random() - 0.5) * 0.03, phaseX: Math.random() * 6.28, phaseY: Math.random() * 6.28 }); }
   const dustGeo = new THREE.BufferGeometry(); dustAttr = new THREE.BufferAttribute(dustPos, 3); dustAttr.setUsage(THREE.DynamicDrawUsage); dustGeo.setAttribute("position", dustAttr);
-  const dC = document.createElement("canvas"); dC.width = dC.height = 32; const dctx = dC.getContext("2d"); const dg = dctx.createRadialGradient(16, 16, 0, 16, 16, 16); dg.addColorStop(0, "rgba(255,244,214,1)"); dg.addColorStop(1, "rgba(255,244,214,0)"); dctx.fillStyle = dg; dctx.fillRect(0, 0, 32, 32);
-  dustPoints = new THREE.Points(dustGeo, new THREE.PointsMaterial({ size: 0.02, map: new THREE.CanvasTexture(dC), transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true }));
-  dustPoints.userData.noCollide = true; scene.add(dustPoints); shellPieces.push(dustPoints);
+  const moteTex = baked("mote", () => new THREE.CanvasTexture(_canvas(32, 32, (g) => { const q = g.createRadialGradient(16, 16, 0, 16, 16, 16); q.addColorStop(0, "rgba(255,244,214,1)"); q.addColorStop(1, "rgba(255,244,214,0)"); g.fillStyle = q; g.fillRect(0, 0, 32, 32); })));
+  dustPoints = dress(new THREE.Points(dustGeo, new THREE.PointsMaterial({ size: 0.02, map: moteTex, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true })));
 
-  // Stone: one weathered grey-tan material for the basking slab and the
-  // scattered rocks, so they read as the same bedrock the sky dome shows.
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x7d7466, roughness: 0.9, envMapIntensity: 0.35, vertexColors: true,
-    normalMap: earthMaps.normal ? earthMaps.normal.clone() : null });
-  if (stoneMat.normalMap) { stoneMat.normalMap.repeat.set(2.2, 2.2); stoneMat.normalMap.needsUpdate = true; stoneMat.normalScale.set(1.2, 1.2); }
-  // Low-frequency value noise for rock shapes and lichen colour.
+  // ---- Stone ----
+  const stone = stoneMaps();
+  const stoneMat = new THREE.MeshStandardMaterial({ map: stone.map, normalMap: stone.normal, color: 0xfff6e6, roughness: 0.92, envMapIntensity: 0.3, vertexColors: true });
+  if (stone.normal) stoneMat.normalScale.set(0.9, 0.9);
   const rnoise = (x, y, z) => Math.sin(x * 2.1 + y * 1.3) * Math.cos(z * 1.9 - x * 0.7) * 0.5
     + Math.sin(x * 4.3 - z * 3.1 + y * 2.2) * 0.25 + Math.cos(y * 5.7 + z * 4.9) * 0.125;
-  const stoneColors = (geo, seed) => {
-    const pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
+  // Seen-from-above UVs, and the damp dark foot every stone has in the grass.
+  const stoneSkin = (geo, sc, ou, ov, foot) => {
+    const pos = geo.attributes.position, uv = new Float32Array(pos.count * 2), col = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i) + seed, y = pos.getY(i), z = pos.getZ(i) - seed;
-      const lich = Math.max(0, rnoise(x * 1.7, y * 1.7, z * 1.7) - 0.25) * 0.9;   // pale lichen blooms
-      const dark = Math.max(0, -rnoise(x * 0.9 + 3, y, z * 0.9)) * 0.35;            // weathered streaks
-      col[i * 3] = 1 - dark + lich * 0.18; col[i * 3 + 1] = 1 - dark + lich * 0.22; col[i * 3 + 2] = 1 - dark * 1.1 + lich * 0.06;
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), k = 0.42 + 0.58 * _spSS(-0.01, foot, y);
+      uv[i * 2] = x * sc + ou + y * sc * 0.6; uv[i * 2 + 1] = z * sc + ov + y * sc * 0.6;
+      col[i * 3] = k; col[i * 3 + 1] = k * (0.98 + 0.02 * k); col[i * 3 + 2] = k * (0.92 + 0.08 * k);
     }
-    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    return geo;
   };
-
-  // Basking rock (the snake's home) — a LOW, flat-topped slab at the snake's
-  // spawn spot. The top stays ≈0.095 m above the ground inside r≈1.2 (the
-  // snake's belly grounding assumes it); the rim is broken and irregular.
-  const _snakeZ = -(9 - size * 8);
+  // Basking rock (the snake's home): a broken plate of bedrock with a low,
+  // worn lip. Its outline is a ragged polygon; the snake's belly grounding
+  // (rockLiftAt) reads the same profile under the same outline.
+  const slabN = 9, slabA = [], slabR = [];
+  for (let k = 0; k < slabN; k++) { slabA.push((k + _rand(-0.28, 0.28)) / slabN * Math.PI * 2); slabR.push(_rand(0.95, 1.13)); }
+  const slabEdge = (a) => {              // the polygon's radius at angle a, chord between corners
+    a = ((a % 6.28319) + 6.28319 + 0.2) % 6.28319 - 0.2;
+    let i = slabN - 1; for (let k = 0; k < slabN; k++) if (slabA[k] > a) { i = (k + slabN - 1) % slabN; break; }
+    const j = (i + 1) % slabN, a0 = slabA[i], a1 = slabA[j] + (j <= i ? 6.28319 : 0), aa = a < a0 - 1e-6 ? a + 6.28319 : a;
+    const r0 = slabR[i], r1 = slabR[j], D2 = r0 * Math.sin(aa - a0) + r1 * Math.sin(a1 - aa);
+    return r0 * r1 * Math.sin(a1 - a0) / Math.max(1e-4, D2);
+  };
+  const slabK = (a, r) => 1 + Math.min(1, Math.max(0, (r - 0.8) / 0.75)) * (slabEdge(a) * (1 + 0.022 * Math.sin(a * 13) + 0.014 * Math.sin(a * 29 + 1)) - 1);
   // Listed rim → centre: LatheGeometry faces outward along the profile's
   // direction of travel, so centre → rim built an upside-down (culled) slab.
-  const rockProf = [[1.62, -0.02], [1.57, 0.006], [1.48, 0.034], [1.36, 0.066], [1.2, 0.088], [0.95, 0.096], [0.55, 0.099], [0, 0.098]]
+  const rockProf = [[1.63, -0.05], [1.612, 0.02], [1.585, 0.062], [1.54, 0.090], [1.46, 0.106], [1.32, 0.116], [1.1, 0.124], [0.85, 0.128], [0.45, 0.130], [0, 0.130]]
     .map(([r, y]) => new THREE.Vector2(r, y));
-  const rockGeo = new THREE.LatheGeometry(rockProf, 56);
+  const rockGeo = new THREE.LatheGeometry(rockProf, LOW ? 64 : 112);
   {
     const pos = rockGeo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-      const r = Math.hypot(x, z);
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), r = Math.hypot(x, z);
       if (r < 1e-4) continue;
-      const a = Math.atan2(z, x);
-      // Irregular outline (the slab is a broken plate, not a lathe).
-      const edge = Math.min(1, Math.max(0, (r - 0.9) / 0.7));
-      const k = 1 + edge * (0.10 * Math.sin(a * 3 + 0.7) + 0.06 * Math.sin(a * 7 + 2.1) + 0.035 * Math.sin(a * 13));
-      // A few centimetres of relief on the top; more on the rounded shoulder.
-      const dy = (0.004 + edge * 0.02) * rnoise(x * 2.4, 0, z * 2.4);
-      pos.setXYZ(i, x * k, y + dy, z * k);
+      const k = slabK(Math.atan2(z, x), r);
+      pos.setXYZ(i, x * k, y + (0.003 + 0.010 * _spSS(1.2, 1.6, r)) * rnoise(x * 2.4, 0, z * 2.4), z * k);
     }
     rockGeo.computeVertexNormals();
-    stoneColors(rockGeo, 0.37);
+    // The lathe's first and last columns are the same place: one normal.
+    const nr = rockGeo.attributes.normal, H = rockProf.length, last = pos.count - H;
+    for (let j = 0; j < H; j++) { const v = new THREE.Vector3().fromBufferAttribute(nr, j).add(new THREE.Vector3().fromBufferAttribute(nr, last + j)).normalize(); nr.setXYZ(j, v.x, v.y, v.z); nr.setXYZ(last + j, v.x, v.y, v.z); }
+    stoneSkin(rockGeo, 1 / 3.7, 0.5, 0.5, 0.10);
   }
-  const rock = new THREE.Mesh(rockGeo, stoneMat);
+  const rock = dress(new THREE.Mesh(rockGeo, stoneMat));
   rock.position.set(0, -1.0, _snakeZ); rock.rotation.y = Math.random() * Math.PI * 2;
-  rock.receiveShadow = true; rock.castShadow = true; rock.userData.noCollide = true;
-  scene.add(rock); shellPieces.push(rock);
-  // The slab's top above the grass at a world point: the lathe profile under
-  // the same broken outline as the mesh. The lying snake drapes over the rim
-  // a stretch at a time (the root-level lift raised all of it, so the half
-  // hanging off the slab floated).
+  rock.receiveShadow = true; rock.castShadow = !LOW;
+  // The slab's top above the grass at a world point. The lying snake drapes
+  // over the rim a stretch at a time (the root-level lift raised all of it,
+  // so the half hanging off the slab floated).
   const _rockProfR = rockProf.map((p) => p.x).reverse(), _rockProfY = rockProf.map((p) => p.y).reverse();
   function rockLiftAt(x, z) {
     const dx = x - rock.position.x, dz = z - rock.position.z;
@@ -1086,55 +1387,25 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
     const c = Math.cos(rock.rotation.y), s = Math.sin(rock.rotation.y);
     const a = Math.atan2(dx * s + dz * c, dx * c - dz * s);       // rock-local angle
     let r0 = r;
-    for (let k = 0; k < 2; k++) {
-      const edge = Math.min(1, Math.max(0, (r0 - 0.9) / 0.7));
-      r0 = r / (1 + edge * (0.10 * Math.sin(a * 3 + 0.7) + 0.06 * Math.sin(a * 7 + 2.1) + 0.035 * Math.sin(a * 13)));
-    }
+    for (let k = 0; k < 3; k++) r0 = r / slabK(a, r0);
     if (r0 >= _rockProfR[_rockProfR.length - 1]) return 0;
     let i = 1; while (i < _rockProfR.length - 1 && _rockProfR[i] < r0) i++;
     const f = (r0 - _rockProfR[i - 1]) / (_rockProfR[i] - _rockProfR[i - 1]);
     return Math.max(0, _rockProfY[i - 1] + (_rockProfY[i] - _rockProfY[i - 1]) * f + 0.004);
   }
 
-  // Fallen log: bark along its length, sawn rings on the ends, a slightly
-  // uneven girth.
-  const makeBarkTex = () => {
-    const c = document.createElement("canvas"); c.width = 128; c.height = 256;
-    const g = c.getContext("2d");
-    g.fillStyle = "#4b3a29"; g.fillRect(0, 0, 128, 256);
-    for (let i = 0; i < 46; i++) {
-      const x0 = Math.random() * 128, w = 1.5 + Math.random() * 4;
-      g.strokeStyle = Math.random() < 0.6 ? "rgba(28,20,13,0.85)" : "rgba(112,92,66,0.55)";
-      g.lineWidth = w; g.beginPath(); g.moveTo(x0, 0);
-      for (let y = 0; y <= 256; y += 16) g.lineTo(x0 + Math.sin(y * 0.05 + i) * 3 + (Math.random() - 0.5) * 2, y);
-      g.stroke();
-    }
-    for (let i = 0; i < 380; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? "20,14,9" : "130,116,88"},${0.15 + Math.random() * 0.25})`; g.fillRect(Math.random() * 128, Math.random() * 256, 1 + Math.random() * 2, 1 + Math.random() * 3); }
-    const t2 = new THREE.CanvasTexture(c); t2.colorSpace = THREE.SRGBColorSpace; t2.wrapS = t2.wrapT = THREE.RepeatWrapping; t2.repeat.set(3, 2);
-    return t2;
-  };
-  const makeRingsTex = () => {
-    const c = document.createElement("canvas"); c.width = c.height = 128;
-    const g = c.getContext("2d");
-    g.fillStyle = "#7d6443"; g.fillRect(0, 0, 128, 128);
-    for (let r = 4; r < 64; r += 3 + Math.random() * 3) { g.strokeStyle = `rgba(60,42,24,${0.35 + Math.random() * 0.3})`; g.lineWidth = 1 + Math.random(); g.beginPath(); g.arc(64 + (Math.random() - 0.5) * 2, 64 + (Math.random() - 0.5) * 2, r, 0, Math.PI * 2); g.stroke(); }
-    g.strokeStyle = "#3a2b1c"; g.lineWidth = 6; g.beginPath(); g.arc(64, 64, 61, 0, Math.PI * 2); g.stroke();
-    const t2 = new THREE.CanvasTexture(c); t2.colorSpace = THREE.SRGBColorSpace;
-    return t2;
-  };
-  const logGeo = new THREE.CylinderGeometry(0.35, 0.4, 4.5, 20, 8);
+  // Fallen log: bark along its length, sawn rings on the ends, an uneven girth.
+  const logGeo = new THREE.CylinderGeometry(0.35, 0.4, 4.5, 24, 10);
   { const pos = logGeo.attributes.position; for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i); const r = Math.hypot(x, z); if (r < 0.05 || Math.abs(Math.abs(y) - 2.25) < 1e-3 && r < 0.34) continue; const k = 1 + 0.05 * Math.sin(y * 2.3 + Math.atan2(z, x) * 2) + 0.03 * Math.sin(y * 5.1); pos.setX(i, x * k); pos.setZ(i, z * k); } logGeo.computeVertexNormals(); }
-  const logMat = new THREE.MeshStandardMaterial({ map: makeBarkTex(), color: 0xffffff, roughness: 0.95, envMapIntensity: 0.25,
-    normalMap: earthMaps.normal ? earthMaps.normal.clone() : null });
-  const logEndMat = new THREE.MeshStandardMaterial({ map: makeRingsTex(), color: 0xffffff, roughness: 0.9, envMapIntensity: 0.2 });
-  const log = new THREE.Mesh(logGeo, [logMat, logEndMat, logEndMat]);
-  log.rotation.z = Math.PI / 2; log.rotation.y = 0.4; log.position.set(-3.2, -0.7, -3.5); log.castShadow = true; log.receiveShadow = true; log.userData.noCollide = true;
+  const barkTex = barkTexture(); barkTex.wrapS = barkTex.wrapT = THREE.RepeatWrapping; barkTex.repeat.set(3, 2);
+  const barkMat = new THREE.MeshStandardMaterial({ map: barkTex, color: 0xffffff, roughness: 0.95, envMapIntensity: 0.25 });
+  const logEndMat = new THREE.MeshStandardMaterial({ map: ringsTexture(), color: 0xffffff, roughness: 0.9, envMapIntensity: 0.2 });
+  const log = dress(new THREE.Mesh(logGeo, [barkMat, logEndMat, logEndMat]));
+  log.rotation.z = Math.PI / 2; log.rotation.y = 0.4; log.position.set(-3.2, -0.7, -3.5); log.castShadow = true; log.receiveShadow = true;
   // Its axis runs (−0.921, 0, 0.389) after the two rotations; 4.5 m long.
   // The rock moves with the rung (_snakeZ) and the log did not: on rung 3 the
-  // log's end was 1.14 m from the rock's centre — 0.66 m of it buried in a
-  // slab of 1.4 m radius — and about 28 % of spawns coiled the snake INSIDE
-  // the log. Slide it along −x until it clears the rock's base (r 1.6) by a
-  // log radius and a margin.
+  // log's end was buried in the slab and about 28 % of spawns coiled the snake
+  // INSIDE it. Slide it along −x until it clears the rock's base.
   const LOG_AX = { x: -0.921, z: 0.389 }, LOG_HALF = 2.25, LOG_R = 0.4;
   const logSeg = () => ({ ax: log.position.x - LOG_AX.x * LOG_HALF, az: log.position.z - LOG_AX.z * LOG_HALF,
                           bx: log.position.x + LOG_AX.x * LOG_HALF, bz: log.position.z + LOG_AX.z * LOG_HALF });
@@ -1143,150 +1414,213 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
     const k = Math.max(0, Math.min(1, ((px - sg.ax) * vx + (pz - sg.az) * vz) / (vx * vx + vz * vz)));
     return Math.hypot(px - (sg.ax + vx * k), pz - (sg.az + vz * k));
   };
-  { const need = 1.6 + LOG_R + 0.25, have = segDist(0, _snakeZ, logSeg()); if (have < need) log.position.x -= (need - have) / 0.92; }
-  scene.add(log); shellPieces.push(log);
+  { const need = 1.7 + LOG_R + 0.25, have = segDist(0, _snakeZ, logSeg()); if (have < need) log.position.x -= (need - have) / 0.92; }
+
+  // The lantern's stone: flat-topped, just behind the slab and off the path,
+  // where you can see it past the snake from the spawn point and up close.
+  const LAMP = { x: 1.35, z: _snakeZ - 1.95 };
+  // Bushes the snake has to go round come first; the rest frame the clearing.
+  const BUSHES = [[4.3, -0.7, -5], [-4.7, -0.6, -7], [4.1, -0.65, -1]];
+  const HEDGE = [[-6.4, 1.2, 1.15], [6.9, 2.6, 1.1], [-5.6, 5.4, 1.0], [5.2, 6.6, 1.2], [7.4, -8.4, 1.25], [-8.2, -10.5, 1.3], [8.8, -2.6, 1.0], [-9.4, -3.6, 1.2], [2.9, _snakeZ - 6.2, 0.95], [-3.4, _snakeZ - 7.6, 1.1]]
+    .filter(([x, z]) => Math.abs(x - pathX(z)) > 2 && segDist(x, z, logSeg()) > 1.4 && BUSHES.every(([bx, , bz]) => Math.hypot(x - bx, z - bz) > 1.8)).slice(0, LOW ? 6 : 10);
+  const OAK = { x: -8.2, z: _snakeZ - 5.4 };
 
   // Where set dressing may NOT go: the path, the basking rock, the log, the
-  // spawn point.
-  const freeSpot = (x, z, pad = 0) => Math.abs(x - pathX(z)) > 1.55 + pad
-    && Math.hypot(x, z - _snakeZ) > 2.0 + pad
-    && segDist(x, z, logSeg()) > 0.7 + pad
-    && Math.hypot(x, z - 4) > 1.2 + pad;
+  // lantern's stone, the spawn point.
+  const freeSpot = (x, z, pad = 0) => Math.abs(x - pathX(z)) > 1.5 + pad
+    && Math.hypot(x, z - _snakeZ) > 1.9 + pad
+    && segDist(x, z, logSeg()) > 0.6 + pad
+    && Math.hypot(x - LAMP.x, z - LAMP.z) > 0.55 + pad
+    && Math.hypot(x, z - 4) > 1.0 + pad;
+  // Turf comes right up to the stone and spills over the path's edge.
+  const turf = (x, z) => Math.abs(x - pathX(z)) > 0.98 + 0.34 * Math.random()
+    && !(rockLiftAt(x, z) > 0) && segDist(x, z, logSeg()) > 0.36 && Math.hypot(x - LAMP.x, z - LAMP.z) > 0.34;
 
-  // Scattered stones, half sunk in the turf (the dome's own ground is rock).
+  // Loose rocks half sunk in the turf, the lantern's stone, and broken plates
+  // leaning on the slab: one mesh.
   {
-    const nR = sceneQuality() === "low" ? 5 : 9;
-    for (let i = 0, tries = 0; i < nR && tries < 200; tries++) {
-      const ang = Math.random() * Math.PI * 2, rad = 4 + Math.random() * 13;
-      const x = Math.cos(ang) * rad, z = _snakeZ + 2 + Math.sin(ang) * rad;
-      if (!freeSpot(x, z, 0.8)) continue;
-      const g2 = new THREE.IcosahedronGeometry(1, 3);
-      const pos = g2.attributes.position, sd = Math.random() * 10;
-      for (let j = 0; j < pos.count; j++) { const vx = pos.getX(j), vy = pos.getY(j), vz = pos.getZ(j); const k = 1 + 0.22 * rnoise(vx * 1.3 + sd, vy * 1.3, vz * 1.3 - sd); pos.setXYZ(j, vx * k, vy * k, vz * k); }
-      g2.computeVertexNormals(); stoneColors(g2, sd);
-      const m = new THREE.Mesh(g2, stoneMat);
-      const w = 0.25 + Math.random() * 0.7;
-      m.scale.set(w * (0.8 + Math.random() * 0.5), w * (0.35 + Math.random() * 0.3), w * (0.8 + Math.random() * 0.5));
-      m.position.set(x, -1 + m.scale.y * 0.25, z); m.rotation.y = Math.random() * Math.PI;
-      m.castShadow = !IS_LOW_POWER; m.receiveShadow = true; m.userData.noCollide = true;
-      scene.add(m); shellPieces.push(m);
-      i++;
+    const geos = [], ico = (seed, amp) => {
+      const g2 = new THREE.IcosahedronGeometry(1, LOW ? 2 : 3), pos = g2.attributes.position;
+      for (let j = 0; j < pos.count; j++) { const vx = pos.getX(j), vy = pos.getY(j), vz = pos.getZ(j); const k = 1 + amp * rnoise(vx * 1.3 + seed, vy * 1.3, vz * 1.3 - seed) + amp * 0.35 * rnoise(vx * 3.1, vy * 3.1 + seed, vz * 3.1); pos.setXYZ(j, vx * k, vy * k, vz * k); }
+      return g2;
+    };
+    const rockAt = (x, z, w, h, d, ry, sink, flat) => {
+      const g2 = ico(Math.random() * 10, 0.22), pos = g2.attributes.position;
+      if (flat) for (let j = 0; j < pos.count; j++) if (pos.getY(j) > flat) pos.setY(j, flat + (pos.getY(j) - flat) * 0.05);
+      g2.scale(w, h, d); g2.rotateY(ry); g2.translate(0, h * sink, 0);
+      // Icosahedra share no vertices: weld the normals by where the points are.
+      g2.computeVertexNormals();
+      const nr = g2.attributes.normal, sum = new Map(), key = (j) => `${Math.round(pos.getX(j) * 2e3)},${Math.round(pos.getY(j) * 2e3)},${Math.round(pos.getZ(j) * 2e3)}`;
+      for (let j = 0; j < pos.count; j++) { const q = key(j), v = sum.get(q) || sum.set(q, new THREE.Vector3()).get(q); v.x += nr.getX(j); v.y += nr.getY(j); v.z += nr.getZ(j); }
+      for (let j = 0; j < pos.count; j++) { const v = sum.get(key(j)).normalize(); nr.setXYZ(j, v.x, v.y, v.z); }
+      stoneSkin(g2, 0.42, Math.random(), Math.random(), h * 0.5);
+      g2.translate(x, groundY(x, z), z); geos.push(g2);
+    };
+    const nR = LOW ? 6 : 12;
+    for (let i = 0, tries = 0; i < nR && tries < 300; tries++) {
+      const ang = Math.random() * Math.PI * 2, rad = 4 + Math.random() * 12, x = Math.cos(ang) * rad, z = _snakeZ + 2 + Math.sin(ang) * rad;
+      if (!freeSpot(x, z, 0.8) || BUSHES.some(([bx, , bz]) => Math.hypot(x - bx, z - bz) < 1.3)) continue;
+      const w = 0.22 + Math.random() * 0.66;
+      rockAt(x, z, w * _rand(0.8, 1.3), w * _rand(0.4, 0.7), w * _rand(0.8, 1.3), _rand(0, 3), 0.25); i++;
     }
+    for (let i = 0; i < (LOW ? 3 : 6); i++) {
+      const a = (i + 0.5 + _rand(-0.3, 0.3)) * Math.PI * 2 / (LOW ? 3 : 6), r = _rand(1.72, 2.0), x = Math.cos(a) * r, z = _snakeZ + Math.sin(a) * r;
+      if (Math.abs(x - pathX(z)) < 0.8) continue;
+      rockAt(x, z, _rand(0.14, 0.30), _rand(0.05, 0.09), _rand(0.12, 0.24), _rand(0, 3), 0.35);
+    }
+    const rocks = dress(new THREE.Mesh(mergeGeometries(geos), stoneMat));
+    geos.length = 0;
+    rockAt(LAMP.x, LAMP.z, 0.40, 0.46, 0.34, 0.5, 0.35, 0.42);
+    const plinth = new THREE.Mesh(geos[0], stoneMat); scene.add(plinth); shellPieces.push(plinth);   // solid: the one stone on your way
+    for (const o of [rocks, plinth]) { o.castShadow = !LOW; o.receiveShadow = true; }
+    plinth.geometry.computeBoundingBox(); LAMP.y = plinth.geometry.boundingBox.max.y - 0.012;
   }
 
-  // Bushes: clusters of alpha-cut leaf cards round a dark core (one draw call
-  // for every leaf), replacing four flat-shaded low-poly balls each.
-  const BUSHES = [[4.5, -0.7, -5], [-4.5, -0.6, -7], [3.0, -0.65, -1]];
+  // ---- Bushes and the oak ---- leafy sprigs over a dark heart. Their
+  // normals point out from the middle, so the whole crown takes the light as
+  // one round thing instead of as a hundred flat cards.
   {
-    const leafTex = makeLeafTexture();
-    const leafMat = new THREE.MeshStandardMaterial({ map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8, envMapIntensity: 0.3 });
-    const leafGeo = new THREE.PlaneGeometry(0.10, 0.19); leafGeo.translate(0, 0.09, 0);
-    const PER = sceneQuality() === "low" ? 90 : sceneQuality() === "medium" ? 180 : 260;
-    const leaves = new THREE.InstancedMesh(leafGeo, leafMat, BUSHES.length * PER);
-    const coreMat = new THREE.MeshStandardMaterial({ color: 0x2f4420, roughness: 1.0 });
-    const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _n = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _c = new THREE.Color();
-    let li = 0;
-    for (const [bx, by, bz] of BUSHES) {
-      const rx = 0.75 + Math.random() * 0.3, ry = 0.55 + Math.random() * 0.2, rz = 0.7 + Math.random() * 0.3;
-      const core = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), coreMat);
-      core.scale.set(rx * 0.78, ry * 0.8, rz * 0.78); core.position.set(bx, by + 0.05, bz);
-      core.castShadow = !IS_LOW_POWER; core.receiveShadow = true; core.userData.noCollide = true;
-      scene.add(core); shellPieces.push(core);
-      for (let k = 0; k < PER; k++) {
-        const u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2;
-        const up = Math.abs(u) * (Math.random() < 0.8 ? 1 : -0.3);       // mostly the upper shell
-        _n.set(Math.sqrt(1 - up * up) * Math.cos(th), up, Math.sqrt(1 - up * up) * Math.sin(th)).normalize();
-        const d = 0.84 + Math.random() * 0.22;
-        _p.set(bx + _n.x * rx * d, by + 0.05 + _n.y * ry * d, bz + _n.z * rz * d);
-        _q.setFromUnitVectors(_up, _n);
-        _q.multiply(new THREE.Quaternion().setFromAxisAngle(_up, Math.random() * Math.PI * 2));
-        const sc = 0.8 + Math.random() * 0.6;
-        _s.set(sc, sc, sc);
-        leaves.setMatrixAt(li, _m.compose(_p, _q, _s));
-        leaves.setColorAt(li, _c.setHSL(0.24 + Math.random() * 0.06, 0.35 + Math.random() * 0.2, 0.34 + Math.random() * 0.18));
-        li++;
-      }
-    }
-    leaves.instanceMatrix.needsUpdate = true; if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
-    leaves.computeBoundingSphere();
-    leaves.castShadow = !IS_LOW_POWER; leaves.receiveShadow = true; leaves.userData.noCollide = true;
-    scene.add(leaves); shellPieces.push(leaves);
+    const heart = [], cards = [];
+    const crown = (x, y, z, rx, ry, rz, n, size, blossom, shade = 1) => {
+      const h = new THREE.IcosahedronGeometry(1, 2), pos = h.attributes.position;
+      for (let j = 0; j < pos.count; j++) { const k = 1 + 0.18 * rnoise(pos.getX(j) * 2 + x, pos.getY(j) * 2, pos.getZ(j) * 2 + z); pos.setXYZ(j, pos.getX(j) * k * rx * 0.60, pos.getY(j) * k * ry * 0.60, pos.getZ(j) * k * rz * 0.60); }
+      h.computeVertexNormals(); h.deleteAttribute("uv"); h.translate(x, y, z); heart.push(h);
+      for (let k = 0; k < n; k++) cards.push([x, y, z, rx, ry, rz, size, blossom, shade]);
+    };
+    const per = tier(100, 70, 44);
+    BUSHES.forEach(([bx, by, bz], i) => { for (let k = 0; k < 3; k++) crown(bx + (k - 1) * _rand(0.28, 0.42), -1 + _rand(0.42, 0.58), bz + _rand(-0.28, 0.28), _rand(0.50, 0.66), _rand(0.46, 0.62), _rand(0.50, 0.64), per / 1.6 | 0, 0.46, i === 0 ? 0.55 : 0); });
+    HEDGE.forEach(([bx, bz, k0], i) => { for (let k = 0; k < 2; k++) crown(bx + (k ? 0.5 : -0.35) * k0, groundY(bx, bz) + 0.6 * k0 * _rand(0.8, 1.1), bz + _rand(-0.3, 0.3), 0.85 * k0, 0.75 * k0, 0.8 * k0, per / 1.5 | 0, 0.62, i % 3 === 1 ? 0.6 : 0); });
+    // The oak: trunk and limbs, crowns at their ends.
+    const ty = groundY(OAK.x, OAK.z), tube = (pts, r0, r1) => {
+      const g2 = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q))), 8, 1, LOW ? 7 : 10), pos = g2.attributes.position, ring = (LOW ? 7 : 10) + 1;
+      const cv = g2.parameters.path, q = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) { const u = Math.floor(i / ring) / 8, r = r0 + (r1 - r0) * u + 0.22 * r0 * Math.max(0, 0.25 - u) * 4; cv.getPointAt(u, q); pos.setXYZ(i, q.x + (pos.getX(i) - q.x) * r, q.y + (pos.getY(i) - q.y) * r, q.z + (pos.getZ(i) - q.z) * r); }
+      g2.computeVertexNormals(); return g2;
+    };
+    const limbs = [tube([[0, -0.2, 0], [0.12, 1.2, 0.05], [-0.05, 2.5, 0], [0.1, 3.7, 0.1]], 0.36, 0.2),
+      tube([[0.02, 1.9, 0], [0.9, 2.8, 0.4], [2.0, 3.3, 0.7]], 0.17, 0.07), tube([[-0.02, 2.2, 0], [-1.0, 3.0, 0.2], [-1.9, 3.6, -0.3]], 0.16, 0.07), tube([[0, 2.5, 0], [0.3, 3.2, -0.9], [0.5, 3.8, -1.6]], 0.13, 0.06)];
+    const trunk = dress(new THREE.Mesh(mergeGeometries(limbs).translate(OAK.x, ty, OAK.z), barkMat));
+    trunk.castShadow = !LOW; trunk.receiveShadow = true;
+    for (const [x, y, z, r] of [[0.1, 4.6, 0, 1.45], [1.9, 3.7, 0.6, 1.15], [-1.9, 4.0, -0.3, 1.2], [0.6, 4.1, -1.6, 1.15], [-0.4, 3.9, 1.3, 1.15], [1.1, 5.0, -0.5, 1.0], [-1.0, 5.1, 0.4, 1.05], [2.6, 3.2, 0.9, 0.7]])
+      crown(OAK.x + x, ty + y, OAK.z + z, r, r * 0.8, r, tier(74, 46, 24), 1.05, 0, 0.92);
+    const hearts = dress(new THREE.Mesh(mergeGeometries(heart), new THREE.MeshStandardMaterial({ color: 0x35471f, roughness: 1, envMapIntensity: 0.25 })));
+    hearts.castShadow = !LOW; hearts.receiveShadow = false;
+    const leafGeo = cardGeometry(1, 1, 1, -0.42), nrm = new THREE.Vector3(), q2 = new THREE.Quaternion(), nA = new Float32Array(cards.length * 3);
+    const sprigs = instances(leafGeo, plantMaterial(sprigTexture(), { cols: 2, cut: 0.4, roughness: 0.82 }), cards.length, (o, i) => {
+      const [x, y, z, rx, ry, rz, size, blossom, shade] = cards[i];
+      const v = 1 - 1.72 * Math.pow(Math.random(), 1.12), th = _rand(0, 6.283), h = Math.sqrt(1 - v * v); nrm.set(h * Math.cos(th), v, h * Math.sin(th));
+      const d = _rand(0.74, 0.98);
+      o.p.set(x + nrm.x * rx * d, y + nrm.y * ry * d, z + nrm.z * rz * d);
+      nA.set([nrm.x, nrm.y * 0.8 + 0.45, nrm.z], i * 3);
+      // The sprig grows outward and up, its face turned part-way to the sun.
+      o.q.setFromUnitVectors(_up, q2.identity() && nrm.multiplyScalar(0.8).add(_snV0.set(_rand(-0.4, 0.4), 0.55, _rand(-0.4, 0.4))).normalize());
+      o.q.multiply(q2.setFromAxisAngle(_up, _rand(0, 6.283)));
+      const sc = size * _rand(0.8, 1.25); o.s.set(sc, sc, sc);
+      const low = (0.66 + 0.34 * _spSS(-0.6, 0.6, v)) * shade * _rand(0.9, 1.1);
+      o.c.setRGB(low * _rand(0.95, 1.12), low, low * _rand(0.82, 0.98)); o.col = Math.random() < blossom ? 1 : 0;
+    }, { cols: 2 });
+    // Outward normals, per card (the instance's own turn must not touch them).
+    leafGeo.setAttribute("aN", new THREE.InstancedBufferAttribute(nA, 3));
+    const obc = sprigs.material.onBeforeCompile;
+    sprigs.material.onBeforeCompile = (sh) => { obc(sh); sh.vertexShader = "attribute vec3 aN;\n" + sh.vertexShader.replace("#include <defaultnormal_vertex>", "vec3 transformedNormal = normalMatrix * normalize(aN);"); };
+    sprigs.material.customProgramCacheKey = () => "sprig";
+    sprigs.castShadow = !LOW; dress(sprigs);
   }
 
-  // Grass: instanced tufts of alpha-cut blades (two crossed cards each), in
-  // one draw call, swaying in a vertex-shader breeze. Normals point up, so a
-  // tuft is lit like the turf it grows from instead of like a flat sign.
+  // ---- The ground ---- one mesh: turf, and a worn earth path whose edge is
+  // eaten into by the grass (both textures decide where one gives way to the
+  // other), with the damp shade that sits under everything standing on it.
+  {
+    const FLOOR_W = 84, NG = LOW ? 48 : 72;
+    const grassMaps = makeGrassMaps(), earthMaps = makeEarthMaps();
+    for (const m of [grassMaps, earthMaps]) for (const k in m) if (m[k]) m[k].repeat.set(FLOOR_W / 3.4, FLOOR_W / 3.4);
+    const floorGeo = new THREE.PlaneGeometry(FLOOR_W, FLOOR_W, NG, NG).rotateX(-Math.PI / 2);
+    { const pos = floorGeo.attributes.position; for (let i = 0; i < pos.count; i++) pos.setY(i, groundY(pos.getX(i), pos.getZ(i))); floorGeo.computeVertexNormals(); }
+    // Contact shade, painted from above over the 26 m that matter.
+    const SH = 26, C0 = { x: 0, z: -3 }, px = LOW ? 256 : 512;
+    const shade = new THREE.CanvasTexture(_canvas(px, px, (g) => {
+      g.fillStyle = "#000"; g.fillRect(0, 0, px, px);
+      const k = px / SH, blob = (x, z, r, a, hard = 0.4) => { const cx = (x - C0.x + SH / 2) * k, cz = (z - C0.z + SH / 2) * k, q = g.createRadialGradient(cx, cz, r * k * hard, cx, cz, r * k); q.addColorStop(0, `rgba(255,0,0,${a})`); q.addColorStop(1, "rgba(255,0,0,0)"); g.fillStyle = q; g.beginPath(); g.arc(cx, cz, r * k, 0, 6.29); g.fill(); };
+      blob(0, _snakeZ, 2.15, 0.85, 0.66);
+      const sg = logSeg(); for (let i = 0; i <= 16; i++) blob(sg.ax + (sg.bx - sg.ax) * i / 16, sg.az + (sg.bz - sg.az) * i / 16, 0.72, 0.34, 0.2);
+      for (const [x, , z] of BUSHES) blob(x, z, 1.35, 0.8, 0.3);
+      for (const [x, z, r] of HEDGE) blob(x, z, 1.7 * r, 0.8, 0.3);
+      blob(LAMP.x, LAMP.z, 0.62, 0.8, 0.45); blob(OAK.x, OAK.z, 4.2, 0.5, 0.1);
+      // Trodden, darker earth where feet stop at the rock (blue channel: bare).
+      g.globalCompositeOperation = "lighter";
+      const bare = (x, z, r, a) => { const cx = (x - C0.x + SH / 2) * k, cz = (z - C0.z + SH / 2) * k, q = g.createRadialGradient(cx, cz, 0, cx, cz, r * k); q.addColorStop(0, `rgba(0,0,255,${a})`); q.addColorStop(1, "rgba(0,0,255,0)"); g.fillStyle = q; g.fillRect(cx - r * k, cz - r * k, r * 2 * k, r * 2 * k); };
+      bare(0, _snakeZ, 2.5, 0.75); bare(LAMP.x, LAMP.z, 0.9, 0.5);
+    }));
+    const mat = new THREE.MeshStandardMaterial({ map: grassMaps.albedo, normalMap: LOW ? null : earthMaps.normal, roughness: 0.96, envMapIntensity: 0.3 });
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uEarth = { value: earthMaps.albedo }; sh.uniforms.uShade = { value: shade };
+      sh.vertexShader = "varying vec3 vWp;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      sh.fragmentShader = "varying vec3 vWp;\nuniform sampler2D uEarth;\nuniform sampler2D uShade;\n" + sh.fragmentShader
+        .replace("#include <map_fragment>", `
+        vec3 gA = texture2D(map, vMapUv).rgb, gB = texture2D(map, vMapUv.yx * 0.23 + 0.37).rgb, eA = texture2D(uEarth, vMapUv * 1.9).rgb, eB = texture2D(uEarth, vMapUv.yx * 0.31).rgb, eC = texture2D(uEarth, vMapUv * 6.3 + 0.21).rgb;
+        vec4 shd = texture2D(uShade, vec2((vWp.x - ${C0.x.toFixed(1)}) / ${SH.toFixed(1)} + 0.5, 0.5 - (vWp.z - ${C0.z.toFixed(1)}) / ${SH.toFixed(1)}));
+        float px = vWp.x - 0.7 * sin(-vWp.z * 0.28), macro = sin(vWp.x * 0.42 + 1.3) * cos(vWp.z * 0.35 - 0.4) * 0.5 + sin(vWp.x * 0.13 - vWp.z * 0.17) * 0.5;
+        float ragged = (gB.g - 0.165) * 2.6 + (gA.g - 0.165) * 1.1 + 0.10 * sin(vWp.z * 2.3) + 0.07 * sin(vWp.z * 5.1 + 1.0);
+        float bareK = max(1.0 - smoothstep(0.86, 1.36, abs(px) + ragged * 0.9), smoothstep(0.24, 0.62, shd.b - ragged * 0.5));
+        vec3 turf = mix(gA, gB, 0.42) * mix(vec3(0.90, 0.74, 0.66), vec3(1.42, 0.92, 0.92), smoothstep(-0.7, 0.8, macro));
+        vec3 soil = mix(eA, eB, 0.4) * vec3(1.10, 1.10, 1.08) * (0.92 + 0.16 * smoothstep(0.5, 0.0, abs(px))) * (0.62 + 0.38 * eC.g / 0.16);
+        diffuseColor.rgb *= mix(turf, soil, bareK) * (1.0 - 0.62 * shd.r);`);
+    };
+    mat.customProgramCacheKey = () => "snakeGround";
+    if (mat.normalMap) mat.normalScale.set(0.28, 0.28);
+    const floor = dress(new THREE.Mesh(floorGeo, mat)); floor.receiveShadow = true;
+    shellPieces.push({ material: { map: earthMaps.albedo, shade, rough: earthMaps.roughness, gr: grassMaps.roughness, gn: grassMaps.normal } });
+  }
+
+  // ---- What grows ----
   const grassWind = { value: 0 };
   {
-    const c = document.createElement("canvas"); c.width = 128; c.height = 256;
-    const g = c.getContext("2d");
-    for (let i = 0; i < 34; i++) {
-      const x0 = 14 + Math.random() * 100, tipY = 20 + Math.random() * 150, lean = (Math.random() - 0.5) * 60, w = 3 + Math.random() * 5;
-      const dry = Math.random() < 0.22;
-      const grad = g.createLinearGradient(0, 256, 0, tipY);
-      grad.addColorStop(0, dry ? "#5a5230" : "#34471d");
-      grad.addColorStop(0.55, dry ? "#8f8248" : "#5d7a2f");
-      grad.addColorStop(1, dry ? "#c2b27a" : "#9fb55a");
-      g.fillStyle = grad;
-      g.beginPath(); g.moveTo(x0 - w / 2, 256);
-      g.quadraticCurveTo(x0 + lean * 0.3, (256 + tipY) / 2, x0 + lean, tipY);
-      g.quadraticCurveTo(x0 + lean * 0.3 + w * 0.2, (256 + tipY) / 2, x0 + w / 2, 256);
-      g.closePath(); g.fill();
-    }
-    const tuftTex = new THREE.CanvasTexture(c); tuftTex.colorSpace = THREE.SRGBColorSpace;
-    // Two crossed 0.5 m cards, base on the ground.
-    const P = [], N = [], U = [], I = [];
-    for (let q = 0; q < 2; q++) {
-      const ca = Math.cos(q * Math.PI / 2), sa = Math.sin(q * Math.PI / 2), b0 = P.length / 3;
-      for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
-        const lx = (u - 0.5) * 0.5; P.push(lx * ca, v * 0.5, lx * sa); N.push(0, 1, 0); U.push(u, v);
-      }
-      I.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
-    }
-    const tuftGeo = new THREE.BufferGeometry();
-    tuftGeo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
-    tuftGeo.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
-    tuftGeo.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
-    tuftGeo.setIndex(I);
-    const tuftMat = new THREE.MeshStandardMaterial({ map: tuftTex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.95, envMapIntensity: 0.3 });
-    tuftMat.onBeforeCompile = (sh) => {
-      // DoubleSide flips the normal on back faces — with up-pointing normals
-      // that lit half of every tuft from underneath, i.e. black.
-      sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>",
-        THREE.ShaderChunk.normal_fragment_begin.replace("normal *= faceDirection;", ""));
-      sh.uniforms.uWind = grassWind;
-      sh.vertexShader = "uniform float uWind;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
-        #ifdef USE_INSTANCING
-          float wph = instanceMatrix[3].x * 0.9 + instanceMatrix[3].z * 0.6;
-        #else
-          float wph = 0.0;
-        #endif
-        float wb = (sin(uWind * 1.7 + wph) * 0.6 + sin(uWind * 2.9 + wph * 1.7) * 0.25) * (1.0 + 0.5 * sin(uWind * 0.43));
-        transformed.x += wb * 0.07 * uv.y * uv.y;
-        transformed.z += wb * 0.04 * uv.y * uv.y;`);
-    };
-    const NT = sceneQuality() === "high" ? 1400 : sceneQuality() === "medium" ? 800 : 320;
-    const tufts = new THREE.InstancedMesh(tuftGeo, tuftMat, NT);
-    const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _c = new THREE.Color();
-    let placed = 0;
-    for (let tries = 0; placed < NT && tries < NT * 6; tries++) {
-      // Denser near the action, thinning out toward the haze.
-      const rad = 1.0 + Math.pow(Math.random(), 1.6) * 20, ang = Math.random() * Math.PI * 2;
-      const x = Math.cos(ang) * rad, z = _snakeZ + 3 + Math.sin(ang) * rad;
-      if (!freeSpot(x, z, -0.15)) continue;
-      _p.set(x, -1.0, z);
-      _q.setFromAxisAngle(_up, Math.random() * Math.PI);
-      const hgt = 0.55 + Math.random() * 0.75, wid = 0.7 + Math.random() * 0.6;
-      _s.set(wid, hgt, wid);
-      tufts.setMatrixAt(placed, _m.compose(_p, _q, _s));
-      tufts.setColorAt(placed, _c.setRGB(0.85 + Math.random() * 0.25, 0.88 + Math.random() * 0.2, 0.8 + Math.random() * 0.15));
-      placed++;
-    }
-    tufts.count = placed;
-    tufts.instanceMatrix.needsUpdate = true; if (tufts.instanceColor) tufts.instanceColor.needsUpdate = true;
-    tufts.computeBoundingSphere();
-    tufts.receiveShadow = true; tufts.castShadow = false; tufts.userData.noCollide = true; tufts.userData.noPick = true;
-    scene.add(tufts); shellPieces.push(tufts);
+    // Blades: thick near the path and the rock, where you stand and look down.
+    const near = instances(bladeClump(LOW ? 20 : 30, LOW ? 2 : 3, 0.27), plantMaterial(null, { wind: grassWind, sway: 0.05, vertexColors: true }), tier(1500, 900, 520), (o, k) => {
+      let x, z;
+      if (k < tier(190, 130, 80)) { const a = _rand(0, 6.283), r = _rand(1.5, 2.3); x = Math.cos(a) * r; z = _snakeZ + Math.sin(a) * r; }               // round the slab
+      else if (k % 3 === 0) { z = _rand(_snakeZ - 7, 5.5); x = pathX(z) + (Math.random() < 0.5 ? -1 : 1) * _rand(0.98, 1.7); }                         // the path's edge
+      else { const r = 7.5 * Math.sqrt(Math.random()); const a = _rand(0, 6.283); x = Math.cos(a) * r * 1.15; z = (_snakeZ + 3) / 2 - 0.5 + Math.sin(a) * r * 1.1; }
+      if (!turf(x, z)) return false;
+      o.p.set(x, groundY(x, z) - 0.01, z); o.q.setFromAxisAngle(_up, _rand(0, 6.283));
+      const s = _rand(0.75, 1.3); o.s.set(s, s * _rand(0.75, 1.25), s);
+      const t = _rand(0.9, 1.15); o.c.setRGB(t * _rand(0.95, 1.18), t, t * _rand(0.8, 1));
+    });
+    dress(near);
+    // Taller seeding grass and flowers, thinning into the distance.
+    const far = tier(1500, 850, 420), blooms = tier(230, 150, 80);
+    const plants = instances(cardGeometry(0.62, 0.62, 2), plantMaterial(plantTexture(), { cols: PLANTS, wind: grassWind }), far + blooms, (o, k) => {
+      const bloom = k < blooms;
+      let x, z;
+      if (bloom) { const patch = k % 9, a = patch * 2.399 + 0.6, r = 2.6 + (patch % 4) * 1.5; x = Math.cos(a) * r + _rand(-0.8, 0.8); z = _snakeZ * 0.5 + 0.6 + Math.sin(a) * r * 1.3 + _rand(-0.8, 0.8); o.col = 1 + patch % 3; }
+      else { const r = 2.0 + Math.pow(Math.random(), 1.2) * 22, a = _rand(0, 6.283); x = Math.cos(a) * r; z = _snakeZ * 0.5 + Math.sin(a) * r; o.col = 0; }
+      if (!turf(x, z) || (bloom && !freeSpot(x, z, -0.1))) return false;
+      const d = Math.hypot(x, z), s = (bloom ? _rand(0.55, 0.85) : _rand(0.6, 1.15)) * (1 + 0.02 * d);
+      o.p.set(x, groundY(x, z) - 0.02, z); o.q.setFromAxisAngle(_up, _rand(0, 3.14)); o.s.set(s, s, s);
+      const t = _rand(0.92, 1.15); o.c.setRGB(t, t, t * 0.96);
+    }, { cols: PLANTS });
+    dress(plants);
+    // Pebbles kicked to the sides of the path and gathered at the slab's foot.
+    const peb = new THREE.IcosahedronGeometry(1, 1); { const pos = peb.attributes.position, nr = peb.attributes.normal; for (let j = 0; j < pos.count; j++) nr.setXYZ(j, pos.getX(j), pos.getY(j), pos.getZ(j)); }
+    const pebbles = instances(peb, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, envMapIntensity: 0.3 }), tier(260, 170, 90), (o, k) => {
+      let x, z;
+      if (k % 3 === 0) { const a = _rand(0, 6.283), r = _rand(1.5, 2.05); x = Math.cos(a) * r; z = _snakeZ + Math.sin(a) * r; if (rockLiftAt(x, z) > 0) return false; }
+      else { z = _rand(_snakeZ - 6, 5); x = pathX(z) + (Math.random() < 0.5 ? -1 : 1) * _rand(0.35, 1.15); if (Math.hypot(x, z - _snakeZ) < 1.75) return false; }
+      const s = 0.010 + 0.026 * Math.pow(Math.random(), 2.4);
+      o.p.set(x, -1 + s * 0.2, z); o.q.setFromAxisAngle(_up, _rand(0, 6.283)); o.s.set(s * _rand(0.9, 1.5), s * _rand(0.5, 0.8), s);
+      const t = _rand(0.10, 0.26); o.c.setRGB(t * 1.08, t, t * 0.84);
+    });
+    dress(pebbles);
+    // Trees on the rises: copses with sky between them, open where the path goes.
+    const trees = instances(cardGeometry(1, 1, 1, -0.03), plantMaterial(treeTexture(), { cols: 3, cut: 0.45, roughness: 1, envMapIntensity: 0.15 }), tier(130, 110, 80), (o, k) => {
+      const copse = k % 11, near2 = k % 5 === 0, a = copse * 0.5712 + 0.24 + _rand(-0.17, 0.17), r = near2 ? _rand(17, 24) : _rand(26, 36);
+      const x = Math.cos(a) * r, z = -3 + Math.sin(a) * r;
+      if (Math.abs(x - pathX(z)) < (near2 ? 4 : 1.6) || Math.hypot(x - OAK.x, z - OAK.z) < 5) return false;
+      const h = (near2 ? _rand(4.2, 6.6) : _rand(3.6, 6.2)); o.col = Math.random() < 0.18 ? 1 : Math.random() < 0.5 ? 0 : 2;
+      o.p.set(x, groundY(x, z) - 0.1, z); o.q.setFromAxisAngle(_up, Math.atan2(-x, -3 - z)); o.s.set(h * (Math.random() < 0.5 ? 1 : 0.92), o.col === 2 ? h * 0.8 : h, h);
+      const t = _rand(1.25, 1.65); o.c.setRGB(t * _rand(0.98, 1.12), t, t * 0.86);
+    }, { cols: 3 });
+    trees.receiveShadow = false; trees.frustumCulled = false; dress(trees);
   }
 
   // (The clearing's breeze, insects and birds come from the realm's palette —
@@ -1317,135 +1651,6 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
   snake.userData.onReady = () => {
     try {
       const pp = snake.userData.parts;
-      // Scale-material pass — pull the flat cartoon colours toward a realistic
-      // scaled serpent (dark olive/brown, low sheen, a fine scale normal),
-      // taming the loud purple/yellow/red accents; keep teeth + a dark-red
-      // mouth readable.
-      try {
-        // Only built when it will actually be applied (non-low tier, per the
-        // guard below) — skip the 256×256 Sobel height→normal pass on low power.
-        const scaleNrm = sceneQuality() === "low" ? null : ((typeof makeScaleNormal === "function") ? makeScaleNormal() : (makeFurMaps().normal));
-        pp.model.traverse(o => {
-          if (!o.isMesh || !o.material) return;
-          if (o.geometry && typeof ensureBoxUV === "function") { try { ensureBoxUV(o.geometry, pp.span || 0.6); } catch {} }
-          const mats = Array.isArray(o.material) ? o.material : [o.material];
-          mats.forEach(m => {
-            if (!m || !m.color) return;
-            const name = (m.name || "").toLowerCase();
-            const isTeeth = name.includes("teeth") || name.includes("tooth");
-            const isMouth = name === "red" || (name.includes("red") && !name.includes("dark"));
-            if (isTeeth) { m.color.setHex(0xe8e2d0); m.roughness = 0.55; m.envMapIntensity = 0.4; m.needsUpdate = true; return; }
-            if (isMouth) { m.color.lerp(new THREE.Color(0x7a1410), 0.4); m.roughness = 0.42; m.envMapIntensity = 0.55; m.needsUpdate = true; return; }
-            const hsl = {}; m.color.getHSL(hsl);
-            hsl.s *= 0.35; hsl.l *= 0.62;
-            hsl.h = hsl.h + (0.16 - hsl.h) * 0.55;   // pull toward olive
-            m.color.setHSL(hsl.h, hsl.s, hsl.l);
-            if (name.includes("purple") || name.includes("yellow")) m.color.lerp(new THREE.Color(0x4a4326), 0.5);
-            m.metalness = 0; m.roughness = 0.5; m.envMapIntensity = 0.4;
-            if (scaleNrm && sceneQuality() !== "low") { const n = scaleNrm.clone(); n.repeat.set(6, 18); n.needsUpdate = true; m.normalMap = n; if (m.normalScale) m.normalScale.set(0.5, 0.5); }
-            m.needsUpdate = true;
-          });
-        });
-      } catch (e) { console.warn("[snakes] scale material:", e); }
-      // Grass-snake markings, painted from the rig itself: olive back, dark
-      // bars down the flanks, the pale-yellow collar with its black band
-      // behind the head, a cream belly — what makes a grass snake readable at
-      // ten metres. The pack's skin is ONE mesh ("DarkGreen"); "Yellow" is the
-      // big cartoon eyes and "Purple" the tongue, so those get their own
-      // treatment. "How far along the body" is the skin weights over the bone
-      // chain; the belly is whichever side of the bind-pose skin faces the
-      // way the resting tail's underside does.
-      try {
-        const ORDER = { Mouth: 0, LowerMouth: 0, Tongue1: 0, Tongue2: 0, Tongue3: 0, Head: 0.5, Neck: 1.5, Chest: 2.6, Body: 3.8, Tail: 5.0, Tail1: 6.0, Tail2: 7.0, Tail3: 8.0 };
-        const coat = coatFor("snake", SNAKE_COATS);
-        const back = new THREE.Color().setHSL(0.17 + ((coat ? coat.h : 0.2) - 0.17) * 0.35, 0.30, 0.30);
-        const barC = new THREE.Color(0x1e1c12), collarC = new THREE.Color(0xe0c65e), neckBand = new THREE.Color(0x15130d), bellyC = new THREE.Color(0xcfc6a0);
-        const _n = new THREE.Vector3(), _c2 = new THREE.Color(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
-        let skin = null;
-        pp.model.traverse(o => { if (o.isSkinnedMesh && o.material && o.material.name === "DarkGreen") skin = o; });
-        pp.model.traverse(o => {
-          if (!o.isMesh || !o.material) return;
-          const nm = o.material.name;
-          if (nm === "Yellow") {
-            o.material.color.setHex(0x17110a); o.material.roughness = 0.3; o.material.envMapIntensity = 0.55; o.material.needsUpdate = true;
-            // The pack's eyes are two big cartoon balls on top of the head (a
-            // frog's, lying down). A grass snake's are small beads: shrink
-            // each about its own centre (the two sit apart along the mesh's
-            // longest axis).
-            try {
-              const g = o.geometry, pa = g.attributes.position;
-              if (!g.boundingBox) g.computeBoundingBox();
-              const bs = g.boundingBox.getSize(new THREE.Vector3()), bc = g.boundingBox.getCenter(new THREE.Vector3());
-              const ax = bs.x >= bs.y && bs.x >= bs.z ? "x" : bs.y >= bs.z ? "y" : "z";
-              const cen = [new THREE.Vector3(), new THREE.Vector3()], cnt = [0, 0], e = new THREE.Vector3();
-              for (let i = 0; i < pa.count; i++) { e.fromBufferAttribute(pa, i); const k = e[ax] >= bc[ax] ? 1 : 0; cen[k].add(e); cnt[k]++; }
-              if (cnt[0] && cnt[1]) {
-                cen[0].divideScalar(cnt[0]); cen[1].divideScalar(cnt[1]);
-                for (let i = 0; i < pa.count; i++) { e.fromBufferAttribute(pa, i); const c = cen[e[ax] >= bc[ax] ? 1 : 0]; e.sub(c).multiplyScalar(0.6).add(c); pa.setXYZ(i, e.x, e.y, e.z); }
-                pa.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere();
-              }
-            } catch {}
-          }
-          if (nm === "Purple") { o.material.color.setHex(0x2b1d22); o.material.roughness = 0.35; o.material.needsUpdate = true; }
-          if (nm === "LightGreen") { o.material.color.copy(bellyC); o.material.needsUpdate = true; }
-        });
-        if (skin) {
-          smoothCreaseNormals(skin.geometry, Math.cos(Math.PI * 0.44));
-          const g = skin.geometry, pos = g.attributes.position, nor = g.attributes.normal, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
-          const bones = skin.skeleton.bones, ord = bones.map(b => ORDER[b.name] ?? 4);
-          // Belly direction in bind-mesh space, from a tail bone lying on the ground.
-          let bellyDir = null;
-          try {
-            if (pp.play) pp.play("Idle", 0); if (pp.mixer) pp.mixer.update(0.016); pp.model.updateMatrixWorld(true);
-            const tb = bones.find(b => b.name === "Tail2") || bones.find(b => b.name === "Tail1");
-            const ti = bones.indexOf(tb);
-            if (tb && ti >= 0) {
-              tb.getWorldQuaternion(_q);
-              let best = null, bestY = 1;
-              for (const ax of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]) { _v.set(...ax).applyQuaternion(_q); if (_v.y < bestY) { bestY = _v.y; best = ax; } }
-              const bindM = skin.skeleton.boneInverses[ti].clone().invert();
-              bindM.decompose(_v, _q, _s);
-              const bindQ = new THREE.Quaternion(); new THREE.Matrix4().copy(skin.bindMatrix).decompose(_v, bindQ, _s);
-              bellyDir = new THREE.Vector3(...best).applyQuaternion(_q).applyQuaternion(bindQ.invert()).normalize();   // into geometry space
-            }
-          } catch {}
-          const col = new Float32Array(pos.count * 3);
-          let bellyN = 0;
-          const bellyOf = new Float32Array(pos.count);
-          for (let i = 0; i < pos.count; i++) {
-            _n.fromBufferAttribute(nor, i);
-            bellyOf[i] = bellyDir ? Math.max(0, Math.min(1, (_n.dot(bellyDir) - 0.25) / 0.45)) : 0;
-            if (bellyOf[i] > 0.5) bellyN++;
-          }
-          // A belly that covers most of the skin (or none of it) means the
-          // bind pose isn't lying straight — drop it rather than paint nonsense.
-          const useBelly = bellyN > pos.count * 0.06 && bellyN < pos.count * 0.42;
-          for (let i = 0; i < pos.count; i++) {
-            let along = 0, wsum = 0;
-            for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); along += w * ord[si.getComponent(i, k)]; wsum += w; }
-            along /= wsum || 1;
-            const bel = useBelly ? bellyOf[i] : 0;
-            _c2.copy(back);
-            if (along > 0.9 && along < 1.45) _c2.lerp(collarC, 0.85);
-            else if (along >= 1.45 && along < 1.85) _c2.lerp(neckBand, 0.9);
-            else if (along >= 1.85) {
-              _n.fromBufferAttribute(nor, i);
-              const f = ((along * 1.7 + (_n.x >= 0 ? 0 : 0.37)) % 1 + 1) % 1;
-              if (f < 0.3) _c2.lerp(barC, 0.55);
-            }
-            if (along < 0.7) _c2.multiplyScalar(0.85);
-            _c2.lerp(bellyC, bel * 0.9);
-            col[i * 3] = _c2.r; col[i * 3 + 1] = _c2.g; col[i * 3 + 2] = _c2.b;
-          }
-          g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-          // Matte, with a faint sheen: at 0.46 the faceted skin mirrored the
-          // sky in flat panes (the "glassy tube" from across the clearing)
-          // and the olive back and its bars were lost under it.
-          skin.material.color.setRGB(1, 1, 1); skin.material.vertexColors = true; skin.material.roughness = 0.68; skin.material.envMapIntensity = 0.22;
-          if (skin.material.normalScale) skin.material.normalScale.set(0.3, 0.3);
-          skin.material.needsUpdate = true;
-        }
-      } catch (e) { console.warn("[snakes] markings:", e); }
       pp.play("Idle");
       headAnchor.position.set(0, pp.height * 0.78, pp.span * 0.18);
       // "Head" for every look-at, hand-sniff anchor, strike clamp and threat
@@ -1649,7 +1854,17 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
     { id: "handWatch",  icon: "✋", verb: "extend", text: window.t("dc.sn.gHand", "Hold your hand out while it rears and watches you") },
     { id: "slowHeld",   icon: "🐢", text: window.t("dc.sn.gSlow", "Stay close — slowly, so it settles") },
   ][snRung];
+  // Offered once the hold is met: one step further, never the rung's own star.
+  const snDare = [
+    { id: "flicks3",   icon: "👅", need: 3, text: window.t("dare.sn.flicks", "Move in close and spot 3 tongue flicks") },
+    { id: "leafTaste", icon: "🍃", verb: "leaf",   text: window.t("dare.sn.leaf", "Drop a leaf and let it come to taste it") },
+    { id: "handSmell", icon: "✋", verb: "extend", text: window.t("dare.sn.hand", "Hold out a hand and let it smell you") },
+    { id: "stillNear", icon: "🧘", verb: "still",  text: window.t("dare.sn.still", "Go close, hold still and see what it does") },
+    { id: "handSmell", icon: "✋", verb: "extend", text: window.t("dare.sn.hand5", "Offer the snake that hissed an open hand") },
+  ][snRung];
+  const leafTasted = () => { if (snDare.id === "leafTaste") snCoach.dareDone?.(); };
   const snCoach = makeCreatureCoach({
+    dare: snDare,
     kit: creatureKit("snakes"),
     stage: document.getElementById("stage"),
     levelIdx, intensity, dogName: window.t("coach.sn.name", "the snake"), title: window.t("creature.snake", "Grass snake"),
@@ -1678,7 +1893,7 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
   function snPulse(strength, kind) { snCoach.pulse(strength, kind, snLastDist); }
   let snToward = 0, snPrevSX = null, snPrevSZ = 0, snPlayerSpeed = 0, snPrevPX = null, snPrevPZ = 0;
   let snRushed = false, snBackedOff = 0;   // rung 5: a rush voids "slowly" until you back off
-  let snStillMoveT = 0, snCrossT = 0, snRearT = 0, snSlowT = 0, snFreeInvited = false, snCrossNear = false, snTonguePrev = -1, snBaskT = 0, snGlideT = 0;
+  let snStillMoveT = 0, snCrossT = 0, snRearT = 0, snSlowT = 0, snDareT = 0, snDareN = 0, snDareTongue = -1, snCrossNear = false, snTonguePrev = -1, snBaskT = 0, snGlideT = 0;
   const _snV = new THREE.Vector3();
 
   function snakeClampToBounds(p) {
@@ -1894,7 +2109,7 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
           if (snakeCtl._leafErrand && snakeCtl.ctrl) {
             snakeCtl.ctrl.requestTongueFlick(true);
             sceneTimers.push(setTimeout(() => { try { snakeCtl.ctrl.requestTongueFlick(true); } catch {} }, 800));
-            snCoach.note("leafTaste");
+            snCoach.note("leafTaste"); leafTasted();
           }
           snakeCtl._leafErrand = false;
           snakeEnter("bask", controls);
@@ -2291,28 +2506,57 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
       if (window.PhobiaVoice) window.PhobiaVoice.speak(window.t("sc.n.leaf", "A leaf. The snake watches. Movement, not threat."));
     };
   }
-  // Falling leaf — when one lands the snake briefly turns to track it
-  let leaf = null;
+  // A dropped leaf: tossed underhand toward the snake (or ahead of you if it
+  // is out of view), it rocks down through the air and lies where it lands.
+  // `leaf` is the one the snake still cares about; the last few stay on the
+  // ground, so nothing vanishes while you look at it.
+  const LEAF_TOSS = 0.45;
+  let leaf = null, leafGeo = null, leafMat = null; const leaves = [];
+  const _lfA = new THREE.Vector3(), _lfE = new THREE.Euler();
   function dropLeaf() {
-    if (leaf) { scene.remove(leaf); leaf.geometry.dispose(); leaf.material.dispose(); leaf = null; }
-    leaf = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.2, 0.3),
-      new THREE.MeshStandardMaterial({ color: 0x6e8a3a, roughness: 1.0, side: THREE.DoubleSide })
-    );
-    // Drop in front of the player (positive z is toward player)
     const c = snakesControls;
-    if (c) {
-      const ahead = 1.5;
-      leaf.position.set(
-        c.position.x - Math.sin(c.yaw) * ahead,
-        2,
-        c.position.z - Math.cos(c.yaw) * ahead
-      );
-    } else {
-      leaf.position.set(0, 2, -2);
+    if (!c || (leaf && !leaf.userData.settled)) return;
+    if (!leafGeo) {
+      // 13 cm with its stalk, cupped along the midrib and curling at the tip.
+      leafGeo = new THREE.PlaneGeometry(0.094, 0.126, 4, 6).rotateX(-Math.PI / 2);
+      const pos = leafGeo.attributes.position;
+      for (let i = 0; i < pos.count; i++) { const x = pos.getX(i) / 0.047, z = pos.getZ(i) / 0.063; pos.setY(i, 0.013 * x * x + 0.012 * Math.max(0, -z) ** 2 + 0.003 * Math.sin(x * 3 + z * 2)); }
+      leafGeo.computeVertexNormals();
+      leafMat = new THREE.MeshStandardMaterial({ map: fallenLeafTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.75, envMapIntensity: 0.35 });
     }
-    leaf.userData = { vy: -0.5, vx: (Math.random() - 0.5) * 0.4, vz: (Math.random() - 0.5) * 0.4, spin: Math.random() * 6, settled: false };
-    scene.add(leaf);
+    if (leaves.length > 3) scene.remove(leaves.shift());
+    const p = c.position, sx = snake.position.x - p.x, sz = snake.position.z - p.z, d = Math.hypot(sx, sz) || 1;
+    const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), seen = (sx * fx + sz * fz) / d > 0.6;
+    const far = seen ? Math.max(0.7, Math.min(2.8, d - 0.7)) : 2.2, ux = seen ? sx / d : fx, uz = seen ? sz / d : fz;
+    const tx = p.x + ux * far + _rand(-0.12, 0.12), tz = p.z + uz * far + _rand(-0.12, 0.12);
+    leaf = new THREE.Mesh(leafGeo, leafMat);
+    leaf.userData = { noCollide: true, noPick: true, ssaoSkip: true, settled: false, t: -LEAF_TOSS, from: null, to: new THREE.Vector3(tx, groundY(tx, tz) + rockLiftAt(tx, tz) + 0.006, tz), side: [-uz, ux], spin: _rand(-1.6, 1.6), yaw: _rand(0, 6.283) };
+    leaf.castShadow = true; leaf.visible = false;
+    leaves.push(leaf); scene.add(leaf);
+    const hh = active && active.hands;
+    if (hh && hh.playToss && c.cameraMode !== "tp") hh.playToss(LEAF_TOSS * 1.6);
+  }
+  function updateLeaf(dt, camera) {
+    const u = leaf.userData; u.t += dt;
+    if (u.settled) { if (u.t > u.fall + 7) leaf = null; return false; }
+    if (u.t < 0) return false;
+    if (!u.from) {
+      // It leaves the hand that tossed it (an arm's reach ahead without one).
+      const tp = snakesControls.cameraMode === "tp", rig = tp ? active.body : active.hands;
+      if (rig && rig.palmPoint) rig.palmPoint(_lfA);
+      if (!rig || !rig.palmPoint || _lfA.distanceTo(snakesControls.position) > 1.4) camera.localToWorld(_lfA.set(0.16, -0.22, -0.55));
+      u.from = _lfA.clone(); u.fall = 1.25 + 0.42 * _lfA.distanceTo(u.to); leaf.visible = true;
+    }
+    const k = Math.min(1, u.t / u.fall), h = 1 - Math.pow(1 - k, 1.7);
+    // Out on the toss, then down in a widening zigzag that dies on landing.
+    const sway = Math.sin(u.t * 4.6), amp = 0.13 * _spSS(0.08, 0.4, k) * (1 - _spSS(0.82, 1, k));
+    leaf.position.set(u.from.x + (u.to.x - u.from.x) * h + u.side[0] * sway * amp, 0, u.from.z + (u.to.z - u.from.z) * h + u.side[1] * sway * amp);
+    leaf.position.y = u.from.y + (u.to.y - u.from.y) * (k * k * 0.45 + k * 0.55) + 0.16 * Math.sin(Math.PI * Math.min(1, k * 2.4)) * (1 - k) + 0.05 * Math.abs(sway) * amp / 0.13;
+    const roll = Math.cos(u.t * 4.6) * 0.75 * (1 - _spSS(0.86, 1, k));
+    leaf.quaternion.setFromEuler(_lfE.set(roll * 0.4 + 0.06, u.yaw + u.spin * u.t, roll + 0.05, "YXZ"));
+    if (k < 1) return false;
+    u.settled = true;
+    return true;
   }
   sceneTimers.push(setTimeout(wireSnakesCmds, 0));
 
@@ -2350,6 +2594,7 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
     messageQueue: true,
     surface: "grass",   // outdoor path with grass + dirt
     groundY: -1,        // feet + eye line anchored to the path
+    lantern: { x: LAMP.x, y: LAMP.y, z: LAMP.z, mount: "ground", ry: 0.5, scale: 1.1, maxI: 1.1 },
     update(t, controls, dt) {
       if (controls) snakesControls = controls;
       // Small no-overlap collider around the coiled snake — you can still get
@@ -2474,6 +2719,7 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
         if (window.__rungHoldComplete && !completionBeatDone) {
           if (snCoach.everSettled) snCoach.goalDone("settle");
           completionBeatDone = true;
+          sniffT = 0; sniffMet = false;      // the dare's hand is a fresh one
           snakeCtl.defenseCooldown = Infinity;
           // If the hold completes mid-strike, the strike branch that clears these
           // stops running the moment we leave "defensive" — reset them here or the
@@ -2482,17 +2728,12 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
           if (snakeCtl.state !== "retreat") snakeEnter(intensity === "apex" && distS < 3 ? "retreat" : "bask", controls);
           if (window.PhobiaFX && window.PhobiaFX.contextPrompt) window.PhobiaFX.contextPrompt(window.t("sc.n.settled", "It settled. You held your ground and it stood down."), 4500);
         }
-        // After the hold: a leaf trail, if you want it. Offered once, never
-        // required, and it pays nothing — it's just time with the snake.
-        if (completionBeatDone && !snFreeInvited) {
-          snFreeInvited = true;
-          sceneTimers.push(setTimeout(() => {
-            try {
-              snCoach.teach("play", IS_COARSE_POINTER
-                ? window.t("dc.sn.tFreeM", "<b>Want to watch it explore?</b> Tap 🍃 to drop a leaf a little way from it — it'll slide over to taste it. Continue whenever you like.")
-                : window.t("dc.sn.tFree", "<b>Want to watch it explore?</b> Press 🍃 to drop a leaf a little way from it — it'll slide over to taste it. Continue whenever you like."), 9000);
-            } catch {}
-          }, 3800));
+        if (snCoach.dareOpen) {
+          const tt = snakeCtl.ctrl ? snakeCtl.ctrl._tongueT : -1;
+          if (snDare.id === "flicks3" && tt >= 0 && snDareTongue < 0 && distS < 2.6 && snOnScreen) snCoach.dareCount(++snDareN);
+          snDareTongue = tt;
+          // Begun up close; it may well slip away from someone this still.
+          if (snDare.id === "stillNear") { snDareT = stillHeld && !(controls && controls.moving) && (snDareT > 0 || distS < 1.9) ? snDareT + dtN : 0; if (snDareT > 5) snCoach.dareDone(); }
         }
       }
       // ---- Fear grade the daylight (subtle — it stays a sunny clearing) ----
@@ -2509,53 +2750,30 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
         if (scene.fog) scene.fog.color.copy(fogBase).lerp(_chargeBg, g * 0.25);
         scene.background.setHex(mood.bg).lerp(_chargeBg, g * 0.35);
       }
-      // Falling leaf — physics + spin until it lands; snake briefly tracks it
-      if (leaf) {
-        if (!leaf.userData.settled) {
-          leaf.userData.vy -= 4 * dtN;
-          leaf.position.x += leaf.userData.vx * dtN;
-          leaf.position.y += leaf.userData.vy * dtN;
-          leaf.position.z += leaf.userData.vz * dtN;
-          leaf.rotation.z += leaf.userData.spin * dtN;
-          leaf.rotation.x += leaf.userData.spin * 0.5 * dtN;
-          if (leaf.position.y <= -0.95) {
-            leaf.position.y = -0.95;
-            leaf.rotation.x = -Math.PI / 2;   // lay flat on the ground
-            leaf.userData.settled = true;
-            // A novel object landed: tongue-taste it (twice — the same
-            // chemosensing beat the extend-hand mechanic teaches).
-            const leafD = Math.hypot(leaf.position.x - snake.position.x, leaf.position.z - snake.position.z);
-            if (snakeCtl.ctrl && leafD < 3) {
-              snakeCtl.ctrl.requestTongueFlick(true);
-              // ...and the tasting is a moment to read: the leaf is a way to
-              // ask the snake a question, not just to watch it.
-              sceneTimers.push(setTimeout(() => { try { snakeCtl.ctrl.requestTongueFlick(true); snSignal("flick"); } catch {} }, 900));
-              // Rung 1's star: you walked in close enough to give it something to read.
-              if (snRung === 0 && snCoach.engaged) snCoach.goalDone("leafNear");
-            }
-            // After the hold, a leaf near it is something to go and taste:
-            // it slides over at its own pace (never at you — it stops at the
-            // leaf), and you get to watch a snake be curious.
-            if (window.__rungHoldComplete && leafD < 4.5 && leafD > 0.5 && controls
-                && Math.hypot(leaf.position.x - controls.position.x, leaf.position.z - controls.position.z) > 0.9
-                && (snakeCtl.state === "bask" || snakeCtl.state === "wander" || snakeCtl.state === "watch")) {
-              const ux = snake.position.x - leaf.position.x, uz = snake.position.z - leaf.position.z, ul = Math.hypot(ux, uz) || 1;
-              snakeCtl._leafGo = snakeClampToBounds({ x: leaf.position.x + ux / ul * 0.32, z: leaf.position.z + uz / ul * 0.32 });
-              snakeCtl._leafErrand = true;
-              snakeEnter("wander", controls);
-            }
-            // After 4 s, fade away — THIS leaf. The timer used to act on the
-            // shared `leaf`, so a second leaf dropped within 4 s was deleted
-            // by the first one's timer, sometimes mid-fall.
-            const mine = leaf;
-            sceneTimers.push(setTimeout(() => {
-              if (!mine || leaf !== mine) return;
-              scene.remove(leaf); leaf.geometry.dispose(); leaf.material.dispose(); leaf = null;
-            }, 4000));
-          }
+      // The leaf lands: something new to taste (the bask state also turns the
+      // whole body toward it, lazily).
+      if (leaf && updateLeaf(dtN, camera)) {
+        const leafD = Math.hypot(leaf.position.x - snake.position.x, leaf.position.z - snake.position.z);
+        const goes = window.__rungHoldComplete && leafD < 4.5 && leafD > 0.5
+          && Math.hypot(leaf.position.x - controls.position.x, leaf.position.z - controls.position.z) > 0.9
+          && (snakeCtl.state === "bask" || snakeCtl.state === "wander" || snakeCtl.state === "watch");
+        if (snakeCtl.ctrl && leafD < 3) {
+          snakeCtl.ctrl.requestTongueFlick(true);
+          // ...and the tasting is a moment to read: the leaf is a way to
+          // ask the snake a question, not just to watch it.
+          sceneTimers.push(setTimeout(() => { try { snakeCtl.ctrl.requestTongueFlick(true); snSignal("flick"); if (!goes) leafTasted(); } catch {} }, 900));
+          // Rung 1's star: you walked in close enough to give it something to read.
+          if (snRung === 0 && snCoach.engaged) snCoach.goalDone("leafNear");
         }
-        // (Orientation toward the leaf is handled by the locomotion
-        // controller's bask state — the whole body turns lazily, no snap.)
+        // After the hold, a leaf near it is something to go and taste: it
+        // slides over at its own pace (never at you — it stops at the leaf),
+        // and you get to watch a snake be curious.
+        if (goes) {
+          const ux = snake.position.x - leaf.position.x, uz = snake.position.z - leaf.position.z, ul = Math.hypot(ux, uz) || 1;
+          snakeCtl._leafGo = snakeClampToBounds({ x: leaf.position.x + ux / ul * 0.32, z: leaf.position.z + uz / ul * 0.32 });
+          snakeCtl._leafErrand = true;
+          snakeEnter("wander", controls);
+        }
       }
       // Stillness mechanic: when user holds "still" + isn't moving, the snake
       // gradually slithers AWAY (it's more afraid of you when you're calm).
@@ -2633,6 +2851,7 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
         if (snakeCtl.ctrl && t - _lastSniffFlick > 0.6) { _lastSniffFlick = t; snakeCtl.ctrl.requestTongueFlick(true); }
         if (sniffT >= 0.999 && !sniffMet) {
           sniffMet = true;
+          if (snDare.id === "handSmell") snCoach.dareDone?.();
           if (window.PhobiaVoice) {
             window.PhobiaVoice.speak(window.t("sc.n.hand", "It met your hand. You stayed still. The fear is teachable."));
           }
@@ -2650,8 +2869,7 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
       grassWind.value = t;
       // The sky is at infinity: the dome travels with your eye.
       if (skyDome && controls) skyDome.position.set(controls.position.x, controls.position.y, controls.position.z);
-      // Canopy shimmer + drifting dust motes (tier-gated pieces).
-      if (gobo) { gobo.position.x = Math.sin(t * 0.13) * 0.6; gobo.position.z = -4 + Math.cos(t * 0.09) * 0.5; }
+      // Drifting pollen.
       if (dustPoints && dustAttr) {
         for (let i = 0; i < dustData.length; i++) {
           const dd = dustData[i];
@@ -2683,7 +2901,8 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
       try { if (window.__coach === snCoach) window.__coach = null; } catch {}
       // Stop the moving slither rustle (it's a looping source, not a one-shot).
       try { if (slitherSound) { slitherSound.stop(); slitherSound = null; } } catch {}
-      // Free the set-dressing this overhaul added (generated textures + materials).
+      try { leaves.forEach((l) => scene.remove(l)); if (leafGeo) { leafGeo.dispose(); leafMat.map.dispose(); leafMat.dispose(); } } catch {}
+      // Free the set-dressing (generated textures + materials).
       try {
         shellPieces.forEach(m => {
           scene.remove(m);

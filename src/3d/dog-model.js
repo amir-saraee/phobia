@@ -128,9 +128,9 @@ function sculptDogGeometry(mesh, breed) {
     positions[3 * i] = x * (1 - (husky ? 0.20 : 0.14) * muzzle
       + (husky ? 0.14 : 0.30) * cheek * (1 - eyeSocket) + 0.06 * ear
       + 0.15 * ribs - 0.18 * waist + tail * (husky ? 0.48 : 0.30));
-    positions[3 * i + 1] = y - 0.09 * muzzle - (husky ? 0.09 : 0.035) * bridge * (1 - eyeSocket)
+    positions[3 * i + 1] = y - 0.055 * muzzle - (husky ? 0.09 : 0.035) * bridge * (1 - eyeSocket)
       + (husky ? -0.025 : 0.105) * ear + underside * (0.20 * waist - 0.16 * ribs);
-    positions[3 * i + 2] = z + (husky ? 0.24 : 0.06) * muzzle - 0.08 * ear;
+    positions[3 * i + 2] = z + (husky ? 0.09 : 0.04) * muzzle - 0.08 * ear;
   }
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geometry.boundingBox = null;
@@ -328,7 +328,7 @@ function applyDogSurface(mesh, breed, coat, quality) {
     const cheek = face * (1 - step(y, 2.43 + x * 0.27, 2.61 + x * 0.27));
     const temple = face * step(x, 0.15, 0.26) * step(y, 2.56, 2.74);
     const chin = face * (1 - step(y, 2.29, 2.45));
-    const bib = step(z, 0.77, 1.56) * (1 - step(x, 0.20, 0.46)) * step(y, 0.80, 1.68);
+    const bib = (1 - step(y, 2.25, 2.60)) * step(z, 0.77, 1.56) * (1 - step(x, 0.20, 0.46)) * step(y, 0.80, 1.68);
     const socks = 1 - step(y, husky ? 0.52 : 0.28, husky ? 1.06 : 0.74);
     const belly = (1 - step(y, 0.95, 1.43)) * (1 - step(x, 0.24, 0.45));
     const light = Math.max(muzzle, cheek * 0.97, bib, socks, belly * 0.88,
@@ -491,6 +491,7 @@ function buildDog(opts = {}) {
     model.updateWorldMatrix(true, true);   // no parent yet → world == model-local
     const box = new THREE.Box3();
     const _sv = new THREE.Vector3();
+    const nose = new THREE.Vector3(0, 0, -Infinity);
     model.traverse((o) => {
       if (o.isSkinnedMesh && o.getVertexPosition) {
         const pa = o.geometry.attributes.position;
@@ -498,12 +499,26 @@ function buildDog(opts = {}) {
           o.getVertexPosition(i, _sv);   // skinning applied, mesh-local
           o.localToWorld(_sv);
           box.expandByPoint(_sv);
+          if (_sv.z > nose.z) nose.copy(_sv);
         }
       }
     });
     if (box.isEmpty()) box.setFromObject(model);   // non-skinned fallback
     const rawH = Math.max(0.001, box.max.y - box.min.y);
     const S = targetHeight / rawH;
+    // The forward-most point of the standing mesh is the nose. Seat
+    // carried items just below its tip, before clip calibration changes
+    // the head transform. Keep a standing reach for approach distances.
+    const head = model.getObjectByName("Head");
+    if (head && Number.isFinite(nose.z)) {
+      const bite = new THREE.Vector3(0, nose.y - rawH * 0.065, nose.z);
+      parts.mouth.position.copy(bite).sub(new THREE.Vector3(0, box.min.y, 0)).multiplyScalar(S);
+      parts.muzzle = new THREE.Object3D();
+      parts.muzzle.position.copy(head.worldToLocal(bite));
+      head.add(parts.muzzle);
+    } else {
+      parts.mouth.position.set(0, targetHeight * 0.66, box.max.z * S);
+    }
     if (parts.actions.Idle) parts.actions.Idle.stop();
     // The model's native forward is already +Z (snout at +Z), which matches the
     // Group's forward convention — no rotation needed.
@@ -589,17 +604,6 @@ function buildDog(opts = {}) {
     // was tuned against the over-scaled render and left a ring of "touching
     // air" around the real coat.
     parts.bodyRadius = Math.max(0.16, (box.max.z - box.min.z) * S * 0.45);
-    // Muzzle anchor: forward (+Z) at ~mouth height. The snout sits at the +Z
-    // extent of the bounds.
-    parts.mouth.position.set(0, parts.height * 0.66, box.max.z * S + 0.04);
-
-    const head = model.getObjectByName("Head");
-    if (head) {
-      parts.muzzle = new THREE.Object3D();
-      parts.muzzle.position.copy(head.worldToLocal(parts.mouth.position.clone()));
-      head.add(parts.muzzle);
-    }
-
     // Collar + tag: sized from the raw bind height, rides the neck bone.
     try { attachDogCollar(model, parts, rawH); } catch {}
 

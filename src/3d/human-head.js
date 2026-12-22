@@ -2,7 +2,7 @@
 // locks and the strand texture.
 
 import * as THREE from "three";
-import { surfaceDetail, _hsat, _sstep, _falloff, pbrMat } from "./human-base.js";
+import { surfaceDetail, weldParts, _hsat, _sstep, _falloff, pbrMat } from "./human-base.js";
 
 // ---- sculpted head surface ---------------------------------------------
 // Returns a function (theta, phi) -> THREE.Vector3 giving a point on a REAL
@@ -1328,6 +1328,10 @@ function buildHead(o) {
   }
   irisGeometry.setAttribute("color", new THREE.Float32BufferAttribute(pigment, 3));
   const pupilM = new THREE.MeshBasicMaterial({ color: 0x040303 });
+  const limbalM = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(o.eyeColor).multiplyScalar(0.28), roughness: 0.3,
+  });
+  const glintM = new THREE.MeshBasicMaterial({ color: 0xfff5e8, transparent: true, opacity: 0.32 });
   const lashM  = new THREE.MeshStandardMaterial({
     color: hairCol.clone().multiplyScalar(0.22), roughness: 1.0,
   });
@@ -1359,12 +1363,7 @@ function buildHead(o) {
     // Limbal ring: the dark band where iris meets sclera. It is the single
     // cheapest thing that stops an eye reading as a painted bead — real irises
     // are never a flat disc of colour with a hard edge.
-    const limbal = new THREE.Mesh(
-      cap(FACE.eyeR * 1.0005, 0.500),
-      new THREE.MeshStandardMaterial({
-        color: new THREE.Color(o.eyeColor).multiplyScalar(0.28), roughness: 0.3,
-      })
-    );
+    const limbal = new THREE.Mesh(cap(FACE.eyeR * 1.0005, 0.500), limbalM);
     globe.add(limbal);
     // Chord = 2·R·sin(a): on this 13.1 mm globe 0.47 rad is an 11.9 mm iris,
     // 0.175 a 4.6 mm pupil. The old 0.345 was an 8.9 mm iris lost in white.
@@ -1374,7 +1373,7 @@ function buildHead(o) {
     globe.add(pupil);
     const glint = new THREE.Mesh(
       cap(FACE.eyeR * 1.020, 0.035),
-      new THREE.MeshBasicMaterial({ color: 0xfff5e8, transparent: true, opacity: 0.32 })
+      glintM
     );
     glint.rotation.set(-0.42, 0.38, 0);
     globe.add(glint);
@@ -2168,7 +2167,7 @@ function buildHead(o) {
   grp.userData.hairFlutter = hairFlutter;
   grp.userData.eyes = eyes;
   grp.userData.materials = { skinM, hairM };
-  return grp;
+  return weldParts(grp);
 }
 
 export { _hairReach, getHairStrandTex, HEAD_LIFT, buildHead };

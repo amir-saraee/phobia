@@ -3,7 +3,7 @@
 // soft sunbeam.
 
 import * as THREE from "three";
-import { surfaceDetail, _hsat, _sstep, SkinGeom, _sweep, BODY_TYPES_3D, pbrMat } from "./human-base.js";
+import { surfaceDetail, weldParts, _hsat, _sstep, SkinGeom, _sweep, BODY_TYPES_3D, pbrMat } from "./human-base.js";
 import { _hairReach, getHairStrandTex, HEAD_LIFT, buildHead } from "./human-head.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -50,10 +50,7 @@ function buildHand(side, skinM, sleeveM, opts = {}) {
   const hand = new THREE.Group();
   const S = opts.scale || 1;
   hand.scale.setScalar(S);
-  // Palm, thenar pad, hypothenar heel, knuckle row and (on the rig) the wrist
-  // filler never move relative to each other and share one material, so they
-  // are baked into ONE mesh: four draw calls fewer per hand, which counts on a
-  // phone where the first-person pair and the body's pair can share a frame.
+  // The palm pads and knuckle row share one material and move together.
   const palmParts = [];
   const part = (geom, pos, scale) => {
     geom.scale(scale[0], scale[1], scale[2]);
@@ -67,13 +64,6 @@ function buildHand(side, skinM, sleeveM, opts = {}) {
   part(new THREE.SphereGeometry(0.0150, 12, 10), [side * 0.0160, -0.0290, 0.0040], [0.85, 1.35, 0.70]);
   part(new THREE.SphereGeometry(0.0120, 12, 10), [side * -0.0150, -0.0340, 0.0030], [0.75, 1.50, 0.62]);
   part(new THREE.SphereGeometry(0.0130, 14, 10), [0, KNUCKLE_Y + 0.0020, 0.0015], [1.90, 0.60, 0.58]);
-  // Wrist: fills the join between the body's forearm tube (open at its end)
-  // and the top of the palm. Without it a ring of daylight showed through —
-  // the dark "watch strap" at every wrist, which was the trousers behind.
-  // Sized INSIDE the forearm's end section (rx .0224 / rz .0202 before the
-  // hand scale): the old 0.0182 × 1.12 ball stood proud of the forearm as a
-  // knob on every wrist.
-  if (!opts.forearm) part(new THREE.SphereGeometry(0.0150, 14, 10), [0, 0.0030, 0], [1.08, 1.10, 0.62]);
   const palm = new THREE.Mesh(mergeGeometries(palmParts, false), skinM);
   palm.castShadow = true;
   hand.add(palm);
@@ -204,7 +194,7 @@ function buildHand(side, skinM, sleeveM, opts = {}) {
   };
   hand.userData.fingers = fingers;
   hand.userData.thumb = thumbSeg;
-  return hand;
+  return weldParts(hand);
 }
 
 // Blend normals across surfaces that MEET but do not share vertices. The body is
@@ -289,10 +279,8 @@ const CHEST_TOP_Y = +(0.818 * _STATURE + 0.02).toFixed(4);   // 1.376
 const UPPER_ARM   = +(0.188 * _STATURE).toFixed(4);   // 0.312 — acromion→elbow
 const FOREARM     = +(0.145 * _STATURE).toFixed(4);   // 0.241 — elbow→wrist
 const THIGH_FRAC  = (HIP_Y - KNEE_Y) / (HIP_Y - ANKLE_Y);   // ≈ 0.50
-// Acromion half-breadth. shoulderX = width x 1.16 puts the shoulder BONE on the
-// acromion. The old 0.18 gave a 0.42 m bone span and, with the arm axis hung
-// outboard of it, a 0.57 m bideltoid silhouette against a real 0.41 — which is
-// most of why the shoulders read as pads bolted onto a barrel.
+// The outer shoulder landmark is 1.16 times the torso half-width.
+// The arm pivot sits inboard, centred on the sleeve.
 const SHOULDER_HALF = +((0.115 * _STATURE) / 1.16).toFixed(4);   // 0.164
 // Hand length is 0.108 x stature (wrist crease to middle fingertip). The hand
 // mesh is authored at 0.128 m, so it needs scaling up to reach a real 0.179 —
@@ -546,6 +534,8 @@ function buildHumanRig(o = {}) {
     return b;
   }
   const shoulderX = L.width * 1.16;
+  // The joint runs through the centre of the sleeve, inside the deltoid.
+  const armAxis = 0.86;
   const armY      = L.chestTopY - 0.02;
   const chestY    = L.waistY + (L.chestTopY - L.waistY) * 0.50;
   // Arm segments from anthropometry too. With the shoulder raised to where it
@@ -577,7 +567,7 @@ function buildHumanRig(o = {}) {
   const armBones = [], legBones = [];
   for (const sx of [-1, 1]) {
     const tag = sx > 0 ? "R" : "L";
-    const sh = bone(tag + "_shoulder", chest, sx * shoulderX, armY - chestY, 0);
+    const sh = bone(tag + "_shoulder", chest, sx * shoulderX * armAxis, armY - chestY, 0);
     const el = bone(tag + "_elbow", sh, 0, -upperLen, 0);
     const wr = bone(tag + "_wrist", el, 0, -foreLen, 0);
     armBones.push({ sh, el, wr, side: sx });
@@ -734,7 +724,7 @@ function buildHumanRig(o = {}) {
       // acromion, and at one height it shelved flat into a shoulder pad.
       { y: 1.260, xr: 0.73, rx: .049, rz: .047, w: [[C, .62], [U, .38]], mat: MAT.SHIRT },
       { y: 1.240, xr: 0.84, rx: .048, rz: .046, w: [[C, .26], [U, .74]], mat: MAT.SHIRT },
-      { y: 1.218, xr: 0.86, rx: .049, rz: .047, w: [[U, 1]], mat: MAT.SHIRT },
+      { y: 1.218, xr: armAxis, rx: .049, rz: .047, w: [[U, 1]], mat: MAT.SHIRT },
       // A sleeve is cloth, not a second skin: it hangs a few millimetres off
       // the arm and ends in a hem that stands proud of the skin below it. A
       // long sleeve carries the same ease down the arm with no lip.
@@ -751,7 +741,11 @@ function buildHumanRig(o = {}) {
       // A hoodie / jacket sleeve runs to the wrist; a tee already ended at the
       // upper arm, so only the long-sleeve case changes here.
       { y: 0.790, xr: 0.857, rx: .0262, rz: .0244, w: [[F, .55], [W, .45]], mat: longSleeve ? MAT.SHIRT : MAT.SKIN },
-      { y: 0.752, xr: 0.857, rx: .0224, rz: .0202, w: [[W, 1]], mat: MAT.SKIN },
+      // Keep the last rings on the wrist pivot, then taper inside the
+      // palm. Both ends follow the same bone even during a petting reach.
+      { y: 0.752, xr: armAxis, rx: .0230, rz: .0208, w: [[W, 1]], mat: sleeveMat },
+      { y: 0.736, xr: armAxis, rx: .0215, rz: .0210, w: [[W, 1]], mat: MAT.SKIN },
+      { y: 0.712, xr: armAxis, rx: .0120, rz: .0160, w: [[W, 1]], mat: MAT.SKIN, cap: 1 },
     ];
     _sweep(sg, arm.map((s) => ({
       p: [sx * s.xr * shoulderX, armStationY(s.y), 0],
@@ -1126,7 +1120,7 @@ function buildHumanRig(o = {}) {
     eyes: head.userData.eyes,
     arms, legs, bt,
     dims: {
-      upperLen, foreLen, thighLen, shinLen, H, shoulderX, armY, chestY, L,
+      upperLen, foreLen, thighLen, shinLen, H, shoulderX: shoulderX * armAxis, armY, chestY, L,
       foot: { soleDrop, heelZ: -0.082 * H, ballZ: 0.100 * H, toeZ: 0.174 * H },
     },
   };

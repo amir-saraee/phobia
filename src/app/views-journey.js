@@ -340,6 +340,7 @@ function handleRateSubmit(d, params) {
         return o;
       });
     }
+    if (ev.dare && ev.dare.done) extra.dare = { id: String(ev.dare.id || "").slice(0, 40), text: String(ev.dare.text || "").slice(0, 90) };
   }
   window.__lastTrialEvidence = null;
   clearTrialSnap();
@@ -386,7 +387,7 @@ function starfieldHTML(n) {
 // The composition is held to the middle ~460 units so a portrait phone
 // (which slices the 1600-wide view down to that) still sees all six.
 const VALLEY_KEYS = ["dogs", "spiders", "snakes", "heights", "dark", "enclosed"];
-function valleyHeroSVG({ lit = [], next = null } = {}) {
+function valleyHeroSVG({ lit = [], next = null, part = {} } = {}) {
   let seed = 7;
   const R = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const stars = Array.from({ length: 90 }, () => {
@@ -400,10 +401,12 @@ function valleyHeroSVG({ lit = [], next = null } = {}) {
     const key = VALLEY_KEYS[i];
     const on = lit.includes(key);
     const waiting = !on && key === next;
-    return `<g class="vh-lantern${on ? " on" : ""}${waiting ? " waiting" : ""}" data-k="${key}" transform="translate(${x} ${y}) scale(${s})">
+    // A realm partly walked burns low: its flame grows a fifth per trial.
+    const lv = on ? 0 : Math.max(0, Math.min(1, part[key] || 0));
+    return `<g class="vh-lantern${on ? " on" : ""}${waiting ? " waiting" : ""}${lv ? " part" : ""}"${lv ? ` style="--lv:${lv.toFixed(2)}"` : ""} data-k="${key}" transform="translate(${x} ${y}) scale(${s})">
       <circle class="vh-glow" cx="16" cy="-112" r="74" fill="url(#vhGlow)"/>
-      <path d="M0 0 V-150 M-4 -150 H22 M18 -150 V-140" stroke="#151826" stroke-width="5" fill="none" stroke-linecap="round"/>
-      <path class="vh-glass" d="M6 -138 h20 l4 7 v26 l-4 6 h-20 l-4 -6 v-26z" stroke="#262a3b" stroke-width="2.5"/>
+      <path d="M0 0 V-150 M-4 -150 H22 M18 -150 V-140" stroke="#05070f" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <path class="vh-glass" d="M6 -138 h20 l4 7 v26 l-4 6 h-20 l-4 -6 v-26z" stroke="#05070f" stroke-width="2.5"/>
       <path class="vh-flame" d="M16 -128 q8 9 0 18 q-8 -9 0 -18z"/>
       <ellipse cx="0" cy="2" rx="16" ry="4" fill="#05070f" opacity=".5"/>
     </g>`;
@@ -412,28 +415,29 @@ function valleyHeroSVG({ lit = [], next = null } = {}) {
   // Pines on the wide screen's flanks — outside the phone's slice, where a
   // desktop otherwise sees empty hills.
   const pine = (x, y, h) => `<path d="M${x} ${y - h} L${x + h * 0.32} ${y} H${x - h * 0.32}z"/>`;
-  const pines = `<g fill="#0a1028">${[[120, 520, 90], [190, 512, 120], [260, 506, 80], [380, 492, 100], [450, 486, 70],
+  const pines = `<g fill="#0f1738">${[[120, 520, 90], [190, 512, 120], [260, 506, 80], [380, 492, 100], [450, 486, 70],
     [1150, 470, 80], [1230, 478, 120], [1310, 486, 90], [1420, 492, 110], [1500, 488, 76]].map(([x, y, h]) => pine(x, y, h)).join("")}</g>`;
   const flies = Array.from({ length: 9 }, (_, i) =>
     `<circle class="vh-fly" cx="${560 + R() * 480}" cy="${470 + R() * 260}" r="${(1.6 + R() * 1.8).toFixed(1)}" style="--d:${(5 + R() * 6).toFixed(1)}s;--k:${i}"/>`).join("");
   return `<svg class="valley-hero" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
     <defs>
       <linearGradient id="vhSky" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#050816"/><stop offset=".55" stop-color="#141c44"/><stop offset="1" stop-color="#2a2550"/>
+        <stop offset="0" stop-color="#060a1c"/><stop offset=".3" stop-color="#17214f"/><stop offset=".46" stop-color="#3a3a74"/><stop offset="1" stop-color="#3a3a74"/>
       </linearGradient>
       <radialGradient id="vhGlow"><stop offset="0" stop-color="#ffd98f" stop-opacity=".9"/><stop offset=".4" stop-color="#ffb24d" stop-opacity=".32"/><stop offset="1" stop-color="#ffb24d" stop-opacity="0"/></radialGradient>
       <radialGradient id="vhDawn" cx=".5" cy="1" r=".75"><stop offset="0" stop-color="#ffb070" stop-opacity="${(0.10 + dawn * 0.35).toFixed(2)}"/><stop offset="1" stop-color="#ffb070" stop-opacity="0"/></radialGradient>
-      <linearGradient id="vhPath" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#e9dcc0" stop-opacity=".16"/><stop offset="1" stop-color="#e9dcc0" stop-opacity=".04"/></linearGradient>
+      <linearGradient id="vhNear" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#111938"/><stop offset=".6" stop-color="#0a0f24"/></linearGradient>
+      <linearGradient id="vhPath" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#e9dcc0" stop-opacity=".2"/><stop offset="1" stop-color="#e9dcc0" stop-opacity=".22"/></linearGradient>
     </defs>
     <rect width="1600" height="1000" fill="url(#vhSky)"/>
     ${stars}
     <g class="vh-moon-w"><circle cx="1250" cy="168" r="34" fill="#efe6cf" opacity=".9"/><circle cx="1264" cy="160" r="31" fill="#0b1029"/></g>
     <g class="vh-moon-n"><circle cx="935" cy="300" r="26" fill="#efe6cf" opacity=".9"/><circle cx="946" cy="294" r="24" fill="#0f163a"/></g>
     <ellipse cx="800" cy="430" rx="900" ry="210" fill="url(#vhDawn)"/>
-    <path d="M0 430 L120 392 L240 420 L380 360 L520 410 L640 372 L760 404 L860 366 L980 400 L1100 352 L1240 404 L1380 370 L1600 410 V1000 H0z" fill="#121935"/>
-    <path d="M0 520 C200 470, 380 500, 560 470 S900 440, 1100 466 S1450 500, 1600 476 V1000 H0z" fill="#0d1330"/>
+    <path d="M0 430 L120 392 L240 420 L380 360 L520 410 L640 372 L760 404 L860 366 L980 400 L1100 352 L1240 404 L1380 370 L1600 410 V1000 H0z" fill="#27305f"/>
+    <path d="M0 520 C200 470, 380 500, 560 470 S900 440, 1100 466 S1450 500, 1600 476 V1000 H0z" fill="#1a2350"/>
     ${pines}
-    <path d="M0 700 C260 640, 520 690, 760 640 S1240 620, 1600 660 V1000 H0z" fill="#0a0f24"/>
+    <path d="M0 700 C260 640, 520 690, 760 640 S1240 620, 1600 660 V1000 H0z" fill="url(#vhNear)"/>
     <path d="M676 1000 C740 860, 640 760, 758 660 S826 520, 806 436 L816 436 C840 520, 860 600, 836 680 S900 860, 940 1000z" fill="url(#vhPath)"/>
     ${lanterns}
     ${flies}
@@ -450,8 +454,17 @@ function valleyHeroSVG({ lit = [], next = null } = {}) {
 // sits on top, one tap. Everything else — the story book, progress, the real
 // steps, the traveler, settings — is in ☰, never in the way.
 const FEAR_ICON = { dogs: "🐕", spiders: "🕷", snakes: "🐍", heights: "🏔", dark: "🌙", enclosed: "🚪" };
-function homePips(n, m) {
-  return `<span class="hp-pips" aria-hidden="true">${Array.from({ length: m }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</span>`;
+// One dot per trial: lit once it's faced, gold where the player went one step
+// further than the trial asked.
+function homePips(n, m, key) {
+  const gold = (i) => key && i < n && hasDare(key, i);
+  return `<span class="hp-pips" aria-hidden="true">${Array.from({ length: m }, (_, i) => `<i class="${i < n ? "on" : ""}${gold(i) ? " gold" : ""}"></i>`).join("")}</span>`;
+}
+// Pictures of the realms themselves (rendered from the scenes by
+// scripts/render-art.cjs). Set as a background, so a picture that hasn't
+// arrived on a slow line leaves the realm's own colour, not a broken image.
+function realmArt(key, big) {
+  return `background-image:url("assets/art/${key}${big ? "" : "-s"}.webp")`;
 }
 function viewArrival() {
   const ch = window.Character && window.Character.loadCharacter();
@@ -463,12 +476,17 @@ function viewArrival() {
   const hasLog = !!(state.log || []).length;
   const fresh = !ch || (!hasLog && (ch.autoMade || !named));
   let lit = [], tgt = null;
+  const part = {};
   if (!fresh) {
-    try { lit = VALLEY_KEYS.filter((k) => PHOBIAS[k] && realmStatus(k).tamed); tgt = continueTarget(); } catch {}
+    try {
+      lit = VALLEY_KEYS.filter((k) => PHOBIAS[k] && realmStatus(k).tamed);
+      for (const k of VALLEY_KEYS) { if (!PHOBIAS[k]) continue; const r = realmStatus(k); part[k] = r.trials / r.totalTrials; }
+      tgt = continueTarget();
+    } catch {}
   }
   const fa = window.I18n && window.I18n.currentLanguage() === "fa";
   const top = `
-  <div class="home-bg" aria-hidden="true">${valleyHeroSVG({ lit, next: tgt ? tgt.key : null })}</div>
+  <div class="home-bg" aria-hidden="true">${valleyHeroSVG({ lit, part, next: tgt ? tgt.key : "dogs" })}</div>
   <div class="home-top">
     <span class="home-mark">${brandLamp()}<span>${t("brand.name", "Lanternwalk")}</span></span>
     <span class="home-top-r">
@@ -482,20 +500,23 @@ function viewArrival() {
     try { const rs = realmStatus(k); n = rs.trials; m = rs.totalTrials; } catch {}
     const cur = !!(tgt && !tgt.allWalked && tgt.key === k);
     const done = n >= m;
+    let st = 0;
+    if (!fresh && n > 0) { try { st = realmStars(k).stars; } catch {} }
     return `
       <button class="fear-tile${cur ? " cur" : ""}${done ? " done" : ""}" style="--k:${ti}" data-action="quick-start" data-phobia="${k}"
               aria-label="${escapeHtml(phLabel(k) + " — " + realmOf(k).realmName + (fresh ? "" : " · " + tf("home.tileAria", "{n} of {m} trials", { n, m })))}">
-        <span class="ft-icon" aria-hidden="true">${FEAR_ICON[k] || "🏮"}</span>
+        <span class="ft-art" aria-hidden="true" style='${realmArt(k)}'></span>
+        ${!fresh && n > 0 ? `<span class="ft-stars" aria-hidden="true">★ ${fnum(st)}</span>` : ""}
         <span class="ft-text">
           <span class="ft-name">${escapeHtml(phLabel(k))}</span>
           <span class="ft-realm">${escapeHtml(realmOf(k).realmName)}</span>
-          ${!fresh && n > 0 ? homePips(n, m) : ""}
+          ${!fresh && n > 0 ? homePips(n, m, k) : ""}
         </span>
       </button>`;
   }).join("");
   if (fresh || !tgt) {
     return `${top}
-  <div class="home-main">
+  <div class="home-main fresh">
     <header class="home-hero">
       <h1 class="home-title">${t("arrive.title2", "Light a path through the valley")}</h1>
       <p class="home-sub">${t("home.story", "Explore a fear in 3D and help Mira light the valley’s paths.")}</p>
@@ -521,17 +542,23 @@ function viewArrival() {
   try { const ck = currentRealmKey(); if (ck && ck !== tgt.key && !tgt.allWalked) litBefore = ck; } catch {}
   const cont = tgt.allWalked ? `
       <section class="home-next all" aria-label="${t("home.nextAria", "Your next step")}">
+        <span class="hn-art" aria-hidden="true" style='${realmArt(tgt.key, true)}'></span>
+        <div class="hn-in">
         <span class="hn-kicker">🕊 ${t("home.allK", "Every lantern is lit")}</span>
         <p class="hn-body">${t("arrive.allWalked", "Every lantern is lit. Come back for a booster walk — or take a real step out there.")}</p>
         <button class="home-btn-primary" data-action="story-continue">${t("home.allGo", "Walk one again")}</button>
+        </div>
       </section>` : `
       <section class="home-next" aria-label="${t("home.nextAria", "Your next step")}">
+        <span class="hn-art" aria-hidden="true" style='${realmArt(tgt.key, true)}'></span>
+        <div class="hn-in">
         ${litBefore ? `<span class="hn-lit">🏮 ${tf("home.litNext", "{realm}: lantern lit. The next one — or choose another below.", { realm: escapeHtml(realmOf(litBefore).realmName) })}</span>` : ""}
         <span class="hn-kicker">${FEAR_ICON[tgt.key] || "🏮"} ${escapeHtml(chap ? S.chapterLabel(chap) : realm.realmName)}</span>
         <strong class="hn-title">${escapeHtml(lvTitle(tgt.key, tgt.level))}</strong>
-        <span class="hn-meta">${escapeHtml(realm.realmName)} · ${tf("home.trialOf", "trial {n} of {m}", { n: tgt.level + 1, m: rs.totalTrials })} ${homePips(rs.trials, rs.totalTrials)}</span>
+        <span class="hn-meta">${escapeHtml(realm.realmName)} · ${tf("home.trialOf", "trial {n} of {m}", { n: tgt.level + 1, m: rs.totalTrials })} ${homePips(rs.trials, rs.totalTrials, tgt.key)}</span>
         <button class="home-btn-primary" data-action="story-continue">${t("home.continue", "Continue")} <span aria-hidden="true">${isRtl() ? "←" : "→"}</span></button>
         <button class="home-link hn-all" data-action="select-phobia" data-phobia="${tgt.key}">${t("home.allTrials", "All trials and real-world steps")}</button>
+        </div>
       </section>`;
   // This journey lives only in this browser's storage — one cleanup deletes
   // months of it. Gentle, dismissable, and only once there's something to lose.
@@ -552,10 +579,10 @@ function viewArrival() {
       ${recap ? `<p class="home-sub">${escapeHtml(recap)}</p>` : ""}
     </header>
     <div class="home-sheet">
-      ${note}
       ${cont}
       <h2 class="home-q">${t("home.fearsQ2", "Or choose any fear")}</h2>
       <div class="fear-tiles">${tiles}</div>
+      ${note}
       ${backup}
     </div>
   </div>`;
@@ -655,7 +682,7 @@ function viewTraveler() {
 let reportEnglish = false;
 // The conditions a session ran in, stored as "hour/weather" ids; the stored
 // English label is kept for old entries that have no ids.
-const REP_HOURS = { dawn: "early morning", morning: "mid-morning", noon: "midday", afternoon: "afternoon", golden: "late afternoon", dusk: "dusk" };
+const REP_HOURS = { dawn: "early morning", morning: "mid-morning", noon: "midday", afternoon: "afternoon", golden: "late afternoon", dusk: "dusk", night: "night" };
 const REP_WEATHER = { clear: "clear", hazy: "hazy", overcast: "overcast", rain: "rainy" };
 function viewReport() {
   const ch = window.Character && window.Character.loadCharacter();

@@ -166,6 +166,7 @@ function viewLadder(phobiaKey) {
         <div class="trial-card">
           <div class="trial-head">
             <strong>${escapeHtml(lvTitle(phobiaKey, i))}</strong>
+            ${hasDare(phobiaKey, i) ? `<span class="trial-gold" title="${escapeHtml(t("dc.dare", "One step further"))}" role="img" aria-label="${escapeHtml(t("dc.dare", "One step further"))}">🔥</span>` : ""}
             ${bs >= 0 ? starsHTML(bs, 3, "trial-stars") : `<span class="trial-flames" title="${tf("trial.intensity", "intensity {n} of 5", { n: i + 1 })}">${flames}</span>`}
           </div>
           <p class="trial-desc">${escapeHtml(lvDesc(phobiaKey, i))}</p>
@@ -265,7 +266,7 @@ function viewLadder(phobiaKey) {
         ? tf("dog.lastSeen", "last time it seemed {t}", { t: escapeHtml(temperText(c.seen.temper)) })
         : c.met
           ? t("dog.metBefore", "you've met before")
-          : t("dog.notYet", "you haven't been in the room together");
+          : t("dog.notYet", "you haven't met yet");
       return `
         <li class="dog-row ${c.band.tone}">
           <div class="dog-id">
@@ -406,9 +407,9 @@ function viewLadder(phobiaKey) {
   return `
     <div class="realm-view">
       <header class="realm-hero">
-        <div class="realm-hero-art" aria-hidden="true">${phobiaThumbnail(phobiaKey)}</div>
+        <div class="realm-hero-art" aria-hidden="true">${VALLEY_KEYS.includes(phobiaKey) ? `<span class="realm-hero-pic" style='${realmArt(phobiaKey, true)}'></span>` : phobiaThumbnail(phobiaKey)}</div>
         <div class="realm-hero-grad" aria-hidden="true"></div>
-        <div class="realm-3d" id="realmHero3d" title="${t("realm.drag", "Drag to look around")}"></div>
+        ${VALLEY_KEYS.includes(phobiaKey) ? "" : `<div class="realm-3d" id="realmHero3d" title="${t("realm.drag", "Drag to look around")}"></div>`}
         <div class="realm-hero-text">
           <span class="realm-kicker">${escapeHtml(phLabel(phobiaKey))}</span>
           <h2>${escapeHtml(realm.realmName)}</h2>
@@ -844,6 +845,19 @@ function flowStepsHTML(cur) {
   }).join("")}</ol>`;
 }
 
+// The head of the rating and results pages: the place the trial happened in,
+// with its lantern as bright as the trial left it — a third per star, gold
+// where the player went one step further.
+function debriefSceneHTML(phobiaKey, { kicker, title, stars = 0, gold = false }) {
+  return `
+      <div class="db-scene${gold ? " gold" : ""}" style='--lv:${(Math.max(0, Math.min(3, stars)) / 3).toFixed(2)}'>
+        <span class="db-scene-art" aria-hidden="true" style='${realmArt(phobiaKey, true)}'></span>
+        <span class="db-lamp" aria-hidden="true">${brandLamp()}</span>
+        <span class="db-kicker">${kicker}</span>
+        <h2 class="db-title">${title}</h2>
+      </div>`;
+}
+
 function trialIntroHTML(phobiaKey, levelIdx) {
   const p = PHOBIAS[phobiaKey];
   if (!p) return "";
@@ -1165,9 +1179,13 @@ function viewRate(phobiaKey, levelIdx) {
   return `
     <div class="debrief">
       ${flowStepsHTML(3)}
-      <span class="db-kicker">${icon} ${escapeHtml(realmOf(phobiaKey).realmName)} · ${tf("ti.trialOf", "trial {n} of {m}", { n: levelIdx + 1, m: PHOBIAS[phobiaKey].levels.length })}</span>
-      <h2 class="db-title">${early ? t("db.earlyH", "You stepped out early") : t("db.doneH", "Trial complete")}</h2>
+      ${debriefSceneHTML(phobiaKey, {
+        kicker: `${icon} ${escapeHtml(realmOf(phobiaKey).realmName)} · ${tf("ti.trialOf", "trial {n} of {m}", { n: levelIdx + 1, m: PHOBIAS[phobiaKey].levels.length })}`,
+        title: early ? t("db.earlyH", "You stepped out early") : t("db.doneH", "Trial complete"),
+        stars: n, gold: !!(hasStars && ev.dare && ev.dare.done),
+      })}
       ${hasStars ? `<div class="db-stars" role="img" aria-label="${escapeHtml(tf("stars.aria", "{n} of {m} stars", { n, m: 3 }))}">${[0, 1, 2].map((i) => `<i class="${i < n ? "on" : ""}" style="--i:${i}">★</i>`).join("")}</div>` : ""}
+      ${hasStars && ev.dare && ev.dare.done ? `<div class="vc-dare"><b>${t("dc.dare", "One step further")}</b><span>${escapeHtml(ev.dare.text)}</span></div>` : ""}
       <div class="db-card suds">
         <label class="db-q" id="lbl-sudsPeak">${t("db.peakQ", "At its worst in there, how scared did you feel?")}</label>
         ${sudsScale("sudsPeak", 5, { aria: t("rate.peakAria", "Anxiety level at its worst during the trial, 0 calm to 10 panic"), valueId: "sudsPeakValue" })}
@@ -1480,6 +1498,7 @@ function viewComplete(phobiaKey, levelIdx, suds, predicted, peak) {
         </div>
         <div class="vc-stars-head">${head}${newBest ? ` <span class="vc-best">${t("vc.newBest", "new best")}</span>` : ""}</div>
         ${gl.length ? `<ul class="vc-goals">${gl.map((g) => `<li class="${g.done ? "done" : ""}"><b aria-hidden="true">${g.done ? "★" : "☆"}</b><span>${escapeHtml(g.text)}${!g.done && g.need > 1 ? ` <span class="vc-gn">${fnum(Math.min(g.n | 0, g.need))}/${fnum(g.need)}</span>` : ""}</span></li>`).join("")}</ul>` : ""}
+        ${last.dare && last.dare.text ? `<div class="vc-dare"><b>${t("dc.dare", "One step further")}</b><span>${escapeHtml(last.dare.text)}</span></div>` : ""}
       </div>`;
   }
   const stat = (value, label) => `<div class="vc-stat"><span class="vc-sv">${value}</span><span class="vc-sl">${label}</span></div>`;
@@ -1503,7 +1522,8 @@ function viewComplete(phobiaKey, levelIdx, suds, predicted, peak) {
     const parts = [tf("reward.courage", "+{n} courage", { n: lastAward.points })];
     if (lastAward.starBonus) parts.push(tf("vc.starBonus", "+{n} for new stars", { n: lastAward.starBonus }));
     if (lastAward.daily) parts.push(t("reward.ember", "🔥 daily ember +15"));
-    const total = (lastAward.points || 0) + (lastAward.starBonus || 0) + (lastAward.daily ? 15 : 0);
+    if (lastAward.dareBonus) parts.push(tf("vc.dareBonus", "+{n} for one step further", { n: lastAward.dareBonus }));
+    const total = (lastAward.points || 0) + (lastAward.starBonus || 0) + (lastAward.dareBonus || 0) + (lastAward.daily ? 15 : 0);
     const chips = [`<span class="vc-chip${lastAward.daily ? " ember" : ""}" title="${escapeHtml(parts.join(" · "))}">${lastAward.daily ? "🔥" : "⚡"} ${tf("reward.courage", "+{n} courage", { n: total })}</span>`];
     if (lastAward.streakAfter >= 2) chips.push(`<span class="vc-chip">${tf("reward.day", "day {n} of practice", { n: lastAward.streakAfter })}</span>`);
     rankRow = `
@@ -1607,10 +1627,13 @@ function viewComplete(phobiaKey, levelIdx, suds, predicted, peak) {
     <div class="debrief victory-panel">
       ${flowStepsHTML(4)}
       <div class="vc-hero">
-        <span class="db-kicker">${icon} ${escapeHtml(realmOf(phobiaKey).realmName)} · ${early ? tf("complete.early", "Trial {n}", { n: levelIdx + 1 }) : tf("complete.faced", "Trial {n} faced", { n: levelIdx + 1 })}</span>
-        <h2 class="db-title">${early ? t("complete.h2early", "You stepped out early")
-          : isLast ? tf("complete.h2lit", "{realm}: the lantern is lit.", { realm: escapeHtml(realmOf(phobiaKey).realmName) })
-          : t("complete.h2", "Trial complete")}</h2>
+        ${debriefSceneHTML(phobiaKey, {
+          kicker: `${icon} ${escapeHtml(realmOf(phobiaKey).realmName)} · ${early ? tf("complete.early", "Trial {n}", { n: levelIdx + 1 }) : tf("complete.faced", "Trial {n} faced", { n: levelIdx + 1 })}`,
+          title: early ? t("complete.h2early", "You stepped out early")
+            : isLast ? tf("complete.h2lit", "{realm}: the lantern is lit.", { realm: escapeHtml(realmOf(phobiaKey).realmName) })
+            : t("complete.h2", "Trial complete"),
+          stars: isLast && !early ? 3 : nStars, gold: !!(last && last.dare),
+        })}
         ${celebration}
         ${starHero}
         ${statsRow}

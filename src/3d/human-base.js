@@ -349,4 +349,77 @@ function surfaceDetail(kind, repeat = 1) {
   return texture;
 }
 
-export { surfaceDetail, _hsat, _sstep, _falloff, _wob, _GAIT, _track, _solePitch, _legReach, _legIK, SkinGeom, _sweep, WRIST_REST_FOLD, BODY_TYPES_3D, pbrMat };
+// ---------- one draw per material, joints kept ----------
+// A hand is fifteen capsules, a face is two of everything: 66 draw calls for a
+// person, most of them a centimetre long. This welds the meshes under `root`
+// that share a material into one SkinnedMesh whose "bones" are the original
+// meshes themselves — so every pivot, blink and pupil keeps moving exactly as
+// the code that poses it expects, and the figure costs a third of the draws.
+// The originals stay in the tree as joints, off every layer: not drawn, not
+// raycast, their children untouched.
+function weldParts(root) {
+  root.updateMatrixWorld(true);
+  const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const sets = new Map();
+  root.traverse((m) => {
+    if (!m.isMesh || m.isSkinnedMesh || m.isInstancedMesh || Array.isArray(m.material) || m.userData.noWeld) return;
+    if (m.geometry.morphAttributes && Object.keys(m.geometry.morphAttributes).length) return;
+    for (let p = m; p && p !== root; p = p.parent) if (!p.visible) return;   // something toggles it on its own
+    const k = m.material.uuid + "|" + m.renderOrder;
+    if (!sets.has(k)) sets.set(k, []);
+    sets.get(k).push(m);
+  });
+  for (const parts of sets.values()) {
+    if (parts.length < 2) continue;
+    const pos = [], nor = [], uv = [], col = [], si = [], sw = [], idx = [], inv = [];
+    const withCol = parts.every((m) => m.geometry.attributes.color);
+    if (parts[0].material.vertexColors && !withCol) continue;
+    let base = 0, cast = false, recv = false;
+    const rel = new THREE.Matrix4(), S = new THREE.Matrix4(), box = new THREE.Box3(), v = new THREE.Vector3();
+    parts.forEach((m, bi) => {
+      // The scale goes into the vertices, so squashed parts keep true normals.
+      S.makeScale(m.scale.x, m.scale.y, m.scale.z);
+      const g = m.geometry.clone().applyMatrix4(S);
+      const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, C = g.attributes.color, n = P.count;
+      inv.push(new THREE.Matrix4().copy(S).invert());
+      rel.multiplyMatrices(toRoot, m.matrixWorld);
+      const flip = rel.determinant() < 0;
+      rel.multiply(inv[bi]);
+      for (let i = 0; i < n; i++) {
+        pos.push(P.getX(i), P.getY(i), P.getZ(i));
+        nor.push(N.getX(i), N.getY(i), N.getZ(i));
+        uv.push(U ? U.getX(i) : 0, U ? U.getY(i) : 0);
+        if (withCol) col.push(C.getX(i), C.getY(i), C.getZ(i));
+        si.push(bi, 0, 0, 0); sw.push(1, 0, 0, 0);
+        box.expandByPoint(v.fromBufferAttribute(P, i).applyMatrix4(rel));
+      }
+      const I = g.index, c = I ? I.count : n;
+      for (let i = 0; i < c; i += 3) {
+        const a = I ? I.getX(i) : i, b = I ? I.getX(i + 1) : i + 1, d = I ? I.getX(i + 2) : i + 2;
+        idx.push(base + a, base + (flip ? d : b), base + (flip ? b : d));
+      }
+      base += n; cast = cast || m.castShadow; recv = recv || m.receiveShadow;
+      g.dispose();
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    if (withCol) geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    geo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4));
+    geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
+    geo.setIndex(idx);
+    const w = new THREE.SkinnedMesh(geo, parts[0].material);
+    w.name = "welded"; w.castShadow = cast; w.receiveShadow = recv; w.renderOrder = parts[0].renderOrder;
+    w.bind(new THREE.Skeleton(parts, inv), new THREE.Matrix4());
+    // Joints move within the hand or the face, never out of it: one roomy
+    // sphere, rather than one measured in whatever pose drew first.
+    w.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); w.boundingSphere.radius *= 1.4;
+    w.boundingBox = box;
+    for (const m of parts) m.layers.mask = 0;
+    root.add(w);
+  }
+  return root;
+}
+
+export { surfaceDetail, weldParts, _hsat, _sstep, _falloff, _wob, _GAIT, _track, _solePitch, _legReach, _legIK, SkinGeom, _sweep, WRIST_REST_FOLD, BODY_TYPES_3D, pbrMat };

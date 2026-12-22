@@ -1268,7 +1268,7 @@ function feedbackDiag() {
   const lines = [
     `build: ${APP_VERSION} (${APP_BUILD})`,
     `route: ${safeRoute() || "#/"}`,
-    `lang: ${(window.I18n && window.I18n.currentLanguage()) || "en"} · quality: ${(() => { try { return resolveQuality(); } catch { return "?"; } })()}`,
+    `lang: ${(window.I18n && window.I18n.currentLanguage()) || "en"} · quality: ${window.__quality || "not loaded"}`,
     `screen: ${window.innerWidth}×${window.innerHeight} @${window.devicePixelRatio || 1}x · touch: ${(navigator.maxTouchPoints || 0) > 0 ? "yes" : "no"}`,
     `ua: ${navigator.userAgent}`,
   ];

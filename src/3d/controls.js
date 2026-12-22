@@ -1124,7 +1124,14 @@ class FPControls {
         this._tpSmoothLook.y += (lookY - this._tpSmoothLook.y) * k;
         this._tpSmoothLook.z += (lookZ - this._tpSmoothLook.z) * k;
       }
+      // Looking at the chest all the way to eye level exposes the open
+      // neckline, then snaps the view forward. Finish turning before the
+      // camera crosses into the first-person body.
+      const aim = THREE.MathUtils.smoothstep(this.tpBlend, 0.12, 0.62);
+      this._fpOrientation ??= new THREE.Quaternion();
+      this._fpOrientation.copy(this.camera.quaternion);
       this.camera.lookAt(this._tpSmoothLook);
+      this.camera.quaternion.slerp(this._fpOrientation, 1 - aim);
       this.camera.rotation.order = "YXZ";
     } else {
       // Reset smoothing when fully in FP so re-entering TP starts fresh
@@ -1294,10 +1301,6 @@ class FPControls {
     // or prefers a view (the MRI is first-person) used to overwrite it, so
     // the next dog visit opened in the wrong view.
     if (remember) { try { localStorage.setItem("fobia.cameraMode", mode); } catch {} }
-    // Keep the avatar coherent with the camera on EVERY mode change: the
-    // renderer registers this to sync the body's head visibility and the FP
-    // hands. Syncing only in the toggle-button handler left any direct
-    // setCameraMode caller with a headless body plus floating hands.
     try { if (this.onCameraModeChange) this.onCameraModeChange(this.cameraMode); } catch {}
   }
   // Set the list of meshes the TP camera should collide against. Scenes

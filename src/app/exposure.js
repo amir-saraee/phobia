@@ -776,6 +776,7 @@ function mountExposure(phobiaKey, levelIdx) {
     saveTrialSnap();
   }
   window.__rungHoldComplete = false;
+  window.__holdProgress = 0;   // 0..1, read by the scene's lantern
   const timer = document.getElementById("timer");
   const continueBtn = document.getElementById("continueBtn");
   const holdBar = document.getElementById("holdBarFill");
@@ -886,6 +887,7 @@ function mountExposure(phobiaKey, levelIdx) {
         try { const pr = pol.progress(facingTimeMs / 1000, minHold); if (pr != null && isFinite(pr)) pct = Math.max(0, Math.min(100, pr * 100)); } catch {}
       }
       if (holdMet) pct = 100;
+      window.__holdProgress = pct / 100;
       holdBar.style.width = pct + "%";
       // Mark the hold-bar "active" when credit is being earned, "idle" otherwise
       const inZone = creditFactor > 0.5;

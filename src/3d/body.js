@@ -458,7 +458,10 @@ class Body {
         if (horiz < 0.4) {
           if (!this._fpDir) this._fpDir = new THREE.Vector3();
           const down = -cam.getWorldDirection(this._fpDir).y;   // sin(−pitch)
-          fadeTarget = Math.min(fadeTarget, 1 - Math.max(0, Math.min(1, (down - 0.62) / 0.22)));
+          // Judged by the LOWEST ray in frame, not the pitch alone: on a tall
+          // field of view the chest is in shot long before the look is steep.
+          const low = Math.asin(Math.max(-1, Math.min(1, down))) + (cam.fov || 60) * Math.PI / 360;
+          fadeTarget = Math.min(fadeTarget, 1 - Math.max(0, Math.min(1, (low - 1.0) / 0.2)));
         }
       }
       if (this._fadeK == null) this._fadeK = 1;

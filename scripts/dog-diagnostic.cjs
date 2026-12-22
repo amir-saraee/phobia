@@ -81,6 +81,10 @@ const mime = { '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/pn
           camera.position.set(...(view === 'side' ? [2.5, 0.9, 0] : view === 'front' ? [0, 0.85, 2.6] : [1.8, 1.0, 2.1]));
           camera.lookAt(0, 0.38, 0);
           for (let i = 0; i < 6; i++) renderer.render(scene, camera);
+          const muzzle = parts.muzzle.getWorldPosition(new THREE.Vector3());
+          const reach = parts.mouth.getWorldPosition(new THREE.Vector3());
+          if (muzzle.distanceTo(reach) > 0.001) throw Error('Standing muzzle and approach reach disagree');
+          const nose = new THREE.Vector3(0, 0, -Infinity);
           let vertices = 0;
           dog.traverse(mesh => {
             if (!mesh.isSkinnedMesh || mesh.userData.furShell) return;
@@ -95,8 +99,14 @@ const mime = { '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/pn
             for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
               mesh.getVertexPosition(i, p);
               if (![p.x, p.y, p.z].every(Number.isFinite)) throw Error('Invalid posed surface');
+              mesh.localToWorld(p);
+              if (p.z > nose.z) nose.copy(p);
             }
           });
+          const gap = nose.y - muzzle.y;
+          if (Math.abs(nose.z - muzzle.z) > 0.01 || gap < 0.03 || gap > 0.07) {
+            throw Error('Fetch anchor missed the muzzle');
+          }
           return { vertices, triangles: renderer.info.render.triangles };
         }, { index, view });
         await page.screenshot({ path: path.join(out, `${breed}-${view}.png`) });

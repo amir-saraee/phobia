@@ -26,6 +26,7 @@ import { disposeObject, IS_COARSE_POINTER, demoteAutoTier, QUALITY, IS_LOW_POWER
 import { TouchJoystick, FPControls } from "./controls.js";
 import { Body } from "./body.js";
 import { Hands } from "./hands.js";
+import { buildLantern } from "./lantern.js";
 import { FearGradeShader, makeOutputGradePass } from "./postfx.js";
 import { sceneContext, CTX_DAYLIGHT, applyContextDaylight } from "./scene-context.js";
 import { PhobiaPhysics, PhobiaGrab } from "./physics.js";
@@ -403,6 +404,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   try { sizePost(w, h); } catch {}
 
   let updateFn = null;
+  let lantern = null;
   let controls = null;
   let hands = null;
   let body = null;
@@ -484,6 +486,18 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     scene.userData.renderer = renderer;
     result = setup(scene, camera, level, levelIdx, sceneCtx);
     updateFn = result && result.update;
+    // A realm that sets its own hour (the yard's evening, the city's) says so,
+    // so the record and the sound describe what was on screen.
+    if (result && result.conditions) {
+      const c = result.conditions;
+      lastSceneCtx.hour = c.hour; lastSceneCtx.weather = c.weather || "clear";
+      lastSceneCtx.label = (lastSceneCtx.weather === "clear" ? "" : lastSceneCtx.weather + " ") + c.hour;
+    }
+    // The trial's lantern (see lantern.js): the realm says where it stands.
+    if (result && result.lantern) {
+      try { lantern = buildLantern(result.lantern); scene.add(lantern.group); }
+      catch (e) { lantern = null; console.warn("lantern:", e); }
+    }
 
     // ----- First-person field of view -----
     // Scenes frame themselves at 52–70° vertical, which is a comfortable
@@ -693,8 +707,9 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
           const inten = (lv && lv.intensity) || "";
           if (inten === "barking") {
             // (It used to say "step back any time" — the opposite of what this
-            // rung teaches and of its own goal: stay, and the noise runs out.)
-            return T("intro.dogs.bark2", "A big, loud, excited dog — not an angry one. Stay where you are and let the noise run out of steam.") + escNote;
+            // rung teaches. Then it said "stay where you are" while the hold bar
+            // asked for four metres closer: now both say walk up, then stay.)
+            return TF("intro.dogs.bark3", "A big, loud, excited dog — not an angry one. Walk closer with {move}, then stand still and let the noise run out of steam.", { move }) + escNote;
           }
           if (inten === "alert") {
             return TF("intro.dogs.alert", "An alert dog is watching. Walk closer with {move} when you're ready — at your own pace.", { move }) + escNote;
@@ -984,16 +999,6 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
         body.setCameraMode(controls.cameraMode);
         if (hands && hands.setCameraMode) hands.setCameraMode(controls.cameraMode);
       }
-      // …and keep them synced through every later mode change, no matter who
-      // calls controls.setCameraMode (toggle button, scene code, debug).
-      if (controls) {
-        controls.onCameraModeChange = (m) => {
-          try {
-            if (body) body.setCameraMode(m);
-            if (hands && hands.setCameraMode) hands.setCameraMode(m);
-          } catch {}
-        };
-      }
       // Anchor the body to the player's feet immediately. The per-frame
       // body.update() already does this, but running it once now means the body
       // is correctly placed on frame 0 — no 1-frame flash of the body (and its
@@ -1001,16 +1006,9 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
       // first animation tick.
       try { body.update(0, 0, 0, controls, hands); } catch {}
     }
-    // Field of view follows the camera mode. Chained here, after the body
-    // block above has had its turn at controls.onCameraModeChange, so neither
-    // hook clobbers the other — and installed even when a scene runs without
-    // a body, which that block would have skipped.
+    // FOV and UI follow the requested mode immediately.
     if (controls) {
-      const prevModeHook = controls.onCameraModeChange;
-      controls.onCameraModeChange = (m) => {
-        try { applyModeFov(m); } catch {}
-        if (prevModeHook) { try { prevModeHook(m); } catch {} }
-      };
+      controls.onCameraModeChange = applyModeFov;
       applyModeFov(controls.cameraMode);
     }
     // Scenes opt into the generic re-grade with `vary: { daylight: <0..1> }`.
@@ -1307,6 +1305,8 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
       }
     }
 
+    try { if (lantern) lantern.update(t, dt, window.__holdProgress || 0, !!window.__rungHoldComplete); }
+    catch (e) { console.warn("lantern.update:", e); lantern = null; }
     try { if (updateFn) updateFn(t, controls, dt); }
     catch (e) { console.warn("scene update:", e); }
     // Interaction probe: scene tells us what gesture is appropriate right now
@@ -1374,6 +1374,16 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     } catch (e) { console.warn("scene interact:", e); }
     try { PhobiaGrab.pose(camera, hands, controls); }
     catch (e) { console.warn("prop reach:", e); }
+    // The camera is still behind the traveler for part of the move
+    // into first person. Keep the head and third-person arms together
+    // until the camera reaches the body fade zone, in either direction.
+    if (body && controls) {
+      const view = controls.tpBlend > 0.12 ? "tp" : "fp";
+      if (body.cameraMode !== view) {
+        body.setCameraMode(view);
+        hands?.setCameraMode?.(view);
+      }
+    }
     try { if (hands) hands.update(t, dt, controls); }
     catch (e) { console.warn("hands.update:", e); }
     try {
@@ -2336,9 +2346,9 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   // traveler's eyes when the dog comes close on a phone; the cellar does for
   // "look closer"): the chip and the first-person vignette follow those too.
   if (controls) {
-    const syncAvatar = controls.onCameraModeChange;
+    const syncFov = controls.onCameraModeChange;
     controls.onCameraModeChange = (m) => {
-      try { if (syncAvatar) syncAvatar(m); } catch {}
+      try { if (syncFov) syncFov(m); } catch {}
       try { refreshCameraLabel(); } catch {}
     };
   }

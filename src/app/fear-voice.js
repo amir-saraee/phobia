@@ -238,12 +238,12 @@ const PhobiaNarrator = (() => {
   const lines = {
     heights: {
       arrival: [
-        "You're on the rooftop. Take a moment. There's no rush.",
-        "You made it to the roof. Notice the air on your skin.",
+        "You're up here. Take a moment. There's no rush.",
+        "You made it up. Notice the air on your skin.",
       ],
       walking: [
         "You're walking toward the edge. Your body is doing this.",
-        "One step at a time. Notice your feet on the concrete.",
+        "One step at a time. Notice your feet on the floor.",
       ],
       atEdge: [
         "You're at the edge. The railing is solid in front of you.",
@@ -269,15 +269,15 @@ const PhobiaNarrator = (() => {
     },
     dogs: {
       arrival: [
-        "You've entered the room. The dog is here, doing its own thing.",
-        "Take a moment. Notice the room before you walk in.",
+        "You're in the yard. The dog is here, doing its own thing.",
+        "Take a moment. Notice the yard before you walk in.",
       ],
       walking: [
         "You're walking toward the dog. Slowly. There's no rush.",
         "Your body is learning the dog is calm. Keep your pace.",
       ],
       close: [
-        "You're close. The dog is calm. Notice the warmth in the room.",
+        "You're close. The dog is calm. Notice the evening air.",
         "The dog sees you. You can pet it, or just stand here.",
       ],
       panic: [
@@ -304,7 +304,7 @@ const PhobiaNarrator = (() => {
     spiders: {
       arrival: [
         "You're in the room. The spider is over there, keeping to itself.",
-        "Take the room in first. Cool air, concrete, one small creature.",
+        "Take the room in first. Cool air, old stone, one small creature.",
       ],
       walking: [
         "You're stepping closer. Slow is fine. Notice your feet.",
@@ -435,7 +435,7 @@ const PhobiaNarrator = (() => {
     },
     // It stopped being agitated while you held your ground.
     settle: {
-      dogs:    ["It's settling. You held your ground and the room got calmer."],
+      dogs:    ["It's settling. You held your ground and the yard got calmer."],
       spiders: ["It's still again. The wave passed on its own — it always does."],
       snakes:  ["It's lowering. You waited, and it chose to stand down."],
       _:       ["It settled. You stayed, and the moment passed."],
@@ -891,7 +891,7 @@ const VOICE_LINES = {
     ["A first-floor balcony. The railing is solid.", "Let your hands rest on it. If the alarm rises, let it — and watch it."],
     ["Ten floors up. Some of the floor is glass.", "Look down when you're ready. The glass is built to hold far more than you."],
     ["A rooftop, 90 metres up. The wind is real.", "Gusts push, and the railing holds. Stay, and let the alarm do its wave."],
-    ["Glass underfoot, 165 metres up, at dusk.", "Your legs will say fall. The glass says hold. Watch which one is right."],
+    ["Glass underfoot, 165 metres up, at night.", "Your legs will say fall. The glass says hold. Watch which one is right."],
   ],
   water: [
     ["Just your feet. Cool. Quiet.", "You can step out any time."],
@@ -908,7 +908,7 @@ const VOICE_LINES = {
   // never coach retreat as the skill — the rung-5 line used to say "step
   // back slowly" over the one dog the whole ladder climbs toward.
   dogs: [
-    ["A small dog across the room, busy with its own nose.", "Walk in at your own pace. Watch what it does — and what your alarm does."],
+    ["A small dog across the yard, busy with its own nose.", "Walk in at your own pace. Watch what it does — and what your alarm does."],
     ["The same small dog. This time it comes over to see you.", "Let it come. Standing still is a whole skill."],
     ["A bigger dog, lying down. It may get up to look at you.", "Up and watching is alert, not attack. Stay, and see what comes next."],
     ["A large dog that likes to stay close. Now and then, it barks.", "A bark is a voice, not a bite. Stay near through one."],
@@ -917,8 +917,8 @@ const VOICE_LINES = {
   // Lines describe the real cellar + skitter + jar + on-wall arc — never claim
   // the spider is motionless (it skitters and pounces).
   spiders: [
-    ["A dim cellar. Something small in the far corner.", "Just look from here. Notice your feet on the cold floor."],
-    ["A small spider on the concrete. It shifts, then stills.", "Watch the legs. Watch your breath. Both can happen at once."],
+    ["A warm old cellar. Something small on the pale stones.", "Just look from here. Notice your feet on the cold floor."],
+    ["A small spider on the flagstones. It shifts, then stills.", "Watch the legs. Watch your breath. Both can happen at once."],
     ["It's closer now, and it darts when it moves.", "When it skitters, your body jumps. Let it. Then settle."],
     ["A big one, near your feet. You can see the legs work.", "Step back any time. Or lower the jar over it. You're in control."],
     ["On the wall, right at eye level. Legs twitching.", "Hold your ground for one breath. If it lunges, you can back away."],

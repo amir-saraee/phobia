@@ -525,6 +525,10 @@ function _cleanEntry(l) {
   for (const f of ["suds", "level", "ts"]) { const n = _num(l[f]); if (n == null) return false; l[f] = n; }
   // (A null is the app's own "none" — kept as it is.)
   for (const f of ["peak", "heldSec", "minHold", "stars"]) { if (l[f] == null) continue; const n = _num(l[f]); if (n == null) delete l[f]; else l[f] = n; }
+  if (l.dare != null) {
+    if (_isObj(l.dare) && typeof l.dare.text === "string") l.dare = { id: String(l.dare.id || "").slice(0, 40), text: l.dare.text.slice(0, 90) };
+    else delete l.dare;
+  }
   if (l.predicted != null) { const n = _num(l.predicted); l.predicted = n == null ? null : n; }
   return true;
 }
@@ -675,6 +679,11 @@ function bestStars(phobiaKey, levelIdx) {
   for (const l of state.log) if (l.phobia === phobiaKey && l.level === levelIdx) b = Math.max(b, entryStars(l));
   return b;
 }
+// "One step further" (the coach's dare): taken at least once on this trial.
+// It turns the trial's flame gold and is never needed for anything.
+function hasDare(phobiaKey, levelIdx) {
+  return state.log.some((l) => l.phobia === phobiaKey && l.level === levelIdx && l.dare);
+}
 // The goals of the best attempt — so "replay for ★★★" can name what's left.
 function bestStarGoals(phobiaKey, levelIdx) {
   let best = null, bs = -1;
@@ -729,6 +738,7 @@ function recordCompletion(phobiaKey, levelIdx, suds, predicted, peak, outcome, e
   // Daily ember: the FIRST finished trial each day earns a small bonus —
   // a daily-quest loop that rewards showing up, checked BEFORE this session
   // is pushed to the log.
+  const newDare = !!(extra && extra.dare) && !hasDare(phobiaKey, levelIdx);
   const firstToday = finished && !state.log.some(l => l.finished !== false && isSameLocalDay(l.ts));
   // The trial's best stars BEFORE this attempt — new stars pay a bonus.
   const prevBest = Math.max(0, bestStars(phobiaKey, levelIdx));
@@ -765,6 +775,7 @@ function recordCompletion(phobiaKey, levelIdx, suds, predicted, peak, outcome, e
   const stars = entryStars(entry);
   const newStars = Math.max(0, stars - prevBest);
   if (newStars) awardCourage(5 * newStars, t("courage.stars", "new stars"));
+  if (newDare) awardCourage(10, t("courage.dare", "one step further"));
   // Check for newly-unlocked milestones (after the log push so they see this entry)
   const newMilestones = checkMilestones() || [];
   // Stash the concrete reward so the Complete screen can surface it at the peak
@@ -782,6 +793,7 @@ function recordCompletion(phobiaKey, levelIdx, suds, predicted, peak, outcome, e
     daily: firstToday,
     advanced: wasNew,
     stars, prevBest, starBonus: 5 * newStars,
+    dareBonus: newDare ? 10 : 0,
     courageBefore, courageAfter: getCourage(),
   };
   // Award an achievement toast for first-time completions

@@ -1,1204 +1,385 @@
-// The Summit — heights (acrophobia).
+// The Summit — heights (acrophobia). The same city square from five heights:
+// a café terrace, a balcony, a tenth-floor deck, a rooftop, a glass skywalk.
+// The city itself lives in ../city.js; this file is the place you stand and
+// everything that happens there.
 
 import * as THREE from "three";
-import { IS_COARSE_POINTER, IS_LOW_POWER } from "../renderer.js";
+import { IS_COARSE_POINTER, sceneQuality } from "../renderer.js";
 import { _UP } from "../hands.js";
-import { rng, makeConcreteMaps, makeEdgeStripeTexture, makeCityGridTexture } from "../textures.js";
+import { makeConcreteMaps, makePlankMaps, makePlasterMaps } from "../textures.js";
 import { _coachSize } from "../dog-controller.js";
 import { makeCreatureCoach } from "../coach.js";
 import { active } from "../live.js";
+import {
+  buildCity, buildSky, buildRain, buildMotes, cityHour, cityEnvironment, Geo, cityColors as C, lin, mul,
+  bakedOnce, ctx2d, asTex, awning, cafeSet, bench, planterBox, pavingTex, PAVE,
+} from "../city.js";
+
+// ---------- painted surfaces of the perches ----------
+// What you see through a lit doorway: a café, a living room or a lobby.
+const interiorTex = bakedOnce((kind) => {
+  const g = ctx2d(512, 256), box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  const glow = (x, y, r, c) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, c); q.addColorStop(1, "rgba(0,0,0,0)"); g.globalCompositeOperation = "lighter"; g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r); g.globalCompositeOperation = "source-over"; };
+  const bg = (a, b, c) => { const q = g.createLinearGradient(0, 0, 0, 256); q.addColorStop(0, a); q.addColorStop(0.72, b); q.addColorStop(0.73, c); q.addColorStop(1, c); g.fillStyle = q; g.fillRect(0, 0, 512, 256); };
+  let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  if (kind === "cafe") {
+    bg("#4a2f1e", "#6d4529", "#33211a");
+    for (let r = 0; r < 3; r++) { box(40, 62 + r * 34, 432, 4, "#2c1a10"); for (let x = 48; x < 462; x += 9 + R() * 8) box(x, 62 + r * 34 - 10 - R() * 14, 5 + R() * 3, 24, ["#8a5a2c", "#4d6a4a", "#b88a45", "#7a2f26", "#d8c79c", "#38506a"][R() * 6 | 0]); }
+    box(0, 172, 512, 60, "#4b2c1b"); box(0, 168, 512, 6, "#8c5c36");
+    for (const x of [90, 256, 422]) { box(x - 1, 0, 2, 44, "#1c120c"); glow(x, 52, 90, "rgba(255,190,100,.75)"); glow(x, 52, 14, "rgba(255,240,200,1)"); }
+    for (const x of [140, 330]) { g.fillStyle = "#1d1512"; g.beginPath(); g.arc(x, 128, 13, 0, 7); g.fill(); box(x - 19, 141, 38, 34, "#241a16"); }
+  } else if (kind === "home") {
+    bg("#8d7355", "#b39470", "#6b4a32");
+    box(150, 50, 70, 52, "#3b2d22"); box(156, 56, 58, 40, "#c9a26a"); box(290, 62, 40, 40, "#2f3a40");
+    box(130, 146, 200, 44, "#51616b"); box(120, 134, 24, 60, "#465660"); box(318, 134, 24, 60, "#465660");
+    box(398, 84, 3, 104, "#2b211a"); glow(400, 78, 120, "rgba(255,196,120,.8)"); box(384, 66, 32, 22, "#ffe2b0");
+    for (let i = 0; i < 6; i++) { box(i * 9, 0, 6, 240, i % 2 ? "#e9dcc6" : "#d4c4aa"); box(458 + i * 9, 0, 6, 240, i % 2 ? "#e9dcc6" : "#d4c4aa"); }
+  } else {
+    bg("#2a221d", "#6e5038", "#2b2522");
+    for (let i = 0; i < 9; i++) box(i * 60, 52, 3, 130, "#3a2a1e");
+    for (let r = 0; r < 4; r++) for (let i = 0; i < 9 - r; i++) { const w = 26 - r * 5, x = 256 + (i - (8 - r) / 2) * (62 - r * 9); box(x - w / 2, 8 + r * 11, w, 3, "#ffe7bd"); glow(x, 10 + r * 11, 26, "rgba(255,205,130,.4)"); }
+    box(170, 140, 172, 46, "#8a6239"); box(166, 134, 180, 7, "#d8b27a"); glow(256, 130, 110, "rgba(255,190,110,.5)");
+    for (const x of [60, 440]) { g.fillStyle = "#1b1715"; g.beginPath(); g.arc(x, 122, 8, 0, 7); g.fill(); box(x - 12, 130, 24, 58, "#1f1a18"); }
+  }
+  return { map: asTex(g, true) };
+});
+// One glass pane: almost nothing in the middle, a ceramic edge, a few streaks.
+const paneTex = bakedOnce(() => {
+  const g = ctx2d(256);
+  g.fillStyle = "rgba(205,226,230,.07)"; g.fillRect(0, 0, 256, 256);
+  g.save(); g.rotate(-0.5); for (const [x, w, a] of [[-40, 34, 0.10], [18, 8, 0.12], [90, 60, 0.05]]) { g.fillStyle = `rgba(235,246,250,${a})`; g.fillRect(x, -60, w, 460); } g.restore();
+  g.strokeStyle = "rgba(196,224,216,.55)"; g.lineWidth = 5; g.strokeRect(0, 0, 256, 256);
+  return { map: asTex(g, true) };
+});
+const tileTex = bakedOnce(() => {
+  const S = 256, g = ctx2d(S), u = S / 4;
+  for (let x = 0; x < 4; x++) for (let y = 0; y < 4; y++) {
+    const X = x * u, Y = y * u, v = (x * 7 + y * 13) % 5 - 2; g.fillStyle = `rgb(${226 + v * 3},${214 + v * 3},${190 + v * 3})`; g.fillRect(X, Y, u, u);
+    g.fillStyle = "#a5553a"; for (const [a, b] of [[0, 0], [u, 0], [0, u], [u, u]]) { g.beginPath(); g.moveTo(X + a, Y + b); g.arc(X + a, Y + b, u * 0.34, 0, 7); g.save(); g.beginPath(); g.rect(X, Y, u, u); g.clip(); g.beginPath(); g.arc(X + a, Y + b, u * 0.34, 0, 7); g.fill(); g.restore(); }
+    g.fillStyle = "#3d5e63"; g.save(); g.translate(X + u / 2, Y + u / 2); g.rotate(Math.PI / 4); g.fillRect(-u * 0.13, -u * 0.13, u * 0.26, u * 0.26); g.restore();
+    g.strokeStyle = "rgba(90,74,60,.55)"; g.lineWidth = 1.5; g.strokeRect(X, Y, u, u);
+  }
+  return { map: asTex(g, true) };
+});
+// A child's lantern in chalk, on the paving right under the café terrace.
+const chalkTex = bakedOnce(() => {
+  const g = ctx2d(256); let s = 3; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const line = (pts, c, w = 6) => { for (let k = 0; k < 3; k++) { g.strokeStyle = c; g.globalAlpha = 0.5; g.lineWidth = w * (0.6 + R() * 0.5); g.lineCap = "round"; g.beginPath(); pts.forEach(([x, y], i) => g[i ? "lineTo" : "moveTo"](x + (R() - 0.5) * 3, y + (R() - 0.5) * 3)); g.stroke(); } g.globalAlpha = 1; };
+  const arc = (x, y, r, a, b, c, w) => { const p = []; for (let i = 0; i <= 16; i++) { const q = a + (b - a) * i / 16; p.push([x + Math.cos(q) * r, y + Math.sin(q) * r]); } line(p, c, w); };
+  const W = "#fff7e6", Y = "#ffd45e", P = "#ff9d8a", B = "#9fd4ee";
+  line([[92, 206], [164, 206], [156, 188], [100, 188], [92, 206]], W); line([[102, 188], [102, 112]], W); line([[154, 188], [154, 112]], W); line([[94, 112], [162, 112], [144, 88], [112, 88], [94, 112]], W); arc(128, 76, 20, Math.PI, Math.PI * 2, W);
+  line([[128, 178], [114, 156], [128, 126], [142, 156], [128, 178]], Y, 8); arc(128, 160, 8, 0, 6.3, P, 7);
+  for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; if (Math.abs(Math.cos(a)) < 0.4) continue; line([[128 + Math.cos(a) * 58, 150 + Math.sin(a) * 58], [128 + Math.cos(a) * 82, 150 + Math.sin(a) * 82]], Y); }
+  arc(50, 224, 11, 0, 6.3, B, 5); arc(206, 224, 11, 0, 6.3, P, 5); arc(206, 44, 13, 0, 6.3, B, 5);
+  g.globalCompositeOperation = "destination-out"; for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(0,0,0,${R() * 0.6})`; g.fillRect(R() * 256, R() * 256, 2, 2); }
+  return { map: asTex(g, true, false) };
+});
+
+// ---------- the place you stand ----------
+// Front edge at z = -0.5, floor at y = T, rail (tuned: the hands grip it) at
+// T + 0.975, z = -0.4. The deck runs further back than you can walk, so the
+// third-person camera and the furniture have somewhere to be.
+function buildPerch(scene, { rung, H, T, platLen, glassDepth, uT, uGust }) {
+  const hl = platLen / 2, low = sceneQuality() === "low", night = H.night;
+  const S = new Geo(), M = new Geo(), W = new Geo(), D = new Geo(), G = new Geo(), E = new Geo(), I = new Geo();
+  const out = { solids: [], pots: [], own: [], railSegments: [], railPosts: [] };
+  const add = (geo, mat, cast, recv, order) => { const m = geo.isMesh ? geo : new THREE.Mesh(geo, mat); m.castShadow = !!cast; m.receiveShadow = !!recv; m.userData.noCollide = true; if (order) m.renderOrder = order; scene.add(m); return m; };
+  // Merged meshes have no useful box of their own: walls the camera must not
+  // pass and props you could walk into get an unseen one.
+  const solid = (x0, y0, z0, x1, y1, z1) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), new THREE.MeshBasicMaterial()); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); m.visible = false; m.userData.noPick = true; scene.add(m); out.solids.push(m); };
+  const W1 = [1, 1, 1], back = [7.2, 7.0, 8.6, 16, 8][rung], gz = -0.5 + glassDepth;
+  const cream = lin(0xe9dcc0), stone = lin(0xcfc2ab), iron = lin(0x1d2023), steel = lin(0xa9b1b8), green = lin(0x2c4f42), brass = lin(0xb58a45), bronze = lin(0x5d4632);
+
+  // --- floor and its edge ---
+  const uvs = [3.2, 1.6, 1.4, 4, 3][rung];
+  if (glassDepth) {
+    D.flat(-hl, gz, hl, back, T, W1, uvs);
+  } else D.flat(-hl, -0.5, hl, back, T, W1, uvs);
+  const nSeg = 2 * Math.round((hl - 1) / 2) + 1, seg = platLen / nSeg;   // odd: a clear span in the middle, no post in your face
+  if (rung === 0) {
+    D.quad([-hl, PAVE, -0.5], [-hl, T, -0.5], [hl, T, -0.5], [hl, PAVE, -0.5], [0.8, 0.8, 0.8], null, [0, 0, -1]);
+    { const u = D.u, k = (D.nv - 4) * 2, w = platLen / 3.2; u.splice(k, 8, 0, 0, 0, 0.18, w, 0.18, w, 0); }
+    S.box(-hl - 0.06, T - 0.1, -0.58, hl + 0.06, T + 0.004, -0.46, stone, { bottom: true });
+    for (const s of [-1, 1]) S.box(s > 0 ? hl : -hl - 0.12, PAVE, -0.5, s > 0 ? hl + 0.12 : -hl, T, back, mul(stone, 0.85));
+  } else {
+    const edge = [0, stone, lin(0x6d5138), lin(0x8d9296), lin(0x2b2f35)][rung], t = [0, 0.32, 0.30, 0.34, 0.26][rung];
+    S.box(-hl - 0.05, T - t, -0.56, hl + 0.05, T + 0.01, -0.44, edge, { bottom: true, lowCol: mul(edge, 0.7) });
+    for (const s of [-1, 1]) S.box(s > 0 ? hl : -hl - 0.06, T - t, -0.5, s > 0 ? hl + 0.06 : -hl, T + 0.01, back, edge, { bottom: true });
+    if (rung === 1) for (let x = -hl + 0.6; x < hl; x += 1.2) S.box(x - 0.08, T - 0.62, -0.42, x + 0.08, T - t, -0.36, stone);
+    if (glassDepth) {
+      S.box(-hl, T - 0.34, gz - 0.02, hl, T + 0.006, gz + 0.09, rung === 2 ? edge : steel, { lowCol: mul(steel, 0.5) });
+      for (let i = 0; i <= nSeg; i++) { const x = -hl + i * seg; M.box(Math.max(-hl, x - 0.035), T - 0.22, -0.46, Math.min(hl, x + 0.035), T + 0.004, gz, mul(steel, 0.42), { bottom: true, lowCol: mul(steel, 0.25) }); }
+      for (let i = 0; i < nSeg; i++) { const a = -hl + i * seg + 0.035, b = a + seg - 0.07; G.quad([a, T, gz], [b, T, gz], [b, T, -0.46], [a, T, -0.46], W1, null, [0, 1, 0]); }
+      // The deck you can't see through hangs off the tower: its dark underside.
+      S.quad([-hl, T - 0.3, gz], [hl, T - 0.3, gz], [hl, T - 0.3, back], [-hl, T - 0.3, back], mul(edge, 0.3), null, [0, -1, 0]);
+    }
+  }
+
+  // --- railing: one panel per span, instanced, so a rattle moves the lot ---
+  const P = new Geo(), railY = T + 0.975, L = seg, h2 = L / 2, ironwork = rung <= 1;
+  const railCol = [iron, iron, steel, lin(0xc7ccd0), lin(0xb9c1c8)][rung];
+  P.tube(-h2, 0, 0, h2, 0, 0, RAIL_R, RAIL_R, ironwork ? lin(0x6b4a2e) : railCol, 14);
+  if (ironwork) {
+    P.box(-h2, -0.056, -0.012, h2, -0.034, 0.012, railCol, { bottom: true }); P.box(-h2, -0.20, -0.012, h2, -0.18, 0.012, railCol, { bottom: true }); P.box(-h2, -0.86, -0.012, h2, -0.835, 0.012, railCol, { bottom: true });
+    const n = Math.round(L / 0.125); for (let i = 0; i < n; i++) { const x = -h2 + (i + 0.5) * L / n; P.box(x - 0.007, -0.84, -0.007, x + 0.007, -0.18, 0.007, railCol, { noTop: true }); const r = new THREE.TorusGeometry(0.048, 0.007, 4, low ? 8 : 14); P.add(r, new THREE.Matrix4().makeTranslation(x, -0.128, 0), railCol); r.dispose(); if (i % 2) P.ball(x, -0.5, 0, 0.017, brass, 6, 4, 1.7); }
+  } else if (rung === 3) { for (const y of [-0.30, -0.60]) P.tube(-h2, y, 0, h2, y, 0, 0.02, 0.02, railCol, 8); P.box(-h2, -0.96, -0.01, h2, -0.82, 0.01, lin(0xd6a81f), { bottom: true }); }
+  else { P.box(-h2, -0.93, -0.03, h2, -0.87, 0.03, mul(railCol, 0.8), { bottom: true }); }
+  const railMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: ironwork ? 0.35 : 0.85, roughness: ironwork ? 0.48 : 0.3, envMapIntensity: 0.9 });
+  const side = Math.min(back, [7.2, 7.0, 8.6, 7.2, 8][rung]) + 0.4, nSide = Math.round(side / 1.9), sl = side / nSide;
+  const rail = new THREE.InstancedMesh(P.build(), railMat, nSeg + 2 * nSide), Q = new Geo();
+  if (ironwork) { Q.box(-0.02, -0.98, -0.02, 0.02, -0.03, 0.02, railCol); Q.ball(0, -0.5, 0, 0.034, railCol, 8, 6, 1.4); Q.box(-0.06, -0.98, -0.06, 0.06, -0.955, 0.06, railCol); }
+  else { Q.box(-0.012, -0.98, -0.035, 0.012, -0.03, 0.035, railCol, { noTop: true }); Q.box(-0.07, -0.98, -0.07, 0.07, -0.965, 0.07, railCol); for (const a of [-1, 1]) for (const b of [-1, 1]) Q.tube(a * 0.05, -0.965, b * 0.05, a * 0.05, -0.95, b * 0.05, 0.009, 0.009, mul(railCol, 0.5), 6); }
+  const posts = new THREE.InstancedMesh(Q.build(), railMat, nSeg + 1 + 2 * nSide), o3 = () => new THREE.Object3D();
+  for (let i = 0; i < nSeg; i++) { const o = o3(), x = -hl + (i + 0.5) * seg; o.position.set(x, railY, -0.4); o.userData = { baseX: x, baseY: railY, baseZ: -0.4 }; out.railSegments.push(o); }
+  for (let i = 0; i <= nSeg; i++) { const o = o3(), x = Math.max(-hl + 0.15, Math.min(hl - 0.15, -hl + i * seg)); o.position.set(x, railY, -0.4); o.userData = { baseX: x }; out.railPosts.push(o); }
+  out.setRail = () => {
+    out.railSegments.forEach((o, i) => { o.updateMatrix(); rail.setMatrixAt(i, o.matrix); }); out.railPosts.forEach((o, i) => { o.updateMatrix(); posts.setMatrixAt(i, o.matrix); });
+    rail.instanceMatrix.needsUpdate = posts.instanceMatrix.needsUpdate = true;
+  };
+  { const o = o3(); let k = 0; for (const s of [-1, 1]) for (let i = 0; i < nSide; i++, k++) { o.rotation.y = Math.PI / 2; o.position.set(s * (hl - 0.15), railY, -0.4 + (i + 0.5) * sl); o.scale.set(sl / seg, 1, 1); o.updateMatrix(); rail.setMatrixAt(nSeg + k, o.matrix); o.scale.set(1, 1, 1); o.position.z = -0.4 + (i + 1) * sl; o.updateMatrix(); posts.setMatrixAt(nSeg + 1 + k, o.matrix); } }
+  out.setRail(); add(rail, null, 1, 1); add(posts, null, 1, 1); rail.computeBoundingSphere(); posts.computeBoundingSphere(); out.railMeshes = [rail, posts];
+  if (rung === 2 || rung === 4) {                                       // glass infill
+    for (let i = 0; i < nSeg; i++) { const a = -hl + i * seg + 0.03, b = a + seg - 0.06; G.quad([b, T + 0.09, -0.4], [a, T + 0.09, -0.4], [a, railY - 0.034, -0.4], [b, railY - 0.034, -0.4], W1); }
+    for (const s of [-1, 1]) for (let i = 0; i < nSide; i++) { const a = -0.4 + i * sl + 0.03, b = a + sl - 0.06, x = s * (hl - 0.15); G.quad([x, T + 0.09, a], [x, T + 0.09, b], [x, railY - 0.034, b], [x, railY - 0.034, a], W1); }
+  }
+
+  // --- the wall behind you ---
+  const wallQ = (x0, y0, x1, y1, z, col, s = 2.4) => W.quad([x1, y0, z], [x0, y0, z], [x0, y1, z], [x1, y1, z], col, [-x1 / s, y0 / s, -x0 / s, y1 / s], [0, 0, -1]);
+  // A glazed opening: lit room, frame, bars. `n` leaves across.
+  const opening = (x, y, w, h, z, n, col, o = {}) => {
+    const a = x - w / 2, b = x + w / 2, f = o.f || 0.07, u = o.u != null ? o.u : (x * 0.13) % 1;
+    I.quad([b, y, z - 0.012], [a, y, z - 0.012], [a, y + h, z - 0.012], [b, y + h, z - 0.012], W1, [u, 0.02, u + w / (o.room || 6), 0.98], [0, 0, -1]);
+    G.quad([b, y, z - 0.05], [a, y, z - 0.05], [a, y + h, z - 0.05], [b, y + h, z - 0.05], W1);
+    const bar = (x0, y0, x1, y1, d) => S.box(x0, y0, z - d, x1, y1, z, col, { bottom: true, lowCol: mul(col, 0.8) });
+    bar(a - f, y, a, y + h + f, 0.12); bar(b, y, b + f, y + h + f, 0.12); bar(a, y + h, b, y + h + f, 0.12); if (o.sill) bar(a - f, y - 0.09, b + f, y, 0.2);
+    for (let i = 1; i < n; i++) { const m = a + w * i / n; bar(m - f * 0.45, y, m + f * 0.45, y + h, 0.09); } for (const k of o.bars || []) bar(a, y + h * k - 0.02, b, y + h * k + 0.02, 0.08);
+  };
+  const lampOn = (x, y, z) => { S.box(x - 0.05, y - 0.14, z - 0.03, x + 0.05, y + 0.1, z, iron); S.tube(x, y + 0.02, z, x, y + 0.08, z - 0.2, 0.012, 0.012, iron, 5); S.tube(x, y + 0.03, z - 0.2, x, y + 0.12, z - 0.2, 0.09, 0.03, iron, 8); E.ball(x, y - 0.03, z - 0.2, 0.055, mul([1, 0.72, 0.42], 0.9 + night * 2.2), 8, 6, 1.2); };
+  const pot = (x, z, r, h, col, tree) => { S.tube(x, T, z, x, T + h, z, r * 0.72, r, col, 14); S.tube(x, T + h - 0.05, z, x, T + h, z, r * 1.08, r * 1.08, mul(col, 1.1), 14); S.tube(x, T + h, z, x, T + h + 0.005, z, r * 0.92, r * 0.92, C.soil, 12); if (tree) out.pots.push([x, z, tree, T + h - 0.12]); };
+  const GER = [lin(0xc93a3f), lin(0xe0567a), lin(0xf0e6dc)];
+  const flowerBox = (x0, x1, y = T + 0.56) => { planterBox(S, x0, -0.74, x1, -0.5, y, 0.2, lin(0x8a5238), GER, x0 * 7 + 90); for (const x of [x0 + 0.15, x1 - 0.15]) S.box(x - 0.012, y, -0.52, x + 0.012, y + 0.3, -0.38, iron); };
+
+  if (rung === 0) {
+    const wx = hl + 0.65, top = T + 4.35;
+    wallQ(-wx, PAVE, wx, top, back, stone); S.box(-wx, T, back - 0.08, wx, T + 0.42, back, mul(stone, 0.72)); S.box(-wx, top - 0.42, back - 0.36, wx, top, back + 0.1, stone, { bottom: true, lowCol: mul(stone, 0.8) }); S.box(-wx, top - 0.62, back - 0.16, wx, top - 0.42, back, mul(stone, 0.9), { bottom: true });
+    for (const x of [-7.1, -1.75, 1.75, 7.1]) { S.box(x - 0.2, T, back - 0.14, x + 0.2, top - 0.62, back, mul(stone, 1.05)); }
+    opening(0, T, 2.2, 2.75, back, 2, green, { bars: [0.32, 0.78], u: 0.32 });
+    for (const s of [-1, 1]) { opening(s * 4.4, T + 0.55, 4.4, 2.2, back, 4, green, { bars: [0.74], sill: 1, u: s > 0 ? 0.05 : 0.5 }); awning(S, s * 4.4, back - 0.1, 4.9, 0, -1, T + 3.3, [lin(0xa8342c), cream], 1.7); lampOn(s * 1.75, T + 2.35, back - 0.14); }
+    awning(S, 0, back - 0.1, 2.7, 0, -1, T + 3.45, [lin(0xa8342c), cream], 1.1);
+    cafeSet(S, -4.5, 4.9, T, [lin(0xa8342c), cream], 3); cafeSet(S, 4.3, 4.7, T, [lin(0xa8342c), cream], 8); cafeSet(S, -6.1, 5.9, T, [cream], 14, false); cafeSet(S, 6.2, 6.0, T, [cream], 21, false);
+    for (const s of [-1, 1]) { planterBox(S, s > 0 ? hl - 0.72 : -hl + 0.22, 0.2, s > 0 ? hl - 0.22 : -hl + 0.72, 3.2, T, 0.42, lin(0x6f8a78), GER, 40 + s); pot(s * 1.5, back - 0.55, 0.3, 0.5, lin(0xa8593f), 0.42); }
+    for (const [a, b] of [[2.6, 4.3], [5.0, 6.7], [-4.3, -2.6], [-6.7, -5.0]]) flowerBox(a, b);
+    out.own.push({ x0: -wx, x1: wx, z0: back, z1: back + 12, y0: top, y1: top + 3.4 * 2, kind: "stone", tint: 0xe6d9c0, roof: 1 });
+    solid(-wx, T, back, wx, top, back + 0.4);
+  } else if (rung === 1) {
+    const wx = hl + 0.6, top = T + 3.6, wash = lin(0xe7b48c);
+    wallQ(-wx, T, wx, top, back, wash); S.box(-wx, top - 0.25, back - 0.26, wx, top, back + 0.1, cream, { bottom: true }); S.box(-wx, T, back - 0.05, wx, T + 0.3, back, mul(cream, 0.8));
+    for (const x of [-5.4, 0, 5.4]) {
+      S.box(x - 0.98, T, back - 0.06, x + 0.98, T + 2.72, back, cream); S.box(x - 1.1, T + 2.72, back - 0.22, x + 1.1, T + 2.84, back, cream, { bottom: true });
+      opening(x, T + 0.02, 1.5, 2.45, back - 0.06, 2, lin(0xf0e8d8), { bars: [0.3, 0.72], room: 4 });
+      for (const s of [-1, 1]) { const a = x + s * 1.52, sh = lin(0x3f6b62); S.box(a - 0.42, T + 0.05, back - 0.06, a + 0.42, T + 2.55, back, sh); for (let i = 0; i < 22; i++) S.box(a - 0.35, T + 0.18 + i * 0.105, back - 0.085, a + 0.35, T + 0.245 + i * 0.105, back - 0.05, mul(sh, 1.25), { bottom: true, lowCol: mul(sh, 0.6) }); }
+    }
+    for (const x of [-2.7, 2.7]) lampOn(x, T + 2.2, back);
+    cafeSet(S, 3.9, 4.9, T, [lin(0x3f6b62), cream], 5); bench(S, -4.4, 6.35, T, Math.PI); for (const [x, c] of [[-4.8, 0xd98f4e], [-4.0, 0x5d8a86]]) S.ball(x, T + 0.62, 6.35, 0.19, lin(c), 10, 7, 0.9);
+    pot(-7.3, 4.6, 0.34, 0.55, lin(0xb0633f), 0.5); pot(7.3, 5.6, 0.34, 0.55, lin(0xb0633f), 0.5); pot(-7.4, 1.6, 0.22, 0.36, lin(0x7c9a94)); S.ball(-7.4, T + 0.5, 1.6, 0.26, mul(C.hedge, 1.2), 8, 6); pot(7.5, 1.2, 0.22, 0.36, lin(0xd0a050)); S.ball(7.5, T + 0.5, 1.2, 0.26, mul(C.hedge, 1.2), 8, 6);
+    for (const [px, pz, pr] of [[-7.3, 4.6, 0.34], [7.3, 5.6, 0.34], [-7.4, 1.6, 0.22], [7.5, 1.2, 0.22]]) solid(px - pr, T, pz - pr, px + pr, T + 0.7, pz + pr);
+    for (const [a, b] of [[2.9, 4.6], [5.4, 7.1], [-5.0, -3.3], [-7.4, -5.7]]) flowerBox(a, b);
+    out.own.push({ x0: -wx, x1: wx, z0: back, z1: back + 12, y0: top, y1: top + 3.4 * 2, kind: "plaster", tint: 0xe7b48c, roof: 1 }, { x0: -hl, x1: hl, z0: -0.36, z1: back + 2, y0: PAVE, y1: T - 0.3, kind: "shop", tint: 0xe8ddc8 });
+    solid(-wx, T, back, wx, top, back + 0.4);
+  } else if (rung === 2) {
+    const top = T + 3.3, frame = lin(0x2f3336), wood = lin(0x9a6a42);
+    wallQ(-hl, T, hl, top, back, cream); for (const x of [-7.4, -2.5, 2.5, 7.4]) opening(x, T + 0.03, 4.3, 2.6, back, 2, frame, { room: 5.2, f: 0.06 });
+    // Pergola over the back half: slats throw their shade on the boards.
+    for (const x of [-8.6, 8.6]) { S.box(x - 0.07, T, 4.35, x + 0.07, T + 2.72, 4.49, wood); solid(x - 0.07, T, 4.35, x + 0.07, T + 2.72, 4.49); } S.box(-9.2, T + 2.72, 4.34, 9.2, T + 2.9, 4.5, wood, { bottom: true });
+    for (let x = -9; x <= 9; x += 0.6) S.box(x - 0.03, T + 2.9, 4.0, x + 0.03, T + 3.04, back, mul(wood, 1.1), { bottom: true });
+    const cush = lin(0xd9d2c4), base = lin(0x7a5638);
+    for (const [a, b, c, d] of [[-7.4, 6.9, -4.2, 7.8], [-8.3, 5.0, -7.4, 7.8]]) { S.box(a, T + 0.1, b, c, T + 0.3, d, base); S.box(a + 0.04, T + 0.3, b + 0.04, c - 0.04, T + 0.46, d - 0.04, cush); }
+    S.box(-7.4, T + 0.3, 7.6, -4.2, T + 0.85, 7.82, cush); S.box(-8.34, T + 0.3, 5.0, -8.12, T + 0.85, 7.82, cush); for (const [x, z, c] of [[-6.9, 7.4, 0xc4703c], [-4.8, 7.4, 0x47656b], [-7.9, 5.5, 0xd8b25a]]) S.ball(x, T + 0.63, z, 0.2, lin(c), 10, 7, 0.95);
+    S.box(-6.3, T, 5.5, -5.2, T + 0.32, 6.2, wood); S.tube(-5.8, T + 0.32, 5.85, -5.8, T + 0.5, 5.85, 0.05, 0.03, cream, 8);
+    for (const x of [4.6, 6.2]) { S.box(x - 0.34, T + 0.2, 5.3, x + 0.34, T + 0.3, 7.0, base, { bottom: true }); S.box(x - 0.31, T + 0.3, 5.32, x + 0.31, T + 0.38, 6.6, cush); S.quad([x + 0.31, T + 0.38, 6.55], [x - 0.31, T + 0.38, 6.55], [x - 0.31, T + 0.86, 7.15], [x + 0.31, T + 0.86, 7.15], cush); S.quad([x - 0.31, T + 0.32, 6.6], [x + 0.31, T + 0.32, 6.6], [x + 0.31, T + 0.82, 7.2], [x - 0.31, T + 0.82, 7.2], base); for (const z of [5.4, 6.9]) S.box(x - 0.3, T, z, x + 0.3, T + 0.2, z + 0.06, base); }
+    for (const s of [-1, 1]) { const a = s > 0 ? hl - 0.85 : -hl + 0.25, tr = lin(0x55504a); planterBox(S, a, 1.6, a + 0.6, 4.1, T, 0.5, tr, [lin(0xd8c9e8), lin(0x9a7ab8)], 60 + s); out.pots.push([a + 0.3, 2.1, 0.46, T + 0.4], [a + 0.3, 3.5, 0.54, T + 0.4]); }
+    out.own.push({ x0: -hl, x1: hl, z0: gz + 0.12, z1: 21, y0: PAVE, y1: T - 0.32, kind: "plaster", tint: 0xdcd2c0 }, { x0: -hl, x1: hl, z0: back, z1: 21, y0: top, y1: top + 3.4 * 7, kind: "plaster", tint: 0xdcd2c0, roof: 1 });
+    solid(-hl, T, back, hl, top, back + 0.4);
+  } else if (rung === 3) {
+    const par = lin(0xa8a49a), house = lin(0xb9a78c), sx = -7.4;
+    for (const s of [-1, 1]) { const x = s * (hl - 0.18); S.box(x - 0.18, T, 7.0, x + 0.18, T + 1.05, back, par); S.box(x - 0.24, T + 1.05, 7.0, x + 0.24, T + 1.13, back, mul(par, 1.15), { bottom: true }); } S.box(-hl, T, back - 0.36, hl, T + 1.05, back, par); S.box(-hl, T + 1.05, back - 0.42, hl, T + 1.13, back + 0.06, mul(par, 1.15), { bottom: true });
+    // Stair head: the door you came up through, its lamp and its sign.
+    wallQ(sx - 1.7, T, sx + 1.7, T + 2.85, 8.4, house, 1.6); S.box(sx - 1.7, T, 8.41, sx + 1.7, T + 2.85, 12, house); S.box(sx - 1.9, T + 2.85, 8.15, sx + 1.9, T + 3.0, 12.2, mul(par, 0.8), { bottom: true });
+    S.box(sx - 0.56, T, 8.32, sx + 0.56, T + 2.16, 8.41, mul(iron, 1.6)); S.box(sx - 0.46, T + 0.02, 8.29, sx + 0.46, T + 2.06, 8.33, lin(0x7a3326)); S.box(sx - 0.3, T + 1.2, 8.27, sx + 0.3, T + 1.8, 8.3, mul(iron, 1.4)); I.quad([sx + 0.25, T + 1.25, 8.262], [sx - 0.25, T + 1.25, 8.262], [sx - 0.25, T + 1.75, 8.262], [sx + 0.25, T + 1.75, 8.262], W1, [0.1, 0.55, 0.25, 0.95]); S.box(sx + 0.3, T + 0.98, 8.2, sx + 0.38, T + 1.02, 8.3, steel);
+    lampOn(sx - 1.05, T + 2.2, 8.4); S.box(sx - 0.75, T, 7.7, sx + 0.75, T + 0.05, 8.3, lin(0x4a4640));
+    // Air handlers, a duct, the water tank on its legs.
+    for (const [x, z] of [[1.6, 10.2], [4.2, 10.2]]) { S.box(x - 1, T + 0.18, z - 0.8, x + 1, T + 1.35, z + 0.8, C.ac, { bottom: true }); for (const q of [-0.8, 0.8]) S.box(x + q - 0.08, T, z - 0.7, x + q + 0.08, T + 0.18, z + 0.7, iron); S.tube(x, T + 1.35, z, x, T + 1.47, z, 0.58, 0.58, mul(steel, 0.7), 18); S.tube(x, T + 1.47, z, x, T + 1.475, z, 0.5, 0.5, C.dark, 18); for (let i = 0; i < 9; i++) S.box(x - 0.85, T + 0.32 + i * 0.1, z - 0.825, x + 0.85, T + 0.36 + i * 0.1, z - 0.79, mul(C.ac, 0.55), { bottom: true }); }
+    M.box(5.2, T + 0.5, 9.9, 8.2, T + 1.05, 10.5, mul(steel, 0.9), { bottom: true }); for (const x of [5.9, 6.9]) M.box(x, T + 0.46, 9.86, x + 0.05, T + 1.09, 10.54, steel);
+    { const x = 8.9, z = 12.2; for (const a of [-1.05, 1.05]) for (const b of [-1.05, 1.05]) S.tube(x + a, T, z + b, x + a * 0.9, T + 2.1, z + b * 0.9, 0.07, 0.07, iron, 6); S.box(x - 1.3, T + 2.05, z - 1.3, x + 1.3, T + 2.2, z + 1.3, C.wood, { bottom: true }); S.tube(x, T + 2.2, z, x, T + 4.9, z, 1.45, 1.4, lin(0x8a6444), 22); for (const y of [2.5, 3.2, 3.9, 4.6]) S.tube(x, T + y, z, x, T + y + 0.06, z, 1.47, 1.47, iron, 22); S.tube(x, T + 4.9, z, x, T + 5.9, z, 1.6, 0.06, lin(0x5d4a3a), 22); }
+    // Two deckchairs facing the evening, and bulbs strung over them.
+    for (const [x, c] of [[2.3, 0xc4552f], [3.5, 0x2f6a72]]) { const col = lin(c), q = [[x + 0.28, T + 0.28, 6.7], [x - 0.28, T + 0.28, 6.7], [x - 0.28, T + 0.42, 6.15], [x + 0.28, T + 0.42, 6.15]]; S.quad(q[3], q[2], q[1], q[0], col); S.quad([x + 0.28, T + 0.28, 6.7], [x - 0.28, T + 0.28, 6.7], [x - 0.28, T + 0.98, 7.35], [x + 0.28, T + 0.98, 7.35], col); S.quad([x - 0.28, T + 0.28, 6.72], [x + 0.28, T + 0.28, 6.72], [x + 0.28, T + 0.98, 7.37], [x - 0.28, T + 0.98, 7.37], mul(col, 0.6)); for (const s of [-0.3, 0.3]) { S.tube(x + s, T, 7.2, x + s, T + 0.46, 6.1, 0.02, 0.02, C.wood, 5); S.tube(x + s, T, 6.3, x + s, T + 1.02, 7.4, 0.02, 0.02, C.wood, 5); } }
+    S.box(2.75, T, 6.8, 3.05, T + 0.34, 7.15, C.wood); S.tube(6.6, T, 7.3, 6.6, T + 3.1, 7.3, 0.04, 0.03, iron, 6);
+    { let p = null; for (let i = 0; i <= 22; i++) { const k = i / 22, x = -5.7 + 12.3 * k, z = 8.3 - k, y = T + 2.9 + 0.2 * k - 0.62 * (1 - Math.pow(2 * k - 1, 2)); if (p) S.tube(p[0], p[1], p[2], x, y, z, 0.007, 0.007, iron, 3); if (i % 2) E.ball(x, y - 0.06, z, 0.042, mul([1, 0.68, 0.34], 2.6), 7, 5, 1.25); p = [x, y, z]; } }
+    S.tube(-10.6, T, 9.2, -10.6, T + 6.5, 9.2, 0.07, 0.03, C.steel, 6); for (const y of [3.4, 4.4, 5.2]) S.box(-11.2, T + y, 9.18, -10.0, T + y + 0.03, 9.21, C.steel);
+    out.own.push({ x0: -hl, x1: hl, z0: gz + 0.12, z1: back, y0: PAVE, y1: T - 0.32, kind: "stone", tint: 0xd8c7a6 });
+    out.sign = [sx, T + 2.42, 8.33];
+    solid(sx - 1.7, T, 8.4, sx + 1.7, T + 3, 12); solid(0.6, T, 9.4, 5.2, T + 1.5, 11);
+  } else {
+    const top = T + 4.2, fin = bronze;
+    opening(0, T + 0.02, platLen - 0.6, 3.75, back, 14, fin, { room: 9.5, f: 0.08, bars: [0.72] }); for (let i = 0; i <= 14; i++) { const x = -hl + 0.3 + (platLen - 0.6) * i / 14; S.box(x - 0.04, T, back - 0.42, x + 0.04, T + 3.8, back - 0.1, fin); }
+    S.box(-hl, T + 3.8, 4.7, hl, T + 4.05, back + 0.2, lin(0x3a342f), { bottom: true, lowCol: lin(0x4a3a2c) }); for (let i = 0; i < 9; i++) { const x = -hl + 1.6 + i * (platLen - 3.2) / 8; E.quad([x - 0.5, T + 3.79, 5.3], [x + 0.5, T + 3.79, 5.3], [x + 0.5, T + 3.79, 5.36], [x - 0.5, T + 3.79, 5.36], mul([1, 0.74, 0.44], 2.6), null, [0, -1, 0]); }
+    // Light lines: along the glass and under the handrail, low enough to keep the night.
+    E.box(-hl, T, gz + 0.02, hl, T + 0.012, gz + 0.045, mul([1, 0.66, 0.32], 1.5)); E.quad([-hl, railY - 0.042, -0.385], [hl, railY - 0.042, -0.385], [hl, railY - 0.042, -0.405], [-hl, railY - 0.042, -0.405], mul([1, 0.7, 0.4], 1.6), null, [0, -1, 0]); E.quad([hl, railY - 0.075, -0.385], [-hl, railY - 0.075, -0.385], [-hl, railY - 0.042, -0.385], [hl, railY - 0.042, -0.385], mul([1, 0.7, 0.4], 1.1));
+    for (const s of [-1, 1]) {                                          // coin viewers, and low benches
+      const x = s * 7.2, z = 2.1, m = lin(0x8a949c); M.tube(x, T, z, x, T + 0.04, z, 0.2, 0.2, m, 16); M.tube(x, T, z, x, T + 1.12, z, 0.06, 0.05, m, 10); M.tube(x, T + 1.08, z, x, T + 1.2, z, 0.1, 0.08, m, 12); for (const q of [-0.08, 0.08]) { M.tube(x + q, T + 1.3, z + 0.17, x + q, T + 1.27, z - 0.22, 0.06, 0.078, m, 12); S.tube(x + q, T + 1.27, z - 0.215, x + q, T + 1.2695, z - 0.225, 0.062, 0.062, C.dark, 12); } M.box(x - 0.14, T + 1.17, z - 0.1, x + 0.14, T + 1.38, z + 0.12, m, { bottom: true });
+      solid(x - 0.2, T, z - 0.2, x + 0.2, T + 1.4, z + 0.2);
+      S.box(s * 4.6 - 1.1, T + 0.36, 6.4, s * 4.6 + 1.1, T + 0.44, 6.9, C.wood, { bottom: true }); for (const q of [-0.9, 0.9]) S.box(s * 4.6 + q - 0.04, T, 6.45, s * 4.6 + q + 0.04, T + 0.36, 6.85, iron); pot(s * 9.4, 6.7, 0.36, 0.6, lin(0x35383c), 0.5);
+      solid(s * 4.6 - 1.1, T, 6.4, s * 4.6 + 1.1, T + 0.44, 6.9); solid(s * 9.4 - 0.36, T, 6.34, s * 9.4 + 0.36, T + 0.9, 7.06); }
+    out.own.push({ x0: -hl, x1: hl, z0: gz + 0.12, z1: 28, y0: PAVE, y1: T - 0.3, kind: "glass", tint: 0x9fb6c4 }, { x0: -hl, x1: hl, z0: back + 0.2, z1: 28, y0: top, y1: top + 3.4 * 6, kind: "glass", tint: 0x9fb6c4, roof: 1 });
+    solid(-hl, T, back, hl, top, back + 0.4);
+  }
+
+  // --- the lantern's crane: a swan neck off the edge, so the flame hangs over the drop ---
+  const lx = -0.78, lz = -2.9, ly = T + 2.16, px = -1.75, pz = -0.62;
+  {
+    const crane = ironwork ? iron : lin(0x33383d), pts = [[px, T - 0.5, pz], [px, T + 1.2, pz], [px, T + 2.05, pz - 0.03], [px + 0.12, T + 2.36, pz - 0.34], [px + 0.4, T + 2.48, pz - 0.98], [px + 0.76, T + 2.44, pz - 1.72], [lx, T + 2.34, lz + 0.05], [lx, T + 2.24, lz]].map((p) => new THREE.Vector3(...p));
+    const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, "centripetal"), low ? 24 : 44, 0.0125, 6); S.add(g, new THREE.Matrix4(), crane); g.dispose();
+    const br = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[px, T + 1.5, pz], [px + 0.05, T + 1.95, pz - 0.28], [px + 0.2, T + 2.16, pz - 0.66], [px + 0.42, T + 2.47, pz - 1.0]].map((p) => new THREE.Vector3(...p))), 16, 0.0075, 5); S.add(br, new THREE.Matrix4(), crane); br.dispose();
+    const ring = new THREE.TorusGeometry(0.022, 0.006, 5, 12); S.add(ring, new THREE.Matrix4().makeTranslation(lx, ly + 0.05, lz), crane); ring.dispose();
+    S.ball(px, T + 2.02, pz - 0.03, 0.026, ironwork ? brass : crane, 8, 6); for (const y of [T - 0.42, T - 0.12]) S.box(px - 0.05, y, pz - 0.03, px + 0.05, y + 0.07, -0.5, crane, { bottom: true });
+  }
+  out.lantern = { x: lx, y: ly, z: lz, mount: "hook", ry: 0.5, scale: 1.15, maxI: [0.5, 0.45, 0.6, 0.85, 0.7][rung] };
+
+  // --- what shows the wind: a ribbon tied by the lantern, and a flag on the roof ---
+  // They stand out when a gust blows, which on the roof is when to lean.
+  const cloth = (len, hgt, x, y, z, col) => {
+    const g = new THREE.PlaneGeometry(len, hgt, 18, hgt > 0.2 ? 6 : 2); g.translate(len / 2, 0, 0);
+    const m = new THREE.MeshStandardMaterial({ color: col, side: THREE.DoubleSide, roughness: 0.8 });
+    m.onBeforeCompile = (s) => { s.uniforms.uT = uT; s.uniforms.uG = uGust; s.uniforms.uL = { value: len }; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uT, uG, uL;").replace("#include <begin_vertex>", `#include <begin_vertex>
+      { float k = position.x / uL, g = clamp(uG, 0., 1.), dr = mix(1.2, .12, g); transformed.x = position.x * cos(dr * k); transformed.y -= position.x * sin(dr) * mix(.9, .25, g); transformed.z += sin(k * 7. - uT * mix(3., 13., g)) * .13 * k * uL; }`); };
+    const f = add(g, m, 1, 1); f.position.set(x, y, z); f.userData.noPick = true;
+  };
+  if (rung >= 2) for (const [d, l] of [[0, 0.62], [0.05, 0.46]]) cloth(l, 0.045, lx + 0.01, ly + 0.17 - d, lz + 0.02, 0xc8382a);
+  if (rung === 3) {
+    S.tube(2.1, T - 0.3, -0.66, 2.1, T + 3.5, -0.66, 0.025, 0.018, C.steel, 6); S.ball(2.1, T + 3.52, -0.66, 0.04, brass, 8, 6);
+    cloth(1.15, 0.62, 2.12, T + 3.14, -0.66, 0xc23b2c);
+  }
+
+  // --- meshes ---
+  const deckMat = () => {
+    if (rung === 0) { const t = pavingTex(); return { map: t.map, normalMap: t.normal, roughness: 0.8, color: 0xf0e4d0 }; }
+    if (rung === 1) return { map: tileTex().map, roughness: 0.5 };
+    if (rung === 2) { const t = makePlankMaps(); return { map: t.albedo, normalMap: t.normal, roughnessMap: t.roughness, color: 0xd9c3a4 }; }
+    if (rung === 3) { const t = pavingTex(); return { map: t.map, normalMap: t.normal, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.92, color: 0xb4b2ac }; }
+    const t = makeConcreteMaps(); return { map: t.albedo, normalMap: t.normal, normalScale: new THREE.Vector2(0.3, 0.3), roughness: 0.38, metalness: 0.1, color: 0x9aa0a8 };
+  };
+  const wetK = H.wet ? 0.55 : 1, dm = deckMat(); dm.roughness *= wetK; if (H.wet) dm.color = new THREE.Color(dm.color || 0xffffff).multiplyScalar(0.72);
+  add(D.build(), new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true }, dm)), 1, 1);
+  add(S.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }), 1, 1);
+  if (M.nv) add(M.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rung === 4 ? 0.62 : 0.4, metalness: rung === 4 ? 0.45 : 0.75 }), 1, 1);
+  if (W.nv) { const t = makePlasterMaps(); add(W.build(), new THREE.MeshStandardMaterial({ map: t.albedo, normalMap: t.normal, vertexColors: true, roughness: 0.9, color: 0xffffff }), 1, 1); }
+  if (I.nv) { const k = 0.42 + night * 0.75; add(I.build(), new THREE.MeshBasicMaterial({ map: interiorTex(["cafe", "home", "home", "home", "lobby"][rung]).map, color: new THREE.Color(k, k, k) })).userData.noPick = true; }
+  if (E.nv) { const m = add(E.build(), new THREE.MeshBasicMaterial({ vertexColors: true })); m.userData.noPick = m.userData.ssaoSkip = true; }
+  if (G.nv) { const m = add(G.build(), new THREE.MeshStandardMaterial({ map: paneTex().map, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.08, metalness: 0, envMapIntensity: 1.6 }), 0, 0, 2); m.userData.noPick = m.userData.ssaoSkip = true; }
+  // Two warm lamps at most; by day they are only a hint.
+  const lamp = (x, y, z, i, d) => { const l = new THREE.PointLight(0xffb870, i, d, 1.7); l.position.set(x, y, z); l.userData.noContextGrade = true; scene.add(l); };
+  if (rung === 0) lamp(0, T + 2.2, 6.2, 2.2, 7); if (rung === 1) lamp(0, T + 2.0, 6.1, 1.2, 6);
+  if (rung === 3) { lamp(1, T + 2.4, 7.4, 7, 11); lamp(-8.4, T + 2.1, 7.9, 4, 7); } if (rung === 4) { lamp(-5, T + 3.2, 4.6, 20, 18); lamp(5, T + 3.2, 4.6, 20, 18); }
+  return out;
+}
+
+const RAIL_R = 0.038;   // a handrail a hand can close on
 
 function setupHeights(scene, camera, level, levelIdx, ctx) {
-  const h = level.height;            // 0..1 (drives time of day, city dressing, wind)
+  const h = level.height;            // 0..1 (drives platform size, wind, sway)
   const rung = Math.max(0, Math.min(4, levelIdx || 0));
-  // The real drop below your feet, per rung — it used to be 1.6 + h·120, so
-  // the "one small step" stood on a slab 6 m up and the "3 m balcony" was 24 m
-  // up. Ledge → balcony → tenth-floor terrace → rooftop → glass skywalk.
+  // The real drop below your feet, per rung: ledge → balcony → tenth-floor
+  // terrace → rooftop → glass skywalk.
   const DROP = [0.6, 3.4, 31, 92, 165][rung];
   const cameraY = 1.6 + DROP;        // eye height above the street
-  const lookDown = 0.18 + h * 0.55;  // tilt down more at higher levels
-  // Street level. The actual visible ground plane lives at y=0 (we move the
-  // camera up rather than the ground down), so anything that sits "on the
-  // street" — cars, pedestrians, landing coins — also lives at y≈0. Earlier
-  // versions placed them far below the ground plane, which made them
-  // invisible: the asphalt occluded them from above.
-  const groundY = 0;
+  // Street level is y = 0 (the camera goes up, not the ground down); the
+  // pavements and the square stand a kerb higher, and coins land on those.
+  const groundY = PAVE;
+  const quality = sceneQuality(), low = quality === "low";
 
-  // ---------- Time of day ----------
-  // Each rung has a clear, distinct time so the user knows whether it's
-  // morning, midday, sunset, or twilight at a glance. Times of day were
-  // tuned so the lower rungs feel safe-and-bright and the highest rungs
-  // feel dramatic-but-still-legible (city lights instead of pitch black).
-  //   0.05 → morning           sun front-right, warm
-  //   0.20 → midday             sun overhead, neutral
-  //   0.45 → afternoon          sun back-right, slightly warm
-  //   0.75 → golden hour        sun low, orange
-  //   1.00 → twilight           sun set, deep blue with city glow
-  const tod = (() => {
-    if (h < 0.12) return "morning";
-    if (h < 0.30) return "midday";
-    if (h < 0.55) return "afternoon";
-    if (h < 0.85) return "golden";
-    return "twilight";
-  })();
-  // Sky gradient + sun direction + sun colour per time of day.
-  // Daytime rungs were rendering as dusk: the sun/hemisphere intensities were
-  // tuned before ACES tone mapping went in, and ACES crushes mid-tones — so
-  // "morning" looked overcast-grey. These values are lifted hard (sun ~+75%,
-  // hemisphere ~2×, brighter+more-saturated sky) so daytime reads as genuine
-  // open-air daylight. Twilight stays moody but gets a small lift off black.
-  const TOD = {
-    morning:  { skyTop: [0.58, 0.66, 0.72], skyBot: [0.09, 0.70, 0.88],
-                sunDir: [120, 200, 160], sunCol: 0xfff2d8, sunInt: 2.5,
-                hemi: { sky: 0xbcd6f6, ground: 0x5c6470, intensity: 1.05 },
-                fogCol: 0xc8d8ee, fogNear: 240, fogFar: 2000,
-                exposure: 1.0, label: "morning" },
-    midday:   { skyTop: [0.58, 0.62, 0.74], skyBot: [0.56, 0.55, 0.96],
-                sunDir: [40, 280, 30],     sunCol: 0xffffff, sunInt: 2.8,
-                hemi: { sky: 0xd8e8fc, ground: 0x4c525c, intensity: 1.15 },
-                fogCol: 0xe0eefc, fogNear: 280, fogFar: 2400,
-                exposure: 1.0, label: "midday" },
-    afternoon:{ skyTop: [0.58, 0.58, 0.68], skyBot: [0.07, 0.66, 0.84],
-                sunDir: [-180, 200, -60],  sunCol: 0xffe6c0, sunInt: 2.4,
-                hemi: { sky: 0xc8d8ee, ground: 0x46464e, intensity: 1.0 },
-                fogCol: 0xccd8ea, fogNear: 240, fogFar: 2000,
-                exposure: 0.98, label: "afternoon" },
-    golden:   { skyTop: [0.62, 0.64, 0.54], skyBot: [0.07, 0.85, 0.70],
-                sunDir: [-260, 60, -80],   sunCol: 0xffb878, sunInt: 2.2,
-                hemi: { sky: 0xffc8a6, ground: 0x342a2e, intensity: 0.85 },
-                fogCol: 0xc09c86, fogNear: 260, fogFar: 1900,
-                exposure: 0.98, label: "golden hour" },
-    twilight: { skyTop: [0.66, 0.64, 0.18], skyBot: [0.62, 0.50, 0.38],
-                sunDir: [-280, 25, -100],  sunCol: 0x9a86a8, sunInt: 0.75,
-                hemi: { sky: 0x4c5684, ground: 0x18181f, intensity: 0.6 },
-                fogCol: 0x383d5c, fogNear: 180, fogFar: 1400,
-                exposure: 0.90, label: "twilight" },
-  };
-  const cfg = TOD[tod];
-  const skyTop = new THREE.Color().setHSL(...cfg.skyTop);
-  const skyBot = new THREE.Color().setHSL(...cfg.skyBot);
-  scene.background = skyTop.clone();
-
-  // ---------- Atmospheric sky shader ----------
-  // Three-band gradient (zenith / horizon / nadir) plus a sun-direction
-  // bias that brightens the sky near the sun direction. This replaces the
-  // simple two-color gradient with a real atmospheric look — the horizon
-  // glows orange near the sun at golden hour, the zenith stays deep blue
-  // at midday, and the falloff curve matches what you'd see looking out a
-  // skyscraper window. Combined with our visible sun disc + tinted fog
-  // it sells "sky" instead of "blue dome".
-  const sunDirNorm = new THREE.Vector3(...cfg.sunDir).normalize();
-  const sunGlowCol = new THREE.Color(cfg.sunCol);
-  const horizCol   = new THREE.Color().lerpColors(skyBot, sunGlowCol,
-    tod === "golden" ? 0.55 : tod === "twilight" ? 0.25 : 0.15);
-  const skyMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    uniforms: {
-      topColor:   { value: skyTop },
-      horizColor: { value: horizCol },
-      botColor:   { value: skyBot },
-      sunDir:     { value: sunDirNorm },
-      sunGlow:    { value: sunGlowCol },
-      sunStrength:{ value: tod === "twilight" ? 0.10 : tod === "golden" ? 0.85 : 0.35 },
-      cloudCol:   { value: new THREE.Color(tod === "twilight" ? 0x565d80 : tod === "golden" ? 0xffd9b8 : 0xf4f6fa) },
-      cloudShade: { value: new THREE.Color(tod === "twilight" ? 0x23283f : tod === "golden" ? 0xa9868a : 0xaab6c6) },
-      cloudCover: { value: tod === "midday" ? 0.42 : tod === "twilight" ? 0.5 : 0.48 },
-      uTime:      { value: 0 },
-    },
-    vertexShader: `
-      varying vec3 vPos;
-      void main(){
-        vPos = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
-    fragmentShader: `
-      uniform vec3 topColor;
-      uniform vec3 horizColor;
-      uniform vec3 botColor;
-      uniform vec3 sunDir;
-      uniform vec3 sunGlow;
-      uniform float sunStrength;
-      uniform vec3 cloudCol;
-      uniform vec3 cloudShade;
-      uniform float cloudCover;
-      uniform float uTime;
-      varying vec3 vPos;
-      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y); }
-      float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int k = 0; k < 5; k++){ v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
-      void main(){
-        vec3 dir = normalize(vPos);
-        float h = dir.y;                     // -1 (down) .. 1 (up)
-        // Sky: smooth blend between three colours along altitude.
-        // Zenith dominates above 0.3, horizon is the band -0.05..0.3, ground
-        // colour below the horizon.
-        vec3 sky;
-        if (h > 0.30) {
-          sky = mix(horizColor, topColor, smoothstep(0.30, 0.85, h));
-        } else if (h > -0.05) {
-          sky = mix(botColor, horizColor, smoothstep(-0.05, 0.30, h));
-        } else {
-          sky = botColor;
-        }
-        // Sun-direction warmth: brighten + tint pixels near the sun direction.
-        // The dot product gives a smooth halo. Falls off quickly so only the
-        // hemisphere around the sun glows.
-        float sunDot = max(0.0, dot(dir, normalize(sunDir)));
-        float halo = pow(sunDot, 6.0) * sunStrength;
-        sky += sunGlow * halo * 0.6;
-        // A wider, softer additional glow that fills the sun-side of the sky
-        float wide = pow(sunDot, 1.5) * sunStrength * 0.18;
-        sky += sunGlow * wide;
-        // A cloud layer: fbm projected onto a high plane, drifting slowly,
-        // thinning toward the horizon (where it would be seen edge-on).
-        if (h > 0.02) {
-          vec2 cp = dir.xz / (h + 0.12) * 1.6 + vec2(uTime * 0.004, uTime * 0.0015);
-          float n = fbm(cp) * 0.75 + fbm(cp * 2.7 + 3.1) * 0.25;
-          float c = smoothstep(cloudCover, cloudCover + 0.22, n) * smoothstep(0.02, 0.22, h);
-          float lit = clamp(0.55 + 0.45 * dot(normalize(vec3(dir.x, 0.0, dir.z) + 1e-4), normalize(vec3(sunDir.x, 0.0, sunDir.z) + 1e-4)), 0.0, 1.0);
-          vec3 cc = mix(cloudShade, cloudCol, clamp(lit * 0.7 + (n - cloudCover) * 1.4, 0.0, 1.0));
-          sky = mix(sky, cc + sunGlow * halo * 0.35, c * 0.92);
-        }
-        gl_FragColor = vec4(sky, 1.0);
-      }`,
-  });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(2000, 48, 24), skyMat);
-  scene.add(sky);
-
-  // Distance fog tinted to the horizon colour, so far-off buildings fade
-  // softly into the sky instead of cutting off as a hard edge.
-  scene.fog = new THREE.Fog(new THREE.Color(cfg.fogCol), cfg.fogNear, cfg.fogFar);
-
-  // ---- Sun ---- direction-aware so morning sun is in front, golden-hour
-  // sun is low to the side, twilight sun is essentially absent.
-  const sun = new THREE.DirectionalLight(cfg.sunCol, cfg.sunInt);
-  sun.position.set(...cfg.sunDir);
-  sun.castShadow = !IS_LOW_POWER;
-  if (sun.castShadow) {
-    sun.shadow.mapSize.set(IS_LOW_POWER ? 512 : 1024, IS_LOW_POWER ? 512 : 1024);
-    sun.shadow.camera.left = -200; sun.shadow.camera.right = 200;
-    sun.shadow.camera.top = 200; sun.shadow.camera.bottom = -200;
-    sun.shadow.camera.far = 600;
-  }
-  scene.add(sun);
-
-  // Visible sun disc (only when the sun is genuinely up — golden hour is
-  // the latest time we still draw it). Helps the user *see* what time it is.
-  if (tod !== "twilight") {
-    const sunPos = new THREE.Vector3(...cfg.sunDir).normalize().multiplyScalar(1500);
-    const sunDisc = new THREE.Mesh(
-      new THREE.SphereGeometry(tod === "golden" ? 90 : 55, 24, 16),
-      new THREE.MeshBasicMaterial({ color: cfg.sunCol, fog: false })
-    );
-    sunDisc.position.copy(sunPos);
-    scene.add(sunDisc);
-  }
-
-  // Hemisphere fill — lights up the underside of objects (useful so the
-  // platform doesn't read as an unlit silhouette at lower rungs).
-  scene.add(new THREE.HemisphereLight(cfg.hemi.sky, cfg.hemi.ground, cfg.hemi.intensity));
-
-  // Soft moon for twilight so the scene isn't pitch-dark
-  if (tod === "twilight") {
-    const moonPos = new THREE.Vector3(220, 260, -400);
-    // A real moon is half a degree across; at 36 m radius, 530 m away, this
-    // one was fifteen moons wide with a hard-edged halo ball around it.
-    const moon = new THREE.Mesh(
-      new THREE.SphereGeometry(6.5, 20, 16),
-      new THREE.MeshBasicMaterial({ color: 0xeef2f8, fog: false })
-    );
-    moon.position.copy(moonPos);
-    scene.add(moon);
-    const moonHalo = new THREE.Mesh(
-      new THREE.SphereGeometry(20, 20, 16),
-      new THREE.MeshBasicMaterial({ color: 0x8898b4, transparent: true, opacity: 0.12, fog: false, blending: THREE.AdditiveBlending, depthWrite: false })
-    );
-    moonHalo.position.copy(moonPos);
-    scene.add(moonHalo);
-    const moonLight = new THREE.DirectionalLight(0x9aaccc, 0.35);
-    moonLight.position.copy(moonPos);
-    scene.add(moonLight);
-  }
-
-  // Ground (street level — always at y=0; we change camera height instead).
-  // Brighter base colour at warmer times of day so the user can clearly see
-  // what's down there. Fog still does its work for distance.
-  // City-street grid: one tile ≈ a 30 m block, repeated across the 2000 m plane
-  // so the streets line up with the building blocks and read as a real city
-  // from above (the single biggest "I'm actually high up" cue when looking down).
-  const cityTex = makeCityGridTexture(tod);
-  cityTex.repeat.set(66, 66);
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(2000, 2000),
-    new THREE.MeshStandardMaterial({ map: cityTex, color: 0xffffff, roughness: 0.95 })
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.receiveShadow = true;
-  scene.add(ground);
-
-  // City buildings — textured facades instead of flat grey boxes and one mesh
-  // per lit window (thousands of draw calls). A few facade styles are painted
-  // once per visit (window grid, glass/concrete/brick, lit windows at dusk);
-  // each building's UVs are scaled by its size so the windows keep a real
-  // storey height, and all buildings of a style share one material.
-  const seed = rng(123);
-  const blockSize = 30;
-  const cityRange = IS_LOW_POWER ? 6 : 10;
-  const litShare = { morning: 0.04, midday: 0.03, afternoon: 0.08, golden: 0.38, twilight: 0.7 }[tod] || 0.1;
-  const FACADES = [
-    { base: "#4f5961", win: "#1f2831", frame: "#7b848c", reflect: "#56697c", bays: 6, floors: 5, glass: true },   // glass curtain wall
-    { base: "#8b8176", win: "#2a2d33", frame: "#a59a8c", reflect: "#6f7f90", bays: 3, floors: 5, glass: false },  // stone / concrete
-    { base: "#7a4f3f", win: "#23262c", frame: "#9c8c7c", reflect: "#6b7a88", bays: 3, floors: 5, glass: false },  // brick
-    { base: "#b9b3a7", win: "#2d333b", frame: "#d4cec3", reflect: "#8497aa", bays: 4, floors: 5, glass: false },  // pale render
-  ];
-  const facadeTex = (F) => {
-    const c = document.createElement("canvas"); c.width = 256; c.height = 320;
-    const g = c.getContext("2d");
-    const e = document.createElement("canvas"); e.width = 256; e.height = 320;
-    const ge = e.getContext("2d"); ge.fillStyle = "#000"; ge.fillRect(0, 0, 256, 320);
-    g.fillStyle = F.base; g.fillRect(0, 0, 256, 320);
-    // surface grain
-    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? "0,0,0" : "255,255,255"},${0.02 + Math.random() * 0.04})`; g.fillRect(Math.random() * 256, Math.random() * 320, 2, 2); }
-    const bw = 256 / F.bays, fh = 320 / F.floors;
-    for (let fl = 0; fl < F.floors; fl++) {
-      // slab line between floors
-      g.fillStyle = "rgba(0,0,0,0.18)"; g.fillRect(0, fl * fh, 256, F.glass ? 3 : 5);
-      for (let bx = 0; bx < F.bays; bx++) {
-        const x0 = bx * bw + (F.glass ? 2 : bw * 0.18), y0 = fl * fh + (F.glass ? 5 : fh * 0.22);
-        const ww = F.glass ? bw - 4 : bw * 0.64, wh = F.glass ? fh - 8 : fh * 0.56;
-        const lit = Math.random() < litShare;
-        if (lit) {
-          const warm = ["#ffd28a", "#ffe2a8", "#fff1cf", "#cfe4ff"][Math.floor(Math.random() * 4)];
-          g.fillStyle = warm; g.fillRect(x0, y0, ww, wh);
-          ge.fillStyle = warm; ge.fillRect(x0, y0, ww, wh);
-          if (Math.random() < 0.6) { g.fillStyle = "rgba(0,0,0,0.25)"; g.fillRect(x0, y0, ww, wh * 0.18); ge.fillStyle = "rgba(0,0,0,0.5)"; ge.fillRect(x0, y0, ww, wh * 0.18); }
-        } else {
-          const gr = g.createLinearGradient(x0, y0, x0 + ww, y0 + wh);
-          gr.addColorStop(0, F.reflect); gr.addColorStop(0.45, F.win); gr.addColorStop(1, F.win);
-          g.fillStyle = gr; g.fillRect(x0, y0, ww, wh);
-        }
-        g.strokeStyle = F.frame; g.lineWidth = F.glass ? 2 : 3; g.strokeRect(x0, y0, ww, wh);
-      }
-    }
-    const t1 = new THREE.CanvasTexture(c); t1.colorSpace = THREE.SRGBColorSpace; t1.wrapS = t1.wrapT = THREE.RepeatWrapping; t1.anisotropy = 4;
-    const t2 = new THREE.CanvasTexture(e); t2.colorSpace = THREE.SRGBColorSpace; t2.wrapS = t2.wrapT = THREE.RepeatWrapping;
-    return { map: t1, emissiveMap: t2, bayW: 3.2 * F.bays, floorsH: 3.4 * F.floors };
-  };
-  const roofTex = (() => {
-    const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d");
-    g.fillStyle = "#6b6d70"; g.fillRect(0, 0, 128, 128);
-    for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? "0,0,0" : "255,255,255"},${0.04 + Math.random() * 0.06})`; g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2); }
-    g.fillStyle = "#55575b"; g.fillRect(20, 30, 30, 22); g.fillRect(80, 70, 26, 34);
-    const t2 = new THREE.CanvasTexture(c); t2.colorSpace = THREE.SRGBColorSpace; t2.wrapS = t2.wrapT = THREE.RepeatWrapping; return t2;
-  })();
-  const roofDusk = tod === "twilight" ? 0.4 : tod === "golden" ? 0.8 : 1.0;
-  const roofMat = new THREE.MeshStandardMaterial({ map: roofTex, roughness: 0.95, color: new THREE.Color(roofDusk, roofDusk, roofDusk), envMapIntensity: 0.3 });
-  const nightGlow = tod === "twilight" ? 0.62 : tod === "golden" ? 0.16 : 0.0;
-  const facadeMats = FACADES.map((F) => {
-    const T = facadeTex(F);
-    const dusk = tod === "twilight" ? 0.42 : tod === "golden" ? 0.8 : 1.0;
-    const m = new THREE.MeshStandardMaterial({
-      map: T.map, roughness: F.glass ? 0.5 : 0.88, metalness: F.glass ? 0.15 : 0.0,
-      color: new THREE.Color(dusk, dusk, dusk),
-      emissive: 0xffffff, emissiveMap: T.emissiveMap, emissiveIntensity: nightGlow * 0.9,
-      envMapIntensity: F.glass ? 0.4 : 0.25,
-    });
-    m.userData.unitW = T.bayW; m.userData.unitH = T.floorsH;
-    return m;
-  });
-  // Scale a box's side UVs so one texture repeat = unitW m across × unitH m up.
-  const cityBox = (w, bh, d, mi) => {
-    const geo = new THREE.BoxGeometry(w, bh, d);
-    const uv = geo.attributes.uv, M = facadeMats[mi];
-    // groups: +x, -x, +y, -y, +z, -z (4 verts each)
-    const faceW = [d, d, w, w, w, w], faceH = [bh, bh, d, d, bh, bh];
-    for (let f = 0; f < 6; f++) {
-      if (f === 2 || f === 3) continue;
-      for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * faceW[f] / M.userData.unitW, uv.getY(i) * faceH[f] / M.userData.unitH); }
-    }
-    return new THREE.Mesh(geo, [M, M, roofMat, roofMat, M, M]);
-  };
-  // The city is ~440 of those boxes. As one Mesh each — six material groups
-  // apiece, every one a shadow caster — it cost ~2,800 draw calls a frame
-  // (colour + shadow passes) before the platform, the traffic or the player:
-  // the heaviest scene in the game by a factor of ten. It never moves, so each
-  // facade style's walls merge into one geometry and every roof into another:
-  // five meshes, the same UVs and materials, the same look. The undersides,
-  // which nothing can see, are dropped.
-  const cityWalls = facadeMats.map(() => []), cityRoofs = [];
-  const mergeCityFaces = (list, faces) => {
-    let nv = 0, ni = 0;
-    for (const { geo } of list) for (const f of faces) { nv += 4; ni += geo.groups[f].count; }
-    const pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), uvs = new Float32Array(nv * 2);
-    const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
-    let v = 0, i = 0;
-    for (const { geo, x, y, z } of list) {
-      const P = geo.attributes.position.array, N = geo.attributes.normal.array, U = geo.attributes.uv.array, I = geo.index.array;
-      for (const f of faces) {
-        // BoxGeometry (1×1×1 segments): face f owns vertices 4f..4f+3.
-        for (let k = 0; k < 4; k++) {
-          const src = 4 * f + k;
-          pos[v * 3] = P[src * 3] + x; pos[v * 3 + 1] = P[src * 3 + 1] + y; pos[v * 3 + 2] = P[src * 3 + 2] + z;
-          nrm[v * 3] = N[src * 3]; nrm[v * 3 + 1] = N[src * 3 + 1]; nrm[v * 3 + 2] = N[src * 3 + 2];
-          uvs[v * 2] = U[src * 2]; uvs[v * 2 + 1] = U[src * 2 + 1];
-          v++;
-        }
-        const g = geo.groups[f], base = v - 4 - 4 * f;
-        for (let k = 0; k < g.count; k++) idx[i++] = I[g.start + k] + base;
-      }
-    }
-    const out = new THREE.BufferGeometry();
-    out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    out.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
-    out.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
-    out.setIndex(new THREE.BufferAttribute(idx, 1));
-    out.computeBoundingSphere();
-    return out;
-  };
-  for (let gx = -cityRange; gx <= cityRange; gx++) {
-    for (let gz = -cityRange; gz <= cityRange; gz++) {
-      const cx = gx * blockSize + (seed() - 0.5) * 4;
-      const cz = gz * blockSize + (seed() - 0.5) * 4;
-      // Skip directly under viewer for low levels (where they'd see right beneath)
-      if (Math.abs(cx) < 15 && Math.abs(cz) < 15) { void seed(); void seed(); void seed(); void seed(); continue; }
-      // A wide avenue straight ahead: you look ACROSS the city and down into
-      // the street, instead of into the glass of the building opposite.
-      if (Math.abs(cx) < 24 && cz < 0 && cz > -130) { void seed(); void seed(); void seed(); void seed(); continue; }
-      const w = 12 + seed() * 14;
-      const d = 12 + seed() * 14;
-      // Storeys, so the facade's floors line up with the building's top.
-      const bh = 3.4 * Math.round((12 + seed() * 90) / 3.4);
-      const mi = Math.floor(seed() * FACADES.length);
-      void seed();
-      const geo = cityBox(w, bh, d, mi).geometry;
-      const part = { geo, x: cx, y: bh / 2, z: cz };
-      cityWalls[mi].push(part);
-      cityRoofs.push(part);
-    }
-  }
-  // Walls: +x, -x, +z, -z (groups 0, 1, 4, 5); roofs: +y (group 2).
-  // (The source boxes were never drawn, so there is nothing on the GPU to free.)
-  [...cityWalls.map((list, mi) => [list, [0, 1, 4, 5], facadeMats[mi]]), [cityRoofs, [2], roofMat]].forEach(([list, faces, mat]) => {
-    if (!list.length) return;
-    const m = new THREE.Mesh(mergeCityFaces(list, faces), mat);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    m.userData.noCollide = true;
-    scene.add(m);
-  });
-
-  // Foreground: long walkable platform + segmented railing.
-  // Length scales with rung — higher rungs feel like wider rooftops/cliffs.
-  // The platform uses a full PBR map set: albedo + normal (for fake bumps
-  // from aggregate pebbles), roughness (foot-worn polish), and AO (deep dark
-  // in the expansion joints). Combined with the env map / SSAO from the
-  // post-processing pipeline this gives the slab the right physical feel.
-  // Deeper platform so the user spawns BACK from the railing and has to walk
-  // forward to face the drop. The first thing the user sees is their own
-  // character standing safely in front of a rooftop access door — they
-  // choose when (and whether) to approach the edge. This is the single
-  // biggest realism upgrade: a fear sim should let the user APPROACH the fear,
-  // not start them already-at-it.
-  const platLen = 14 + h * 14;         // walking corridor along the edge
-  // Depth scales with rung height — a "step" rung is a small balcony, the
-  // skyscraper rooftop is bigger. Either way the user spawns near the back
-  // and walks forward, but the visible scale matches the height fear.
-  const platDepth = 4 + h * 4;          // 4 m at street level, 8 m at the top
-  const platCenterZ = (platDepth / 2) - 0.5;   // front edge at z = -0.5, back at z = platDepth - 0.5
-  const concreteMaps = makeConcreteMaps();
-  // Tile every map identically so the bumps line up with the visible specks
-  const tilesX = Math.max(2, platLen / 1.5);
-  const tilesY = Math.max(2, platDepth / 1.5);
-  for (const tex of [concreteMaps.albedo, concreteMaps.normal, concreteMaps.roughness, concreteMaps.ao]) {
-    tex.repeat.set(tilesX, tilesY);
-  }
-  const platMat = new THREE.MeshStandardMaterial({
-    map:          concreteMaps.albedo,
-    normalMap:    concreteMaps.normal,
-    normalScale:  new THREE.Vector2(0.7, 0.7),
-    roughnessMap: concreteMaps.roughness,
-    roughness:    1.0,                  // multiplied by the map
-    aoMap:        concreteMaps.ao,
-    aoMapIntensity: 1.0,
-    color:        tod === "twilight" ? 0x6e7078 : 0x9a9c9f,
-    metalness:    0.0,
-    envMapIntensity: tod === "twilight" ? 0.6 : 0.4,
-  });
-  // Glass skywalk: from the mid rungs up, the front strip of the floor is a
-  // transparent glass panel — walk onto it and the city is straight down
-  // through your feet. The single most iconic acrophobia trigger, and a clear
-  // escalation: solid ground low down, glass over the void up high.
+  const platLen = 14 + h * 14;          // walking corridor along the edge
+  const platDepth = 4 + h * 4;          // how far back you can go
+  const halfLen = platLen / 2;
+  const platTopY = cameraY - 1.475;
+  // From the tenth floor up, the front strip of the floor is glass: walk onto
+  // it and the street is straight down between your feet.
   const hasGlass = h >= 0.45;
   const glassDepth = hasGlass ? Math.min(1.8, platDepth * 0.42) : 0;
-  // Glass-skywalk crossing state. These were never declared: reading `_onGlass`
-  // threw a ReferenceError on the FIRST frame of the top rung, and the render
-  // loop's try/catch swallowed it — so everything after that line in the
-  // heights update (edge vertigo, rail grip, narration) silently never ran.
-  let _onGlass = false;
-  let _glassCrossed = false;
-  const concreteDepth = platDepth - glassDepth;
-  const concreteCenterZ = platCenterZ + glassDepth / 2;   // front edge retreats to make room
-  const platform = new THREE.Mesh(new THREE.BoxGeometry(platLen, 0.25, concreteDepth), platMat);
-  platform.position.set(0, cameraY - 1.6, concreteCenterZ);
-  // aoMap requires a second UV channel — copy the default one
-  platform.geometry.setAttribute("uv2", platform.geometry.attributes.uv);
-  platform.castShadow = true;
-  platform.receiveShadow = true;
-  scene.add(platform);
-  if (hasGlass) {
-    const glassTopY = cameraY - 1.6 + 0.125;              // flush with the concrete surface
-    const glassZ = -0.5 + glassDepth / 2;
-    const glass = new THREE.Mesh(
-      new THREE.BoxGeometry(platLen, 0.06, glassDepth),
-      new THREE.MeshStandardMaterial({
-        color: 0xdde8ee, transparent: true, opacity: 0.08,
-        roughness: 0.14, metalness: 0.0, envMapIntensity: 0.3, depthWrite: false,
-      })
-    );
-    glass.position.set(0, glassTopY - 0.02, glassZ);
-    glass.renderOrder = 2;
-    scene.add(glass);
-    // Metal frame ribs so the pane reads as solid glass you can stand on, not a
-    // hole in the floor.
-    const ribMat = new THREE.MeshStandardMaterial({ color: 0x8fa6b6, metalness: 0.7, roughness: 0.4 });
-    const ribs = Math.max(2, Math.round(platLen / 2.5));
-    for (let i = 1; i < ribs; i++) {
-      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.07, glassDepth), ribMat);
-      rib.position.set(-platLen / 2 + i * (platLen / ribs), glassTopY - 0.02, glassZ);
-      scene.add(rib);
-    }
-  }
 
-  // ---------- Rooftop access (compact, off-centre) ----------
-  // A small access structure to the LEFT side of the back of the platform —
-  // OFF the camera-behind-character axis so the third-person camera doesn't
-  // end up inside the structure. Smaller than before so it doesn't dominate.
-  // Includes a door + roof access sign so it reads as a real building top.
-  // Skipped on the lowest "step" rung (h ≤ 0.05) where the user is at
-  // street level.
-  const platTopY = cameraY - 1.6 + 0.125;       // top of the 0.25-thick platform
-  // Collidable structures the TP camera shouldn't clip through. We collect
-  // major occluders here and pass them to the camera as collision targets
-  // (set on the controls in the return-result wiring).
-  const collisionObjects = [];
-  // The TP camera must not dip below the roof slab (looking up drops the
-  // orbit camera by up to 1.4 m — it could clip under the platform and show
-  // the void beneath the building).
-  collisionObjects.push(platform);
-  if (rung >= 3) {   // a "ROOF ACCESS" stair head belongs on a roof, not a balcony
-    const backZ = platDepth - 0.5;
-    const sideX = -platLen * 0.30;                // left side of the platform
-    const houseMat = new THREE.MeshStandardMaterial({
-      color: tod === "twilight" ? 0x484850 : 0x8c8e92,
-      roughness: 0.85, metalness: 0.0,
-    });
-    const penthouseW = 2.0;
-    const penthouseH = 2.4;
-    const penthouseD = 1.0;
-    const penthouse = new THREE.Mesh(
-      new THREE.BoxGeometry(penthouseW, penthouseH, penthouseD),
-      houseMat
-    );
-    penthouse.position.set(sideX, platTopY + penthouseH / 2, backZ - penthouseD / 2 - 0.1);
-    penthouse.castShadow = true; penthouse.receiveShadow = true;
-    scene.add(penthouse);
-    collisionObjects.push(penthouse);
-    // Sloped roof
-    const roof = new THREE.Mesh(
-      new THREE.BoxGeometry(penthouseW + 0.3, 0.08, penthouseD + 0.3),
-      new THREE.MeshStandardMaterial({
-        color: tod === "twilight" ? 0x2a2a30 : 0x4a4c52, roughness: 0.7,
-      })
-    );
-    roof.position.set(sideX, platTopY + penthouseH + 0.05, backZ - penthouseD / 2 - 0.1);
-    roof.rotation.x = -0.04;
-    roof.castShadow = true; roof.receiveShadow = true;
-    scene.add(roof);
-    // Door — facing toward the platform centre so the user emerges from it
-    // walking forward, not sideways.
-    const doorMat = new THREE.MeshStandardMaterial({
-      color: 0x5a3a20, roughness: 0.6, metalness: 0.05,
-    });
-    const door = new THREE.Mesh(
-      new THREE.BoxGeometry(0.85, 1.95, 0.06),
-      doorMat
-    );
-    door.position.set(sideX + penthouseW / 2 + 0.03, platTopY + 0.97, backZ - penthouseD / 2 - 0.1);
-    door.rotation.y = Math.PI / 2;       // door faces +x (toward platform centre)
-    door.castShadow = true; door.receiveShadow = true;
-    scene.add(door);
-    // Doorknob
-    const knob = new THREE.Mesh(
-      new THREE.SphereGeometry(0.025, 12, 8),
-      new THREE.MeshStandardMaterial({ color: 0xc0a050, metalness: 0.85, roughness: 0.25 })
-    );
-    knob.position.set(sideX + penthouseW / 2 + 0.10, platTopY + 0.97, backZ - penthouseD / 2 + 0.20);
-    scene.add(knob);
-    // "Roof access" sign above the door
-    const signCanvas = document.createElement("canvas");
-    signCanvas.width = 256; signCanvas.height = 64;
-    const sctx = signCanvas.getContext("2d");
-    sctx.fillStyle = "#2a2a32"; sctx.fillRect(0, 0, 256, 64);
-    sctx.fillStyle = "#dde1e8";
+  // ---------- Hour, sky, light ----------
+  // One record (hour of the rung + this visit's weather) colours the sky, the
+  // haze, the reflections and the lamps, so they cannot disagree.
+  const H = cityHour(rung, ctx);
+  scene.background = new THREE.Color(H.hor[0], H.hor[1], H.hor[2]);
+  const sky = buildSky(H);
+  scene.add(sky);
+  const sun = new THREE.DirectionalLight(new THREE.Color(...H.sunCol), H.sunI);
+  const reach = [44, 46, 78, 125, 150][rung];     // half-width of the shadowed city
+  const sunAt = new THREE.Vector3(0, rung > 1 ? DROP * 0.45 : 0, -reach * 0.42);
+  sun.target.position.copy(sunAt); sun.position.copy(sunAt).addScaledVector(H.sunDir, 420);
+  sun.castShadow = true;
+  sun.shadow.mapSize.setScalar(quality === "high" ? 2048 : 1024);
+  Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 60, far: 860 });
+  sun.shadow.bias = -0.0006;
+  sun.userData.noContextGrade = true;
+  const hemi = new THREE.HemisphereLight(new THREE.Color(...H.hemiS), new THREE.Color(...H.hemiG), H.hemiI);
+  hemi.userData.noContextGrade = true;
+  scene.add(sun, sun.target, hemi);
+
+  // ---------- The city, and the place you stand ----------
+  // At street level the terrace juts into the square itself; higher up a
+  // pavement and a street lie directly under the rail, then the square.
+  const offZ = rung < 2 ? 31 : 0;
+  const uGust = { value: 0 }, uTime = { value: 0 };
+  const perch = buildPerch(scene, { rung, H, T: platTopY, platLen, glassDepth, uT: uTime, uGust });
+  const { railSegments, railPosts } = perch, collisionObjects = perch.solids;
+  const city = buildCity({
+    rung, hour: H, offsetZ: offZ, reach: [250, 270, 400, 560, 640][rung],
+    own: perch.own, pots: perch.pots,
+    row: rung < 2 ? { z0: perch.own[0].z0 - offZ, z1: perch.own[0].z1 - offZ, gap: perch.own[0].x1 } : null,
+    reserve: rung < 2 ? null : [-halfLen - 1.5, -5, halfLen + 1.5, 30],
+  });
+  scene.add(city.group);
+  const motes = buildMotes(H, low ? 40 : 90); if (rung > 0) scene.add(motes.mesh);
+  const rain = H.wet ? buildRain(low ? 260 : 700) : null; if (rain) scene.add(rain.mesh);
+  // Looked at from the edge, the fountain is the thing you find far below.
+  const fountain = city.fountain;
+
+  // "ROOF ACCESS" over the stair-head door
+  if (perch.sign) {
+    const g = ctx2d(256, 64);
+    g.fillStyle = "#24483c"; g.fillRect(0, 0, 256, 64); g.strokeStyle = "#e9e2d0"; g.lineWidth = 3; g.strokeRect(5, 5, 246, 54);
+    g.fillStyle = "#f2ecdc";
     const faSign = !!(window.I18n && window.I18n.isRTL && window.I18n.isRTL());
-    sctx.font = faSign ? "bold 26px Vazirmatn, Tahoma, sans-serif" : "bold 24px sans-serif"; sctx.textAlign = "center"; sctx.textBaseline = "middle";
-    if (faSign) sctx.direction = "rtl";
-    sctx.fillText(window.t ? window.t("sc.h.roofSign", "ROOF ACCESS") : "ROOF ACCESS", 128, 32);
-    const signTex = new THREE.CanvasTexture(signCanvas);
-    signTex.colorSpace = THREE.SRGBColorSpace;
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.95, 0.24),
-      new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.6, metalness: 0.3 })
-    );
-    sign.position.set(sideX + penthouseW / 2 + 0.03, platTopY + 2.05, backZ - penthouseD / 2 - 0.1);
-    sign.rotation.y = Math.PI / 2;
+    g.font = faSign ? "bold 26px Vazirmatn, Tahoma, sans-serif" : "bold 24px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    if (faSign) g.direction = "rtl";
+    g.fillText(window.t("sc.h.roofSign", "ROOF ACCESS"), 128, 33);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.29), new THREE.MeshStandardMaterial({ map: asTex(g, true, false), roughness: 0.6 }));
+    sign.position.set(...perch.sign); sign.rotation.y = Math.PI; sign.userData.noPick = true;
     scene.add(sign);
   }
+  // The café terrace's dare: a lantern someone's child chalked below the edge.
+  const chalkX = 0.55;
+  if (rung === 0) {
+    const chalk = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshStandardMaterial({ map: chalkTex().map, transparent: true, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+    chalk.rotation.x = -Math.PI / 2; chalk.position.set(chalkX, PAVE + 0.012, -1.5); chalk.receiveShadow = true; chalk.renderOrder = 1; chalk.userData.noPick = chalk.userData.ssaoSkip = true;
+    scene.add(chalk);
+  }
+  // The balcony's: a small basin on the pavement, right where a coin lands.
+  const basin = rung === 1 ? city.basin(1.4, -2.05) : null;
 
-  // Yellow / black hazard stripe along the front edge of the platform — sits
-  // 1 cm above the slab so it's clearly visible. This is the single most
-  // important visual cue: it tells the user EXACTLY where the drop begins.
-  const stripeTex = makeEdgeStripeTexture();
-  stripeTex.repeat.set(Math.ceil(platLen / 1.5), 1);
-  const stripe = new THREE.Mesh(
-    new THREE.PlaneGeometry(platLen, 0.25),
-    new THREE.MeshStandardMaterial({
-      map: stripeTex,
-      roughness: 0.7,
-      // Very slight emissive so the stripe glows softly at twilight too
-      emissive: 0xffd23d, emissiveIntensity: tod === "twilight" ? 0.25 : 0.05,
-    })
-  );
-  stripe.rotation.x = -Math.PI / 2;
-  stripe.position.set(0, cameraY - 1.47, -0.39);
-  stripe.receiveShadow = true;
-  scene.add(stripe);
-
-  // ---------- Goal indicator: the "fear zone" at the railing ----------
-  // A soft outline on the platform a meter back from the edge — tells the
-  // user WHERE to stand to start earning full credit on the rung's hold
-  // timer. Uses NORMAL alpha-blending (was additive — additive teal on
-  // bright concrete bloomed near-white and obscured the ground in TP).
-  // Pulses gently. Fades away once the user reaches it (in update()).
-  // Skipped on glass-floor rungs — the glass panel itself marks the edge zone,
-  // and a teal ring laid over the glass at a grazing angle reads as a blob.
+  // ---------- Goal ring: where to stand ----------
+  // Fades once you reach it. Not on the glass rungs: the pane marks the zone.
   let goalZone = null;
   if (!hasGlass) {
     goalZone = new THREE.Mesh(
-      new THREE.RingGeometry(0.20, 0.55, 48),
-      new THREE.MeshBasicMaterial({
-        color: 0x7cd1c5,
-        transparent: true,
-        opacity: 0.40,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        fog: false,
-      })
+      new THREE.RingGeometry(0.34, 0.42, 56),
+      new THREE.MeshBasicMaterial({ color: 0xffd79a, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false })
     );
     goalZone.rotation.x = -Math.PI / 2;
-    goalZone.position.set(0, cameraY - 1.46, 0.30);
+    goalZone.position.set(0, platTopY + 0.014, 0.30);
+    goalZone.userData.noPick = goalZone.userData.ssaoSkip = true;
     scene.add(goalZone);
-  }
-
-  // Lip / kerb at the very edge — a low concrete lip so the eye reads the
-  // platform as a real solid edge, not a paper-thin slab. About 6 cm tall.
-  const lip = new THREE.Mesh(
-    new THREE.BoxGeometry(platLen, 0.06, 0.10),
-    new THREE.MeshStandardMaterial({ color: 0x70737a, roughness: 0.85 })
-  );
-  lip.position.set(0, cameraY - 1.45, -0.45);
-  lip.castShadow = true; lip.receiveShadow = true;
-  scene.add(lip);
-
-  // Outside-edge "fascia" face — a thick coloured strip that drops below the
-  // platform on the outside, visible from above when looking down. Without
-  // this, the bottom of the platform geometry has no shading and the eye
-  // can't tell how thick the slab is.
-  const fasciaH = Math.min(1.2, DROP - 0.05);
-  const fascia = new THREE.Mesh(
-    new THREE.BoxGeometry(platLen, fasciaH, 0.05),
-    new THREE.MeshStandardMaterial({ color: 0x4a4d54, roughness: 0.85 })
-  );
-  fascia.position.set(0, cameraY - 1.6 - fasciaH / 2, -0.51);
-  fascia.castShadow = true; fascia.receiveShadow = true;
-  scene.add(fascia);
-
-  // The building the platform belongs to. The city loop skips the
-  // |cx|<15 && |cz|<15 zone, so without this shaft the slab (and its ROOF
-  // ACCESS penthouse) floats in mid-air — the lean-over view looked straight
-  // down at bare street where a facade must be. The front face is inset
-  // ~0.5–1 m behind the slab edge so the drop past the glass / lean line
-  // stays sheer (observation-deck overhang).
-  {
-    const shaftH = cameraY - 1.7;
-    const shaftD = concreteDepth * 0.9;
-    const shaftW = platLen * 0.9;
-    const shaftZ = concreteCenterZ + 0.3;
-    // Same facade as the city (a stone face on the ledge and balcony rungs,
-    // glass above) — the drop face used to be a blank grey slab dotted with
-    // one mesh per lit window.
-    const shaft = rung <= 1
-      ? new THREE.Mesh(new THREE.BoxGeometry(shaftW, shaftH, shaftD),
-          new THREE.MeshStandardMaterial({ color: 0x8e8578, roughness: 0.9, map: concreteMaps.albedo, normalMap: concreteMaps.normal }))
-      : cityBox(shaftW, shaftH, shaftD, 0);
-    shaft.position.set(0, shaftH / 2, shaftZ);
-    shaft.castShadow = true; shaft.receiveShadow = true;
-    scene.add(shaft);
-    collisionObjects.push(shaft);
-  }
-
-  // Brushed steel railing — lower roughness for sharper highlights, with the
-  // env map doing the heavy lifting. envMapIntensity > 1 gives a real metal
-  // pop against the sky.
-  // (The studio env map is white: at 1.4 the rail glowed like a neon tube at
-  // dusk. It reflects a little less as the light goes.)
-  const railMat = new THREE.MeshStandardMaterial({
-    color: 0x9aa3ad, metalness: 0.92, roughness: 0.32,
-    envMapIntensity: tod === "twilight" ? 0.35 : tod === "golden" ? 0.7 : 1.1,
-  });
-  // Segmented top rail — each segment can wobble independently when shaken
-  const railSegments = [];
-  const segLen = 2.0;
-  const halfLen = platLen / 2;
-  for (let x = -halfLen + segLen / 2; x <= halfLen - segLen / 2; x += segLen) {
-    const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, segLen, 12), railMat);
-    seg.rotation.z = Math.PI / 2;
-    seg.position.set(x, cameraY - 0.5, -0.4);
-    seg.userData = { baseX: x, baseY: cameraY - 0.5, baseZ: -0.4, shake: 0, noCollide: true };
-    scene.add(seg);
-    railSegments.push(seg);
-  }
-  // Posts every ~1.8 m along the platform
-  const railPosts = [];
-  for (let x = -halfLen + 0.8; x < halfLen - 0.7; x += 1.8) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.1, 8), railMat);
-    post.position.set(x, cameraY - 1.0, -0.4);
-    post.userData = { baseX: x, baseY: cameraY - 1.0, baseZ: -0.4, shake: 0, noCollide: true };
-    scene.add(post);
-    railPosts.push(post);
-  }
-
-  // Side rails at both ends of the platform. Only the front edge had one, so
-  // walking to an end showed an open drop a metre away held by an invisible
-  // wall — and the alarm, which reads the front rail, stayed "calm" there.
-  {
-    const sideLen = platDepth - 0.3;
-    const sideZ = -0.4 + sideLen / 2;
-    for (const sx of [-halfLen + 0.15, halfLen - 0.15]) {
-      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, sideLen, 12), railMat);
-      top.rotation.x = Math.PI / 2;
-      top.position.set(sx, cameraY - 0.5, sideZ);
-      top.userData = { noCollide: true };
-      scene.add(top);
-      const mid = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, sideLen, 10), railMat);
-      mid.rotation.x = Math.PI / 2;
-      mid.position.set(sx, cameraY - 1.0, sideZ);
-      mid.userData = { noCollide: true };
-      scene.add(mid);
-      for (let z = -0.4 + 1.6; z < -0.4 + sideLen - 0.2; z += 1.6) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.1, 8), railMat);
-        post.position.set(sx, cameraY - 1.0, z);
-        post.userData = { noCollide: true };
-        scene.add(post);
-      }
-    }
-  }
-
-  // Moving cars on the streets — bright lit dots at GROUND level. They give
-  // the height a real scale: the eye reads the bright pinpricks as "those are
-  // cars, far below me." Crucial for the visceral feeling of altitude.
-  // Headlights and taillights are emissive at twilight so they pop against
-  // the dim city, faded during midday so they read as ordinary cars.
-  const cars = [];
-  const carCount = Math.floor(20 + h * 50);
-  const isDark = (tod === "twilight" || tod === "golden");
-  const headBright = isDark ? 1.0 : 0.4;
-  const tailBright = isDark ? 1.0 : 0.4;
-  const headlightMat = new THREE.MeshBasicMaterial({
-    color: isDark ? 0xffffff : 0xfff8d8,
-  });
-  const taillightMat = new THREE.MeshBasicMaterial({
-    color: isDark ? 0xff3322 : 0xff5544,
-  });
-  // Headlights — the glow-ball size scales with rung height: from a rooftop
-  // a car needs an oversized bloom to read at all, but at the low rungs the
-  // same sphere was wider than half the car body and skewered through it.
-  // Slightly larger at dark times so they still pop from far away.
-  // One geometry per kind, shared by every car, and low-poly: each car used
-  // to carry its own default 32×16 spheres — ~130k triangles for 140 dots a
-  // few pixels across.
-  const headR = (0.15 + h * 0.70) * (isDark ? 1.0 : 0.7);
-  const tailR = (0.12 + h * 0.55) * (isDark ? 1.0 : 0.7);
-  const headGeo = new THREE.SphereGeometry(headR, 10, 7);
-  const tailGeo = new THREE.SphereGeometry(tailR, 10, 7);
-  const carBodyGeo = new THREE.BoxGeometry(3.4, 1.3, 1.7);
-  for (let i = 0; i < carCount; i++) {
-    const car = new THREE.Group();
-    const heading = i % 2 === 0 ? 1 : -1;
-    const head = new THREE.Mesh(headGeo, headlightMat);
-    head.position.set(heading * 1.4, 0.05, 0); car.add(head);
-    const tail = new THREE.Mesh(tailGeo, taillightMat);
-    tail.position.set(-heading * 1.4, 0.05, 0); car.add(tail);
-    // Car body — colour varies a bit so the city doesn't look uniform
-    const colour = new THREE.Color().setHSL(Math.random(), 0.15, 0.22);
-    const carBody = new THREE.Mesh(
-      carBodyGeo,
-      new THREE.MeshStandardMaterial({ color: colour, roughness: 0.5, metalness: 0.4 })
-    );
-    carBody.position.y = -0.25; car.add(carBody);
-    const row = Math.floor(i / 4) - 3;
-    car.position.set(
-      (Math.random() - 0.5) * 800,
-      groundY + 0.6,
-      row * 60 + (i % 2) * 4
-    );
-    car.userData.heading = heading;
-    car.userData.speed = 8 + Math.random() * 6;
-    scene.add(car);
-    cars.push(car);
-  }
-
-  // Pedestrians on the street — slim figures with a head + body so they're
-  // recognisable as people from height (rather than just black cylinders).
-  const people = [];
-  const personCount = Math.floor(8 + h * 30);
-  const personBodyMat = new THREE.MeshStandardMaterial({
-    color: tod === "twilight" ? 0x14141c : 0x1a1a22,
-    roughness: 0.9,
-  });
-  const personHeadMat = new THREE.MeshStandardMaterial({
-    color: 0xc9a07a, roughness: 0.85,
-  });
-  for (let i = 0; i < personCount; i++) {
-    const p = new THREE.Group();
-    const body = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.25, 0.30, 1.4, 6),
-      personBodyMat
-    );
-    body.position.y = 0.7;
-    p.add(body);
-    const head = new THREE.Mesh(
-      new THREE.SphereGeometry(0.18, 8, 6),
-      personHeadMat
-    );
-    head.position.y = 1.55;
-    p.add(head);
-    p.position.set(
-      (Math.random() - 0.5) * 500,
-      groundY,
-      (Math.random() - 0.5) * 500
-    );
-    p.userData.dir = Math.random() * Math.PI * 2;
-    p.userData.speed = 0.3 + Math.random() * 0.4;
-    scene.add(p);
-    people.push(p);
-  }
-
-  // Drifting clouds — volumetric stack instead of a single flat sphere.
-  // Each cloud is a Group of 4-6 overlapping spheres at varied scales, all
-  // translucent. The eye reads the silhouette as a real cumulus puff because
-  // the edges have natural irregular bumps, not a single round outline.
-  const cloudColor = (tod === "twilight") ? 0xb8c0d4
-                   : (tod === "golden")   ? 0xffe0c0
-                                          : 0xffffff;
-  const cloudOpacity = (tod === "twilight") ? 0.55 : 0.78;
-  const clouds = [];   // (sphere-puff clouds retired: the sky shader draws a cloud layer)
-  for (let i = 0; i < 0; i++) {
-    const cloud = new THREE.Group();
-    const baseR = 14 + Math.random() * 22;
-    const puffCount = 4 + Math.floor(Math.random() * 3);
-    for (let p = 0; p < puffCount; p++) {
-      const puff = new THREE.Mesh(
-        new THREE.SphereGeometry(baseR * (0.7 + Math.random() * 0.5), 10, 7),
-        new THREE.MeshStandardMaterial({
-          color: cloudColor, transparent: true, opacity: cloudOpacity,
-          fog: false, roughness: 1.0,
-        })
-      );
-      // Lateral spread so the puffs don't all stack on top of each other
-      puff.position.set(
-        (Math.random() - 0.5) * baseR * 1.2,
-        (Math.random() - 0.5) * baseR * 0.25,
-        (Math.random() - 0.5) * baseR * 0.6,
-      );
-      puff.scale.y = 0.5 + Math.random() * 0.15;
-      cloud.add(puff);
-    }
-    cloud.position.set(
-      (Math.random() - 0.5) * 1200,
-      cameraY - 8 + Math.random() * 80 + h * 30,
-      -200 - Math.random() * 800
-    );
-    cloud.userData.driftSpeed = 0.6 + Math.random() * 1.2;
-    scene.add(cloud);
-    clouds.push(cloud);
-  }
-
-  // ---- Wind particles ----
-  // Fine motes (dust / mist / the odd bit of debris) streaking laterally past
-  // the viewer, faster and denser the higher you are and during gusts. Real
-  // height in real wind has visible air movement — it's a strong "there is
-  // wind up here" cue that the audio alone can't give. Cheap: one Points cloud
-  // in a box around the camera, wrapped as motes drift out of range.
-  let windParticles = null;
-  if (!IS_LOW_POWER && h > 0.15) {
-    const WP = Math.floor(70 + h * 90);
-    const wpPos = new Float32Array(WP * 3);
-    const wpVel = new Float32Array(WP);            // per-mote speed scatter
-    for (let i = 0; i < WP; i++) {
-      wpPos[i * 3]     = camera.position.x + (Math.random() - 0.5) * 24;
-      wpPos[i * 3 + 1] = cameraY + (Math.random() - 0.5) * 12;
-      wpPos[i * 3 + 2] = camera.position.z + (Math.random() - 0.5) * 16 - 2;
-      wpVel[i] = 0.6 + Math.random() * 0.9;
-    }
-    const wpGeo = new THREE.BufferGeometry();
-    wpGeo.setAttribute("position", new THREE.BufferAttribute(wpPos, 3));
-    const wpMat = new THREE.PointsMaterial({
-      color: tod === "twilight" ? 0xc8d2e4 : 0xeae4d6,
-      size: 0.06, transparent: true, opacity: 0.5,
-      depthWrite: false, sizeAttenuation: true, fog: true,
-    });
-    windParticles = new THREE.Points(wpGeo, wpMat);
-    windParticles.userData = { vel: wpVel, count: WP };
-    windParticles.frustumCulled = false;
-    scene.add(windParticles);
-  }
-
-  // Birds — small dark V-silhouettes drifting in formations far away.
-  // A subtle "this is the sky" cue that gives the eye real depth references
-  // beyond the static clouds. Only on rungs where the user is genuinely
-  // up high (h > 0.30) so a "step" rung doesn't have birds at eye level.
-  const birds = [];
-  if (h > 0.30 && tod !== "twilight") {
-    const flockCount = 2 + Math.floor(h * 3);
-    for (let f = 0; f < flockCount; f++) {
-      const flock = new THREE.Group();
-      const flockSize = 5 + Math.floor(Math.random() * 6);
-      const birdMat = new THREE.MeshBasicMaterial({
-        color: 0x1a1f28, transparent: true, opacity: 0.85,
-      });
-      for (let bi = 0; bi < flockSize; bi++) {
-        // Each bird is a tiny V-shape made of two thin boxes
-        const bird = new THREE.Group();
-        for (const sx of [-1, 1]) {
-          const wing = new THREE.Mesh(
-            new THREE.BoxGeometry(0.6, 0.04, 0.04),
-            birdMat
-          );
-          wing.position.set(sx * 0.3, 0, 0);
-          wing.rotation.z = sx * -0.3;
-          bird.add(wing);
-        }
-        // V-formation: birds offset behind the leader
-        bird.position.set(
-          (bi - flockSize / 2) * 0.9 + Math.random() * 0.2,
-          (Math.abs(bi - flockSize / 2) * -0.4),
-          (Math.abs(bi - flockSize / 2) * -1.2)
-        );
-        flock.add(bird);
-      }
-      flock.position.set(
-        (Math.random() - 0.5) * 600,
-        cameraY - 5 + Math.random() * 50,
-        -180 - Math.random() * 400
-      );
-      flock.userData.driftSpeed = 1.5 + Math.random() * 1.0;
-      flock.userData.dir = Math.random() < 0.5 ? -1 : 1;
-      scene.add(flock);
-      birds.push(flock);
-    }
-  }
-
-  // Rooftop clutter — antenna mast, vent stack, satellite dish. Only at
-  // rooftop+ rungs (h > 0.55). Adds visual scale + makes the platform read
-  // as a real building top, not a floating slab.
-  const rooftopProps = [];
-  if (h > 0.55) {
-    // Antenna mast at one end of the platform
-    const mastBase = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.07, 0.10, 0.18, 10),
-      new THREE.MeshStandardMaterial({ color: 0x4a4a52, metalness: 0.5, roughness: 0.6 })
-    );
-    mastBase.position.set(halfLen - 1.4, cameraY - 1.30, 1.6);
-    mastBase.castShadow = true;
-    scene.add(mastBase);
-    rooftopProps.push(mastBase);
-    const mast = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.015, 0.025, 4.5, 8),
-      new THREE.MeshStandardMaterial({ color: 0x8a8a92, metalness: 0.7, roughness: 0.4 })
-    );
-    mast.position.set(halfLen - 1.4, cameraY + 0.95, 1.6);
-    scene.add(mast);
-    // Crossbeam near the top
-    const cross = new THREE.Mesh(
-      new THREE.BoxGeometry(0.6, 0.025, 0.025),
-      new THREE.MeshStandardMaterial({ color: 0x8a8a92, metalness: 0.7, roughness: 0.4 })
-    );
-    cross.position.set(halfLen - 1.4, cameraY + 2.4, 1.6);
-    scene.add(cross);
-    // Red warning beacon on the very top (emissive — flickers in update)
-    const beacon = new THREE.Mesh(
-      new THREE.SphereGeometry(0.05, 12, 8),
-      new THREE.MeshBasicMaterial({ color: 0xff2a2a })
-    );
-    beacon.position.set(halfLen - 1.4, cameraY + 3.20, 1.6);
-    scene.add(beacon);
-    rooftopProps.push({ beacon });
-
-    // HVAC vent stack on the other end — silver box + cylinder
-    const vent = new THREE.Mesh(
-      new THREE.BoxGeometry(0.8, 0.5, 0.5),
-      new THREE.MeshStandardMaterial({ color: 0x9a9aa2, metalness: 0.6, roughness: 0.5 })
-    );
-    vent.position.set(-(halfLen - 1.4), cameraY - 1.20, 1.6);
-    vent.castShadow = true;
-    scene.add(vent);
-    rooftopProps.push(vent);
-    const ventPipe = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.10, 0.10, 0.6, 12),
-      new THREE.MeshStandardMaterial({ color: 0x6a6a72, metalness: 0.7, roughness: 0.4 })
-    );
-    ventPipe.position.set(-(halfLen - 1.4), cameraY - 0.65, 1.6);
-    scene.add(ventPipe);
-    // Cap on the vent pipe
-    const ventCap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.13, 0.13, 0.05, 12),
-      new THREE.MeshStandardMaterial({ color: 0x4a4a52, metalness: 0.7, roughness: 0.4 })
-    );
-    ventCap.position.set(-(halfLen - 1.4), cameraY - 0.32, 1.6);
-    scene.add(ventCap);
-  }
-
-  // ---------- Helicopter (h > 0.50) ----------
-  // A distant chopper that drifts across the skyline — adds real LIFE to
-  // the skyline. Its blade rotation, slight body sway, and slow trajectory
-  // sell "the world is going on around me, I'm just up here looking at it."
-  // The rotor sound is panned spatially through the audio system so as the
-  // helicopter passes the user actually hears it move.
-  let helicopter = null;
-  let helicopterAudio = null;
-  // Skip helicopter on low-power devices — saves ~15 meshes + per-frame
-  // rotor animations.
-  if (h > 0.50 && !IS_LOW_POWER) {
-    helicopter = new THREE.Group();
-    const heliBodyMat = new THREE.MeshStandardMaterial({
-      color: 0x2a3340, metalness: 0.55, roughness: 0.4,
-    });
-    // Body — capsule
-    const heliBody = new THREE.Mesh(
-      new THREE.CapsuleGeometry(1.0, 2.4, 6, 12), heliBodyMat
-    );
-    heliBody.rotation.z = Math.PI / 2;
-    helicopter.add(heliBody);
-    // Tail boom
-    const tailBoom = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.10, 2.6, 10), heliBodyMat
-    );
-    tailBoom.rotation.z = Math.PI / 2;
-    tailBoom.position.set(-2.4, 0.0, 0);
-    helicopter.add(tailBoom);
-    // Tail fin (vertical)
-    const tailFin = new THREE.Mesh(
-      new THREE.BoxGeometry(0.6, 0.7, 0.06), heliBodyMat
-    );
-    tailFin.position.set(-3.5, 0.45, 0);
-    helicopter.add(tailFin);
-    // Cockpit window (lit emissive at twilight)
-    const cockpit = new THREE.Mesh(
-      new THREE.SphereGeometry(0.7, 14, 10, 0, Math.PI),
-      new THREE.MeshStandardMaterial({
-        color: 0x4a6480, metalness: 0.2, roughness: 0.1,
-        emissive: tod === "twilight" ? 0x4a5a80 : 0x1a2030,
-        emissiveIntensity: tod === "twilight" ? 0.6 : 0.1,
-      })
-    );
-    cockpit.rotation.z = Math.PI / 2;
-    cockpit.scale.set(1.0, 0.7, 0.85);
-    cockpit.position.set(1.2, 0, 0);
-    helicopter.add(cockpit);
-    // Main rotor — 4 blades that we spin in update(). Hub plus thin
-    // capsules. Motion blur is implicit because they spin fast enough that
-    // the eye reads a disc.
-    const rotorHub = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.12, 0.12, 0.10, 10),
-      new THREE.MeshStandardMaterial({ color: 0x14181e, metalness: 0.7 })
-    );
-    rotorHub.position.set(0.4, 1.1, 0);
-    helicopter.add(rotorHub);
-    const mainRotor = new THREE.Group();
-    mainRotor.position.set(0.4, 1.1, 0);
-    helicopter.add(mainRotor);
-    for (let i = 0; i < 4; i++) {
-      const blade = new THREE.Mesh(
-        new THREE.BoxGeometry(4.6, 0.04, 0.18),
-        new THREE.MeshStandardMaterial({
-          color: 0x202428, metalness: 0.4, roughness: 0.6,
-          transparent: true, opacity: 0.65,
-        })
-      );
-      blade.rotation.y = i * (Math.PI / 2);
-      mainRotor.add(blade);
-    }
-    helicopter.userData.mainRotor = mainRotor;
-    // Tail rotor
-    const tailRotor = new THREE.Group();
-    tailRotor.position.set(-3.5, 0.30, 0.18);
-    tailRotor.rotation.y = Math.PI / 2;
-    helicopter.add(tailRotor);
-    for (let i = 0; i < 2; i++) {
-      const tblade = new THREE.Mesh(
-        new THREE.BoxGeometry(0.85, 0.025, 0.06),
-        new THREE.MeshStandardMaterial({
-          color: 0x202428, metalness: 0.4, roughness: 0.6,
-          transparent: true, opacity: 0.55,
-        })
-      );
-      tblade.rotation.y = i * (Math.PI / 2);
-      tailRotor.add(tblade);
-    }
-    helicopter.userData.tailRotor = tailRotor;
-    // Navigation lights — small emissive blinkers (red+green nav, white belly)
-    const navRed = new THREE.Mesh(
-      new THREE.SphereGeometry(0.10, 8, 6),
-      new THREE.MeshBasicMaterial({ color: 0xff2a2a })
-    );
-    navRed.position.set(0.6, -0.4, -1.0);
-    helicopter.add(navRed);
-    const navGreen = new THREE.Mesh(
-      new THREE.SphereGeometry(0.10, 8, 6),
-      new THREE.MeshBasicMaterial({ color: 0x2aff60 })
-    );
-    navGreen.position.set(0.6, -0.4, 1.0);
-    helicopter.add(navGreen);
-    helicopter.userData.navRed = navRed;
-    helicopter.userData.navGreen = navGreen;
-    // Initial position — far across the city, slightly below or at user height
-    helicopter.position.set(-300 - Math.random() * 200, cameraY - 8 + Math.random() * 30, -180 - Math.random() * 120);
-    helicopter.userData.driftSpeed = 4 + Math.random() * 3;     // x m/s
-    helicopter.userData.heading = Math.random() < 0.5 ? 1 : -1;
-    // Slow body bob so the heli "settles" with weight — every helicopter has
-    // this signature in real life.
-    helicopter.userData.bobPhase = Math.random() * Math.PI * 2;
-    scene.add(helicopter);
-  }
-
-  // ---------- Neighbour figures on adjacent rooftops (h > 0.65) ----------
-  // At rooftop+ rungs, far-away figures on neighbouring buildings doing
-  // ordinary things — stretching, leaning on a railing, sweeping. They give
-  // the city a sense of LIFE. Each is a 1.7 m capsule + sphere head with
-  // slow idle motion. Distance is far enough that low-poly geometry reads
-  // as a real silhouette.
-  const neighbours = [];
-  // Skip neighbour figures on low-power devices — saves 4 figures + idle anims.
-  if (h > 0.65 && !IS_LOW_POWER) {
-    const nMat = new THREE.MeshStandardMaterial({
-      color: tod === "twilight" ? 0x16181e : 0x2a2c34,
-      roughness: 0.95,
-    });
-    const nHeadMat = new THREE.MeshStandardMaterial({
-      color: 0xc9a07a, roughness: 0.85,
-    });
-    const angles = [-0.55, 0.65, -1.1, 1.3];
-    for (const a of angles) {
-      const dist = 80 + Math.random() * 60;
-      const px = Math.sin(a) * dist;
-      const pz = -Math.cos(a) * dist;
-      // Find a rooftop close to this xz — a height between 30 and 80 m
-      const rooftopY = cameraY - 20 - Math.random() * 60;
-      const fig = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.34, 1.10, 6, 10), nMat
-      );
-      body.position.y = 0.85;
-      fig.add(body);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), nHeadMat);
-      head.position.y = 1.65;
-      fig.add(head);
-      fig.position.set(px, rooftopY, pz);
-      fig.userData.basePhase = Math.random() * Math.PI * 2;
-      fig.userData.kind = ["lean", "stretch", "look", "sweep"][Math.floor(Math.random() * 4)];
-      scene.add(fig);
-      neighbours.push(fig);
-    }
-  }
-
-  // Wind-blown particles at high altitudes
-  let wind = null;
-  if (h > 0.55) {
-    const N = 200 + Math.floor(h * 200);
-    const positions = new Float32Array(N * 3);
-    for (let i = 0; i < N; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 120;
-      positions[i * 3 + 1] = cameraY + (Math.random() - 0.5) * 60;
-      positions[i * 3 + 2] = -Math.random() * 200 - 5;
-    }
-    const wg = new THREE.BufferGeometry();
-    wg.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    wind = new THREE.Points(
-      wg,
-      new THREE.PointsMaterial({ color: 0xffffff, size: 0.18, transparent: true, opacity: 0.55, fog: true })
-    );
-    scene.add(wind);
-  }
-
-  // Falling debris (small pebbles) tumbling past at the highest rungs —
-  // makes the drop feel real and scaled.
-  let debris = null;
-  let debrisData = null;
-  if (h > 0.7) {
-    const N = 25;
-    const positions = new Float32Array(N * 3);
-    debrisData = [];
-    for (let i = 0; i < N; i++) {
-      positions[i * 3]     = (Math.random() - 0.5) * 12;
-      positions[i * 3 + 1] = cameraY - Math.random() * 80;
-      positions[i * 3 + 2] = -2 - Math.random() * 12;
-      debrisData.push({ vy: -2 - Math.random() * 4 });
-    }
-    const dg = new THREE.BufferGeometry();
-    dg.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    debris = new THREE.Points(
-      dg,
-      new THREE.PointsMaterial({ color: 0x8a8a8a, size: 0.4, transparent: true, opacity: 0.85 })
-    );
-    scene.add(debris);
-  }
-
-  // Wind-blown paper / leaves at higher rungs — small flat planes that
-  // tumble across the field of view in a natural arc. Adds atmospheric
-  // realism that wind PARTICLES (small dots) can't sell on their own —
-  // the paper visibly catches the wind and tumbles end-over-end.
-  const papers = [];
-  if (h > 0.40 && !IS_LOW_POWER) {
-    const paperCount = 4 + Math.floor(h * 4);
-    const paperColours = [0xfaf6ec, 0xeae3d2, 0xd6e0c8, 0xefd8b8];
-    for (let i = 0; i < paperCount; i++) {
-      const paper = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.18 + Math.random() * 0.10, 0.24 + Math.random() * 0.08),
-        new THREE.MeshStandardMaterial({
-          color: paperColours[i % paperColours.length],
-          side: THREE.DoubleSide,
-          roughness: 0.9,
-          metalness: 0,
-        })
-      );
-      paper.position.set(
-        -50 + Math.random() * 100,
-        cameraY - 6 + Math.random() * 14,
-        -2 - Math.random() * 30
-      );
-      paper.userData = {
-        spinX: (Math.random() - 0.5) * 5,
-        spinY: (Math.random() - 0.5) * 4,
-        spinZ: (Math.random() - 0.5) * 6,
-        driftX: 0.6 + Math.random() * 0.8,
-        driftY: -0.05 + Math.random() * 0.10,
-        bobPhase: Math.random() * Math.PI * 2,
-      };
-      scene.add(paper);
-      papers.push(paper);
-    }
   }
 
   // Camera position + tilt — controls take over after this
@@ -1206,7 +387,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
   camera.updateProjectionMatrix();
 
   // Fence-shake state: which segments are wobbling, and timer
-  let shakeT = 0;
+  let shakeT = 0, railStill = true;
   // Wind-gust state for chaotic (non-sinusoidal) sway, and a reusable vector
   // for driving the FP hands onto the real top rail.
   let _gustT = 0, _gustDur = 0, _gustPeak = 0, _gustDir = 1, _nextGust = 2;
@@ -1216,8 +397,9 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
   // body against the sway, and rail shakes only reach the head through it.
   let _gripSteady = 0;
   // Glass-skywalk underfoot edge-detect (first-crossing jolt fires once)
-  let _wasOnGlass = false;
+  let _wasOnGlass = false, _glassCrossed = false;
   const _glassDir = new THREE.Vector3();   // the camera's real gaze, for the look-down star
+  const _toFountain = new THREE.Vector3(), _buf = new THREE.Vector2();
   // Auto-look-down animation state (driven by the "Look down" command button)
   let autoLookT = 0;
   let autoLookFrom = 0, autoLookTarget = 0;
@@ -1241,32 +423,19 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
   let _leanEnv = 0;
   let storedActiveControls = null;
 
-  // ---- Character-driven event state machine ----
-  // The scene tracks the player's relationship to the railing and fires
-  // contextual cues / animations based on what the PLAYER does, not what
-  // button they press. Each flag is "have we already fired this voice cue?"
-  // — once-per-rung so the user isn't nagged.
-  const playerState = {
-    arrivedAtEdge: false,
-    timeAtEdge: 0,
-    cuedAtEdge: false,
-    cuedDeepLook: false,
-    cuedSteppedBack: false,
-    pressingAgainstRail: 0,
-    autoLeanFired: false,
-    timeSinceLastFastApproach: 0,
-    lastZ: null,
-  };
+  const playerState = { pressingAgainstRail: 0, leanHinted: false };
   // Falling coins (one per "Drop a coin" press) — they tumble far below
   const coins = [];
   let coinDropAnim = null;   // pending hand-extend beat before the coin exists
   function spawnCoin(x, y, z) {
+    // Bigger than life above the second floor, or it is gone at once.
+    const r = DROP > 10 ? 0.14 : 0.035;
     const coin = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.14, 0.14, 0.025, 16),
-      new THREE.MeshStandardMaterial({ color: 0xddc060, metalness: 0.9, roughness: 0.25 })
+      new THREE.CylinderGeometry(r, r, r * 0.18, 18),
+      new THREE.MeshStandardMaterial({ color: 0xe9c25a, metalness: 0.75, roughness: 0.28, emissive: 0x6a4a10, emissiveIntensity: 0.5 })
     );
-    coin.position.set(x + (Math.random() - 0.5) * 0.05, y, z);
-    coin.userData = { vy: -1.5, vx: (Math.random() - 0.5) * 0.6, vz: -1 - Math.random() * 1.5,
+    coin.position.set(x + (Math.random() - 0.5) * 0.05, y, Math.min(z, -0.5));   // always clear of the edge
+    coin.userData = { noPick: true, vy: -1.5, vx: (Math.random() - 0.5) * 0.6, vz: -1 - Math.random() * 1.5,
                       spinX: (Math.random() - 0.5) * 6, spinZ: (Math.random() - 0.5) * 4,
                       landed: false, eng: hCoach.engaged, fallT: 0, watchT: 0 };
     scene.add(coin);
@@ -1274,19 +443,28 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
     // The low ledge's star: at the edge, a coin over it.
     if (rung === 0 && hCoach.engaged) hCoach.goalDone("coinEdge");
   }
+  // Over the edge or not at all: from further back, or with your back to it,
+  // the coin fell through the deck (and still paid the low ledge's star).
+  const coinReady = (c) => c.position.z < 0.35 && Math.cos(c.yaw) > 0.45;
   function dropCoin(controls) {
+    if (!coinReady(controls)) {
+      try { window.PhobiaFX && window.PhobiaFX.contextPrompt && window.PhobiaFX.contextPrompt(
+        window.t("sc.h.coinWalk", "Stand at the edge and face the drop — then let the coin go."), 3200, { ttl: 4000 }); } catch {}
+      return false;
+    }
     // The hand extends past the rail and opens BEFORE the coin exists — the
     // coin falls from the fingertips, not from a point under the camera.
     // Release point: ~0.4 m ahead of the face, 0.3 m below the eye line.
     const hx = controls.position.x - Math.sin(controls.yaw) * 0.4;
     const hz = controls.position.z - Math.cos(controls.yaw) * 0.4;
     const hy = controls.position.y - 0.3;
-    if (coinDropAnim) return;
+    if (coinDropAnim) return false;
     if (active?.hands) {
       coinDropAnim = { t: 0, pos: new THREE.Vector3(hx, hy, hz) };
-      return;
+      return true;
     }
     spawnCoin(hx, hy, hz);
+    return true;
   }
 
   // Wire the heights command bar buttons. We re-query each tick of the bar
@@ -1365,8 +543,8 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
             if (_gripSteady > 0.25 && c.kickShake) c.kickShake(0.02);
             break;
           case "coin":
+            if (!dropCoin(c)) break;
             setTimeout(() => hSignal("coin"), Math.min(3500, 900 + Math.sqrt(2 * DROP / 9.8) * 1000));
-            dropCoin(c);
             if (window.PhobiaVoice) window.PhobiaVoice.speak(window.t("sc.h.coin", "Watch it fall. The drop is real. So is the railing under your hand."));
             break;
         }
@@ -1402,7 +580,15 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
     { id: "leanLook",  icon: "⤴", verb: "lean", text: window.t("dc.h.gLeanLook", "Lean over the railing and look down") },
     { id: "coinWatch", icon: "🪙", verb: "coin", text: window.t("dc.h.gCoinWatch", "Drop a coin and watch it all the way down") },
     { id: "leanGust",  icon: "💨", verb: "lean", text: window.t("dc.h.gLeanGust", "Lean over the edge while the wind blows") },
-    { id: "glassLook", icon: "⤓", text: window.t("dc.h.gGlassLook", "On the glass, look straight down for 8 seconds") },
+    { id: "glassLook", icon: "⤓", verb: "lookdown", text: window.t("dc.h.gGlassLook", "On the glass, look straight down for 8 seconds") },
+  ][rung];
+  // One step further, for whoever wants it once the trial is met.
+  const hDare = [
+    { id: "chalk",  icon: "🔎", verb: "lean", text: window.t("dc.h.dChalk", "Lean over and find the chalk lantern below") },
+    { id: "wish",   icon: "⛲", verb: "coin", text: window.t("dc.h.dWish", "Drop a coin into the little basin below") },
+    { id: "glass",  icon: "⤓", verb: "lookdown", text: window.t("dc.h.dGlass", "Step on the glass and look straight down") },
+    { id: "find",   icon: "🔎", text: window.t("dc.h.dFind", "Find the fountain, far down in the square") },
+    { id: "glassEnd", icon: "👣", text: window.t("dc.h.dGlassEnd", "Walk the glass all the way to its end") },
   ][rung];
   const hCoach = makeCreatureCoach({
     kit: creatureKit("heights"),
@@ -1419,6 +605,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
       { id: "read", icon: "👁", need: 2, text: window.t("dc.h.gRead", "Tell your alarm from a danger") },
       { id: "settle", icon: "〰", required: true, text: window.t("dc.gSettle", "Stay until your alarm settles") },
     ],
+    dare: hDare,
   });
   hCoach.setFoot(window.tf("coach.h.drop", "{m} m drop", { m: DROP < 2 ? DROP.toFixed(1) : Math.round(DROP) }));
   window.__coach = hCoach;
@@ -1427,8 +614,8 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
     window.PhobiaFear.setDirect(() => hCoach.target(), (st) => hCoach.pulse(st, "event", hLastDist));
   }
   window.__holdPolicy = hCoach.holdPolicy;
-  const hState = { leanHoldT: 0, leanGustT: 0, glassLookT: 0, lastLookPulse: -99, wasLooking: false,
-                   legsT: 0, movedAtEdge: 0, prevX: null, prevZ: null, clock: 0, lastShakeN: 0 };
+  const hState = { leanHoldT: 0, leanGustT: 0, glassLookT: 0, dareT: 0, lastLookPulse: -99, wasLooking: false,
+                   legsT: 0, movedAtEdge: 0, prevX: null, prevZ: null, clock: 0 };
   function hSignal(id) {
     if (document.querySelector(".tour-overlay:not(.dismiss), .countdown")) return false;
     return hCoach.signal(id, { dist: hLastDist });
@@ -1437,10 +624,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
   return {
     controls: {
       mode: "walkable",
-      // Spawn the user near the BACK CENTRE of the platform — clear of the
-      // off-side roof access penthouse so the third-person camera doesn't
-      // end up inside any structure. About 2 m back from the railing on
-      // small balconies, 5 m back on full skyscraper rooftops.
+      // Back from the rail, in the middle: you choose when to walk up to it.
       initialPos: [0, cameraY, Math.max(1.4, platDepth - 2.5)],
       initialYaw: 0,
       // Initial pitch: looking ahead toward the cityscape, not straight down.
@@ -1450,7 +634,6 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
       runSpeed: 1.95,
       speed: 1.4,
       lookSpeed: 0.0035,
-      // Default to third-person so the user immediately SEES their character
       // First-person by default — for acrophobia, BEING on the ledge looking
       // straight down at the drop is the whole point; watching a 3rd-person
       // doll kills it. The 3rd-person toggle is still there for anyone who
@@ -1459,12 +642,14 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
       // Over-the-shoulder framing (used only if the user toggles to 3rd person).
       tpShoulder: 0.55, tpDistance: 4.2, tpHeight: 0.5,
     },
-    // (No NPC — the user's own character is the only character in the scene.)
-    // Collidable objects the TP camera should not clip through (the penthouse,
-    // any vents, etc. — anything the player might walk past).
+    // What the third-person camera must not pass: the walls behind you.
     collisionObjects,
+    lantern: perch.lantern,
+    environment: cityEnvironment(H),
+    conditions: { hour: ["morning", "noon", "afternoon", "golden", "night"][rung], weather: H.weather },
+    vary: { daylight: 0 },   // the hour is ours (cityHour); no generic re-grade on top
     hands: { skinColor: 0xd4a07a, sleeveColor: 0x2d3a52 },
-    surface: "hard",   // concrete platform / rooftop
+    surface: "hard",
     groundY: platTopY, // body feet pinned to the platform surface
     // Wind exposure scales with rung height. The Body's scarf and hair-flutter
     // visibly react so the user sees a tangible "I'm somewhere with real wind"
@@ -1480,22 +665,17 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
       active?.hands?.clearReachTarget();
       coinDropAnim = null;
     },
-    interact(controls, hands) {
+    interact(controls) {
       if (!controls) return null;
-      const lookingDown = controls.pitch < -0.3;
-      const z = controls.position.z;
-      const minZ = (controls.opts.bounds && controls.opts.bounds.minZ) || -0.2;
-      const atEdge = z < minZ + 0.4;
-      if (atEdge && lookingDown) {
-        // The most informative state — at the rail, peering over. Tell the
-        // user what they can DO with this view (drop a pebble) and what
-        // input drives it (clicking the air below).
-        return { gesture: "grab", hint: IS_COARSE_POINTER ? window.t("sc.h.hintDropT", "tap below to drop a pebble · tap the railing to shake it") : window.t("sc.h.hintDrop", "click below to drop a pebble · click the railing to shake it") };
-      }
-      if (atEdge) {
-        return { gesture: "grab", hint: IS_COARSE_POINTER ? window.t("sc.h.hintEdgeT", "you're at the edge · tap the railing to shake · push the joystick forward to lean over") : window.t("sc.h.hintEdge", "you're at the edge · click the railing to shake · push forward to lean over") };
-      }
-      return { gesture: "rest", hint: "" };
+      if (controls.position.z >= ((controls.opts.bounds && controls.opts.bounds.minZ) || -0.2) + 0.4) return { gesture: "rest", hint: "" };
+      // One short line, and only what a click would do right now: aimed at the
+      // rail it rattles, aimed below it lets a coin go. Leaning has its button.
+      const down = -controls.pitch, dz = (controls.position.z + 0.4) / Math.max(0.3, Math.cos(controls.yaw));
+      const atRail = Math.abs(down - Math.atan2(controls.position.y - (cameraY - 0.5), dz)) < 0.085;
+      const T = window.t;
+      const hint = atRail ? (IS_COARSE_POINTER ? T("sc.h.tapRail", "tap to shake the railing") : T("sc.h.clickRail", "click to shake the railing"))
+        : down > 0.3 && coinReady(controls) ? (IS_COARSE_POINTER ? T("sc.h.tapDrop", "tap to drop a coin") : T("sc.h.clickDrop", "click to drop a coin")) : "";
+      return { gesture: "grab", hint };
     },
     onClick(controls, hands, scene) {
       // World-aware click. Three behaviours emerge from where the user is
@@ -1516,7 +696,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
       const ray = new THREE.Raycaster();
       ray.setFromCamera(new THREE.Vector2(0, 0), camera);
       // Did we hit the railing? (any segment / post)
-      const railHits = ray.intersectObjects([...railSegments, ...railPosts], false);
+      const railHits = ray.intersectObjects(perch.railMeshes, false);
       if (railHits.length > 0) {
         // SHAKE — the user is touching the rail; their grip rocks it.
         shakeT = 1.0;
@@ -1539,8 +719,8 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
       // Did we look toward the ground (negative pitch)? Then drop a pebble
       // from the user's hand into the world. The pebble lands far below
       // and the user hears a tiny ping when it does.
-      if (controls.pitch < -0.20 && controls.position.z < 1.0) {
-        dropCoin(controls);
+      if (controls.pitch < -0.20 && coinReady(controls)) {
+        if (!dropCoin(controls)) return;
         setTimeout(() => hSignal("coin"), Math.min(3500, 900 + Math.sqrt(2 * DROP / 9.8) * 1000));
         return;
       }
@@ -1561,9 +741,10 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
         // On the glass floor the look stays down until you lift it yourself
         // (a drag cancels, above) or the star is in: it used to spring back
         // after ~1.5 s while the star asks for 8 s of looking down, and
-        // nothing said to press again.
+        // nothing said to press again. (The tenth floor's dare holds it too.)
         const kNow = 1 - autoLookT;
-        const holdDown = kNow >= 0.4 && kNow < 0.7 && _wasOnGlass && hState.glassLookT <= 8.3;
+        const wantsDown = rung === 4 ? hState.glassLookT <= 8.3 : rung === 2 && hCoach.dareOpen;
+        const holdDown = kNow >= 0.4 && kNow < 0.7 && _wasOnGlass && wantsDown;
         if (!holdDown) autoLookT -= (dt || 0.016) * 0.25;       // ~4-second total run
         const k = 1 - autoLookT;                 // 0..1
         // Ease in to look down (first 40 %), hold (40-70 %), ease back out (70-100 %)
@@ -1705,6 +886,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
         const onGlass = controls.position.z < (-0.5 + glassDepth);
         controls.opts.surface = onGlass ? "glass" : "hard";
         if (onGlass && !_wasOnGlass) {
+          if (!_glassCrossed) { _glassCrossed = true; hCoach.pulse(0.22, "glass", hLastDist); }
           if (controls.kickShake) controls.kickShake(0.02);
           if (window.PhobiaAudio && window.PhobiaAudio.indicatorClick) {
             try { window.PhobiaAudio.indicatorClick({ x: controls.position.x, y: platTopY, z: controls.position.z }); } catch {}
@@ -1751,52 +933,9 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
       camera.position.y += nY * 0.014 * amp;
       camera.rotation.z += (nX * 0.0035 + _gustDir * gust * 0.012) * h * mScale;
       camera.rotation.x += nY * 0.0016 * gust * h * mScale;   // a gust nudges your gaze
-      // Store gust for the wind-particle drift below.
-      active._windGust = gust; active._windDir = _gustDir;
-
-      // ---- Wind particles drift ---- motes stream past in the gust direction,
-      // faster/denser up high and during gusts.
-      if (windParticles) {
-        const pos = windParticles.geometry.attributes.position;
-        const vel = windParticles.userData.vel;
-        const baseWind = 0.5 + h * 1.5;
-        const gNow = gust;
-        const dirN = _gustDir;
-        const dtN = dt || 0.016;
-        for (let i = 0; i < windParticles.userData.count; i++) {
-          pos.array[i * 3]     += dirN * (baseWind + gNow * 6) * vel[i] * dtN;
-          pos.array[i * 3 + 1] += Math.sin(t * 2 + i) * 0.008;
-          const rx = pos.array[i * 3] - camera.position.x;
-          if (rx > 12)       pos.array[i * 3] = camera.position.x - 12;
-          else if (rx < -12) pos.array[i * 3] = camera.position.x + 12;
-          const ry = pos.array[i * 3 + 1] - cameraY;
-          if (ry > 7)       pos.array[i * 3 + 1] = cameraY - 6;
-          else if (ry < -7) pos.array[i * 3 + 1] = cameraY + 6;
-        }
-        pos.needsUpdate = true;
-        windParticles.material.opacity = 0.22 + Math.min(0.45, h * 0.3 + gNow * 0.3);
-      }
-
-      // ---- Glass skywalk underfoot ----
-      // Stepping from concrete onto the pane over the void must FEEL like a
-      // material change: footsteps go bright and glassy, fear ticks up (fed
-      // into the proximity input below), and the first-ever crossing lands a
-      // small flinch + a faint creak from the panel.
-      if (hasGlass && controls) {
-        const onGlass = controls.position.z < (-0.5 + glassDepth);
-        if (onGlass !== _onGlass) {
-          _onGlass = onGlass;
-          controls.opts.surface = onGlass ? "glass" : "hard";
-          if (onGlass && !_glassCrossed) {
-            _glassCrossed = true;
-            hCoach.pulse(0.22, "glass", hLastDist);
-            if (controls.kickShake) controls.kickShake(0.02);
-            if (window.PhobiaAudio && window.PhobiaAudio.indicatorClick) {
-              try { window.PhobiaAudio.indicatorClick({ x: controls.position.x, y: platTopY, z: controls.position.z }); } catch {}
-            }
-          }
-        }
-      }
+      uGust.value += (gust - uGust.value) * Math.min(1, (dt || 0.016) * 4);
+      motes.update(dt || 0.016, camera, _gustDir * (0.4 + h * 1.4 + gust * 5));
+      if (rain) rain.update(t, camera, _gustDir * gust);
 
       // ---- Edge-proximity vertigo intensity ----
       // Combines two factors: (a) how close the user is to the railing, and
@@ -1862,12 +1001,12 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
           // Movement while near the edge (for "I'll freeze").
           if (hState.prevX != null && eng) hState.movedAtEdge += Math.hypot(controls.position.x - hState.prevX, controls.position.z - hState.prevZ);
           hState.prevX = controls.position.x; hState.prevZ = controls.position.z;
-          if (hState.movedAtEdge > 0.4 && !hState._movedNoted) { hState._movedNoted = true; }
           // Rung goals.
           // (The coin stars land with the coin.)
           if (rung === 1 && hState.leanHoldT > 0.6) hCoach.goalDone("leanLook");
           if (rung === 3 && hState.leanGustT > 0.4) hCoach.goalDone("leanGust");
-          if (rung === 4) {
+          const dareGlass = rung === 2 && hCoach.dareOpen;
+          if (rung === 4 || dareGlass) {
             // "Look straight down" counts what the VIEW does. controls.pitch
             // alone also counted in third person, where the boom camera
             // frames the floor behind you and the star landed on a view of
@@ -1875,10 +1014,12 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
             // below the horizon (what pitch < -0.7 meant in first person).
             const fpView = controls.cameraMode !== "tp";
             camera.updateMatrixWorld(); camera.getWorldDirection(_glassDir);
-            if (_wasOnGlass && fpView && _glassDir.y < -0.64) hState.glassLookT += dtN;
+            const seen = _wasOnGlass && fpView && _glassDir.y < -0.64;
+            if (seen && rung === 4) hState.glassLookT += dtN;
+            if (dareGlass) { hState.dareT = seen ? hState.dareT + dtN : 0; if (hState.dareT > 5) hCoach.dareDone?.(); }
             if (hState.glassLookT > 8) hCoach.goalDone("glassLook");
             // Looking down on the glass in third person: say how to see it.
-            else if (_wasOnGlass && !fpView && controls.pitch < -0.7 && hCoach.goalOpen("glassLook")
+            else if (_wasOnGlass && !fpView && controls.pitch < -0.7 && (dareGlass || hCoach.goalOpen("glassLook"))
                      && hState.clock - (hState.glassTpHintAt ?? -99) > 6) {
               let shown = false;
               try { shown = !!(window.PhobiaFX && window.PhobiaFX.contextPrompt && window.PhobiaFX.contextPrompt(IS_COARSE_POINTER
@@ -1889,6 +1030,22 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
               // than the default and the queued line expired unseen.)
               hState.glassTpHintAt = hState.clock + (shown ? 40 : 0);
             }
+          }
+          // The other dares (the basin's lands with its coin).
+          if (hCoach.dareOpen) {
+            if (rung === 0) {
+              if (_leanEnv > 0.9 && Math.abs(controls.position.x - chalkX) < 1.3) hState.dareT += dtN;
+              if (hState.dareT > 0.5) hCoach.dareDone?.();
+            } else if (rung === 3) {
+              // Found = held in the middle of the view for a couple of seconds.
+              camera.updateMatrixWorld(); camera.getWorldDirection(_glassDir);
+              _toFountain.copy(fountain).sub(camera.position).normalize();
+              // (Through your own eyes, from the edge: from further back the
+              // roof is in the way, and staring at the paving counted.)
+              const canSee = controls.cameraMode !== "tp" && controls.position.z < 0.9;
+              hState.dareT = canSee && _glassDir.dot(_toFountain) > 0.985 ? hState.dareT + dtN : Math.max(0, hState.dareT - dtN);
+              if (hState.dareT > 2) hCoach.dareDone?.();
+            } else if (rung === 4 && _wasOnGlass && Math.abs(controls.position.x) > halfLen - 2.4) hCoach.dareDone?.();
           }
           // Diegetic completion beat: the wind drops.
           if (window.__rungHoldComplete && !hState.beat) {
@@ -1903,81 +1060,22 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
         }
       }
 
-      // ---- Character-driven events ----
-      // Detect what the PLAYER is doing — at the edge, looking down hard,
-      // walking forward INTO the railing — and fire voice cues / animations
-      // automatically. No button pressed; the scene reacts to behaviour.
-      if (controls) {
-        const z = controls.position.z;
-        const dtN = dt || 0.016;
+      // Walking INTO the railing for most of a second points at the Lean verb,
+      // once: leaning is a choice, and an unasked-for pitch toward a drop is a
+      // startle (and a nausea risk).
+      if (controls && !playerState.leanHinted) {
         const minZ = (controls.opts.bounds && controls.opts.bounds.minZ) || -0.2;
-        const atEdge = z < minZ + 0.4;        // within 0.4 m of the railing
         const goingIn = controls.isMovingForward
           ? controls.isMovingForward()
           : (controls.keys && (controls.keys.KeyW || controls.keys.ArrowUp));
-        const lookingDownHard = controls.pitch < -0.85;
-
-        // 1. First arrival at the edge
-        if (atEdge && !playerState.arrivedAtEdge) {
-          playerState.arrivedAtEdge = true;
-          // (the coach card speaks for this moment now)
-        }
-
-        // 2. Track time spent at the edge — a deep settling cue after 6s
-        if (atEdge) {
-          playerState.timeAtEdge += dtN;
-          if (playerState.timeAtEdge > 6 && !playerState.cuedAtEdge) {
-            playerState.cuedAtEdge = true;
-          // (the coach card speaks for this moment now)
-          }
-        }
-
-        // 3. Looking sharply down for 1.5+ s → softening cue
-        if (lookingDownHard) {
-          playerState._timeLookingDown = (playerState._timeLookingDown || 0) + dtN;
-          if (playerState._timeLookingDown > 1.5 && !playerState.cuedDeepLook) {
-            playerState.cuedDeepLook = true;
-          // (the coach card speaks for this moment now)
-          }
-        } else {
-          playerState._timeLookingDown = 0;
-        }
-
-        // 4. Walking INTO the railing for 0.8+ s → auto-trigger lean. The
-        // player physically presses W into the bound, the body weight pitches
-        // forward over the rail. This is the most visceral exposure cue —
-        // their own forward momentum becomes the thing that puts them past
-        // the edge.
-        if (atEdge && goingIn && z <= minZ + 0.05) {
-          playerState.pressingAgainstRail += dtN;
-          // Pressing on no longer tips you over the rail by itself — an
-          // unasked-for pitch toward a drop is a startle (and a nausea
-          // risk). It points at the Lean verb instead; leaning is a choice.
-          if (playerState.pressingAgainstRail > 0.8 && !playerState.autoLeanFired
-              && leanT === 0) {
-            playerState.autoLeanFired = true;
-            try {
-              window.PhobiaFX && window.PhobiaFX.contextPrompt && window.PhobiaFX.contextPrompt(IS_COARSE_POINTER
-                ? window.t("sc.h.leanHintT", "You're at the rail. Tap ⤴ Lean over when you choose to look over.")
-                : window.t("sc.h.leanHint", "You're at the rail. Use ⤴ Lean over when you choose to look over."), 4000);
-            } catch {}
-            setTimeout(() => { playerState.autoLeanFired = false; }, 20000);
-          }
-        } else {
-          playerState.pressingAgainstRail = 0;
-        }
-
-        // 5. Walked back from the edge → reset prompt
-        if (!atEdge && playerState.timeAtEdge > 2 && !playerState.cuedSteppedBack) {
-          playerState.cuedSteppedBack = true;
-          // (the coach card speaks for this moment now)
-          // Reset edge timers so a future re-approach feels fresh
-          setTimeout(() => {
-            playerState.timeAtEdge = 0;
-            playerState.cuedAtEdge = false;
-            playerState.cuedSteppedBack = false;
-            playerState.cuedDeepLook = false;
-          }, 4000);
+        playerState.pressingAgainstRail = goingIn && controls.position.z <= minZ + 0.05 ? playerState.pressingAgainstRail + (dt || 0.016) : 0;
+        if (playerState.pressingAgainstRail > 0.8 && leanT <= 0) {
+          playerState.leanHinted = true;
+          try {
+            window.PhobiaFX && window.PhobiaFX.contextPrompt && window.PhobiaFX.contextPrompt(IS_COARSE_POINTER
+              ? window.t("sc.h.leanHintT", "You're at the rail. Tap ⤴ Lean over when you choose to look over.")
+              : window.t("sc.h.leanHint", "You're at the rail. Use ⤴ Lean over when you choose to look over."), 4000);
+          } catch {}
         }
       }
 
@@ -2077,7 +1175,9 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
               }
               if (best) gripY = best.position.y;
             }
-            _railGrip.set(controls.position.x, gripY, -0.4);
+            // (The palm lies on TOP of the tube: aimed at its centre, both
+            // hands sat inside the metal and only the forearms showed.)
+            _railGrip.set(controls.position.x, gripY + RAIL_R, -0.4);
             active.hands.setReachTarget(_railGrip, {
               hand: "both", grip: "wrap", normal: _UP, palm: true, spread: 0.24, maxReach: 0.74,
             });
@@ -2089,35 +1189,9 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
         }
       }
 
-      // Frame-rate normaliser: all the per-frame ambient motion below was
-      // tuned at 60 fps. Multiplying by fpsAdj (=1.0 at 60 Hz, 0.5 at 120 Hz)
-      // makes drift/spin speeds identical on every display instead of running
-      // ~2× too fast on high-refresh phones.
-      const fpsAdj = (dt || 0.016) * 60;
-      skyMat.uniforms.uTime.value = t;
-      // Birds drift across the sky in formation. Each flock has its own
-      // direction and speed; when they leave the visible range they
-      // re-enter from the opposite side at a fresh height.
-      for (const flock of birds) {
-        flock.position.x += flock.userData.driftSpeed * flock.userData.dir * 0.04 * fpsAdj;
-        // Subtle flock bob — leader sets the height, followers inherit
-        flock.position.y += Math.sin(t * 0.7 + flock.position.x * 0.005) * 0.01 * fpsAdj;
-        if (flock.userData.dir > 0 && flock.position.x > 300) {
-          flock.position.x = -300;
-          flock.position.y = cameraY - 5 + Math.random() * 50;
-        }
-        if (flock.userData.dir < 0 && flock.position.x < -300) {
-          flock.position.x = 300;
-          flock.position.y = cameraY - 5 + Math.random() * 50;
-        }
-      }
-      // Beacon flicker on the antenna mast — rapid red blink at 1.4 Hz
-      for (const obj of rooftopProps) {
-        if (obj && obj.beacon) {
-          obj.beacon.material.opacity = 0.4 + (Math.sin(t * Math.PI * 2.8) > 0.5 ? 0.6 : 0);
-          obj.beacon.material.transparent = true;
-        }
-      }
+      uTime.value = t; sky.material.uniforms.uP.value.w = t;
+      active.renderer.getDrawingBufferSize(_buf);
+      city.update(t, dt || 0.016, _buf.y / (2 * Math.tan(camera.fov * Math.PI / 360)));
       // Goal zone — gentle pulse when user is far, fades when they reach it.
       // Tells the user WHERE to walk to start earning hold credit.
       if (goalZone && controls) {
@@ -2125,128 +1199,6 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
         const reached = distZ < 0.6 && distZ > -0.6;
         const targetOp = reached ? 0.0 : (0.30 + Math.sin(t * 2.4) * 0.10);
         goalZone.material.opacity += (targetOp - goalZone.material.opacity) * 0.06;
-      }
-      // Cars drive past — tiny pinpricks at our height
-      for (const car of cars) {
-        car.position.x += car.userData.heading * car.userData.speed * 0.06 * fpsAdj;
-        if (car.userData.heading > 0 && car.position.x > 400) car.position.x = -400;
-        if (car.userData.heading < 0 && car.position.x < -400) car.position.x =  400;
-      }
-      // People drift slowly, meandering a little each frame rather than
-      // marching in a dead-straight line forever — reads as a living street.
-      for (const p of people) {
-        p.userData.dir += (Math.random() - 0.5) * 0.06 * fpsAdj;
-        p.position.x += Math.cos(p.userData.dir) * p.userData.speed * 0.06 * fpsAdj;
-        p.position.z += Math.sin(p.userData.dir) * p.userData.speed * 0.06 * fpsAdj;
-        if (Math.abs(p.position.x) > 300 || Math.abs(p.position.z) > 300) {
-          p.userData.dir += Math.PI;
-        }
-      }
-      // Helicopter — drifts across the sky, rotors spin, slight body bob
-      if (helicopter) {
-        helicopter.position.x += helicopter.userData.heading * helicopter.userData.driftSpeed * 0.045 * fpsAdj;
-        helicopter.userData.bobPhase += 0.01 * fpsAdj;
-        helicopter.position.y += Math.sin(helicopter.userData.bobPhase * 1.3) * 0.05 * 0.8;
-        // Slight yaw wobble — like a real chopper subtly correcting course
-        helicopter.rotation.y = (helicopter.userData.heading > 0 ? 0 : Math.PI)
-          + Math.sin(helicopter.userData.bobPhase * 0.7) * 0.05;
-        // Rotor spin
-        if (helicopter.userData.mainRotor) {
-          helicopter.userData.mainRotor.rotation.y += 0.55 * fpsAdj;
-        }
-        if (helicopter.userData.tailRotor) {
-          helicopter.userData.tailRotor.rotation.x += 1.2 * fpsAdj;
-        }
-        // Nav-light blink ~2 Hz alternating red/green
-        const blink = Math.sin(t * Math.PI * 2.4) > 0.4;
-        if (helicopter.userData.navRed) {
-          helicopter.userData.navRed.material.opacity = blink ? 1.0 : 0.25;
-          helicopter.userData.navRed.material.transparent = true;
-        }
-        if (helicopter.userData.navGreen) {
-          helicopter.userData.navGreen.material.opacity = blink ? 0.25 : 1.0;
-          helicopter.userData.navGreen.material.transparent = true;
-        }
-        // Wrap when it leaves the visible range — re-enter from the opposite
-        // side at a slightly different height for variety.
-        if (helicopter.userData.heading > 0 && helicopter.position.x > 400) {
-          helicopter.position.x = -400;
-          helicopter.position.y = cameraY - 8 + Math.random() * 30;
-          helicopter.position.z = -180 - Math.random() * 120;
-        }
-        if (helicopter.userData.heading < 0 && helicopter.position.x < -400) {
-          helicopter.position.x = 400;
-          helicopter.position.y = cameraY - 8 + Math.random() * 30;
-          helicopter.position.z = -180 - Math.random() * 120;
-        }
-      }
-      // Neighbour figures on adjacent rooftops — small idle sways, the
-      // occasional "look around" head turn. Distance is too far for fine
-      // detail, so we just shift the body subtly.
-      for (const fig of neighbours) {
-        const ph = fig.userData.basePhase + t;
-        if (fig.userData.kind === "stretch") {
-          // Stretch upward periodically (every ~12s)
-          const k = (Math.sin(t * 0.15 + fig.userData.basePhase) + 1) * 0.5;
-          fig.scale.y = 1.0 + k * 0.06;
-        } else if (fig.userData.kind === "lean") {
-          // Lean sway — tilts side to side as if leaning on a railing
-          fig.rotation.z = Math.sin(ph * 0.3) * 0.03;
-        } else if (fig.userData.kind === "sweep") {
-          // Walking sweep — the figure paces a few metres back and forth
-          fig.position.x += Math.sin(ph * 0.5) * 0.012;
-        } else {
-          // "look" — slow yaw rotation as if scanning the horizon
-          fig.rotation.y = Math.sin(ph * 0.18) * 0.4;
-        }
-      }
-      if (wind) {
-        const pos = wind.geometry.attributes.position;
-        for (let i = 0; i < pos.count; i++) {
-          pos.array[i * 3] += (0.6 + h * 0.6) * fpsAdj;
-          pos.array[i * 3 + 1] -= 0.3 * fpsAdj;
-          // Scatter the wrap so motes don't re-enter as a synchronized line
-          if (pos.array[i * 3] > 60) {
-            pos.array[i * 3] = -60 - Math.random() * 12;
-            pos.array[i * 3 + 1] = cameraY - 28 + Math.random() * 56;
-          }
-          if (pos.array[i * 3 + 1] < cameraY - 30) pos.array[i * 3 + 1] = cameraY + 30;
-        }
-        pos.needsUpdate = true;
-      }
-      // Wind-blown papers — drift right with the prevailing wind, slowly
-      // tumble end-over-end, gentle vertical bob. Wrap around when off-screen.
-      const dtP = dt || 0.016;
-      for (const paper of papers) {
-        const ud = paper.userData;
-        ud.bobPhase += dtP * 1.2;
-        paper.position.x += ud.driftX * dtP * (1 + h * 0.5);
-        paper.position.y += ud.driftY * dtP + Math.sin(ud.bobPhase) * 0.04 * dtP * 8;
-        paper.rotation.x += ud.spinX * dtP;
-        paper.rotation.y += ud.spinY * dtP;
-        paper.rotation.z += ud.spinZ * dtP;
-        // Wrap horizontally when blown off-screen
-        if (paper.position.x > 60) {
-          paper.position.x = -60;
-          paper.position.y = cameraY - 6 + Math.random() * 14;
-          paper.position.z = -2 - Math.random() * 30;
-        }
-        // Settle vertically in a band around camera height
-        if (paper.position.y < cameraY - 12) ud.driftY = Math.abs(ud.driftY);
-        if (paper.position.y > cameraY + 12) ud.driftY = -Math.abs(ud.driftY);
-      }
-      if (debris && debrisData) {
-        const pos = debris.geometry.attributes.position;
-        for (let i = 0; i < debrisData.length; i++) {
-          pos.array[i * 3 + 1] += debrisData[i].vy * 0.06 * fpsAdj;
-          if (pos.array[i * 3 + 1] < -10) {
-            pos.array[i * 3]     = (Math.random() - 0.5) * 12;
-            pos.array[i * 3 + 1] = cameraY + 10 + Math.random() * 30;
-            pos.array[i * 3 + 2] = -2 - Math.random() * 12;
-            debrisData[i].vy = -2 - Math.random() * 4;
-          }
-        }
-        pos.needsUpdate = true;
       }
       // Coin-drop hand beat: the right hand holds the release point for
       // ~0.35 s, then the coin is spawned AT the hand and falls from it.
@@ -2272,17 +1224,25 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
         // Watching it fall = eyes down past the rail while it drops.
         coin.userData.fallT += dtCoin;
         if (controls && controls.pitch < -0.55) coin.userData.watchT += dtCoin;
-        if (coin.position.y <= groundY + 0.05) {
-          coin.position.y = groundY + 0.05;
+        const inBasin = basin && Math.hypot(coin.position.x - basin.x, coin.position.z - basin.z) < basin.r;
+        const floorY = inBasin ? basin.y : Math.abs(coin.position.z + 11) < 6 && !offZ ? 0 : groundY;
+        if (coin.position.y <= floorY + 0.02) {
+          coin.position.y = floorY + 0.02;
+          coin.rotation.set(0, 0, 0);
           coin.userData.landed = true;
           coin.userData.vy = 0;
           // Ten floors' star: dropped from the edge and watched most of the way.
           if (rung === 2 && coin.userData.eng && coin.userData.watchT > coin.userData.fallT * 0.65) hCoach.goalDone("coinWatch");
+          if (inBasin) {
+            basin.splash(t);
+            if (hCoach.dareOpen) hCoach.dareDone?.();
+            try { window.PhobiaAudio?.splash?.(0.35, { x: coin.position.x, y: basin.y, z: coin.position.z }); } catch {}
+          }
           // Tiny ping on landing — delayed by the real speed of sound over
           // the drop height, spatialised at the landing spot so distance
           // attenuation makes a rooftop drop faint and a balcony drop crisp.
           // Beyond ~60 m the ping wouldn't reach the ear at all: skip it.
-          if (window.PhobiaAudio && window.PhobiaAudio.indicatorClick && cameraY <= 60) {
+          if (!inBasin && window.PhobiaAudio && window.PhobiaAudio.indicatorClick && cameraY <= 60) {
             const delayMs = Math.max(80, (cameraY / 343) * 1000);
             const landPos = { x: coin.position.x, y: groundY, z: coin.position.z };
             setTimeout(() => window.PhobiaAudio.indicatorClick(landPos), delayMs);
@@ -2316,16 +1276,19 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
           const localAmt = Math.max(0, 1 - distFromUser / 4) * shakeT;
           post.position.x = post.userData.baseX + Math.sin(t * 24) * 0.015 * localAmt;
         }
-      } else {
-        // Settle back to base if not shaking
+        perch.setRail();
+        railStill = false;
+      } else if (!railStill) {
+        // Settle back to base
+        railStill = true;
         for (const seg of railSegments) {
           seg.position.y += (seg.userData.baseY - seg.position.y) * 0.2;
           seg.position.z += (seg.userData.baseZ - seg.position.z) * 0.2;
           seg.rotation.x += (0 - seg.rotation.x) * 0.2;
+          if (Math.abs(seg.position.y - seg.userData.baseY) > 1e-4) railStill = false;
         }
-        for (const post of railPosts) {
-          post.position.x += (post.userData.baseX - post.position.x) * 0.2;
-        }
+        for (const post of railPosts) post.position.x += (post.userData.baseX - post.position.x) * 0.2;
+        perch.setRail();
       }
     },
     dispose() {

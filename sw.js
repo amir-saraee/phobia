@@ -9,7 +9,7 @@
 //     round trip for each before a trial.
 //   - Cross-origin (CDN) requests: network-first with cache fallback.
 
-const VERSION = "lanternwalk-v34";
+const VERSION = "lanternwalk-v35";
 // Installed on the first visit, in the background — so it holds only what the
 // six open realms need to boot and play offline: their code, plus the models
 // and textures of the creature realms (dogs, spiders, snakes; the place realms
@@ -61,6 +61,10 @@ const SHELL = [
   "./src/3d/human-head.js",
   "./src/3d/human-motion.js",
   "./src/3d/human-rig.js",
+  "./src/3d/lantern.js",
+  "./src/3d/cellar.js",
+  "./src/3d/yard.js",
+  "./src/3d/city.js",
   "./src/3d/live.js",
   "./src/3d/physics.js",
   "./src/3d/postfx.js",
@@ -76,6 +80,10 @@ const SHELL = [
   "./src/3d/realms/index.js",
   "./src/3d/realms/snakes.js",
   "./src/3d/realms/spiders.js",
+  // The realms' pictures on Home, small size: Home is the first thing an
+  // offline start shows.
+  "./assets/art/dogs-s.webp", "./assets/art/spiders-s.webp", "./assets/art/snakes-s.webp",
+  "./assets/art/heights-s.webp", "./assets/art/dark-s.webp", "./assets/art/enclosed-s.webp",
   // Self-hosted three.js (0.160.0). The addons it pulls are runtime-cached.
   "./assets/vendor/three/three.module.min.js",
   // Manifests only: the dog vocal bank and ambient beds list what to fetch.

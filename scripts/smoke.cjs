@@ -588,7 +588,13 @@ function staticChecks() {
   });
   const t0 = Date.now();
   try {
-    for (const flow of [firstRunAndTrial, hardestTrial, creatures, places, phone, phoneTouch, story]) {
+    // SMOKE_ONLY=creatures,story runs just those flows, so the suite can be
+    // split across processes (each flow has its own browser context).
+    const only = (process.env.SMOKE_ONLY || "").split(",").filter(Boolean);
+    const flows = [firstRunAndTrial, hardestTrial, creatures, places, phone, phoneTouch, story];
+    const unknown = only.filter((n) => !flows.some((f) => f.name === n));
+    if (unknown.length) check("SMOKE_ONLY names real flows", false, unknown.join(", "));
+    for (const flow of only.length ? flows.filter((f) => only.includes(f.name)) : flows) {
       try { await flow(browser, base); } catch (e) { check(flow.name + " crashed", false, String(e).slice(0, 300)); }
     }
   } finally {

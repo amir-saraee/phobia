@@ -2,10 +2,10 @@
 
 import * as THREE from "three";
 import { CREATURE_MODELS, buildCreature } from "../assets.js";
-import { IS_COARSE_POINTER, IS_LOW_POWER, sceneQuality } from "../renderer.js";
+import { IS_COARSE_POINTER, sceneQuality } from "../renderer.js";
 import { angleGap } from "../human-rig.js";
 import { sceneContext } from "../scene-context.js";
-import { makeConcreteMaps, makeDampPlasterMaps, makeWebTexture } from "../textures.js";
+import { buildCellar, CELLAR_ROOM, CELLAR_PIER } from "../cellar.js";
 import { makeFurMaps, ensureBoxUV, coatFor, _hexMix, SPIDER_COATS } from "../creature-kit.js";
 import { _coachSize } from "../dog-controller.js";
 import { makeCreatureCoach } from "../coach.js";
@@ -304,33 +304,32 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   })();
   const rung = Math.max(0, Math.min(4, levelIdx || 0));
   const clamp01 = (x) => Math.max(0, Math.min(1, x));
-  // Teardown registries + shell tracking (this scene had NO dispose before).
   const sceneTimers = [];
   const liveAudio = [];
-  const shellPieces = [];
 
-  // ---- Per-rung cellar MOOD (cold/dim/damp, tighter + darker toward rung 5) ----
+  // ---- Per-rung cellar MOOD: a warm, late afternoon on the first visit, the
+  // last of the dusk by the fifth. The bulb stays the key throughout and the
+  // stone stays readable: the difficulty is the spider, never the dark.
   const MOODS = [
-    { bg: 0x0d0f12, bulbC: 0xf6ead0, bulbI: 1.15, bulbY: 1.35, fillC: 0x223040, fillI: 0.34, keyC: 0xcdd6e2, keyI: 0.85, keyPos: [2.4, 3.2, 1.0] },
-    { bg: 0x0b0d10, bulbC: 0xf3e4c6, bulbI: 1.05, bulbY: 1.30, fillC: 0x1f2c3a, fillI: 0.30, keyC: 0xc6d0dd, keyI: 0.80, keyPos: [2.2, 3.0, 0.8] },
-    { bg: 0x090b0e, bulbC: 0xefdcbc, bulbI: 0.95, bulbY: 1.25, fillC: 0x1b2733, fillI: 0.26, keyC: 0xbfcbd8, keyI: 0.78, keyPos: [2.0, 2.9, 0.6] },
-    { bg: 0x07080b, bulbC: 0xecd6b2, bulbI: 0.88, bulbY: 1.20, fillC: 0x18222d, fillI: 0.22, keyC: 0xb8c4d2, keyI: 0.80, keyPos: [1.8, 2.7, 0.4] },
-    { bg: 0x050608, bulbC: 0xe6cca6, bulbI: 0.80, bulbY: 1.15, fillC: 0x141d27, fillI: 0.18, keyC: 0xb0bccb, keyI: 0.85, keyPos: [1.6, 2.5, 0.2] },
+    { bg: 0x1a1511, bulbC: 0xffc98c, spotI: 9.5, pointI: 1.9, fillC: 0xbfcbd6, groundC: 0x7a6248, fillI: 0.42, day: 0xffe6bd, dayI: 1.0,  sky: ["#f6e2b4", "#fff3d6"], paneI: 1.5 },
+    { bg: 0x181410, bulbC: 0xffc586, spotI: 9.3, pointI: 1.8, fillC: 0xb8c5d2, groundC: 0x74603f, fillI: 0.41, day: 0xffdcaa, dayI: 0.92, sky: ["#eccf98", "#ffe6bc"], paneI: 1.35 },
+    { bg: 0x16130f, bulbC: 0xffc180, spotI: 9.1, pointI: 1.7, fillC: 0xaebdcd, groundC: 0x6e573f, fillI: 0.40, day: 0xf4cfa8, dayI: 0.84, sky: ["#d9a97c", "#f7cf9c"], paneI: 1.2 },
+    { bg: 0x14120f, bulbC: 0xffbd7a, spotI: 8.9, pointI: 1.6, fillC: 0xa2b4c8, groundC: 0x68533d, fillI: 0.40, day: 0xc9cede, dayI: 0.78, sky: ["#8e93b4", "#e0ae93"], paneI: 1.05 },
+    { bg: 0x12110f, bulbC: 0xffb974, spotI: 4.3, pointI: 1.5, fillC: 0x98adc6, groundC: 0x624f3b, fillI: 0.40, day: 0xaebfe0, dayI: 0.72, sky: ["#5f74a6", "#a9a4bd"], paneI: 0.95 },
   ];
   const baseMood = MOODS[rung];
-  // A cellar has no sky, so its context is the BULB: colour temperature and
-  // brightness drift between visits the way a swapped or dirtier bulb would.
-  // Kept narrow — the rung's own ramp still has to read through it.
+  // Between visits it's the bulb that changes: a swapped or dustier one. Kept
+  // narrow, so the rung's own ramp still reads through it.
+  const bulbK = V.range(0.93, 1.07);
   const mood = Object.assign({}, baseMood, {
-    bulbC: _hexMix(baseMood.bulbC, V.rng() < 0.5 ? 0xfff0d2 : 0xdfe6f0, V.range(0.15, 0.45)),
-    bulbI: baseMood.bulbI * V.range(0.86, 1.14),
-    bulbY: baseMood.bulbY + V.range(-0.08, 0.08),
-    fillI: baseMood.fillI * V.range(0.88, 1.12),
+    bulbC: _hexMix(baseMood.bulbC, V.rng() < 0.5 ? 0xffd8a4 : 0xffba78, V.range(0.1, 0.4)),
+    spotI: baseMood.spotI * bulbK, pointI: baseMood.pointI * bulbK,
+    fillI: baseMood.fillI * V.range(0.94, 1.08),
+    dayI: baseMood.dayI * V.range(0.86, 1.12),
   });
   scene.background = new THREE.Color(mood.bg);
   // No fog — a real enclosed cellar shell; cameraFar tightens depth precision.
   const _coolKey = new THREE.Color(0x8fa4bd);
-  const _coolBg = new THREE.Color(0x020304);
   let _fearGrade = 0;
 
   // Reset the shared engagement accumulator + set honest per-rung credit
@@ -345,188 +344,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     }
   }
 
-  // ---- Cellar lighting: one motivated bare bulb + cold fill + tracking rim ----
-  // The wall rung's pier stands where the bulb hangs on every other rung —
-  // the bulb and its cord were INSIDE it: the room's one bloom source hidden,
-  // and the shadow-casting light boxed in by a shadow-casting column. Hang it
-  // in front of the face instead, off to the side, so it rakes the spider.
-  const bulbBase = B.onWall ? new THREE.Vector3(-1.3, mood.bulbY, -1.7) : new THREE.Vector3(0.8, mood.bulbY, -3.0);
-  const bulbMat = new THREE.MeshStandardMaterial({ color: mood.bulbC, emissive: mood.bulbC, emissiveIntensity: 2.4, fog: false });
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), bulbMat);
-  bulb.position.copy(bulbBase);
-  scene.add(bulb); shellPieces.push(bulb);
-  const cord = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.004, 0.004, Math.max(0.05, 1.6 - mood.bulbY), 4),
-    new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 })
-  );
-  cord.position.set(bulbBase.x, (1.6 + mood.bulbY) / 2, bulbBase.z);
-  scene.add(cord); shellPieces.push(cord);
-  const bulbLight = new THREE.PointLight(mood.bulbC, mood.bulbI, 9, 2);
-  bulbLight.position.copy(bulbBase);
-  bulbLight.castShadow = !IS_LOW_POWER;
-  if (bulbLight.castShadow) {
-    // A point light renders its casters six times, into a cube. At 2048² per
-    // face the shadow pass was 4.4 ms of an 11.2 ms rung-4 frame (M4, DPR 2);
-    // 1024² saved 1.6 ms of that, and a face texel is still 3–8 mm on the
-    // floor 2–5 m from the bulb, where the spider is. far = the light's range: past
-    // 9 m the bulb contributes nothing, so depth precision was spent on dark.
-    bulbLight.shadow.mapSize.set(1024, 1024);
-    bulbLight.shadow.camera.near = 0.3; bulbLight.shadow.camera.far = 9;
-    bulbLight.shadow.bias = -0.0004; bulbLight.shadow.normalBias = 0.02;
-  }
-  scene.add(bulbLight); shellPieces.push(bulbLight);
-  // Raking key — edge-models the legs, gated by the shell (reads as spill).
-  const key = new THREE.DirectionalLight(mood.keyC, mood.keyI);
-  key.position.set(...mood.keyPos);
-  key.target.position.set(0, -0.9, -3);
-  // The low tier casts too — one 512 PCF map from this light only (the shell
-  // stays a receiver there): the animal's shadow on the floor is what puts it
-  // in the room with you, and the frame governor sheds it first if the phone
-  // can't afford it.
-  key.castShadow = true;
-  if (key.castShadow) {
-    const mr = sceneQuality() === "high" ? 2048 : IS_LOW_POWER ? 512 : 1024;
-    key.shadow.mapSize.set(mr, mr);
-    key.shadow.camera.left = -6; key.shadow.camera.right = 6;
-    key.shadow.camera.top = 6; key.shadow.camera.bottom = -6;
-    key.shadow.camera.near = 0.5; key.shadow.camera.far = 24;
-    key.shadow.bias = -0.0003; key.shadow.normalBias = 0.02;
-  }
-  scene.add(key); scene.add(key.target); shellPieces.push(key, key.target);
-  // Cold fill (hemisphere lifts shadows without killing the mood).
-  const fill = new THREE.HemisphereLight(mood.fillC, 0x0a0c10, mood.fillI);
-  scene.add(fill); shellPieces.push(fill);
-  // Rim tracked behind the spider each frame (sharp cold edge on the legs).
-  const spiderRim = new THREE.PointLight(0xbcd0e8, 0.0, 5, 2);
-  scene.add(spiderRim); shellPieces.push(spiderRim);
-  const lightBase = { bulbI: bulbLight.intensity, bulbC: bulbLight.color.getHex(), keyI: key.intensity, keyC: key.color.getHex(), fillI: fill.intensity };
-
-  // ---- Room shell (real cellar sized to the play space) ----
-  const ROOM = { x0: -4.0, x1: 4.0, z0: -9.5, z1: 5.6, ceilY: 1.6 };
-  const wallH = ROOM.ceilY - (-1);   // 2.6 m — a low, oppressive cellar ceiling
-  const addShell = (mesh, cast) => {
-    mesh.castShadow = !!cast && !IS_LOW_POWER;
-    mesh.receiveShadow = true;
-    mesh.userData.noCollide = true;
-    scene.add(mesh); shellPieces.push(mesh);
-    return mesh;
-  };
-  // Damp concrete floor (reuse the shared concrete maps, tinted cold).
-  const cMaps = makeConcreteMaps();
-  [cMaps.albedo, cMaps.normal, cMaps.roughness].forEach(tx => { if (tx) tx.repeat.set(5, 9); });
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(8.4, 15.5),
-    new THREE.MeshStandardMaterial({ map: cMaps.albedo, normalMap: cMaps.normal, roughnessMap: cMaps.roughness, color: 0x6a6e74, envMapIntensity: 0.3 })
-  );
-  // Softer relief: looking closer at a real-size spider puts the concrete
-  // right in the lens, and at 0.9 its pits read as bubble wrap.
-  if (floor.material.normalMap) floor.material.normalScale.set(0.45, 0.45);
-  floor.rotation.x = -Math.PI / 2; floor.position.set(0, -1, (ROOM.z0 + ROOM.z1) / 2);
-  floor.receiveShadow = true; floor.userData.noCollide = true;
-  scene.add(floor); shellPieces.push(floor);
-  // Damp plaster walls.
-  const wMaps = makeDampPlasterMaps();
-  [wMaps.albedo, wMaps.normal].forEach(tx => { if (tx) tx.repeat.set(3.5, 1.2); });
-  const wallMat = new THREE.MeshStandardMaterial({ map: wMaps.albedo, normalMap: wMaps.normal, color: 0xffffff, roughness: 0.94, envMapIntensity: 0.25 });
-  if (wallMat.normalMap) wallMat.normalScale.set(0.7, 0.7);
-  const midZ = (ROOM.z0 + ROOM.z1) / 2;
-  const backWall = addShell(new THREE.Mesh(new THREE.BoxGeometry(8.0, wallH, 0.12), wallMat), true);
-  backWall.position.set(0, -1 + wallH / 2, ROOM.z0);
-  const leftWall = addShell(new THREE.Mesh(new THREE.BoxGeometry(0.12, wallH, ROOM.z1 - ROOM.z0), wallMat), true);
-  leftWall.position.set(ROOM.x0, -1 + wallH / 2, midZ);
-  const rightWall = addShell(new THREE.Mesh(new THREE.BoxGeometry(0.12, wallH, ROOM.z1 - ROOM.z0), wallMat), false);
-  rightWall.position.set(ROOM.x1, -1 + wallH / 2, midZ);
-  // Grey plaster between timber joists, its own plain material: a clone of
-  // the wall's damp-plaster maps (repeat tuned for 2.6 m walls, stretched
-  // over 8 × 15 m) rendered as a black lid over the room.
-  const ceilMat = new THREE.MeshStandardMaterial({ color: 0x6e6961, roughness: 0.95, envMapIntensity: 0.25 });
-  // Not a shadow caster: every light is under it, and casting put its own
-  // underside in shadow (the joists, which don't receive, lit fine).
-  const ceiling = addShell(new THREE.Mesh(new THREE.BoxGeometry(8.0, 0.10, 15.1), ceilMat), false);
-  ceiling.position.set(0, ROOM.ceilY, midZ);
-  const joistMat = new THREE.MeshStandardMaterial({ color: 0x5a4634, roughness: 0.9 });
-  const joistGeom = new THREE.BoxGeometry(7.88, 0.16, 0.12);
-  for (let z = ROOM.z0 + 1.1; z < ROOM.z1 - 0.4; z += 1.5) {
-    const j = new THREE.Mesh(joistGeom, joistMat);
-    j.position.set(0, ROOM.ceilY - 0.13, z);
-    j.userData.noCollide = true;
-    scene.add(j); shellPieces.push(j);
-  }
-  // Front wall + door: inward-facing single-sided planes (dollhouse trick).
-  const frontWall = new THREE.Mesh(new THREE.PlaneGeometry(8.0, wallH), wallMat);
-  frontWall.rotation.y = Math.PI; frontWall.position.set(0, -1 + wallH / 2, ROOM.z1);
-  frontWall.receiveShadow = true; frontWall.userData.noCollide = true;
-  scene.add(frontWall); shellPieces.push(frontWall);
-  const doorX = -1.4;
-  const jambMat = new THREE.MeshStandardMaterial({ color: 0x3a3a40, roughness: 0.85 });
-  const doorMat = new THREE.MeshStandardMaterial({ color: 0x4a4640, roughness: 0.8 });
-  const dPlane = (w, h, x, y, z, mat) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); p.rotation.y = Math.PI; p.position.set(x, y, z); p.userData.noCollide = true; scene.add(p); shellPieces.push(p); };
-  for (const dx of [-0.55, 0.55]) dPlane(0.08, 2.05, doorX + dx, -1 + 2.05 / 2, ROOM.z1 - 0.03, jambMat);
-  dPlane(1.10, 0.08, doorX, 1.09, ROOM.z1 - 0.03, jambMat);
-  dPlane(0.94, 2.0, doorX, -1 + 1.0, ROOM.z1 - 0.05, doorMat);
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.09, 8), new THREE.MeshStandardMaterial({ color: 0x2a2a2a, metalness: 0.6, roughness: 0.4 }));
-  handle.position.set(doorX + 0.34, -0.05, ROOM.z1 - 0.09); handle.userData.noCollide = true;
-  scene.add(handle); shellPieces.push(handle);
-  // Skirting.
-  const baseMat = new THREE.MeshStandardMaterial({ color: 0x35322e, roughness: 0.9 });
-  const skirt = (w, dpt, x, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.09, dpt), baseMat); b.position.set(x, -0.955, z); b.userData.noCollide = true; scene.add(b); shellPieces.push(b); };
-  skirt(8.0, 0.02, 0, ROOM.z0 + 0.08);
-  skirt(0.02, ROOM.z1 - ROOM.z0, ROOM.x0 + 0.08, midZ);
-  skirt(0.02, ROOM.z1 - ROOM.z0, ROOM.x1 - 0.08, midZ);
-
-  // ---- Cobwebs in the corners + dust motes in the bulb light ----
-  const webTex = makeWebTexture();
-  const webMat = new THREE.MeshBasicMaterial({ map: webTex, alphaMap: webTex, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, fog: false });
-  const webCount = sceneQuality() === "low" ? 2 : 4;
-  const webSpots = [
-    [ROOM.x0 + 0.04, 1.15, ROOM.z0 + 0.3, Math.PI / 4],
-    [ROOM.x1 - 0.04, 1.15, ROOM.z0 + 0.3, -Math.PI / 4],
-    [ROOM.x0 + 0.04, 1.15, -3.0, Math.PI / 4],
-    [doorX + 0.7, 1.05, ROOM.z1 - 0.08, Math.PI],
-  ];
-  for (let i = 0; i < webCount; i++) {
-    const [wx, wy, wz, wr] = webSpots[i];
-    const web = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), webMat);
-    web.position.set(wx, wy, wz); web.rotation.y = wr; web.userData.noCollide = true;
-    scene.add(web); shellPieces.push(web);
-  }
-  // Dust motes drifting under the bulb (single THREE.Points, cold tint).
-  const dustCount = sceneQuality() === "high" ? 90 : sceneQuality() === "medium" ? 50 : 25;
-  const dustData = [];
-  const dustPos = new Float32Array(dustCount * 3);
-  const spawnMote = (i) => {
-    const ang = Math.random() * Math.PI * 2, r = Math.random() * 1.4;
-    dustPos[i * 3] = bulbBase.x + Math.cos(ang) * r;
-    dustPos[i * 3 + 1] = -1 + Math.random() * (bulbBase.y + 1);
-    dustPos[i * 3 + 2] = bulbBase.z + Math.sin(ang) * r;
-  };
-  for (let i = 0; i < dustCount; i++) { spawnMote(i); dustData.push({ vx: (Math.random() - 0.5) * 0.03, vy: -0.02 - Math.random() * 0.03, vz: (Math.random() - 0.5) * 0.03, phaseX: Math.random() * 6.28, phaseY: Math.random() * 6.28 }); }
-  const dustGeo = new THREE.BufferGeometry();
-  const dustAttr = new THREE.BufferAttribute(dustPos, 3); dustAttr.setUsage(THREE.DynamicDrawUsage);
-  dustGeo.setAttribute("position", dustAttr);
-  const discC = document.createElement("canvas"); discC.width = discC.height = 32;
-  const dctx = discC.getContext("2d");
-  const dg = dctx.createRadialGradient(16, 16, 0, 16, 16, 16);
-  dg.addColorStop(0, "rgba(200,210,224,1)"); dg.addColorStop(1, "rgba(200,210,224,0)");
-  dctx.fillStyle = dg; dctx.fillRect(0, 0, 32, 32);
-  const dustPoints = new THREE.Points(dustGeo, new THREE.PointsMaterial({ size: 0.018, map: new THREE.CanvasTexture(discC), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true }));
-  dustPoints.userData.noCollide = true;
-  scene.add(dustPoints); shellPieces.push(dustPoints);
-
-  // ---- Set dressing (drain grate, cardboard boxes; the spider's homes) ----
-  const drainPos = new THREE.Vector3(1.2, -1, -4.5);
-  const drain = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.02, 0.42), new THREE.MeshStandardMaterial({ color: 0x14151a, metalness: 0.4, roughness: 0.6 }));
-  drain.position.set(drainPos.x, -0.985, drainPos.z); drain.receiveShadow = true; drain.userData.noCollide = true;
-  scene.add(drain); shellPieces.push(drain);
-  const slatMat = new THREE.MeshStandardMaterial({ color: 0x22242a, metalness: 0.3, roughness: 0.7 });
-  for (let s = -2; s <= 2; s++) { const bar = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.012, 0.03), slatMat); bar.position.set(drainPos.x, -0.975, drainPos.z + s * 0.08); bar.userData.noCollide = true; scene.add(bar); shellPieces.push(bar); }
-  if (sceneQuality() !== "low") {
-    const boxMat = new THREE.MeshStandardMaterial({ color: 0x8a6d47, roughness: 0.95 });
-    const boxDefs = [[-2.8, -0.65, -6.5, 0.6, 0.15], [-2.55, -0.72, -6.1, 0.5, -0.3], [-2.95, -0.4, -6.6, 0.55, 0.1]];
-    for (const [bx, by, bz, bs, brot] of boxDefs) { const box = addShell(new THREE.Mesh(new THREE.BoxGeometry(bs, bs, bs), boxMat), true); box.position.set(bx, by, bz); box.rotation.y = brot; box.userData.noCollide = false; }   // solid, not walk-through
-  }
-
-  // ---- Room reverb + cellar ambient (dead concrete acoustics) ----
+  // ---- Room reverb + cellar ambient (small, stony, close) ----
   {
     const A = window.PhobiaAudio;
     if (A && A.roomReverb && sceneQuality() !== "low") liveAudio.push(A.roomReverb({ level: 0.20 }));
@@ -543,7 +361,6 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   // Hold Z (or hold 🔍) to look closer — you have to look to see one.
   const SP_SPAN = [0.08, 0.12, 0.16, 0.21, 0.26][rung];
   const SP_Z = [-2.2, -1.2, -0.6, -0.1, 0][rung];            // floor rungs: where it sits (you start at z 4)
-  const distance = -SP_Z;
   const spiderSpan = SP_SPAN;                                // leg span, m (buildCreature axis "max")
   const spider = buildCreature(CREATURE_MODELS.spider, {
     targetSize: spiderSpan,
@@ -552,41 +369,47 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   });
   const GROUND_NUDGE = 0.03;
   const onWall = !!B.onWall;
+  const PIER = CELLAR_PIER, ROOM = CELLAR_ROOM;
   if (onWall) {
-    // A cellar support pillar gives the vertical spider a real surface to sit
-    // on at eye level (the back wall is 7 m away). Concrete column, floor→ceiling.
-    const wallZ = B.wallZ ?? -2.6;
-    // As wide as the spider's leg span (buildCreature's targetSize, axis max)
-    // plus a margin: at 0.7 m, lying flat, the 1.7 m apex spider's outer legs
-    // hung in the air beyond both edges. Wide enough for its climb too (±
-    // homeRadius along x) — a pier rather than a column.
-    const pillarW = Math.max(0.7, spiderSpan * 1.12 + 2 * (B.homeRadius ?? 0.5));
-    // Same plaster as the walls, at the walls' texture density (they tile 3.5×
-    // over 8 m). It used a CLONE of the wall albedo, and the cloned
-    // CanvasTexture sampled as black: the apex spider sat on a pitch-black
-    // slab that swallowed its silhouette.
-    const pillarGeo = new THREE.BoxGeometry(pillarW, wallH, 0.5);
-    const puv = pillarGeo.attributes.uv;
-    for (let i = 0; i < puv.count; i++) puv.setX(i, puv.getX(i) * pillarW / 8.0);
-    const pillar = new THREE.Mesh(pillarGeo, wallMat);
-    pillar.position.set(1.0, -1 + wallH / 2, wallZ - 0.25);
-    // Solid: you could walk straight through the pier the spider sits on.
-    pillar.castShadow = !IS_LOW_POWER; pillar.receiveShadow = true;
-    scene.add(pillar); shellPieces.push(pillar);
-    // Flat on the pillar's front face at eye level (Package B rung-5 placement):
-    // belly into the concrete, back to the viewer, head up. The old roll about
-    // z stood the spider on an imaginary wall at its left — its body plane was
-    // PERPENDICULAR to the face, claws 63 cm into the concrete and 80 cm out
-    // into the room (measured), and from the locked first-person spot the
-    // apex spider was an edge-on sliver. z is set properly once the claws can
-    // be measured (grounding in the update loop).
-    spider.position.set(1.0, -1 + (B.wallEyeY ?? 0.5) + 1.0, wallZ + 0.02);
+    // Flat on the pier's front face at eye level: belly to the whitewash, back
+    // to the viewer, head up. z is set properly once the claws can be measured
+    // (grounding in the update loop). The pier (1 m) is the spider's span plus
+    // its climb either way.
+    spider.position.set(PIER.x, -1 + (B.wallEyeY ?? 0.5) + 1.0, PIER.z + 0.02);
     spider.quaternion.copy(SPIDER_WALL_Q);
   } else {
     // Somewhere else on the floor each visit. Radial distance still belongs to
     // the rung; only the lateral placement and a small depth jitter move. The
-    // wall rung is exempt — it has to stay on its pillar.
-    spider.position.set(V.range(-1.0, 1.0), -1, SP_Z + V.range(-0.3, 0.3));
+    // first trial's spot is under the wide arch, so it keeps left of the pier.
+    spider.position.set(V.range(-1.0, rung === 0 ? 0.2 : 1.0), -1, SP_Z + V.range(-0.3, 0.3));
+  }
+  const homeAnchor = { x: spider.position.x, z: spider.position.z };
+
+  // ---- The room ----
+  // The lantern stands just past the spider's home, a little to the left of
+  // the line you walk in on: in frame at the hold, never in front of it. (On
+  // the right, a phone's coach card covers it.)
+  const stand = onWall
+    ? { kind: "keg", x: PIER.x - 0.27, z: PIER.z + 0.24 }
+    : { kind: "crate", x: homeAnchor.x - 0.4, z: homeAnchor.z - Math.max(0.78, Math.min(1.05, (B.homeRadius ?? 0.3) + 0.42)), ry: V.range(-0.35, 0.35) };
+  // The bulb hangs short of the spider on your side of it, so it lights the
+  // face it shows you and your own shadow falls behind you; at the pier it
+  // rakes the stone from the left.
+  const lampAt = onWall
+    ? { x: -0.15, y: 1.0, z: -1.25, tx: PIER.x - 0.1, ty: 0.05, tz: PIER.z }
+    : { x: homeAnchor.x * 0.5 - 0.35, y: 1.02, z: homeAnchor.z - 0.1, tx: homeAnchor.x, ty: -1, tz: homeAnchor.z };
+  const cellar = buildCellar({ mood, lamp: lampAt, home: onWall ? null : homeAnchor, stand, seed: V.seed });
+  scene.add(cellar.group);
+  const lightBase = { spotI: mood.spotI, pointI: mood.pointI, bulbC: new THREE.Color(mood.bulbC), fillI: mood.fillI };
+  let lampTuned = false;
+  // Its feet stay out of the crates: push a point clear of every solid thing
+  // that reaches the floor.
+  function keepClear(p, r) {
+    for (const b of cellar.solids) {
+      if (p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r) continue;
+      const l = p.x - (b.x0 - r), rt = b.x1 + r - p.x, f = p.z - (b.z0 - r), n = b.z1 + r - p.z, m = Math.min(l, rt, f, n);
+      if (m === n) p.z = b.z1 + r; else if (m === l) p.x = b.x0 - r; else if (m === rt) p.x = b.x1 + r; else p.z = b.z0 - r;
+    }
   }
   // The mood this visit rolled is named in the coach card's footer (below).
   let moodChipOff = null;
@@ -642,7 +465,10 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   const spiderPitch = onWall
     ? 0
     : Math.atan2(-1.3, 4.0 - SP_Z);
-  const minZ = onWall ? -6.0 : SP_Z - 0.2;
+  // On the wall rung you stay on the spider's side of the pier: through the
+  // side arch you could stand behind the masonry, never see it, and still
+  // count as "with the spider".
+  const minZ = onWall ? PIER.z + 0.3 : SP_Z - 0.2;
 
   // ---- Skitter state (the arachnophobic apex) ----
   // Instead of a timid 0.5 m crawl-and-retreat, the spider darts TOWARD you in
@@ -650,8 +476,6 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   // freeze between — and can come right up to your feet. Your agency: contain
   // it under the jar, or simply back away (the scene is walkable). Speed and
   // frequency scale with the rung's `size`.
-  const baseZ = spider.position.z;
-  const homeAnchor = { x: spider.position.x, z: spider.position.z };
   let skitterState = "lurking";       // lurking | skittering | pausing
   let skitterT = 0;
   let nextSkitter = 2.5 + Math.random() * 2.5;
@@ -750,7 +574,14 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   let spHeldFear = 0;   // the alarm when the glass came down — held there until it lifts
   // Release (carry outside) only after the hold — and on the glass rung only
   // once its own star is in (until then the second press just lifts it).
-  const canRelease = () => !!window.__rungHoldComplete && !(spCoach.goalOpen && spCoach.goalOpen("glassLift"));
+  // And not before the dare has been offered: carried out in the seconds
+  // between the hold and the offer, the spider was gone and the coach then
+  // asked for exactly that. A dare that needs it here keeps it until it's done.
+  const canRelease = () => {
+    if (!window.__rungHoldComplete || spCoach.goalOpen("glassLift")) return false;
+    const st = spCoach.dareState;
+    return st === "none" || st === "done" || (st === "open" && spDare.id === "carryOut");
+  };
   function liftJar() {
     if (!jar || jarPhase !== "held") return false;
     jar.userData.release = canRelease();
@@ -773,25 +604,24 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   const JAR_Y = Math.max(0.2, Math.min(0.5, jarScale * 1.1));   // 17–42 cm tall
   function buildJar() {
     const g = new THREE.Group();
-    const glass = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.45, 0.40, 0.85, 24, 1, true),
-      new THREE.MeshStandardMaterial({
-        color: 0xc8e6f0, transparent: true, opacity: 0.30, side: THREE.DoubleSide,
-        roughness: 0.05, metalness: 0.5,
-      })
-    );
+    // Clear enough to look THROUGH (a dare asks for exactly that): the walls
+    // barely tint (in linear light a pale 15% already turned the spider grey),
+    // and the rims are what draw it.
+    const glassMat = (opacity, color = 0x9dbcb8) => new THREE.MeshStandardMaterial({
+      color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, roughness: 0.22, metalness: 0,
+    });
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.40, 0.85, 40, 1, true), glassMat(0.05));
     glass.position.y = 0.42;
     g.add(glass);
-    const top = new THREE.Mesh(
-      new THREE.CircleGeometry(0.45, 24),
-      new THREE.MeshStandardMaterial({
-        color: 0xc8e6f0, transparent: true, opacity: 0.30, side: THREE.DoubleSide,
-        roughness: 0.05, metalness: 0.5,
-      })
-    );
+    const top = new THREE.Mesh(new THREE.CircleGeometry(0.45, 40), glassMat(0.03, 0x3c4a4a));
     top.rotation.x = -Math.PI / 2;
     top.position.y = 0.85;
     g.add(top);
+    for (const [r, y, tube, a] of [[0.40, 0.0, 0.009, 0.42], [0.45, 0.85, 0.010, 0.3], [0.425, 0.78, 0.005, 0.2]]) {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 6, 44), glassMat(a, 0xe4f2f0));
+      rim.rotation.x = Math.PI / 2; rim.position.y = y;
+      g.add(rim);
+    }
     // Wider, not longer: the spider is flat, so only the rim has to grow. A
     // uniform scale made the apex rung's jar 1.9 m long, its glass end 0.7 m
     // from your eye — the whole view washed out through it.
@@ -799,19 +629,20 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     // house spider got a waist-high pillar and the wall rung a tube reaching
     // 0.85 m out of the wall toward your face.
     g.scale.set(jarScale, JAR_Y, jarScale);
+    g.traverse((o) => { o.renderOrder = 5; });   // after the floor's own decals, or they paint over it
     return g;
   }
   // Where the jar starts and rests. Floor rungs: open end down, lowered from
   // just under the ceiling (it used to start at y = 4, 2.4 m above the 1.6 m
   // ceiling, and lift out through it too). Wall rung: laid on its side, open
   // end toward the pillar, pressed flat against the face over the spider — an
-  // upright jar there stood half inside the concrete and covered only the top
+  // upright jar there stood half inside the masonry and covered only the top
   // half of the spider.
   const JAR_H = 0.85 * JAR_Y;
   const jarGrip = new THREE.Vector3();
   const jarNormal = new THREE.Vector3();
   function jarRest() {
-    if (onWall) return { x: spider.position.x, y: spider.position.y, z: (B.wallZ ?? -2.6) + 0.004 };
+    if (onWall) return { x: spider.position.x, y: spider.position.y, z: PIER.z + 0.004 };
     return { x: spider.position.x, y: -0.95, z: spider.position.z };
   }
   function placeJar(rest, k) {   // k: 0 = start (away), 1 = seated
@@ -1042,6 +873,16 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     { id: "jumpCloser", icon: "→", text: window.t("dc.sp.gJumpCloser", "When it jumps, stay — then step closer again") },
     { id: "pounceHeld", icon: "»", text: window.t("dc.sp.gWall", "Stay put when it jumps off the wall") },
   ][rung];
+  // One step further than the trial asked, once it's held. Never the thing
+  // the rung's own star already was.
+  const carryOut = { id: "carryOut", icon: "🫙", verb: "jar", need: 1, text: window.t("dare.sp.out", "Carry it outside under the glass") };
+  const spDare = [
+    carryOut,
+    { id: "armsLength", icon: "🔍", verb: "focus", need: 1, text: window.t("dare.sp.arm", "Look closer from arm's length for 5\u00a0s") },
+    { id: "oneStep", icon: "→", verb: "closer", need: 1, text: window.t("dare.sp.step", "Stand one step from it for 8\u00a0s") },
+    { id: "underGlass", icon: "🫙", verb: "jar", need: 1, text: window.t("dare.sp.glass", "Glass it, then look closer for 5\u00a0s") },
+    Object.assign({}, carryOut, { text: window.t("dare.sp.outWall", "Carry the big one outside under the glass") }),
+  ][rung];
   const spCoach = makeCreatureCoach({
     kit: creatureKit("spiders"),
     stage: document.getElementById("stage"),
@@ -1056,6 +897,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
       { id: "read", icon: "👁", need: rung < 2 ? 2 : 3, text: window.t("dc.sp.gRead", "Read the spider's body language") },
       { id: "settle", icon: "〰", required: true, text: window.t("dc.gSettle", "Stay until your alarm settles") },
     ],
+    dare: spDare,
   });
   spCoach.setFoot(window.t("mood." + temper.id, "seems " + temper.id + " today"));
   // "Hold Z to look closer" is taught only on the rungs whose star IS looking
@@ -1126,7 +968,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   function spPulse(strength, kind, dist) { spCoach.pulse(strength, kind, dist); }
   let spOnScreen = false, spStillT = 0, spAlertPrev = 0, spFlickPrev = 0, spDartToward = 0;
   let spToward = 0, spPrevSX = null, spPrevSZ = 0, spMovedT = 0, spPlayerSpeed = 0, spPrevPX = null, spPrevPZ = 0;
-  let spLookT = 0, spJump = null, spFreeInvited = false;
+  let spLookT = 0, spJump = null, spDareT = 0, spDareAge = 0;
   const spSubj = { x: 0, z: 0 };
   const _spV = new THREE.Vector3();
 
@@ -1140,7 +982,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
       initialPos: [0, 0.62, 4.0],
       initialYaw: 0,
       initialPitch: spiderPitch * 0.4,
-      bounds: { minX: -3.6, maxX: 3.6, minZ: minZ, maxZ: 5.2 },
+      bounds: { minX: ROOM.x0 + 0.4, maxX: ROOM.x1 - 0.4, minZ: minZ, maxZ: ROOM.z1 - 0.4 },
       runSpeed: 2.2,
       speed: 1.4,
       lookSpeed: 0.0035,
@@ -1166,13 +1008,14 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
         maxY: ROOM.ceilY - 0.21 - 0.22, after: 2.5,
       },
     },
-    collisionObjects: [backWall, leftWall, rightWall, ceiling],
-    bloom: { strength: 0.16, threshold: 0.97 },   // dim room — only the filament blooms
+    collisionObjects: cellar.blockers,
+    lantern: { x: stand.x, y: cellar.standTop, z: stand.z, mount: "ground", ry: 0.5, scale: 1, maxI: onWall ? 0.4 : 0.9 },
+    bloom: { strength: 0.16, threshold: 0.97 },   // only the bulb and the window bloom
     fearGradePass: true,
     cameraFar: 30,
     hands: { skinColor: 0xc99a72, sleeveColor: 0x2b2e38 },
     messageQueue: true,
-    surface: "hard",   // concrete cellar floor
+    surface: "hard",   // flagstones
     groundY: -1,       // feet + eye line anchored to the floor
     interact(controls, hands) {
       if (jar && (jarPhase === "falling" || jarPhase === "lifting")) {
@@ -1197,12 +1040,19 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
         const dx = spider.position.x - controls.position.x;
         const dz = spider.position.z - controls.position.z;
         const dist = Math.hypot(dx, dz);
-        if (dist > 4) return { gesture: "rest", hint: "" };
+        // Only when a tap can really do it: the spider in view, and near
+        // enough to land one on something this size.
+        if (!spOnScreen || dist > (jarMode ? 4 : 2.2)) return { gesture: "rest", hint: "" };
         // During a dart / close pass, prefer a calming ground-oriented hint
         // over a raw tooltip so the UX doesn't read as a game prompt mid-spike.
         if (pounceState !== "idle" || (skitterState === "skittering" && dist < 1.6)) {
           return { gesture: "rest", hint: window.t("sc.s.hintFast", "it's fast — you can step back, or jar it") };
         }
+        // …and when the glass is the thing to do: this rung's star or dare, or
+        // the free time after both. During a hold it was a nudge to leave it.
+        const glassTime = spCoach.goalOpen("glassLift")
+          || (window.__rungHoldComplete && !spZoomHeld && (!spCoach.dareOpen || spDare.verb === "jar"));
+        if (!jarMode && !glassTime) return { gesture: "rest", hint: "" };
         return {
           gesture: "rest",
           hint: IS_COARSE_POINTER
@@ -1268,46 +1118,46 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
         }
       }
 
-      // ---- Fear-grade the room (bulb dims/cools, fill drains, bg darkens) ----
+      // ---- Fear-grade the room: a breath cooler and dimmer, never dark ----
       const fear01 = (window.PhobiaFear && window.PhobiaFear.get) ? clamp01(window.PhobiaFear.get() / 100) : 0;
       {
         const target = fear01 * (window.__rungHoldComplete ? 0.35 : 1);
         _fearGrade += (target - _fearGrade) * Math.min(1, d * 2.5);
         const g = _fearGrade;
-        bulbLight.intensity = lightBase.bulbI * (1 - g * 0.45);
-        bulbLight.color.setHex(lightBase.bulbC).lerp(_coolKey, g * 0.6);
-        key.intensity = lightBase.keyI * (1 + g * 0.15);
-        key.color.setHex(lightBase.keyC).lerp(_coolKey, g * 0.7);
-        fill.intensity = lightBase.fillI * (1 - g * 0.55);
-        scene.background.setHex(mood.bg).lerp(_coolBg, g * 0.6);
         // Bulb flicker + sway (motivated, grows with dread)
-        const flick = 1 - (0.03 + g * 0.10) * (0.5 + 0.5 * Math.sin(t * 37.0) * Math.sin(t * 13.3));
-        bulbLight.intensity *= Math.max(0.55, flick);
-        if (bulb.material) bulb.material.emissiveIntensity = 2.4 * Math.max(0.5, flick);
-        bulb.position.set(bulbBase.x + Math.sin(t * 0.7) * 0.05, bulbBase.y, bulbBase.z + Math.cos(t * 0.55) * 0.04);
-        bulbLight.position.copy(bulb.position);
+        const flick = Math.max(0.75, 1 - (0.02 + g * 0.06) * (0.5 + 0.5 * Math.sin(t * 37.0) * Math.sin(t * 13.3)));
+        const k = (1 - g * 0.18) * flick;
+        cellar.spot.color.copy(lightBase.bulbC).lerp(_coolKey, g * 0.22);
+        cellar.point.color.copy(cellar.spot.color);
+        cellar.spot.intensity = lightBase.spotI * k;
+        cellar.point.intensity = lightBase.pointI * k;
+        cellar.hemi.intensity = lightBase.fillI * (1 - g * 0.12);
+        cellar.bulbMat.emissiveIntensity = 3.2 * flick;
+        cellar.lamp.rotation.set(Math.cos(t * 0.55) * 0.02, 0, Math.sin(t * 0.7) * 0.025);
+        if (!lampTuned) {
+          // The engine biases every soft shadow 4 cm along the normal at
+          // mount — more than this spider is tall, so it cast none.
+          lampTuned = true;
+          cellar.spot.shadow.normalBias = 0.004; cellar.spot.shadow.radius = 2.2;
+        }
       }
-      // Spider rim tracks behind the spider at leg height.
-      if (loose && controls) {
-        const cpos = controls.position;
-        const rdx = spider.position.x - cpos.x, rdz = spider.position.z - cpos.z;
-        const rdist = Math.hypot(rdx, rdz) || 1;
-        spiderRim.position.set(spider.position.x + (rdx / rdist) * 0.7, spider.position.y + 0.25, spider.position.z + (rdz / rdist) * 0.7);
-        const close = clamp01((4 - rdist) / 3);
-        spiderRim.intensity = 0.35 + close * 1.1 + _fearGrade * 0.6;
-      } else {
-        spiderRim.intensity = 0;
-      }
-      // Dust motes drift.
-      for (let i = 0; i < dustData.length; i++) {
-        const dd = dustData[i];
-        // The wobble was a per-FRAME 1 mm — twice the drift at 120 Hz.
-        dustPos[i * 3] += dd.vx * d + Math.sin(t + dd.phaseX) * 0.06 * d;
-        dustPos[i * 3 + 1] += dd.vy * d;
-        dustPos[i * 3 + 2] += dd.vz * d + Math.cos(t + dd.phaseY) * 0.06 * d;
-        if (dustPos[i * 3 + 1] < -0.95) spawnMote(i);
-      }
-      dustAttr.needsUpdate = true;
+      // The pool: a little extra light on the stone it's standing on, from
+      // above and just behind it, so the eye finds a 3 cm animal at six metres.
+      if (spider.position.y > -10 && controls) {
+        const rdx = spider.position.x - controls.position.x, rdz = spider.position.z - controls.position.z;
+        const rd = Math.hypot(rdx, rdz) || 1;
+        if (onWall) cellar.pool.position.set(spider.position.x - 0.35, spider.position.y + 0.45, PIER.z + 0.95);
+        else cellar.pool.position.set(spider.position.x + rdx / rd * 0.12, -0.1, spider.position.z + rdz / rd * 0.12);
+        const far = clamp01((rd - 1.5) / 3);
+        cellar.pool.intensity = (onWall ? 0.3 : 0.55) + 0.35 * far;
+        // Wider and softer the higher it is off the stone (mid-leap: gone).
+        const gap = Math.max(0, onWall ? spider.position.z - homeAnchor.z : spider.position.y - spiderCtrl.baseY);
+        if (onWall) cellar.blob.position.set(spider.position.x + 0.012, spider.position.y - 0.02, PIER.z + 0.003);
+        else cellar.blob.position.set(spider.position.x, -0.997, spider.position.z);
+        cellar.blob.scale.setScalar(spiderSpan * (1.15 + 0.25 * far) * spider.scale.x + gap * 0.6 + 0.001);
+        cellar.blob.material.opacity = spider.userData.ready ? (0.5 + 0.35 * far) * Math.max(0, 1 - gap / 0.35) : 0;
+      } else { cellar.pool.intensity = 0; cellar.blob.material.opacity = 0; }
+      cellar.tick(t, d);
 
       // ---- Glass jar physics ----
       if (jar && jarPhase === "falling") {
@@ -1357,7 +1207,10 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
           jar.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
           const missed = jar.userData.staleMiss, auto = jar.userData.autoLift;
           jar = null; jarPhase = "idle";
-          if (release) { spider.position.set(0, -50, 0); spiderReleased = true; }   // released — gone for the rung
+          if (release) {   // released — gone for the rung
+            spider.position.set(0, -50, 0); spiderReleased = true;
+            if (spCoach.dareOpen) spCoach.dareDone?.();
+          }
           else {
             spider.scale.setScalar(1);
             if (spider.userData.parts && spider.userData.parts.play) spider.userData.parts.play("Idle", 0.2);
@@ -1540,6 +1393,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
           }
           spider.position.x = Math.max(ROOM.x0 + spWallGap, Math.min(ROOM.x1 - spWallGap, spider.position.x));
           spider.position.z = Math.max(ROOM.z0 + spWallGap, Math.min(2.5, spider.position.z));
+          keepClear(spider.position, spWallGap);
         } else if (loose && onWall) {
           // Heading spin about the wall normal (world +z). Spin 0 is the
           // head-up watching pose; while climbing, the head (−sin s, cos s in
@@ -1858,6 +1712,18 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
           const lookingClose = spZoomHeld && spOnScreen && !spiderReleased && jarPhase === "idle" && distP < spZone + 0.3;
           if (rung === 0 && lookingClose) { spLookT += d; if (spLookT > 3) spCoach.goalDone("lookClose"); }
           if (rung === 2 && lookingClose && spMovedT > 0) { spLookT += d; if (spLookT > 2) spCoach.goalDone("watchMove"); }
+          // The dare, once the hold is done (carrying it out is counted
+          // where the glass lifts).
+          // It's counted from when it has been asked, not from the hold: a
+          // player already standing that close would be done before reading it.
+          if (spCoach.dareOpen) spDareAge += d;
+          if (spCoach.dareOpen && spDareAge > 4 && !spiderReleased && spDare.id !== "carryOut") {
+            const on = spDare.id === "armsLength" ? spZoomHeld && spOnScreen && jarPhase === "idle" && distP < 0.95
+              : spDare.id === "oneStep" ? jarPhase === "idle" && distP < (B.guardDist ?? 0.4) + 0.35 + 0.08
+              : spZoomHeld && spOnScreen && spContained() && distP < spZone + 0.3;
+            if (on) spDareT += d;
+            if (spDareT > (spDare.id === "oneStep" ? 8 : 5)) spCoach.dareDone?.();
+          }
           spZoomLesson(distP);
           // After a jump: step back in. Measured from YOUR feet — toward where
           // the spider is now, from where you stood when it landed.
@@ -1887,21 +1753,6 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
           }
         }
 
-        // ---- After the hold: catch and release, if you want it ----
-        // The real-life skill at the end of this fear: a glass, a card, and
-        // the spider put outside. Offered once, never required, and only now
-        // — removing it before the hold would be the trial ending on an escape.
-        if (completionBeatDone && !spFreeInvited && !spiderReleased && jarPhase === "idle") {
-          spFreeInvited = true;
-          sceneTimers.push(setTimeout(() => {
-            if (spiderReleased) return;
-            try {
-              spCoach.teach("play", IS_COARSE_POINTER
-                ? window.t("dc.sp.tFreeM", "<b>Want to put it outside?</b> Tap 🫙 to lower the glass over it, then tap it again to carry it out — the way you'd do it at home. Continue whenever you like.")
-                : window.t("dc.sp.tFree", "<b>Want to put it outside?</b> Press 🫙 to lower the glass over it, then press it again to carry it out — the way you'd do it at home. Continue whenever you like."), 9000);
-            } catch {}
-          }, 3200));
-        }
         // ---- Diegetic completion beat ----
         if (window.__rungHoldComplete && !completionBeatDone) {
           if (spCoach.everSettled) spCoach.goalDone("settle");
@@ -1966,12 +1817,12 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
         // claws really are and put them on the surface. This used to measure
         // the Leg3 bones — a joint a tarsus-length above the claws — and add
         // 4.5 cm "so the gait's dips land at floor level": every claw sat
-        // 3.2–3.5 cm under the concrete, idle and walking alike (measured,
+        // 3.2–3.5 cm under the floor, idle and walking alike (measured,
         // rung 2).
         if (spiderCtrl._needsGround && spiderClaws && spiderClaws.length && !spiderCtrl.suspend) {
           spiderCtrl._needsGround = false;
           if (onWall) {
-            const face = B.wallZ ?? -2.6;
+            const face = PIER.z;
             const lo = spiderClawMin(spiderClaws, "z", spider);
             if (isFinite(lo)) { spider.position.z += face + 0.004 - lo; homeAnchor.z = spider.position.z; }
           } else {
@@ -2013,20 +1864,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
       try { if (window.__coach === spCoach) window.__coach = null; } catch {}
       try { window.__holdCelebrationGate = null; window.__rungHoldComplete = false; } catch {}
       try { liveAudio.forEach(h => h && h.stop && h.stop()); } catch {}
-      try {
-        shellPieces.forEach(m => {
-          scene.remove(m);
-          if (m.geometry) m.geometry.dispose();
-          if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach(x => {
-            if (!x) return;
-            // Also dispose the material's generated CanvasTextures — some set-dressing
-            // maps are uncached, so a fresh set leaks every mount, and the global
-            // disposeObject walk can't reach them once removed from the graph here.
-            for (const k in x) { const v = x[k]; if (v && v.isTexture) v.dispose(); }
-            x.dispose && x.dispose();
-          });
-        });
-      } catch {}
+      try { cellar.dispose(); } catch {}
       try { if (jar) { scene.remove(jar); jar.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); jar = null; } } catch {}
       try { const bar = document.querySelector('.scene-cmd-bar[data-scene="spiders"]'); if (bar) bar.dataset.wired = ""; } catch {}
     },
