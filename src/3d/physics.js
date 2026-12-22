@@ -313,7 +313,7 @@ const PhobiaGrab = (() => {
         liftT = 0;
         held.mesh.getWorldPosition(_start);
         PhobiaPhysics.setHeld(held, true);
-        try { window.PhobiaAudio?.ui?.("tick"); } catch {}
+        try { window.PhobiaAudio?.propImpact(held.material, 0.12, _start); } catch {}
       } else if (pickup.time > 1.25) {
         pickup = null;
       }

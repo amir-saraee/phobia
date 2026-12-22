@@ -6,7 +6,6 @@ import { IS_COARSE_POINTER, IS_LOW_POWER, sceneQuality, texAniso } from "../rend
 import { sceneContext } from "../scene-context.js";
 import { makePlankMaps, makePlasterMaps, makeRugMaps } from "../textures.js";
 import { _hexMix } from "../creature-kit.js";
-import { _coachSize } from "../dog-controller.js";
 import { makeCreatureCoach } from "../coach.js";
 import { active } from "../live.js";
 
@@ -788,13 +787,13 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     { sizeMul: 0.74, tau: 16, hFloor: 0.36 },
     { sizeMul: 0.86, tau: 18, hFloor: 0.38 },
   ][rung];
-  // The skill star is the hotbar's verbs, in the space: close the door and
+  // The skill star is the room's own actions: close the door and
   // go and touch the far wall; in the booth, a hand on two of its walls;
   // ride the lift; pull the closet light. (The scanner is lying still.)
   const eSkill = [
-    { id: "shutTouch",  icon: "✋", verb: "door",  need: 2, text: window.t("dc.e.gShutTouch", "Close the door, then touch the far wall") },
-    { id: "touchWalls", icon: "✋", verb: "door",  need: 2, text: window.t("dc.e.gTouchWalls", "Door closed, rest a hand on two of the walls") },
-    { id: "ride",  icon: "↕",  verb: "ride",  need: 2, text: window.t("dc.e.gRide", "Ride two floors with the doors shut") },
+    { id: "shutTouch",  icon: "✋", verb: "door", when: () => inside,  need: 2, text: window.t("dc.e.gShutTouch", "Close the door, then touch the far wall") },
+    { id: "touchWalls", icon: "✋", verb: "door", when: () => inside,  need: 2, text: window.t("dc.e.gTouchWalls", "Door closed, rest a hand on two of the walls") },
+    { id: "ride",  icon: "↕",  verb: "ride", when: () => inside && liftState !== "moving",  need: 2, text: window.t("dc.e.gRide", "Ride two floors with the doors shut") },
     { id: "dark",  icon: "💡", verb: "light", text: window.t("dc.e.gDark", "Pull the light off for 5 seconds") },
     { id: "scan",  icon: "🥁", text: window.t("dc.e.gScan", "Lie still through a whole scan") },
   ][rung];
@@ -856,8 +855,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     if (was === doorTarget) return;
     const dp = doorWorld();
     try {
-      if (LIFT) A() && A().machineHum && A().machineHum(1.5, 110, 0.035, { x: dp.x, y: 0, z: dp.z });
-      else A() && A().doorCreak && A().doorCreak({ x: dp.x, y: 0, z: dp.z });
+      A()?.doorMove?.(LIFT ? "lift" : rung === 1 ? "booth" : "door", open, { x: dp.x, y: 0, z: dp.z });
     } catch {}
     if (byPlayer) reachT = 0.7;
     if (open && byPlayer && coach.engaged) { coach.note("door"); coach.safety("door"); }
@@ -870,13 +868,13 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     if (liftState === "moving" || n === floor) return;
     liftTarget = n;
     if (cop) { const b = cop.userData.floorBtns[n]; if (b) b.material.emissiveIntensity = 0.9; }
-    try { A() && A().indicatorClick && A().indicatorClick(); } catch {}
+    try { A()?.object?.("lift_button"); } catch {}
     if (doorAmt > 0.001 || doorTarget > 0) { setDoor(false, false); liftState = "closing"; } else startRide();
   }
   function startRide() {
     liftState = "moving"; moveT = 0; backT = 0; moveDur = 2.4 + 2.6 * Math.abs(liftTarget - floor);
     rideStartInside = inside;
-    try { A() && A().machineHum && A().machineHum(moveDur, 55, 0.07); } catch {}
+    try { A()?.machine?.("lift_ride", moveDur, 0.32); } catch {}
     coach.pulse(0.22, "noise", lastDist);
     if (!humSaid) setTimeout(() => { if (!disposed && sig("hum")) humSaid = true; }, 1500);
   }
@@ -886,13 +884,13 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     if (!MRI) return;
     if (inward && mriState === "out") {
       mriState = "sliding"; slideTarget = 1;
-      try { A() && A().machineHum && A().machineHum(SLIDE / 0.2 + 0.4, 70, 0.05); } catch {}
+      try { A()?.machine?.("mri_table", SLIDE / 0.2 + 0.4, 0.3); } catch {}
     } else if (!inward && mriState !== "out") {
       if (coach.engaged) { coach.note("out"); coach.note("door"); coach.safety("out"); }
       stopScan(false);
       mriState = "out"; slideTarget = 0;
       coach.teach("techOut" + Date.now(), window.t("dc.e.tTechOut", "Technician: “I'm here — sliding you out now.”"), 4000, true);
-      try { A() && A().machineHum && A().machineHum(SLIDE / 0.3 + 0.3, 70, 0.05); } catch {}
+      try { A()?.machine?.("mri_table", SLIDE / 0.3 + 0.3, 0.3); } catch {}
     }
   }
   function startScan() {
@@ -917,7 +915,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     if (MRI || LIFT) return;
     lightOn = !lightOn;
     coach.setFoot(footText());
-    try { A() && A().indicatorClick && A().indicatorClick(); } catch {}
+    try { A()?.object?.(rung === 3 ? "cord_switch" : "switch"); } catch {}
     if (rung === 3 && cordBead) cordBead.userData.pull = 1;
   }
   function act(a) {
@@ -1073,7 +1071,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
         ? window.tf("hint.e.floorT", "tap {btn} below — or a floor on the panel", { btn: window.t("cmd.e.ride", "Ride two floors") })
         : window.t("hint.e.floor", "press a floor on the panel · E rides two floors") };
       if (dDoor < 1.4 && !LIFT) return { gesture: "rest", hint: IS_COARSE_POINTER
-        ? (doorTarget > 0.5 ? window.t("hint.e.closeT", "tap the door, or the 🚪 button, to close it") : window.t("hint.e.openT", "tap the door, or the 🚪 button, to open it · you can leave any time"))
+        ? (doorTarget > 0.5 ? window.t("hint.e.closeT", "tap the door to close it") : window.t("hint.e.openT", "tap the door to open it · you can leave any time"))
         : (doorTarget > 0.5 ? window.t("hint.e.close", "click the door to close it · E") : window.t("hint.e.open", "click the door to open it · E · you can leave any time")) };
       return { gesture: "rest" };
     },
@@ -1123,10 +1121,11 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
           // behind Mira's lessons (it reached the screen ~40 s late, after
           // the scans it was warning about). Body reads hold off while it's
           // up (see the body signals below).
-          if (!techSaid) { techSaid = true; techAt = clock; coach.teach("tech1", window.t("dc.e.tTech", "Technician, in your headphones: “All good. The scans are loud — knocking, a few seconds each. Squeeze the ball any time and I'll hear you.”"), 9000, true); }
+          if (!techSaid) { techSaid = true; techAt = clock; coach.teach("tech1", window.t("dc.e.tTech", "Technician, in your headphones: “All good. The scans are loud. Squeeze the ball any time.”"), 7000, true); }
         }
         inside = slideK > 0.72; shut = inside;
         lastDist = 0.2 + (1 - e3) * 2.8;
+        if (window.TrialHud) window.TrialHud.want("spot", mriState === "out" ? "slide" : null);
         // scans
         // After the hold, scans go on only for the star that wants one, or for the dare (which doesn't keep you waiting).
         if (coach.dareOpen && !dareT) { dareT = 1; nextScanAt = Math.min(nextScanAt, clock + 3); }
@@ -1142,7 +1141,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
         if (mriState === "in" && !scanOn && clock > nextEventAt && clock < nextScanAt - 2) {
           nextEventAt = clock + 10 + Math.random() * 6;
           if (!ventSaid && clock > 12) { if (sig("vent")) ventSaid = true; }
-          else { try { A() && A().machineHum && A().machineHum(4, 48, 0.05); } catch {} coach.pulse(0.1, "noise", lastDist); if (!humSaid) setTimeout(() => { if (!disposed && sig("hum")) humSaid = true; }, 1200); }
+          else { coach.pulse(0.1, "noise", lastDist); if (!humSaid) setTimeout(() => { if (!disposed && sig("hum")) humSaid = true; }, 1200); }
         }
       } else {
         inside = px > I.x0 && px < I.x1 && pz > I.z0 && pz < -0.12;
@@ -1214,6 +1213,10 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
         // rung goals
         // (Rungs 1–2's stars land in touchWallNow; the lit button follows
         // the step you're on — the door until it's shut, then a wall.)
+        // What the place you're standing in offers: the way in, or on.
+        if (window.TrialHud) window.TrialHud.want("spot", LIFT
+          ? (inside ? (liftState === "open" ? "ride" : null) : (doorTarget < 0.5 && liftState !== "moving" && Math.hypot(px - L.door.x0 - L.door.w / 2, pz) < 2 ? "open" : null))
+          : (inside && doorTarget > 0.5 ? "door" : null));
         if (rung <= 1) coach.setVerb(rung === 0 ? "shutTouch" : "touchWalls", inside && shut ? "touch" : "door");
         if (rung === 3 && inside && shut && !lightOn) { darkT += d; if (darkT > 5) coach.goalDone("dark"); } else if (rung === 3) darkT = 0;
         if (rung <= 1 && coach.dareOpen) {
@@ -1227,19 +1230,15 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
         if (inside && shut && clock > nextEventAt && (!window.__rungHoldComplete || coach.goalOpen("read")) && (!LIFT || liftState !== "moving")) {
           nextEventAt = clock + 11 + Math.random() * 7;
           const kind = (rung === 0 || rung === 1 || LIFT) && !ventSaid && Math.random() < 0.6 ? "vent" : "hum";
-          if (kind === "vent") { try { A() && A().machineHum && A().machineHum(3.5, 38, 0.03); } catch {} coach.pulse(0.08, "noise", lastDist); if (sig("vent")) ventSaid = true; }
-          else { try { A() && A().machineHum && A().machineHum(5, rung === 3 ? 52 : 100, rung === 3 ? 0.06 : 0.03); } catch {} coach.pulse(0.12, "noise", lastDist); if (!humSaid) setTimeout(() => { if (!disposed && sig("hum")) humSaid = true; }, 1800); }
+          if (kind === "vent") { try { A()?.object?.("vent_swell", { x: 0, y: 1.2, z: -0.8 }); } catch {} coach.pulse(0.08, "noise", lastDist); if (sig("vent")) ventSaid = true; }
+          else { try { if (rung === 3) A()?.object?.("pipes", { x: 0.6, y: 0.4, z: -0.8 }); else if (LIFT) A()?.object?.("cabin_creak"); else A()?.machine?.("light_hum", 5, 0.16); } catch {} coach.pulse(0.12, "noise", lastDist); if (!humSaid) setTimeout(() => { if (!disposed && sig("hum")) humSaid = true; }, 1800); }
         }
       }
       // ---- The coach ----
-      // (Renderer size, not clientWidth — no forced reflow per frame.)
-      if (active && active.renderer) active.renderer.getSize(_coachSize); else _coachSize.set(0, 0);
-      const sw = _coachSize.x;
       coach.update(d, {
         dist: lastDist, gaze: 1, dogToward: 0,
         px: null, pz: null, dogX: null, dogZ: null,
         onScreen: true, dogGazing: false, trust: null,
-        anchorX: sw / 2, anchorY: 0, stageW: sw, stageH: 0,
       });
       const eng = coach.engaged;
       if (eng && !wasEngaged) sigGap = Math.max(sigGap, 4);

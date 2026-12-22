@@ -407,10 +407,10 @@ class Hands {
     const fearK = (window.PhobiaFear ? window.PhobiaFear.get() : 0) / 100;
     const breathRate = 1.2 + fearK * 1.6;
     const breathAmp = 0.005 + fearK * 0.004;
-    // Soft cloth whoosh as a reach engages — touch you can HEAR beginning.
+    // A sleeve moving as a reach engages — touch you can HEAR beginning.
     if (this._reach && this._reachStrength > 0.45 && !this._reachSounded) {
       this._reachSounded = true;
-      try { window.PhobiaAudio && window.PhobiaAudio.ui && window.PhobiaAudio.ui("whoosh", 0.4); } catch {}
+      try { window.PhobiaAudio?.object?.("coat", null, 0.35); } catch {}
     } else if (!this._reach && this._reachStrength < 0.1) {
       this._reachSounded = false;
     }

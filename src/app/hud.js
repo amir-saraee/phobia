@@ -1,0 +1,381 @@
+// TrialHud: what is on screen inside a trial, and when.
+// Classic script: index.html runs src/app/*.js in order, and they share one
+// global scope — a top-level name here is visible to every later file.
+//
+// The rule, the same in every realm and every trial:
+//   1. The corners never change: Step out and Calm on one side, your lantern
+//      on the other. Nothing else is there when you walk in.
+//   2. Everything else comes up in one place — the bottom of the screen — one
+//      thing at a time, when it is useful, and leaves when it's done.
+//   3. Anything you want sooner is in the lantern: what this trial asks,
+//      everything you can do here, and the view and sound settings.
+//
+// Who decides what: the coach (src/3d/coach.js) knows which star is open and
+// whether it can be done yet, and says so with want(); the message lane
+// (PhobiaFX.lane, engine.js) keeps lines from talking over each other; this
+// file owns the elements and lets only one of them up.
+
+"use strict";
+
+const TrialHud = (() => {
+  const svg = (d, extra = "") => `<svg class="hi" viewBox="0 0 24 24" aria-hidden="true"${extra}>${d}</svg>`;
+  const ICON = {
+    out: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+    calm: svg('<path d="M3 9.5h10.5a2.75 2.75 0 1 0-2.6-3.6M3 14h14.2a2.9 2.9 0 1 1-2.7 3.9M3 18.5h6"/>'),
+    lamp: svg('<path d="M9.5 5.5a2.5 2.5 0 0 1 5 0M7.5 8h9M8.5 8l-1 9.5h9l-1-9.5M7 19.5h10"/><path class="hi-flame" d="M12 10.6c1.5 1.5 1.9 2.5 1.9 3.4a1.9 1.9 0 0 1-3.8 0c0-.9.4-1.9 1.9-3.4z"/>'),
+    close: svg('<path d="M7 7l10 10M17 7L7 17"/>'),
+    view: svg('<circle cx="12" cy="7.5" r="3"/><path d="M5.5 20a6.5 6.5 0 0 1 13 0"/>'),
+    mouse: svg('<rect x="7" y="3.5" width="10" height="17" rx="5"/><path d="M12 7v3.5"/>'),
+    sound: svg('<path d="M4 10v4h3.5l4.5 4V6L7.5 10zM15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.5 7.5 0 0 1 0 10.4"/>'),
+    mute: svg('<path d="M4 10v4h3.5l4.5 4V6L7.5 10zM16 9.5l5 5M21 9.5l-5 5"/>'),
+    phone: svg('<rect x="8" y="3.5" width="8" height="17" rx="2"/><path d="M4.5 8.5a7 7 0 0 0 0 7M19.5 8.5a7 7 0 0 1 0 7"/>'),
+  };
+  // The actions' own glyphs, one line weight, so a button reads the same in
+  // every realm.
+  const ACT = {
+    paw: '<ellipse cx="7" cy="10" rx="1.7" ry="2.3"/><ellipse cx="17" cy="10" rx="1.7" ry="2.3"/><ellipse cx="10.2" cy="6" rx="1.6" ry="2.3"/><ellipse cx="13.8" cy="6" rx="1.6" ry="2.3"/><path d="M12 11.5c2.4 0 4.6 2.6 4.6 4.8 0 1.6-1.2 2.3-2.4 2.3-.9 0-1.4-.4-2.2-.4s-1.3.4-2.2.4c-1.2 0-2.4-.7-2.4-2.3 0-2.2 2.2-4.8 4.6-4.8z"/>',
+    ball: '<circle cx="12" cy="12" r="7.5"/><path d="M6 7.5c3 2 3 7 0 9M18 7.5c-3 2-3 7 0 9"/>',
+    bone: '<path d="M8.2 13.8l5.6-5.6a2.1 2.1 0 1 1 3.7-1.7 2.1 2.1 0 1 1-1.7 3.7l-5.6 5.6a2.1 2.1 0 1 1-3.7 1.7 2.1 2.1 0 1 1 1.7-3.7z"/>',
+    call: '<path d="M4 10v4h3l5 4V6L7 10zM15.5 9.5a3.6 3.6 0 0 1 0 5M18.2 7a7.2 7.2 0 0 1 0 10"/>',
+    edge: '<path d="M4 8h9v12M17 6v8m0 0l-3-3m3 3l3-3"/>',
+    down: '<path d="M4 9.5s3-4.5 8-4.5 8 4.5 8 4.5-3 4.5-8 4.5-8-4.5-8-4.5z"/><circle cx="12" cy="9.5" r="1.8"/><path d="M12 16.5V21m0 0l-2-2m2 2l2-2"/>',
+    lean: '<path d="M5 20V10M5 12h14M19 20v-8"/><circle cx="14.5" cy="4.5" r="2"/><path d="M12.5 7.5L8.5 12"/>',
+    coin: '<circle cx="12" cy="7.5" r="4.5"/><path d="M12 15v6m0 0l-2.2-2.2M12 21l2.2-2.2M12 5.8v3.4"/>',
+    up: '<path d="M12 19V5m0 0L6.5 10.5M12 5l5.5 5.5"/>',
+    back: '<path d="M12 5v14m0 0l5.5-5.5M12 19l-5.5-5.5"/>',
+    look: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>',
+    jar: '<path d="M6 19V9a6 6 0 0 1 12 0v10M4 19h16"/>',
+    still: '<circle cx="12" cy="5.5" r="2.2"/><path d="M12 9.5c-2 0-3 1.5-3.3 3.5L6 16.5M12 9.5c2 0 3 1.5 3.3 3.5l2.7 3.5M5 19.5h14c0-2-3-3-7-3s-7 1-7 3z"/>',
+    hand: '<path d="M8 12V6.2a1.4 1.4 0 0 1 2.8 0V11 4.7a1.4 1.4 0 0 1 2.8 0V11 6a1.4 1.4 0 0 1 2.8 0v8c0 4-2 6.5-5.2 6.5-2.7 0-4-1.2-5.3-3.5l-1.9-3.4c-.8-1.4 1-2.5 2-1.3z"/>',
+    leaf: '<path d="M5 19C4 11 9 5 19 5c0 10-6 15-12 13M5 19c2-4 5-7 9-9"/>',
+    torch: '<path d="M8 4h8v4l-2 3v9h-4v-9L8 8zM8 7.5h8M12 13.5v2"/>',
+    match: '<path d="M12 21V11"/><path d="M12 3c2.2 2.2 2.8 3.6 2.8 5a2.8 2.8 0 0 1-5.6 0c0-1.4.6-2.8 2.8-5z"/>',
+    door: '<path d="M6 20.5V4h12v16.5M4 20.5h16"/><circle cx="14.7" cy="12.5" r=".9"/>',
+    bulb: '<path d="M9 17.5h6M10 20.5h4M8.5 14.5a5.5 5.5 0 1 1 7 0c-.5.4-.7 1-.7 1.5H9.2c0-.5-.2-1.1-.7-1.5z"/>',
+    lift: '<rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M9.5 11V7.5m0 0L8 9m1.5-1.5L11 9M14.5 13v3.5m0 0L13 15m1.5 1.5L16 15"/>',
+    doors: '<path d="M12 4v16M5 4h14v16H5zM9.5 12H7m0 0l1.2-1.2M7 12l1.2 1.2M14.5 12H17m0 0l-1.2-1.2M17 12l-1.2 1.2"/>',
+    slide: '<path d="M4 17h10M4 13.5h6"/><circle cx="16" cy="12" r="5.5"/><path d="M16 9.5v5"/>',
+    eye: '<path d="M2.8 12S6.2 6.2 12 6.2 21.2 12 21.2 12 17.8 17.8 12 17.8 2.8 12 2.8 12z"/><circle cx="12" cy="12" r="2.7"/>',
+    // the menu's
+    home: '<path d="M4 11.5L12 5l8 6.5M6.5 10v9h11v-9M10 19v-5h4v5"/>',
+    path: '<path d="M7 20c5-1 9-2.5 9-5s-8-2.5-8-5.5S12 5 16.5 4.5"/><circle cx="18.5" cy="4.5" r="1.7"/><circle cx="5" cy="20" r="1.2"/>',
+    book: '<path d="M12 6.5C10 5 7.5 4.5 4 4.5v13c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2v-13c-3.5 0-6 .5-8 2zM12 6.5v13"/>',
+    chart: '<path d="M4 19.5h16M6.5 16V11M12 16V6M17.5 16V9"/>',
+    spark: '<path d="M12 4l1.9 5.6L19.5 12l-5.6 2.4L12 20l-1.9-5.6L4.5 12l5.6-2.4z"/>',
+    people: '<circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M15.5 5.5a3 3 0 0 1 0 5.2M17 14.2a5.5 5.5 0 0 1 3.5 4.8"/>',
+    globe: '<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c5 5 5 11 0 16M12 4c-5 5-5 11 0 16"/>',
+    gear: '<path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9"/><circle cx="15" cy="7.5" r="2"/><circle cx="9" cy="16.5" r="2"/>',
+    drop: '<path d="M12 4c4 4.8 5.5 7.3 5.5 9.8a5.5 5.5 0 0 1-11 0C6.5 11.3 8 8.8 12 4z"/>',
+  };
+  // How long a tool picked from the lantern stays by your hand; how long the
+  // star's own button is left alone before a question may take its place (you
+  // may be reaching for it); the beat between one tool leaving and the next.
+  const PIN_MS = 14000, VERB_FRESH_MS = 6000, SWAP_MS = 220, LIVE_MS = 340, HELD_MS = 14000;
+  const reduced = () => document.documentElement.classList.contains("reduce-motion")
+    || !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+  let S = null;   // the mounted trial
+
+  // ---------------- markup (viewExposure) ----------------
+  function html(phobiaKey, levelIdx, bar) {
+    const at = `data-phobia="${phobiaKey}" data-level="${levelIdx}"`;
+    return `
+      <div class="hud" id="hud">
+        <div class="hud-corner">
+          <button type="button" class="hud-btn hud-exit holding" id="continueBtn" data-action="to-rate" ${at}>${ICON.out}<span class="hud-lbl">${t("hold.stepOut2", "Step out")}</span></button>
+          <button type="button" class="hud-btn hud-calm" id="calmBtn" data-action="do-breathe" ${at} aria-keyshortcuts="Escape">${ICON.calm}<span class="hud-lbl">${t("hud.calm", "Calm")}</span></button>
+        </div>
+        <button type="button" class="hud-btn hud-lantern" id="hudMore" aria-expanded="false" aria-controls="hudSheet" aria-keyshortcuts="H" aria-label="${t("hud.more", "Your lantern: stars, things you can do, settings")}">
+          <svg class="hud-ring" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21"/><circle class="hr-on" cx="24" cy="24" r="21" pathLength="1"/></svg>
+          ${ICON.lamp}<span class="hud-pips" aria-hidden="true"></span>
+        </button>
+        <section class="hud-sheet" id="hudSheet" hidden aria-label="${t("hud.sheet", "This trial")}">
+          <header class="hs-head"><h3>${t("hud.sheet", "This trial")}</h3><button type="button" class="hs-x" aria-label="${t("hud.close", "Close")}">${ICON.close}</button></header>
+          <div class="hs-coach"></div>
+          <div class="hs-hold"><div class="hold-bar"><div id="holdBarFill"></div></div><span class="hold-label" id="holdLabel"></span><span class="timer" id="timer">00:00</span></div>
+          ${bar ? `<div class="hs-do"><h4>${t("hud.do", "Things you can do")}</h4><div class="hs-acts"></div></div>` : ""}
+          <div class="hs-exp"></div>
+          <div class="hud-set" role="group" aria-label="${t("hud.set", "View and sound")}"></div>
+        </section>
+        <div class="hud-act">${bar}</div>
+        <div class="hud-held" role="status"></div>
+      </div>`;
+  }
+
+  // ---------------- lifecycle ----------------
+  function mount(stage) {
+    unmount();
+    const wrap = stage && stage.closest(".stage-wrap"), hud = wrap && wrap.querySelector(".hud");
+    if (!hud) return null;
+    const $ = (q) => hud.querySelector(q);
+    S = {
+      stage, wrap, hud, lantern: $("#hudMore"), sheetEl: $("#hudSheet"), act: $(".hud-act"), heldEl: $(".hud-held"),
+      bar: $(".scene-cmd-bar"), acts: $(".hs-acts"), exit: $("#continueBtn"), pips: $(".hud-pips"),
+      want: { verb: null, read: null, spot: null, pin: null, pinUntil: 0, gold: false },
+      up: null, upKind: null, upAt: 0, swapT: 0, liveT: 0, heldT: 0, key: null,
+      sheet: false, calm: false, asking: false, held: false, stars: "", p: -1, timer: 0,
+    };
+    const s = S;
+    s.lantern.addEventListener("click", (e) => { e.stopPropagation(); sheet(!s.sheet); });
+    $(".hs-x").addEventListener("click", () => sheet(false));
+    // Picking something to do puts the panel away and leaves that button by
+    // your hand. Capture + a beat: the realms' own handlers stop the event,
+    // and they must run on the button where it was pressed.
+    if (s.acts) s.acts.addEventListener("click", (e) => {
+      const b = e.target.closest(".cmd-btn");
+      if (!b || b.disabled) return;
+      setTimeout(() => { if (S === s) { s.want.pin = b.dataset.cmd; s.want.pinUntil = performance.now() + PIN_MS; sheet(false); } }, 0);
+    }, true);
+    s.act.addEventListener("pointerdown", () => { if (s.upKind === "pin") s.want.pinUntil = performance.now() + PIN_MS; }, true);
+    // Back to the room: a press on the scene closes the panel.
+    s.onScene = (e) => { if (s.sheet && e.target && e.target.tagName === "CANVAS") sheet(false); };
+    stage.addEventListener("pointerdown", s.onScene, true);
+    s.onKey = onKey; s.onKeyUp = onKeyUp;
+    window.addEventListener("keydown", s.onKey);
+    window.addEventListener("keyup", s.onKeyUp);
+    window.addEventListener("blur", s.onKeyUp);
+    // The view's own reference to the exit is one element for the whole trial.
+    s.timer = setInterval(() => { if (!stage.isConnected) { if (S === s) unmount(); else clearInterval(s.timer); return; } pick(); }, 250);
+    addSetting(soundButton());
+    return api;
+  }
+  function unmount() {
+    const s = S; if (!s) return;
+    S = null;
+    clearInterval(s.timer); clearTimeout(s.swapT); clearTimeout(s.liveT); clearTimeout(s.heldT);
+    window.removeEventListener("keydown", s.onKey);
+    window.removeEventListener("keyup", s.onKeyUp);
+    window.removeEventListener("blur", s.onKeyUp);
+  }
+  const flag = (name, on) => { if (S) S.wrap.classList.toggle(name, !!on); };
+  const btn = (cmd) => (cmd && S && S.bar ? S.bar.querySelector(`.cmd-btn[data-cmd="${cmd}"]`) : null);
+
+  // ---------------- the one tool ----------------
+  // want("verb", "treat", { gold })  the open star's button, once it can be used
+  // want("read", button)             a question about this moment is waiting
+  // want("spot", "door")             what the place you're standing in offers
+  function want(kind, v, opts) {
+    if (!S) return;
+    const gold = kind === "verb" ? !!(opts && opts.gold) : S.want.gold;
+    if (S.want[kind] === (v || null) && S.want.gold === gold) return;
+    S.want.gold = gold;
+    S.want[kind] = v || null;
+    pick();
+  }
+  function pick() {
+    const s = S; if (!s) return;
+    const w = s.want, now = performance.now();
+    if (w.pin && now > w.pinUntil) w.pin = null;
+    let el = null, kind = null;
+    if (!(s.asking || s.calm || s.sheet || s.held)) {
+      if (w.read && !(s.upKind === "verb" && now - s.upAt < VERB_FRESH_MS)) { el = w.read; kind = "read"; }
+      else if (w.pin && btn(w.pin)) { el = btn(w.pin); kind = w.pin === w.verb ? "verb" : "pin"; }
+      else if (btn(w.verb)) { el = btn(w.verb); kind = "verb"; }
+      else if (btn(w.spot)) { el = btn(w.spot); kind = "spot"; }
+    }
+    if (el && el.disabled) el = null;
+    if (el) el.classList.toggle("gold", kind === "verb" && w.gold);
+    if (el === s.up) { if (el) s.upKind = kind; return; }
+    // One leaves, a beat passes, the next comes: a button never appears under
+    // a finger already on its way down to the last one.
+    const old = s.up;
+    s.up = el; s.upKind = kind; s.upAt = now;
+    clearTimeout(s.swapT); clearTimeout(s.liveT);
+    if (old) { old.classList.remove("live"); old.classList.add("out"); }
+    flag("hud-tool", !!el);
+    s.swapT = setTimeout(() => {
+      s.act.querySelectorAll(".up, .out").forEach((b) => b.classList.remove("up", "live", "out"));
+      if (S !== s || !el || s.up !== el) return;
+      el.classList.add("up");
+      s.liveT = setTimeout(() => { if (s.up === el) el.classList.add("live"); }, LIVE_MS);
+    }, old && !reduced() ? SWAP_MS : 0);
+  }
+  // The star landed: its button shows a tick as it goes.
+  function tick(cmd) {
+    const b = btn(cmd); if (!b) return;
+    b.classList.add("ticked");
+    setTimeout(() => b.classList.remove("ticked"), 1200);
+  }
+
+  // ---------------- the lantern ----------------
+  function progress(k, paused) {
+    const s = S; if (!s) return;
+    const v = Math.round(Math.max(0, Math.min(1, k || 0)) * 100) / 100;
+    if (v !== s.p) { s.p = v; s.lantern.style.setProperty("--p", v); }
+    s.lantern.classList.toggle("paused", !!paused);
+    s.lantern.classList.toggle("lit", v >= 1);
+  }
+  function stars(done, gold) {
+    const s = S; if (!s) return;
+    const sig = done.map((d) => (d ? 1 : 0)).join("") + (gold ? "g" : "");
+    if (sig === s.stars) return;
+    s.stars = sig;
+    s.pips.innerHTML = done.map((d) => `<i class="${d ? "on" : ""}"></i>`).join("");
+    s.pips.classList.toggle("gold", !!gold);
+  }
+  function ping() {
+    const s = S; if (!s) return;
+    s.lantern.classList.remove("ping"); void s.lantern.offsetWidth; s.lantern.classList.add("ping");
+  }
+  function sheet(on) {
+    const s = S; if (!s || s.sheet === !!on || (on && s.calm)) return;
+    if (on && s.held) closeHeld();
+    const inside = s.sheetEl.contains(document.activeElement);
+    s.sheet = !!on;
+    s.sheetEl.hidden = !on;
+    s.lantern.setAttribute("aria-expanded", on ? "true" : "false");
+    flag("hud-open", on);
+    clearTimeout(s.swapT);
+    s.act.querySelectorAll(".up, .out").forEach((b) => b.classList.remove("up", "live", "out"));
+    s.up = s.upKind = null;
+    // The same buttons, in the panel while it's open and back in their place after.
+    if (s.bar) (on ? s.acts : s.act).appendChild(s.bar);
+    if (on) {
+      s.wantTip = false;
+      try { localStorage.setItem("fobia.hudTip", "1"); } catch {}
+      if (s.keyOpen) { const f = s.sheetEl.querySelector(".cmd-btn:not(:disabled), .hs-x"); if (f) f.focus({ preventScroll: true }); }
+      window.dispatchEvent(new CustomEvent("hud-sheet"));
+    } else if (inside) { try { s.lantern.focus({ preventScroll: true }); } catch {} }
+    s.keyOpen = false;
+    pick();
+  }
+
+  // Settings live in the panel's last row, icon over word. `el` is a button
+  // the owner already wired (the engine's view and motion switches).
+  function addSetting(el) {
+    const row = S && S.hud.querySelector(".hud-set");
+    if (!row || !el) return false;
+    el.classList.add("hs-set");
+    row.appendChild(el);
+    return true;
+  }
+  const settingHTML = (icon, label) => `${ICON[icon] || ""}<span>${label}</span>`;
+  function soundButton() {
+    const b = document.createElement("button");
+    b.type = "button"; b.id = "quickAudio";
+    const paint = () => {
+      const off = !!(window.PhobiaAudio && window.PhobiaAudio.isMuted());
+      b.innerHTML = settingHTML(off ? "mute" : "sound", off ? t("hud.soundOff", "Sound off") : t("hud.soundOn", "Sound on"));
+      b.setAttribute("aria-pressed", off ? "false" : "true");
+    };
+    b.addEventListener("click", () => {
+      if (!window.PhobiaAudio) return;
+      window.PhobiaAudio.unlock();
+      window.PhobiaAudio.setMuted(!window.PhobiaAudio.isMuted());
+      paint();
+    });
+    paint();
+    return b;
+  }
+
+  // ---------------- calm ----------------
+  // One control for "this is too much": the room softens and the trial waits
+  // (PhobiaFX.calm, engine.js), a breath starts at once, and naming what's
+  // around you (5-4-3-2-1) is one tap further. Step out stays where it was.
+  function calm() {
+    const s = S; if (!s || s.calm || s.stage.classList.contains("pre-start")) return;
+    sheet(false); closeHeld();
+    s.calm = true; flag("hud-resting", true); pick();
+    try { window.PhobiaFX && window.PhobiaFX.calm && window.PhobiaFX.calm(true); } catch {}
+    openStageBreath(s.stage, {
+      senses: true,
+      closeLabel: t("hud.ok", "I'm okay — carry on"),
+      onClose: () => {
+        try { window.PhobiaFX && window.PhobiaFX.calm && window.PhobiaFX.calm(false); } catch {}
+        s.calm = false;
+        if (S === s) { flag("hud-resting", false); pick(); }
+      },
+    });
+  }
+  const endCalm = () => { const b = S && S.stage.querySelector(".stage-breath .sb-close"); if (b) b.click(); };
+
+  // ---------------- the question, the held card ----------------
+  function asking(on) { if (!S || S.asking === !!on) return; S.asking = !!on; flag("hud-asking", on); pick(); }
+  // held({ stars: [bool…], text, more, onClose }) — the hold is met. The one
+  // moment the trial speaks up: what you did, and the way on. Left alone it
+  // folds into the corner, where Step out has turned into Continue.
+  function held(o) {
+    const s = S; if (!s || s.held || s.calm) return false;
+    sheet(false);
+    s.held = true;
+    const n = o.stars ? o.stars.filter(Boolean).length : 0;
+    s.heldEl.innerHTML = `
+      ${o.stars ? `<div class="hh-stars" role="img" aria-label="${escapeHtml(tf("dc.starsAria", "{n} of {m} stars", { n, m: o.stars.length }))}">${o.stars.map((d) => `<i class="${d ? "on" : ""}">★</i>`).join("")}</div>` : ""}
+      <p class="hh-text">${o.text}</p>
+      <div class="hh-go"><button type="button" class="hh-next">${t("hold.ready", "Continue")}</button>
+      ${o.more ? `<button type="button" class="hh-stay"><small>${o.moreLabel || ""}</small>${o.more}</button>` : ""}</div>`;
+    s.onHeldClose = o.onClose || null;
+    s.heldEl.querySelector(".hh-next").addEventListener("click", () => { if (s.exit) s.exit.click(); });
+    const st = s.heldEl.querySelector(".hh-stay");
+    if (st) st.addEventListener("click", () => closeHeld(true));
+    s.heldEl.classList.add("show");
+    flag("hud-holding", true);
+    pick();
+    s.heldT = setTimeout(() => closeHeld(), HELD_MS);
+    return true;
+  }
+  function closeHeld(chosen) {
+    const s = S; if (!s || !s.held) return;
+    clearTimeout(s.heldT);
+    s.held = false;
+    s.heldEl.classList.remove("show");
+    flag("hud-holding", false);
+    const fn = s.onHeldClose; s.onHeldClose = null;
+    if (fn) { try { fn(!!chosen); } catch {} }
+    pick();
+  }
+  // Step out → Continue, in the same place.
+  function ready(label) {
+    const s = S; if (!s) return;
+    exitLabel(label);
+    s.exit.classList.remove("holding");
+    s.exit.classList.add("ready-pulse");
+  }
+  function exitLabel(label) {
+    const l = S && S.exit && S.exit.querySelector(".hud-lbl");
+    if (l && l.textContent !== label) l.textContent = label;
+  }
+
+  // ---------------- keys ----------------
+  // Esc calm · H lantern · Enter the tool that's up (press and hold works).
+  // J and 1–3 belong to the coach's question; each realm's letters still work.
+  function onKey(e) {
+    const s = S; if (!s || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target && e.target.closest && e.target.closest("input, textarea, select, [contenteditable='true']")) return;
+    if (document.querySelector(".story-ov, .goal-modal-overlay, .settings-drawer.open, .menu-drawer.open")) return;
+    if (e.key === "Escape" && !e.repeat) {
+      e.preventDefault();
+      if (s.sheet) sheet(false); else if (s.calm) endCalm(); else calm();
+      return;
+    }
+    if (e.code === "KeyH" && !e.repeat) { e.preventDefault(); s.keyOpen = !s.sheet; sheet(!s.sheet); return; }
+    if (e.key !== "Enter" || e.repeat || s.key) return;
+    if (document.activeElement && document.activeElement.closest && document.activeElement.closest("button, a, summary")) return;
+    if (s.held) { e.preventDefault(); s.heldEl.querySelector(".hh-next").click(); return; }
+    if (!s.up || !s.up.classList.contains("live")) return;
+    e.preventDefault();
+    s.key = s.up;
+    fire(s.key, "pointerdown");
+  }
+  function onKeyUp(e) {
+    const s = S; if (!s || !s.key || (e.type === "keyup" && e.key !== "Enter")) return;
+    const b = s.key; s.key = null;
+    fire(b, "pointerup");
+    if (e.type === "keyup") b.click();
+  }
+  function fire(el, type) {
+    try { el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 91, button: 0 })); } catch {}
+  }
+
+  const api = {
+    html, mount, unmount, want, tick, stars, progress, ping, sheet, addSetting, settingHTML, icon: (n) => (ACT[n] ? svg(ACT[n]) : ICON[n] || ""), calm, asking, held, closeHeld, ready, exitLabel,
+    get on() { return !!S; },
+    get el() { return S && S.hud; },
+    // Is one of the tools (or a panel) up right now?
+    get busy() { return !!(S && (S.up || S.sheet || S.asking || S.held || S.calm)); },
+    get open() { return !!(S && S.sheet); },
+    get resting() { return !!(S && S.calm); },
+  };
+  return api;
+})();
+window.TrialHud = TrialHud;

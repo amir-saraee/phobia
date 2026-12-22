@@ -65,7 +65,7 @@ function showConsent(rereading, onOk) {
         <li><span>🎮</span><span>${t("consent.game3", "A practice game about how fear works — not therapy, and no substitute for a professional.")}</span></li>
         <li><span>🔒</span><span>${t("consent.privacy3", "Everything stays on this device.")} <a href="${PRIVACY_URL}" target="_blank" rel="noopener">${t("legal.privacy", "Privacy policy")}</a></span></li>
         <li><span>🚪</span><span>${touch
-          ? t("consent.control3m", "Leave any scene, any time — 🛟 grounds you.")
+          ? t("consent.control3m", "Leave any scene, any time. “Calm” gives you a breath.")
           : t("consent.control3d", "Leave any scene, any time — Esc grounds you.")}</span></li>
       </ul>
       <p class="consent-crisis">☎️ ${t("consent.crisis2", "In crisis right now?")} <a href="https://findahelpline.com" target="_blank" rel="noopener">findahelpline.com</a>${isRtl() ? /* «|» — a «·» beside Persian digits reads as a zero (see faDigitsIn) */ " | اورژانس اجتماعی <b>۱۲۳</b> | صدای مشاور بهزیستی <b>۱۴۸۰</b>" : ""}</p>

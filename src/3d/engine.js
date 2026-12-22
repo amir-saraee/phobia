@@ -562,7 +562,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
       // ---- Pointer lock (scene opt-in) ----
       // Click captures the mouse for true FPS look; a small crosshair dot is
       // the aim reference. First Esc exits the lock (browser-level, the page
-      // never sees it); the transient hint teaches that a second Esc grounds.
+      // never sees it); a second one is Calm, as everywhere.
       if (result.controls.pointerLock && controls.enablePointerLock) {
         controls.enablePointerLock();
         if (controls.canLock && controls.canLock()) {
@@ -570,29 +570,29 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
           const plDot = document.createElement("div");
           plDot.className = "pl-dot";
           container.appendChild(plDot);
-          // Opt-in button: capture is a deliberate choice, not a click side
-          // effect. Default look is drag (cursor stays free).
+          // Opt-in (in the lantern panel's settings row): capture is a
+          // deliberate choice, not a click side effect. Default look is drag.
           const mlToggle = document.createElement("button");
+          mlToggle.type = "button";
           mlToggle.className = "ml-toggle";
-          mlToggle.textContent = window.t("stage.mouseLook", "🖱 Mouse look");
+          mlToggle.innerHTML = window.TrialHud.settingHTML("mouse", window.t("hud.mouseLook", "Mouse look"));
           mlToggle.title = window.t("stage.mouseLookTip", "Capture the mouse for smooth FPS look — press Esc to release");
           mlToggle.addEventListener("click", (e) => {
             e.stopPropagation();
+            window.TrialHud.sheet(false);
             if (controls.requestLockNow) controls.requestLockNow();
           });
-          container.appendChild(mlToggle);
-          // Persistent release banner — visible the entire time the cursor is
-          // captured, so the way out is never hidden.
+          window.TrialHud.addSetting(mlToggle);
+          // The way out is named the whole time the cursor is captured.
           const plRelease = document.createElement("div");
           plRelease.className = "pl-release";
-          plRelease.innerHTML = window.t("stage.mouseRelease", "Mouse captured · press <b>Esc</b> to free it");
+          plRelease.innerHTML = window.t("hud.mouseRelease", "<b>Esc</b> frees the mouse");
           container.appendChild(plRelease);
           if (active && active.overlays) active.overlays.push(plDot, mlToggle, plRelease);
           renderer.domElement.addEventListener("fp-pointerlock", (ev) => {
             const locked = ev.detail.locked;
             plDot.style.display = locked ? "block" : "none";
             plRelease.classList.toggle("visible", locked);
-            mlToggle.style.display = locked ? "none" : "inline-flex";
           });
         }
       }
@@ -687,19 +687,15 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
       const T = window.t, TF = window.tf;
       // The way out sits on its own line under the instruction — it used to
       // trail it after a "·", which in Persian reads as the digit zero.
-      const escNote = "<span class=\"hint-esc\">" + (IS_COARSE_POINTER
-        ? T("intro.esc.m", "Tap <b>🛟</b> any time to ground yourself.")
-        : T("intro.esc.d", "Press <b>Esc</b> any time to ground yourself.")) + "</span>";
       // Movement wording follows IS_COARSE_POINTER (where the on-screen joystick
       // actually appears), NOT IS_TOUCH — a touch-capable laptop has WASD, not a
       // joystick, so it should be told to use the keys.
-      // Intros are ONE calm line: how to move + "at your own pace". Extra
-      // controls (Shift-creep, etc.) live in "Show controls" so the hint never
-      // becomes a wall of text a frightened user has to parse.
+      // ONE calm line, the first thing on a clean screen: how to begin, at
+      // your own pace. It leaves with your first step.
       const move = IS_COARSE_POINTER ? T("intro.move.m", "<b>the joystick</b>") : T("intro.move.d", "<b>W or ↑</b>");
       const rung = typeof levelIdx === "number" ? levelIdx : 0;
       const sceneIntros = {
-        heights: TF("intro.heights", "Walk toward the railing with {move} when you're ready — at your own pace.", { move }) + escNote,
+        heights: TF("intro.heights", "Walk to the railing with {move}, whenever you're ready.", { move }),
         dogs: (() => {
           // Rung-aware: never claim "the dog is calm" on the barking climax.
           const lv = (typeof levelIdx === "number" && PHOBIAS.dogs && PHOBIAS.dogs.levels[levelIdx])
@@ -709,34 +705,31 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
             // (It used to say "step back any time" — the opposite of what this
             // rung teaches. Then it said "stay where you are" while the hold bar
             // asked for four metres closer: now both say walk up, then stay.)
-            return TF("intro.dogs.bark3", "A big, loud, excited dog — not an angry one. Walk closer with {move}, then stand still and let the noise run out of steam.", { move }) + escNote;
+            return TF("intro.dogs.bark3", "A big, loud, excited dog. Walk closer with {move}, then stand still and let the noise run out.", { move });
           }
           if (inten === "alert") {
-            return TF("intro.dogs.alert", "An alert dog is watching. Walk closer with {move} when you're ready — at your own pace.", { move }) + escNote;
+            return TF("intro.dogs.alert", "An alert dog is watching. Walk closer with {move}, whenever you're ready.", { move });
           }
-          return TF("intro.dogs", "Walk closer with {move} whenever you're ready.", { move }) + escNote;
+          return TF("intro.dogs", "Walk closer with {move}, whenever you're ready.", { move });
         })(),
-        spiders: TF("intro.spiders", "Walk forward with {move} when you're ready to face it — no rush.", { move }) + escNote,
-        snakes:  TF("intro.snakes", "Walk toward the snake with {move} at your own pace.", { move }) + escNote,
-        water:   TF("intro.water", "Wade in with {move} when you're ready — at your own pace.", { move }) + escNote,
-        dark:    TF("intro.dark", "Walk into the dark with {move} when you're ready — at your own pace.", { move }) + escNote,
+        spiders: TF("intro.spiders", "Walk closer with {move}, whenever you're ready.", { move }),
+        snakes:  TF("intro.snakes", "Walk closer with {move}, whenever you're ready.", { move }),
+        water:   TF("intro.water", "Wade in with {move} when you're ready — at your own pace.", { move }),
+        dark:    TF("intro.dark", "Walk into the dark with {move}, whenever you're ready.", { move }),
         // Touch copy names the on-screen button by its (translated) label so
         // the hint and the button always read the same.
         enclosed: (rung === 4
           ? (IS_COARSE_POINTER
-            ? TF("intro.e.mri.m", "You're lying on the scanner table. Tap <b>{btn}</b> when you're ready — at your own pace.", { btn: T("cmd.e.slideIn", "Slide in") })
-            : T("intro.e.mri.d", "You're lying on the scanner table. Press <b>E</b> when you're ready — at your own pace."))
+            ? TF("intro.e.mri.m", "You're on the scanner table. Tap <b>{btn}</b> whenever you're ready.", { btn: T("cmd.e.slideIn", "Slide in") })
+            : T("intro.e.mri.d", "You're on the scanner table. Press <b>E</b> whenever you're ready."))
           : rung === 2
             ? (IS_COARSE_POINTER
-              ? TF("intro.e.lift.m", "Step into the lift with {move}, then tap <b>{btn}</b> — at your own pace.", { move, btn: T("cmd.e.ride", "Ride two floors") })
-              : TF("intro.e.lift.d", "Step into the lift with {move}, then press <b>E</b> — at your own pace.", { move }))
+              ? TF("intro.e.lift.m", "Step into the lift with {move}, whenever you're ready.", { move, btn: T("cmd.e.ride", "Ride two floors") })
+              : TF("intro.e.lift.d", "Step into the lift with {move}, whenever you're ready.", { move }))
             : (IS_COARSE_POINTER
-              ? TF("intro.e.door.m", "Step inside with {move}, then close the door behind you (the 🚪 button) — at your own pace.", { move })
-              : TF("intro.e.door.d", "Step inside with {move}, then close the door behind you (<b>E</b>) — at your own pace.", { move }))) + escNote,
+              ? TF("intro.e.door.m", "Step inside with {move}, whenever you're ready.", { move })
+              : TF("intro.e.door.d", "Step inside with {move}, whenever you're ready.", { move }))),
       };
-      // Replays of a rung the user already completed get a one-line reminder
-      // instead of the full orientation — they know the room by now, and the
-      // frozen-user nudge/movement-gating below would read as nagging.
       const rungReplay = (() => { try { return getProgress(phobiaKey).highestCompleted >= levelIdx; } catch { return false; } })();
       const intro = sceneIntros[phobiaKey];
       hint.innerHTML = intro || (IS_COARSE_POINTER
@@ -746,25 +739,26 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
         : (walkable
             ? T("intro.any.dw", "Drag with the mouse to look (or <b>Q R</b> · <b>PgUp PgDn</b>) · <b>W A S D</b> or arrow keys to walk · click to interact")
             : T("intro.any.d", "Drag with the mouse to look · <b>W A S D</b> / arrows to lean · click to interact")));
-      if (walkable && !IS_COARSE_POINTER && controls.opts.runSpeed > 0) {
-        hint.innerHTML += " " + T("intro.run", "Hold <b>X</b> while moving forward to jog.");
-      }
-      // Approach-style hints get a longer reveal — 16 s — because the user
-      // is doing something deliberate (walking) and might not have started
-      // yet. Other scenes auto-hide after 11 s as before.
-      let hintDuration = sceneIntros[phobiaKey] ? 16000 : 11000;
-      if (rungReplay) {
-        hint.innerHTML = escNote;
-        hintDuration = 6000;
-      }
+      // A trial already completed once needs no walking lesson.
+      const hintDuration = sceneIntros[phobiaKey] ? 16000 : 11000;
+      if (rungReplay) hint.remove();
+      // It holds the message lane while it is up, so nothing else speaks.
+      const lane = () => window.PhobiaFX && window.PhobiaFX.lane;
+      let hintUp = false;
+      const showHint = (ms) => { const L = lane(); hintUp = !L || L.claim("intro", ms, () => { hintUp = false; hint.style.opacity = "0"; }); hint.style.opacity = hintUp ? "1" : "0"; };
+      const hideHint = () => { hint.style.opacity = "0"; hint.classList.remove("nudge"); if (hintUp) { hintUp = false; const L = lane(); if (L) L.release("intro"); } };
+      hint.style.opacity = "0";
       // The hint's clocks start when the player steps in: under the trial's
       // opening card (.pre-start, see exposure.js) a 16 s hint ran out unseen.
       const whenBegun = (fn) => {
         if (!container.classList.contains("pre-start")) { fn(); return; }
         window.addEventListener("trial-begin", () => { if (container.isConnected) fn(); }, { once: true });
       };
-      whenBegun(() => {
-      if (!rungReplay && walkable && controls && controls.position) {
+      // A breath of the room on its own first; then the line.
+      if (!rungReplay) whenBegun(() => setTimeout(() => {
+      if (!hint.isConnected) return;
+      showHint(31000);
+      if (walkable && controls && controls.position) {
         // Movement-GATED hint: a frightened person often freezes at the
         // entrance with no idea how to move (desktop has no on-screen walk
         // control). Keep the walk instruction up until they've actually moved;
@@ -783,9 +777,8 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
           // dog walks up to YOU, "walk closer" stayed up for 30 s over a star
           // goal that says "stay put".
           const begun = !!document.querySelector('[data-engaged="1"]');
-          if (moved > 0.4 || elapsed > 30000 || begun) {
-            hint.style.opacity = "0";
-            hint.classList.remove("nudge");
+          if (moved > 0.4 || elapsed > 30000 || begun || !hintUp) {
+            hideHint();
             clearInterval(moveWatch);
             return;
           }
@@ -796,26 +789,24 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
           }
         }, 400);
       } else {
-        setTimeout(() => { if (hint && hint.parentNode) hint.style.opacity = "0"; }, hintDuration);
+        setTimeout(hideHint, hintDuration);
       }
-      });
+      }, 900));
 
       // Mobile virtual joystick (only when scene allows walking)
       if (IS_COARSE_POINTER && walkable) {
         joystick = new TouchJoystick(container, controls);
       }
       // Gyro look — the phone becomes the window: physically turning the
-      // device pans the camera. Opt-in via a stage button (persisted),
+      // device pans the camera. Opt-in in the settings row (persisted),
       // because physically-coupled look can disorient; drag-look always
       // stays available and the two compose through the same clamps.
       if (IS_COARSE_POINTER && controls && window.DeviceOrientationEvent) {
         const gyroBtn = document.createElement("button");
-        gyroBtn.className = "stage-quick-btn gyro-btn";
-        // An icon beside the sound button, not a labelled pill: the pill sat
-        // over the coach card on phones.
-        gyroBtn.textContent = "📱";
+        gyroBtn.type = "button";
+        gyroBtn.className = "gyro-btn";
+        gyroBtn.innerHTML = window.TrialHud.settingHTML("phone", window.t("hud.gyro", "Move phone to look"));
         gyroBtn.title = window.t("stage.gyroTip", "Look around by physically moving the phone");
-        gyroBtn.setAttribute("aria-label", window.t("stage.gyro", "📱 Gyro look"));
         gyroBtn.setAttribute("aria-pressed", "false");
         let gyroOn = false, gyroLast = null;
         const D2R = Math.PI / 180;
@@ -840,8 +831,6 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
         const setGyro = (on) => {
           gyroOn = on; gyroLast = null;
           gyroBtn.setAttribute("aria-pressed", on ? "true" : "false");
-          gyroBtn.classList.toggle("gyro-on", on);
-          gyroBtn.classList.toggle("active", on);
           if (on) window.addEventListener("deviceorientation", onGyro);
           else window.removeEventListener("deviceorientation", onGyro);
           try { localStorage.setItem("fobia.gyro", on ? "1" : "0"); } catch {}
@@ -857,7 +846,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
             setGyro(want);
           }
         });
-        container.appendChild(gyroBtn);
+        window.TrialHud.addSetting(gyroBtn);
         gyroCleanup = () => window.removeEventListener("deviceorientation", onGyro);
         let gyroPref = false;
         try { gyroPref = localStorage.getItem("fobia.gyro") === "1"; } catch {}
@@ -1322,13 +1311,19 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
             !window.PhobiaFX || !window.PhobiaFX.promptGate ||
             window.PhobiaFX.promptGate("hint", probe.hint);
         }
-        const wantHint = !!(probe.hint && active._reachHintOk);
+        // Said twice at most, a few seconds each, and not while a button for
+        // the same moment is already at hand: the ring on the ground and the
+        // cursor keep showing what can be touched.
+        const said = active._reachSaid || (active._reachSaid = new Map());
+        const wantHint = !!(probe.hint && active._reachHintOk) && !(window.TrialHud && window.TrialHud.busy)
+          && (active._hintShown ? (active._hintUpT = (active._hintUpT || 0) + dt) < 4 : (said.get(probe.hint) || 0) < 2);
         // Hysteresis: a dog pacing at the reach line used to blink the hint
         // on and off several times a second. It now has to be wanted for a
         // moment before it shows, and lingers a moment after.
         active._hintWantT = wantHint ? (active._hintWantT || 0) + dt : 0;
         active._hintLoseT = wantHint ? 0 : (active._hintLoseT || 0) + dt;
         const showHint = wantHint ? (active._hintShown || active._hintWantT > 0.35) : (active._hintShown && active._hintLoseT < 0.6);
+        if (showHint && !active._hintShown) { active._hintUpT = 0; if (probe.hint) said.set(probe.hint, (said.get(probe.hint) || 0) + 1); }
         active._hintShown = showHint;
         // Written only on change: rewriting textContent replaced the text node
         // (and invalidated style/layout for the overlay) on every frame.
@@ -1731,63 +1726,6 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   let resizeObs = null;
   try { resizeObs = new ResizeObserver(() => onResize(null)); resizeObs.observe(container); } catch {}
 
-  // ----- "Tips" toggle for the collapsed command bar -----
-  // Character-driven scenes (heights, dogs, etc.) have their button bar
-  // collapsed by default — events fire from movement / clicking the world.
-  // This small toggle reveals the bar for accessibility / touch users who
-  // prefer explicit controls. Lives in the bottom-right of the stage.
-  let cmdToggle = null;
-  setTimeout(() => {
-    // Bar may start collapsed (desktop) or open (touch, where the buttons are
-    // the primary interface) — the toggle serves both, labelled from state.
-    const cmdBarEl = document.querySelector('.scene-cmd-bar');
-    if (!cmdBarEl) return;
-    const startCollapsed = cmdBarEl.classList.contains("collapsed");
-    // A compact bar (≤4 actions) is the scene's hotbar and starts open on
-    // every device; it stays put, so it needs no Show/Hide toggle — one
-    // less button, and nothing that flips the bar in and out mid-trial.
-    if (!startCollapsed) {
-      container.classList.add("cmds-open");
-      const syncOpenTop = () => {
-        if (!container.isConnected) { try { openRO && openRO.disconnect(); } catch {} return; }
-        const top = container.getBoundingClientRect().bottom - cmdBarEl.getBoundingClientRect().top;
-        if (top > 0) container.style.setProperty("--cmdbar-top", Math.round(top) + "px");
-      };
-      const openRO = window.ResizeObserver ? new ResizeObserver(syncOpenTop) : null;
-      if (openRO) openRO.observe(cmdBarEl);
-      requestAnimationFrame(syncOpenTop);
-      return;
-    }
-    cmdToggle = document.createElement("button");
-    cmdToggle.className = "cmd-toggle";
-    const cmdLabel = (collapsed) => collapsed ? window.t("stage.showCtl", "Show controls") : window.t("stage.hideCtl", "Hide controls");
-    cmdToggle.textContent = cmdLabel(startCollapsed);
-    container.classList.toggle("cmds-open", !startCollapsed);
-    // Where the open bar's top edge sits above the stage's bottom, for the
-    // message stack to clear it. The bar is 1–3 rows depending on the scene,
-    // the language and the phone, so a fixed offset can't do it.
-    const syncBarTop = () => {
-      if (!container.isConnected) { try { barRO && barRO.disconnect(); } catch {} return; }
-      if (cmdBarEl.classList.contains("collapsed")) { container.style.removeProperty("--cmdbar-top"); return; }
-      const top = container.getBoundingClientRect().bottom - cmdBarEl.getBoundingClientRect().top;
-      if (top > 0) container.style.setProperty("--cmdbar-top", Math.round(top) + "px");
-    };
-    const barRO = window.ResizeObserver ? new ResizeObserver(syncBarTop) : null;
-    if (barRO) barRO.observe(cmdBarEl);
-    requestAnimationFrame(syncBarTop);
-    cmdToggle.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const collapsed = cmdBarEl.classList.toggle("collapsed");
-      cmdToggle.textContent = cmdLabel(collapsed);
-      // The bar floats INSIDE the frame — flag the stage so the caption /
-      // prompt stack slides up out of its way while it's open.
-      container.classList.toggle("cmds-open", !collapsed);
-      requestAnimationFrame(syncBarTop);
-    });
-    container.appendChild(cmdToggle);
-    if (active && active.overlays) active.overlays.push(cmdToggle);
-  }, 50);
-
   // ----- Fear-driven visual overlays -----
   // These are CSS overlays whose opacity / filter properties are driven each
   // frame by the unified Fear value. As fear rises:
@@ -1799,15 +1737,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   const fearVignette = document.createElement("div");
   fearVignette.className = "fear-vignette";
   container.appendChild(fearVignette);
-  // Tiny biofeedback meter at top-left so the user can SEE their level
-  // change. Optional — can be hidden via a setting later.
-  const fearMeter = document.createElement("div");
-  fearMeter.className = "fear-meter";
-  fearMeter.innerHTML = `<div class="fear-meter-fill"></div>`;
-  fearMeter.style.opacity = "0";
-  container.appendChild(fearMeter);
-  const fearMeterFill = fearMeter.querySelector(".fear-meter-fill");
-  // Subscribe to Fear updates — drive the vignette + meter + the BODY-FEEL rig:
+  // Subscribe to Fear updates — drive the vignette + the BODY-FEEL rig:
   // a heartbeat you can hear in EVERY scene (not just heights), a slow breath
   // pacer that joins at sustained high fear, a haptic pulse on phones, and a
   // vignette that throbs ON the heartbeat. One fear value, one body — sight,
@@ -1924,8 +1854,6 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
         }
       }
       // Meter
-      fxStyle(fearMeter, "opacity", value > 5 ? "1" : "0");
-      if (fearMeterFill) fxStyle(fearMeterFill, "width", `${Math.round(value)}%`);
       // Camera shake at high fear (over 80) — adds the visceral panic feel
       if (value > 80 && camera && !ctx.grounding && !(controls && controls._reduceMotion)) {
         const k = (value - 80) / 20;
@@ -1943,116 +1871,23 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     try { if (fxCanVibrate) navigator.vibrate(0); } catch {}
   };
 
-  // ----- Grounding mode (panic stop / 5-4-3-2-1) -----
-  // The user can press Esc OR hold Space for 0.4 s to enter grounding mode.
-  // The 5-4-3-2-1 sensory exercise is a clinical CBT technique for panic:
-  // name 5 things you see, 4 you hear, 3 you can touch, 2 you smell, 1 you
-  // taste. While in grounding mode: PhobiaFear drains rapidly, screen calms
-  // (blue tint, desaturated background), narrator walks the user through
-  // each step. This is the ETHICAL backstop — at any moment the user can
-  // press Esc and a calming exit fires. Mandatory for a real exposure tool.
+  // ----- Calm (the ethical backstop) -----
+  // One tap or Esc, at any moment: the world softens, the alarm drains and
+  // the trial holds still (PhobiaFear grounding mode) while the player
+  // breathes. The breath itself, 5-4-3-2-1 and the way back are the HUD's
+  // (TrialHud.calm, src/app/hud.js). Mandatory for a real exposure tool.
   const groundingOverlay = document.createElement("div");
   groundingOverlay.className = "grounding-overlay";
   container.appendChild(groundingOverlay);
-  const groundingText = document.createElement("div");
-  groundingText.className = "grounding-text";
-  groundingText.setAttribute("role", "status");
-  groundingText.setAttribute("aria-live", "polite");
-  groundingText.setAttribute("aria-atomic", "true");
-  container.appendChild(groundingText);
-  // Desktop exit affordance — the mobile path has the "I'm okay — continue"
-  // button, but desktop's only way out was an undocumented second Esc.
-  const groundingExitHint = document.createElement("div");
-  groundingExitHint.className = "grounding-exit-hint";
-  groundingExitHint.textContent = window.t("grnd.exitHint", "Press Esc when you're ready to continue");
-  container.appendChild(groundingExitHint);
   let groundingActive = false;
-  let groundingStep = 0;
-  let groundingTimer = null;
-  const groundingScript = [
-    { text: window.t("grnd.s5", "Five things you can see. Look around. Name them silently."), duration: 9000 },
-    { text: window.t("grnd.s4", "Four things you can hear. Listen carefully."), duration: 8000 },
-    { text: window.t("grnd.s3", "Three things you can touch. Notice the texture."), duration: 8000 },
-    { text: window.t("grnd.s2", "Two things you can smell."), duration: 6000 },
-    { text: window.t("grnd.s1", "One thing you can taste."), duration: 5000 },
-    { text: window.t("grnd.s0", "You're here. You're safe. Take a slow breath."), duration: 4000 },
-  ];
-  function startGrounding() {
-    if (groundingActive) return;
-    groundingActive = true;
-    if (window.PhobiaFear) window.PhobiaFear.setGroundingMode(true);
-    // Soften the world under the exercise even when the voice is muted —
-    // "four things you can hear" needs the ambience present but gentle.
-    try { if (window.PhobiaAudio) window.PhobiaAudio.duck(true); } catch {}
-    groundingOverlay.classList.add("active");
-    if (!IS_COARSE_POINTER) groundingExitHint.classList.add("visible");
-    groundingStep = 0;
-    function nextStep() {
-      if (!groundingActive || groundingStep >= groundingScript.length) {
-        endGrounding();
-        return;
-      }
-      const s = groundingScript[groundingStep++];
-      groundingText.textContent = s.text;
-      groundingText.classList.add("visible");
-      if (window.PhobiaVoice) {
-        // 5-4-3-2-1 is the panic exit — the one flow that must be SPOKEN:
-        // a panicking user has stopped reading.
-        try { window.PhobiaVoice.speak(s.text, { urgent: true, audible: true }); } catch {}
-      }
-      groundingTimer = setTimeout(() => {
-        groundingText.classList.remove("visible");
-        groundingTimer = setTimeout(nextStep, 800);   // tracked so unmount can cancel the chain
-      }, s.duration);
-    }
-    nextStep();
+  function setCalm(on) {
+    if (groundingActive === !!on) return;
+    groundingActive = !!on;
+    if (window.PhobiaFear) window.PhobiaFear.setGroundingMode(groundingActive);
+    // Gentle, not silent: "four things you can hear" needs the ambience.
+    try { if (window.PhobiaAudio) window.PhobiaAudio.duck(groundingActive); } catch {}
+    groundingOverlay.classList.toggle("active", groundingActive);
   }
-  function endGrounding() {
-    if (!groundingActive) return;
-    groundingActive = false;
-    if (groundingTimer) { clearTimeout(groundingTimer); groundingTimer = null; }
-    if (window.PhobiaFear) window.PhobiaFear.setGroundingMode(false);
-    try { if (window.PhobiaAudio) window.PhobiaAudio.duck(false); } catch {}
-    groundingOverlay.classList.remove("active");
-    groundingText.classList.remove("visible");
-    groundingExitHint.classList.remove("visible");
-  }
-  // Esc key → grounding (panic stop)
-  function onGroundingKey(e) {
-    if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
-    if (e.key === "Escape") {
-      e.preventDefault();
-      if (groundingActive) endGrounding();
-      else startGrounding();
-    }
-  }
-  window.addEventListener("keydown", onGroundingKey);
-  // Touch panic-stop: phones have no Esc. A persistent "ground me" button
-  // above the joystick grounds IN PLACE — unlike the header's "Pause &
-  // breathe", the scene survives, so returning to the exposure is one tap.
-  let groundBtn = null;
-  if (IS_COARSE_POINTER) {
-    groundBtn = document.createElement("button");
-    groundBtn.className = "ground-btn";
-    groundBtn.textContent = window.t("grnd.btn", "🛟 Ground me");
-    groundBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (groundingActive) {
-        endGrounding();
-      } else {
-        startGrounding();
-        groundBtn.textContent = window.t("grnd.okBtn", "I'm okay — continue");
-      }
-    });
-    container.appendChild(groundBtn);
-  }
-  // Keep the button label honest however grounding ends (script finished,
-  // Esc on a keyboard-attached tablet, etc.).
-  const _endGroundingInner = endGrounding;
-  endGrounding = function () {
-    _endGroundingInner();
-    if (groundBtn) groundBtn.textContent = window.t("grnd.btn", "🛟 Ground me");
-  };
 
   // ----- Achievement toast queue -----
   // Slides in from the right when the player hits a milestone for the
@@ -2082,10 +1917,8 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     }
     const toast = document.createElement("div");
     toast.className = "achievement-toast";
-    // Below the 38px quick-bar (top:14). If the creature-scene trust-hud is
-    // present (top-right), start BELOW it too so the milestone toast doesn't
-    // cover the dog name / trust bar for its ~4 s life.
-    const trustHud = container.querySelector(".trust-hud, .dog-coach");
+    // Below a scene's own top-right card, if it has one.
+    const trustHud = container.querySelector(".trust-hud");
     const baseTop = trustHud ? (trustHud.offsetTop + trustHud.offsetHeight + 12) : 64;
     toast.style.top = (baseTop + achievementOffset) + "px";
     toast.innerHTML = `
@@ -2108,6 +1941,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   }
   window.PhobiaFX = window.PhobiaFX || {};
   window.PhobiaFX.achievement = showAchievement;
+  window.PhobiaFX.calm = setCalm;
 
   // ----- One voice at a time -----
   // Every transient line in the frame — a context beat, a caption, one of
@@ -2121,7 +1955,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   // caption, prompt, lesson, question and hint — as the game's worst noise.
   // "safety" is a context prompt marked urgent (contextPrompt opts.urgent):
   // it outranks a lesson but still waits for an open read-the-moment question.
-  const LANE_RANK = { caption: 1, prompt: 2, callout: 3, safety: 3.5, read: 4 };
+  const LANE_RANK = { caption: 1, prompt: 2, intro: 3, callout: 3, safety: 3.5, read: 4 };
   const LANE_BREATH_MS = 3000;
   const lane = { kind: null, since: 0, until: 0, quietUntil: 0, drop: null, timer: null, promptWaiting: null };
   const laneFree = () => {
@@ -2154,7 +1988,14 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
       lane.kind = kind; lane.since = now; lane.until = now + Math.max(600, ms || 4000); lane.drop = drop || null;
       container.classList.add("lane-busy");
       clearTimeout(lane.timer);
-      lane.timer = setTimeout(() => { if (lane.kind === kind && performance.now() >= lane.until - 20) laneFree(); }, lane.until - now);
+      // Out of time is off the screen: a lesson runs on scene time, and on a
+      // slow phone it was still up when the lane had already moved on.
+      lane.timer = setTimeout(() => {
+        if (lane.kind !== kind || performance.now() < lane.until - 20) return;
+        const d = lane.drop;
+        laneFree();
+        if (typeof d === "function") { try { d(); } catch {} }
+      }, lane.until - now);
       return true;
     },
     release(kind) {
@@ -2213,6 +2054,9 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   // queue dies with the mount, so no line leaks into the next trial.
   const CTX_QUEUE_CAP = 1;
   const ctxQueue = [];          // { text, ms, urgent, until }
+  const CTX_AMBIENT_GAP_MS = 14000;
+  const CTX_AMBIENT_MAX = (() => { try { return getProgress(phobiaKey).highestCompleted >= levelIdx ? 2 : 5; } catch { return 5; } })();
+  let ctxAmbient = 0, ctxAmbientAt = -1e9;
   let ctxRetryT = null, ctxDead = false;
   const ctxLane = window.PhobiaFX.lane;   // this mount's lane, never the next one's
   // A prompt counts as waiting once it has waited a beat (not the frame it was asked).
@@ -2224,9 +2068,9 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   // 1 shown, 0 the lane is taken (try again), −1 no longer wanted.
   function tryShowContextPrompt(text, ms, urgent) {
     if (seenRecently(text)) return -1;
-    // Not under the grounding overlay: CSS hides .ctx-prompt there, so a line
-    // "shown" then was spent unseen (five, a safety line among them).
-    if (window.PhobiaFear && window.PhobiaFear.isGrounding && window.PhobiaFear.isGrounding()) return 0;
+    // Not while the player is resting (Calm) or has the panel open: CSS hides
+    // the line there, so one "shown" then was spent unseen.
+    if (window.TrialHud && (window.TrialHud.resting || window.TrialHud.open)) return 0;
     const cur = ctxLane.kind;
     // One message at a time, prompts included: a new prompt waits for the one
     // on screen to finish (it used to overwrite it mid-sentence); a safety
@@ -2284,7 +2128,13 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
       queued.urgent = queued.urgent || urgent;
       return true;
     }
+    // The room narrates sparingly. A line that answers something you just did
+    // ({ reply: true }) and a safety line always come; the rest are spaced out
+    // and few, fewer still on a trial you've already done.
+    const ambient = !urgent && !o.reply;
+    if (ambient && (ctxAmbient >= CTX_AMBIENT_MAX || now - ctxAmbientAt < CTX_AMBIENT_GAP_MS)) return false;
     if (!window.PhobiaFX.promptGate("ctx", text)) return false;
+    if (ambient) { ctxAmbient++; ctxAmbientAt = now; }
     // Behind anything already waiting (a safety line jumps the queue).
     if (!ctxQueue.length || urgent) {
       const r = tryShowContextPrompt(text, ms, urgent);
@@ -2316,22 +2166,16 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   window.PhobiaFX.contextPrompt = showContextPrompt;
 
   // ----- Camera-mode toggle button -----
-  // Adds a small button in the corner that flips between first-person and
-  // third-person view. Third-person reveals the character's full body + face
-  // so the user sees themselves walking the platform / petting the dog. Press
-  // V on the keyboard for the same toggle. Persists in localStorage.
+  // Flips between the traveler's eyes and seeing the traveler. A setting, so
+  // it lives in the lantern panel; V does the same from the keyboard.
   const cameraToggle = document.createElement("button");
   cameraToggle.className = "camera-toggle";
   cameraToggle.type = "button";
   cameraToggle.setAttribute("aria-keyshortcuts", "V");
   function refreshCameraLabel() {
     if (!controls) return;
-    // Show CURRENT mode + a hint that it's tappable. The previous label
-    // ("1st person") was the mode you'd switch TO — confusing on first
-    // contact. New format is "View: 3rd ⇄" so the user instantly sees
-    // both their current mode and that the chip is interactive.
     const inTP = controls.cameraMode === "tp";
-    cameraToggle.innerHTML = `${window.tf("stage.cam", "View: {m}", { m: inTP ? window.t("stage.camTP", "3rd") : window.t("stage.camFP", "1st") })} <span style="opacity:.7">⇄</span>`;
+    cameraToggle.innerHTML = window.TrialHud.settingHTML("view", inTP ? window.t("hud.viewTP", "Seeing yourself") : window.t("hud.viewFP", "Your own eyes"));
     const action = inTP ? window.t("stage.camEyes", "Switch to the traveler’s eyes")
       : window.t("stage.camTraveler", "Show your traveler");
     cameraToggle.title = action;
@@ -2377,7 +2221,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     switchCamera();
   }
   window.addEventListener("keydown", onCameraKey);
-  container.appendChild(cameraToggle);
+  window.TrialHud.addSetting(cameraToggle);
   // Hide the camera-toggle visually whenever the scene is locked to one
   // mode. We defer the check by one frame so the controls' lock flag (set
   // in the result-handling block below) has been applied first.
@@ -2395,7 +2239,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   setActive({
     renderer, scene, camera, composer, onResize, resizeObs, raf: 0,
     overlays: [loading, vignette, badge, hint, reachHint, cameraToggle, ctxPrompt,
-               fearVignette, fearMeter, groundingOverlay, groundingText, groundingExitHint,
+               fearVignette, groundingOverlay,
                achievementContainer],
     controls, hands, body, joystick,
     pointerListeners: { onPointerDownTrack, onPointerUpInteract },
@@ -2403,16 +2247,14 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     sceneCtx, ctxWeatherAudio,
     keyListeners: [
       { event: "keydown", fn: onCameraKey },
-      { event: "keydown", fn: onGroundingKey },
     ],
     fearUnsubscribe,
     gyroCleanup,
     wakeLockCleanup,
     fearFXStop,
-    // Cancel the 5-4-3-2-1 grounding script (self-chaining timers) + reset the
-    // global grounding mode on unmount, or it speaks over — and toggles
-    // grounding on — the NEXT scene.
-    groundingCleanup: endGrounding,
+    // Calm is global (the fear model, the audio duck): leaving a trial while
+    // resting must not leave the NEXT scene resting.
+    groundingCleanup: () => setCalm(false),
     // The context-prompt queue is this mount's.
     ctxPromptCleanup: contextPromptCleanup,
   });

@@ -17,3 +17,6 @@ node_modules/
 
 # Smoke-test screenshots (SMOKE_SHOTS=1)
 .smoke-shots/
+
+# Raw ElevenLabs takes (scripts/render-sounds.mjs rebuilds the game clips from them)
+.sound-raw/

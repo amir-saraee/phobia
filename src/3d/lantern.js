@@ -126,6 +126,7 @@ function buildLantern(spec = {}) {
   function update(t, dt, level, done) {
     const d = Math.min(0.1, dt || 0.016);
     if (done && !wasDone) {
+      try { window.PhobiaAudio?.object?.("lantern_lit", root.getWorldPosition(new THREE.Vector3())); } catch {}
       flare = 1; emberT = 0; embers.visible = true;
       for (const e of eV) {
         const a = Math.random() * 6.283, r = Math.random() * 0.03;

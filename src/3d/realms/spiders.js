@@ -7,7 +7,6 @@ import { angleGap } from "../human-rig.js";
 import { sceneContext } from "../scene-context.js";
 import { buildCellar, CELLAR_ROOM, CELLAR_PIER } from "../cellar.js";
 import { makeFurMaps, ensureBoxUV, coatFor, _hexMix, SPIDER_COATS } from "../creature-kit.js";
-import { _coachSize } from "../dog-controller.js";
 import { makeCreatureCoach } from "../coach.js";
 import { active } from "../live.js";
 
@@ -594,11 +593,11 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     return true;
   }
   function syncJarLabel() {
-    const lb = document.querySelector('.scene-cmd-bar[data-scene="spiders"] [data-cmd="jar"] > span:last-child');
+    const lb = document.querySelector('.scene-cmd-bar[data-scene="spiders"] [data-cmd="jar"] .cmd-label');
     if (!lb) return;
     const want = jarPhase === "held" && jar && !jar.userData.staleMiss
       ? (canRelease() ? window.t("cmd.sp.jarOut", "Carry it out") : window.t("cmd.sp.jarLift", "Lift the glass"))
-      : window.t("cmd.sp.jar", "Glass");
+      : window.t("cmd.sp.jar2", "Lower the glass");
     if (lb.textContent !== want) lb.textContent = want;
   }
   const JAR_Y = Math.max(0.2, Math.min(0.5, jarScale * 1.1));   // 17–42 cm tall
@@ -867,9 +866,9 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   // up close while it runs, step back in after it jumps. Every one is
   // attention or approach — the glass only counts once it's lifted.
   const spSkill = [
-    { id: "lookClose",  icon: "🔍", verb: "focus", text: window.tf("dc.sp.gLook", "Walk within {m} m, then hold 🔍 to look closer for 3 s", { m: spZoneTxt }) },
+    { id: "lookClose",  icon: "🔍", verb: "focus", text: window.tf("dc.sp.gLook", "Walk within {m} m, then look closer for 3 s", { m: spZoneTxt }) },
     { id: "glassLift",  icon: "🫙", verb: "jar", need: 2, text: window.t("dc.sp.gGlass", "Lower the glass over it, then lift it") },
-    { id: "watchMove",  icon: "🔍", verb: "focus", text: window.t("dc.sp.gWatch", "Hold 🔍 and watch it up close while it runs") },
+    { id: "watchMove",  icon: "🔍", verb: "focus", text: window.t("dc.sp.gWatch", "Look closer and watch it while it runs") },
     { id: "jumpCloser", icon: "→", text: window.t("dc.sp.gJumpCloser", "When it jumps, stay — then step closer again") },
     { id: "pounceHeld", icon: "»", text: window.t("dc.sp.gWall", "Stay put when it jumps off the wall") },
   ][rung];
@@ -919,8 +918,8 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     if (spZoomTaught || spZoomHeld || !spOnScreen || jarPhase !== "idle" || distP > spZone + 0.5) return;
     spZoomTaught = true;
     spCoach.teach("zoom", IS_COARSE_POINTER
-      ? window.t("dc.sp.tZoomM", "It's a real spider — small. <b>Hold 🔍</b> to lean in and look closer.")
-      : window.t("dc.sp.tZoom", "It's a real spider — small. <b>Hold Z</b> (or hold 🔍) to lean in and look closer."), 7000);
+      ? window.t("dc.sp.tZoomM", "It's a real spider: small. <b>Hold the button</b> to lean in and look closer.")
+      : window.t("dc.sp.tZoom", "It's a real spider: small. <b>Hold Z</b> to lean in and look closer."), 7000);
   }
   // Look closer: a held lean-in — the field of view narrows onto it. Tap 🔍
   // still turns you to face it.
@@ -1031,8 +1030,8 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
       if (jarPhase === "held" && jar && !jar.userData.staleMiss) {
         const out = canRelease();
         return { gesture: "rest", hint: IS_COARSE_POINTER
-          ? (out ? window.t("sc.s.hintOutT", "under the glass · tap 🫙 to carry it outside") : window.t("sc.s.hintLiftT", "under the glass · tap 🫙 to lift it when you're ready"))
-          : (out ? window.t("sc.s.hintOut", "under the glass · press 🫙 (or click the glass) to carry it outside") : window.t("sc.s.hintLift", "under the glass · press 🫙 (or click the glass) to lift it when you're ready")) };
+          ? (out ? window.t("sc.s.hintOutT", "under the glass · carry it outside when you're ready") : window.t("sc.s.hintLiftT", "under the glass · lift it when you're ready"))
+          : (out ? window.t("sc.s.hintOut", "under the glass · click it to carry it outside") : window.t("sc.s.hintLift", "under the glass · click it to lift it when you're ready")) };
       }
       if (jarPhase !== "idle") return { gesture: "rest", hint: "" };
       if (spiderReleased) return { gesture: "rest", hint: "" };
@@ -1687,12 +1686,6 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
           _spV.set(spider.position.x, spider.position.y + sh * 0.5, spider.position.z).project(camera);
           spOnScreen = !spiderReleased && _spV.z < 1 && Math.abs(_spV.x) < 0.92 && Math.abs(_spV.y) < 0.92;
           _spV.set(spider.position.x, spider.position.y + sh * 1.3, spider.position.z).project(camera);
-          // The renderer's CSS size, not the canvas's clientWidth: reading
-          // layout here forced a synchronous reflow every frame.
-          if (active && active.renderer) active.renderer.getSize(_coachSize); else _coachSize.set(0, 0);
-          const sw = _coachSize.x, shh = _coachSize.y;
-          const ax = _spV.z < 1 ? (_spV.x + 1) / 2 * sw : null;
-          const ay = _spV.z < 1 ? (1 - _spV.y) / 2 * shh : null;
           // Your gaze on it (yaw toward, pitch toward, like the fear block).
           const dirTo = Math.atan2(-dxp, -dzp);
           const yawGap = Math.abs(Math.atan2(Math.sin(controls.yaw - dirTo), Math.cos(controls.yaw - dirTo)));
@@ -1703,9 +1696,6 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
             dist: spLastDist, gaze: gazeK, dogToward: spToward,
             px: controls.position.x, pz: controls.position.z, dogX: spider.position.x, dogZ: spider.position.z,
             onScreen: spOnScreen, dogGazing: facing, trust: null,
-            anchorX: ax, anchorY: ay, stageW: sw, stageH: shh,
-            // Its whole body (legs too) on screen, for the read card to avoid.
-            anchorBox: spCoach.screenBox(spider, camera, sw, shh),
           });
           // Rung goals: looking closer (held 🔍 / Z, the spider in view, you
           // within reach of it) — on rung 3 only while it's actually moving.
@@ -1772,7 +1762,6 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
           else if (!jumpStarOpen && (pounceState === "idle" || pounceState === "recoiling")) {
             completionBeatDone = true;
             nextPounceAt = Infinity;
-            if (window.PhobiaFX && window.PhobiaFX.contextPrompt) window.PhobiaFX.contextPrompt(window.t("sc.s.settled", "It settled. You outlasted it."), 4500);
           }
         }
 

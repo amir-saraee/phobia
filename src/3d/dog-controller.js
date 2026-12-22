@@ -1648,8 +1648,6 @@ class DogController {
 }
 
 // ---------- Dogs scene ----------
-const _coachSize = new THREE.Vector2();
-
 // A dog is not the same dog every day. Temperament modulates the CHARACTER of
 // the encounter — how soon it takes an interest, how much it putters, how it
 // paces its barking — without moving the difficulty out of the rung's band.
@@ -1666,4 +1664,4 @@ const DOG_TEMPERAMENTS = [
   { id: "keen",    label: "bright-eyed",interest: 1.10, restless: 0.92, barkMul: 0.86, approachMul: 0.92, settleMul: 1.08 },
 ];
 
-export { DogController, _coachSize, DOG_TEMPERAMENTS };
+export { DogController, DOG_TEMPERAMENTS };

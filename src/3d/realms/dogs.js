@@ -8,7 +8,7 @@ import { sceneContext } from "../scene-context.js";
 import { PhobiaPhysics, PhobiaGrab } from "../physics.js";
 import { DOG_COATS, coatFor } from "../creature-kit.js";
 import { buildDog } from "../dog-model.js";
-import { DogController, _coachSize, DOG_TEMPERAMENTS } from "../dog-controller.js";
+import { DogController, DOG_TEMPERAMENTS } from "../dog-controller.js";
 import { makeDogCoach } from "../coach.js";
 import { buildYard, FENCE, GATE } from "../yard.js";
 import { active } from "../live.js";
@@ -1229,15 +1229,15 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
   const coachRung = COACH_RUNGS[Math.max(0, Math.min(4, levelIdx || 0))];
   const zoneM = B.inZoneDist ?? 3.0;
   const zoneTxt = zoneM.toFixed(1).replace(/\.0$/, "");
-  // The skill star is something to DO with this rung's dog, using the
-  // hotbar's verbs — each one a step toward it, never away: share a treat
+  // The skill star is something to DO with this rung's dog, using its
+  // actions — each one a step toward it, never away: share a treat
   // from where you stand, then from your hand; call the bigger dog over and
   // stay while it comes; throw the ball and stay while it runs back at you.
-  // (Rung 5 has no hotbar — your feet are the lever there.)
+  // (Rung 5 has none — your feet are the lever there.)
   const skillGoal = [
     { id: "treatNear", icon: "🦴", verb: "treat", text: window.tf("dc.gTreatNear", "Toss {dog} a treat — stay within {m} m while it's eaten", { m: zoneTxt, dog: dogName }) },
     { id: "handFed",   icon: "🦴", verb: "treat", text: window.tf("dc.gHandFed", "Let {dog} take a treat from your hand", { dog: dogName }) },
-    { id: "callStay",  icon: "👋", verb: "call",  text: window.tf("dc.gCallStay", "Call {dog} over — stay put while {dog} comes", { dog: dogName }) },
+    { id: "callStay",  icon: "👋", verb: "call", when: () => lastPlayerDist > 1.3 && lastPlayerDist < 9, text: window.tf("dc.gCallStay", "Call {dog} over — stay put while {dog} comes", { dog: dogName }) },
     { id: "fetchStay", icon: "⚪", verb: "ball",  text: window.tf("dc.gFetchStay", "Throw the ball — stay put while {dog} runs it back", { dog: dogName }) },
     { id: "runHeld",   icon: "»", text: window.tf("dc.gRun", "Hold your ground when {dog} bounds over", { dog: dogName }) },
   ][Math.max(0, Math.min(4, levelIdx || 0))];
@@ -2058,7 +2058,7 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
           coachSignal("greet");
           // Called from a real distance, and you were still where you called
           // from when it got here: that's the rung-3 star.
-          if (levelIdx === 2 && callFrom.d > 1.6
+          if (levelIdx === 2 && callFrom.d > 1.2
               && Math.hypot(controls.position.x - callFrom.x, controls.position.z - callFrom.z) < 0.9) coach.goalDone("callStay");
         }
       }
@@ -2396,16 +2396,6 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
         camera.updateMatrixWorld();
         _coachV.set(dog.position.x, dog.position.y + dogHeight * 0.5, dog.position.z).project(camera);
         coachOnScreen = _coachV.z < 1 && Math.abs(_coachV.x) < 0.92 && Math.abs(_coachV.y) < 0.92;
-        // Where the dog's head is on screen, so a question about it can sit
-        // just above it instead of on top of it.
-        _coachV.set(dog.position.x, dog.position.y + dogHeight * 1.08, dog.position.z).project(camera);
-        // The renderer already knows its CSS size; reading the canvas's
-        // clientWidth here forced a layout every frame (styles were written
-        // earlier in the same frame).
-        if (active.renderer) active.renderer.getSize(_coachSize); else _coachSize.set(0, 0);
-        const sw = _coachSize.x, sh = _coachSize.y;
-        const headX = _coachV.z < 1 ? (_coachV.x + 1) / 2 * sw : null;
-        const headY = _coachV.z < 1 ? (1 - _coachV.y) / 2 * sh : null;
         // Looking at you? (the snout is +Z at yaw 0)
         const dogGazing = dogCtrl.state !== "lay"
           && (Math.sin(dog.rotation.y) * dx + Math.cos(dog.rotation.y) * dz) / (playerDist || 1) > 0.8;
@@ -2482,10 +2472,6 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
           // play): its distance is not the player leaving.
           dogAway: fetchPhase !== "idle",
           onScreen: coachOnScreen, dogGazing, trust: intensity === "barking" ? null : trust,
-          anchorX: headX, anchorY: headY, stageW: sw, stageH: sh,
-          // The whole dog on screen, so the read card sits clear of its body
-          // (only measured while a card is up).
-          anchorBox: coach.screenBox(dog, camera, sw, sh),
         });
         // (The rung skill stars land where their verb completes: treatEaten,
         // the call's arrival, the ball's drop.)
@@ -3439,14 +3425,6 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
           completionBeatDone = true; _completedCalm = true;
           kExcite = 0;
           if (barkState !== "settling") { barkState = "watching"; barkStateT = 0; }
-        }
-        // The dare that follows may need the hotbar, which most players leave
-        // folded away: open it once.
-        if (completionBeatDone && dare.verb) {
-          dogTimers.push(setTimeout(() => {
-            const bar = document.querySelector("#stage .scene-cmd-bar, .scene-cmd-bar"), tg = document.querySelector(".cmd-toggle");
-            if (bar && bar.classList.contains("collapsed") && tg) tg.click();
-          }, 3200));
         }
       }
       if (coach.dareOpen && controls) {

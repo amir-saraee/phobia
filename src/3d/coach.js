@@ -1,7 +1,9 @@
-// The creature coach every realm runs on: the live alarm wave, read-the-moment
-// prompts and trial stars (makeDogCoach / makeCreatureCoach).
-
-import * as THREE from "three";
+// The coach every realm runs on: the live alarm wave, read-the-moment questions
+// and trial stars (makeDogCoach / makeCreatureCoach). It decides WHAT is worth
+// saying or offering now; src/app/hud.js decides how one thing at a time is
+// shown. Nothing here is on screen by default: the goals and the wave are in
+// the lantern panel, a goal's button comes up when it can be done, a question
+// waits behind one small button, and lines share the message lane.
 
 // =============================================================================
 // ---------- The dog coach: the alarm wave, the trial card, reading the dog ----
@@ -90,14 +92,17 @@ function makeCreatureCoach(opts) {
 
   // ---------------- DOM ----------------
   const stage = o.stage;
+  const HUD = window.TrialHud;
+  const hudEl = HUD && HUD.el;
   const root = document.createElement("div");
   root.className = "dog-coach";
   root.innerHTML = `
-    <div class="dc-head"><span class="dc-title">${t("dc.alarm", "Your alarm")}</span><span class="dc-level"><b class="dc-word">${t("dc.calm", "calm")}</b></span></div>
-    <canvas class="dc-wave" aria-hidden="true"></canvas>
-    <div class="dc-legend"><span class="dc-l-line">${t("dc.settleLine", "settle line")}</span></div>
     <ul class="dc-goals" aria-label="${esc(t("dc.goalsAria", "This trial"))}"></ul>
-    <div class="dc-foot"><span class="dc-dog">${esc(o.title || o.dogName)}</span><span class="dc-trust" title="${esc(t("dc.trustTip", "How well you two know each other"))}"></span></div>`;
+    <div class="dc-alarm">
+      <div class="dc-head"><span class="dc-title">${t("dc.alarm", "Your alarm")}</span><span class="dc-level"><b class="dc-word">${t("dc.calm", "calm")}</b></span></div>
+      <canvas class="dc-wave" aria-hidden="true"></canvas>
+      <div class="dc-foot"><span class="dc-legend">${t("dc.settleLine", "settle line")}</span><span class="dc-dog">${esc(o.title || o.dogName)}</span><span class="dc-trust" title="${esc(t("dc.trustTip", "How well you two know each other"))}"></span></div>
+    </div>`;
   const canvas = root.querySelector(".dc-wave");
   const wordEl = root.querySelector(".dc-word");
   const goalsEl = root.querySelector(".dc-goals");
@@ -108,22 +113,24 @@ function makeCreatureCoach(opts) {
   callout.setAttribute("role", "status"); callout.setAttribute("aria-live", "polite");
   const readBox = document.createElement("div");
   readBox.className = "dc-read";
+  readBox.addEventListener("click", () => { if (readResultT > 0) readResultT = Math.min(readResultT, 0.05); });
+  // The question never opens itself: this button comes up in the action spot,
+  // stays a while, and goes.
   const readButton = document.createElement("button");
   readButton.type = "button";
   readButton.className = "dc-read-offer";
-  readButton.textContent = t("dc.readOffer", "Read the moment");
-  if (!o.coarse) {
-    const key = document.createElement("kbd");
-    key.textContent = "J";
-    readButton.append(" ", key);
-    readButton.setAttribute("aria-keyshortcuts", "J");
-  }
+  readButton.innerHTML = `<span class="cmd-icon">${HUD ? HUD.icon("eye") : "👁"}</span><span>${esc(K.place ? t("dc.askPlace", "What was that?") : tf("dc.askDog", "What is {dog} doing?", { dog: o.dogName }))}</span>${o.coarse ? "" : ` <kbd class="cmd-key">J</kbd>`}`;
+  if (!o.coarse) readButton.setAttribute("aria-keyshortcuts", "J");
   readButton.hidden = true;
-  root.querySelector(".dc-foot").before(readButton);
-  readButton.addEventListener("click", openRead);
-  if (stage) { stage.appendChild(root); stage.appendChild(callout); stage.appendChild(readBox); }
-  // Tap the card header on phones to show/hide the goals — the wave stays.
-  root.querySelector(".dc-head").addEventListener("click", () => root.classList.toggle("dc-open"));
+  readButton.addEventListener("click", (e) => { e.stopPropagation(); openRead(); });
+  if (hudEl) {
+    hudEl.querySelector(".hs-coach").appendChild(root);
+    hudEl.querySelector(".hud-act").appendChild(readButton);
+    hudEl.appendChild(readBox);
+  }
+  if (stage) stage.appendChild(callout);
+  const onSheet = () => draw();
+  window.addEventListener("hud-sheet", onSheet);
 
   // ---------------- goals = the trial's stars ----------------
   // Every trial asks three things — this rung's skill, reading the moment,
@@ -133,14 +140,21 @@ function makeCreatureCoach(opts) {
   // the part of exposure that does the work.
   const goals = (o.goals || []).map((g) => Object.assign({ n: 0, need: 1, done: false }, g));
   const starsDone = () => goals.filter((g) => g.done).length;
-  // A skill goal that names a hotbar verb (`verb: "treat"`) lights that
-  // button while the goal is open, so "what do I do here?" has an answer on
-  // screen without another line of text; when the star lands the button
-  // ticks. A two-step goal moves the light on with setVerb().
+  // A skill goal that names an action (`verb: "treat"`) brings that button to
+  // the player's hand while the goal is open AND can be done from where they
+  // stand: by default once they are in the exposure (engaged), or when the
+  // goal's own `when()` says so. A two-step goal moves on with setVerb().
   const verbBtn = (cmd) => cmd ? document.querySelector(`.scene-cmd-bar .cmd-btn[data-cmd="${cmd}"]`) : null;
   let litVerb = null;
+  // What the trial is asking for right now: the open skill star, then (once
+  // the hold is met and every star is in) the dare. Reading and staying are
+  // not here: the question brings its own button and the lantern shows the
+  // staying.
+  const isSkill = (g) => g.id !== "read" && g.id !== "settle";
+  const nextUp = () => goals.find((x) => !x.done && isSkill(x)) || (dareOpen() && goals.every((x) => x.done || !isSkill(x)) ? dare : null);
+  const doable = (g) => { if (!g) return false; if (typeof g.when === "function") { try { return !!g.when(); } catch { return false; } } return engaged; };
   function syncVerb() {
-    const g = goals.find((x) => !x.done && x.verb) || (dareOpen() ? dare : null);
+    const g = nextUp();
     const want = (g && g.verb) || null;
     if (want === litVerb && (!want || (verbBtn(want) || {}).classList?.contains("cmd-goal"))) return;
     const old = verbBtn(litVerb); if (old) old.classList.remove("cmd-goal");
@@ -150,7 +164,35 @@ function makeCreatureCoach(opts) {
   function setVerb(id, cmd) {
     const g = goals.find((x) => x.id === id);
     if (!g || g.done || g.verb === cmd) return;
-    g.verb = cmd; syncVerb();
+    g.verb = cmd; stuckT = 0; syncVerb();
+  }
+  // One goal at a time comes up: its button in the action spot, and once, as
+  // it does, what it asks in the message line. Ready for a moment before it
+  // shows and gone a moment after it isn't, so pacing at the edge of reach
+  // doesn't blink it. Nobody getting anywhere gets the line again, twice at
+  // most, with a nudge from the lantern (where it is always written).
+  let upGoal = null, readyT = 0, awayT = 0, shownFor = null, stuckT = 0, reminded = 0, beginT = 0;
+  let entryT = 0, inT = 0;      // seconds since you walked in / since the exposure began
+  const goalLine = (g) => `<span class="dc-star" aria-hidden="true">${g === dare ? "🔥" : "☆"}</span> ${esc(g.text)}`;
+  function offerGoal(dt, blocked) {
+    const g = nextUp();
+    if (g !== upGoal) { upGoal = g; readyT = 0; awayT = 0; stuckT = 0; reminded = 0; }
+    // The first moments are the room's: nothing comes up until the opening
+    // line has gone (you moved, or it came to you).
+    entryT += dt;
+    if (engaged) inT += dt;
+    const settling = entryT < 2.5 || (!engaged && introHintUp());
+    const can = !!g && !blocked && !settling && doable(g);
+    if (can) { readyT += dt; awayT = 0; } else { awayT += dt; if (awayT > 1.5) readyT = 0; }
+    const show = !!g && readyT > 0.9;
+    if (HUD) HUD.want("verb", show ? g.verb || null : null, { gold: g === dare });
+    // (Its line also comes when you are in and the thing itself is still a few
+    // steps away: "on the glass, look down" is how you learn to step on it.)
+    const due = show || (!!g && !blocked && engaged && inT > 4);
+    if (due && shownFor !== g) { shownFor = g; nudge("goal", goalLine(g), 5200); }
+    if (!due || (HUD && (HUD.open || HUD.resting)) || readOpen || readResultT > 0) return;
+    stuckT += dt;
+    if (reminded < 2 && stuckT > (reminded ? 45 : 24)) { reminded++; stuckT = 0; nudge("goal", goalLine(g), 5200); if (HUD) HUD.ping(); }
   }
   // ---- the dare: one step further ----
   // Once the hold is met the player may walk out, or take one more small step
@@ -159,63 +201,77 @@ function makeCreatureCoach(opts) {
   const dare = o.dare ? Object.assign({ n: 0, need: 1, done: false }, o.dare) : null;
   // Open only once it has been offered: a dare that completes itself before
   // the player has read it was nobody's choice.
-  let dareShown = false, dareWait = 0;
+  let dareShown = false, heldShown = false, heldWait = 0;
   const dareOpen = () => !!(dare && !dare.done && dareShown && window.__rungHoldComplete);
-  const starRow = (n) => goals.map((_, i) =>
-    `<i class="${i < n ? "on" : ""}">★</i>`).join("");
   function renderGoals() {
     const next = goals.find((g) => !g.done);
-    const n = starsDone();
-    goalsEl.innerHTML = `<li class="dc-stars-row"><span><span class="dc-lamp" aria-hidden="true" title="${esc(t("dc.lampTip", "This trial's flame — it lights when you've held the trial"))}">🏮</span> <span class="dc-stars-lbl">${t("dc.stars", "Trial stars")}</span></span><span class="dc-stars" aria-label="${esc(tf("dc.starsAria", "{n} of {m} stars", { n, m: goals.length }))}">${starRow(n)}</span></li>` + goals.map((g) => {
+    goalsEl.innerHTML = goals.map((g) => {
       const cnt = g.need > 1 ? ` <span class="dc-n">${window.fnum(Math.min(g.n, g.need))}/${window.fnum(g.need)}</span>` : "";
-      return `<li class="dc-goal${g.done ? " done" : ""}${g.required ? " req" : ""}${g === next ? " next" : ""}"><i>${g.done ? "✓" : g.icon || "○"}</i><span>${esc(g.text)}${cnt}</span><b class="dc-gs" aria-hidden="true">★</b></li>`;
+      return `<li class="dc-goal${g.done ? " done" : ""}${g === next ? " next" : ""}"><b class="dc-gs" aria-hidden="true">${g.done ? "★" : "☆"}</b><span>${esc(g.text)}${cnt}</span></li>`;
     }).join("") + dareRow();
+    if (HUD) HUD.stars(goals.map((g) => g.done), !!(dare && dare.done));
     syncVerb();
   }
   function dareRow() {
     if (!dare || !dareShown) return "";
     const cnt = dare.need > 1 && !dare.done ? ` <span class="dc-n">${window.fnum(Math.min(dare.n, dare.need))}/${window.fnum(dare.need)}</span>` : "";
-    return `<li class="dc-dare${dare.done ? " done" : ""}"><i>${dare.done ? "✓" : esc(dare.icon || "🔥")}</i><span><b class="dc-dare-l">${t("dc.dare", "One step further")}</b>${esc(dare.text)}${cnt}</span></li>`;
+    return `<li class="dc-dare${dare.done ? " done" : ""}"><b class="dc-gs" aria-hidden="true">🔥</b><span><b class="dc-dare-l">${t("dc.dare", "One step further")}</b>${esc(dare.text)}${cnt}</span></li>`;
   }
   function dareCount(n) {
     if (!dareOpen()) return;
     const v = Math.max(dare.n, Math.min(dare.need, Math.floor(n)));
     if (v >= dare.need) { dareDone(); return; }
-    if (v !== dare.n) { dare.n = v; renderGoals(); }
+    if (v !== dare.n) { dare.n = v; stuckT = 0; renderGoals(); }
   }
   function dareDone() {
     if (!dareOpen()) return;
     dare.n = dare.need; dare.done = true; dareShown = true;
-    if (dare.verb) {
-      const b = verbBtn(dare.verb);
-      if (b) { b.classList.remove("cmd-goal"); b.classList.add("cmd-goal-done"); setTimeout(() => { try { b.classList.remove("cmd-goal-done"); } catch {} }, 1600); }
-    }
+    if (HUD && dare.verb) HUD.tick(dare.verb);
     renderGoals();
     root.classList.add("dc-gold");
-    root.classList.remove("dc-ping"); void root.offsetWidth; root.classList.add("dc-ping");
+    if (HUD) HUD.ping();
     try { if (window.PhobiaFX && window.PhobiaFX.haptic) window.PhobiaFX.haptic([14, 50, 14, 50, 26]); } catch {}
     retire("dare");
-    teach("dareDone", t("dc.tDareDone", "<b>One step further than you had to.</b> Nobody asked you to. That flame burns gold now."), 6500, true);
+    teach("dareDone", t("dc.tDareDone", "<b>One step further than you had to.</b> Your flame burns gold."), 5000, true);
+  }
+  function raiseHeld() {
+    const L = lane();
+    if (L && !L.claim("read", 20000, null)) return;
+    const star = goals.find((g) => !g.done && isSkill(g)) || goals.find((g) => !g.done && g.id === "read");
+    const more = star || dare;
+    const ok = HUD.held({
+      stars: goals.map((g) => g.done),
+      text: everSettled ? t("hud.settled", "<b>It settled.</b> You stayed, and the alarm came down on its own.")
+        : t("hud.stayed", "<b>You stayed.</b> That is the whole of it."),
+      moreLabel: star ? t("hud.starOpen", "Stay for the last star") : t("dc.dare", "One step further"),
+      more: more ? esc(more.text) : "",
+      onClose: (chosen) => {
+        const L2 = lane(); if (L2) L2.release("read");
+        shownFor = null;                    // the goal's line and button come up again
+        if (chosen && !(more && more.verb)) nudge("goal", goalLine(more), 5200);
+      },
+    });
+    if (!ok) { if (L) L.release("read"); return; }
+    heldShown = true;
+    if (dare) { dareShown = true; renderGoals(); }
   }
   renderGoals();
   function goalDone(id) {
     const g = goals.find((x) => x.id === id);
     if (!g || g.done) return;
     g.n = g.need; g.done = true;
-    // The verb's button ticks as its star lands (a brief check, then plain).
-    if (g.verb) {
-      const b = verbBtn(g.verb);
-      if (b) { b.classList.remove("cmd-goal"); b.classList.add("cmd-goal-done"); setTimeout(() => { try { b.classList.remove("cmd-goal-done"); } catch {} }, 1600); }
-    }
+    // The button ticks as its star lands (a brief check, then it leaves).
+    if (HUD && g.verb) HUD.tick(g.verb);
     renderGoals();
-    // No chime: exposure scenes carry world sound only. A tick in the palm,
-    // a glint on the card and the star itself say it instead.
+    // No chime: exposure scenes carry world sound only. A tick in the palm
+    // and a star rising off the lantern say it instead.
     try { if (window.PhobiaFX && window.PhobiaFX.haptic) window.PhobiaFX.haptic(12); } catch {}
-    root.classList.remove("dc-ping"); void root.offsetWidth; root.classList.add("dc-ping");
+    if (HUD) HUD.ping();
   }
   function goalCount(id, n) {
     const g = goals.find((x) => x.id === id);
     if (!g || g.done) return;
+    if (n > g.n) stuckT = 0;
     g.n = n;
     if (g.n >= g.need) goalDone(id); else renderGoals();
   }
@@ -234,16 +290,16 @@ function makeCreatureCoach(opts) {
   // THIS moment — they jump the queue and cut the current tip short rather
   // than landing fifteen seconds late behind it.
   // A later beat makes earlier ones stale: "it's coming down" retires a
-  // still-queued "that rise…", and "settled" retires both.
-  const SUPERSEDES = { fall: ["rise"], settled: ["rise", "fall", "newGround"] };
-  // At most a few lessons a trial. Up to ten could queue back-to-back, so a
-  // text box was on screen for most of a trial; the urgent beats (you just
-  // stepped back, it settled) always get through.
-  const LESSON_CAP = replay ? 0 : 2;
+  // still-queued "that rise…".
+  const SUPERSEDES = { fall: ["rise"] };
+  // One lesson a trial, none on a replay: the rest is in what you do and in
+  // the results afterwards. The urgent beats (you just stepped back, it's
+  // coming down) always get through.
+  const LESSON_CAP = replay ? 0 : 1;
   let lessons = 0;
   function teach(key, html, ms = 7000, urgent = false) {
     if (said.has(key)) return false;
-    const counted = !urgent && key !== "play" && key !== "dare";
+    const counted = !urgent && key !== "play" && key !== "dare" && key !== "tip";
     if (counted && lessons >= LESSON_CAP) { said.add(key); return false; }
     said.add(key);
     if (counted) lessons++;
@@ -261,7 +317,7 @@ function makeCreatureCoach(opts) {
       // ...and a read's answer card steps aside for it (it held "sliding
       // you out now" ~4.5 s). An open question still goes first.
       if (readResultT > 0) {
-        readResultT = 0; readBox.classList.remove("show", "result");
+        readResultT = 0; hideRead();
         const L = lane(); if (L) L.release("read");
       }
     } else {
@@ -269,20 +325,27 @@ function makeCreatureCoach(opts) {
     }
     return true;
   }
-  // An escape (stepping back, the door, the ball) makes a pending "settled"
-  // or "fall" wrong: they praise staying for a drop that came from leaving,
-  // and being urgent they jumped ahead of the escape lesson itself. Drop a
-  // queued one — unshown, it may still come later for a real settle — and
-  // cut one short that's on screen.
+  // What to do now (a goal, the way to begin): goes up next, without the
+  // breath a lesson waits for.
+  function nudge(key, html, ms) {
+    calloutQueue = calloutQueue.filter((c) => c.key !== key);
+    calloutQueue.unshift({ key, html, ms, now: true });
+  }
+  // It settled: "that rise…" and "see it coming down?" are old news.
+  function retireStale() {
+    for (const k of ["rise", "fall", "newGround", "tip"]) retire(k);
+  }
+  // An escape (stepping back, the door, the ball) makes a pending "fall"
+  // wrong: it praises staying for a drop that came from leaving, and being
+  // urgent it jumped ahead of the escape lesson itself. Drop a queued one —
+  // unshown, it may still come later — and cut one short that's on screen.
   function retireStayPraise() {
-    for (const k of ["settled", "fall"]) {
-      if (calloutQueue.some((c) => c.key === k)) {
-        calloutQueue = calloutQueue.filter((c) => c.key !== k);
-        said.delete(k);
-        if (k === "fall") { fell = false; peakSinceFall = 0; fallT = 0; }
-      }
-      if (calloutCur && calloutCur.key === k && calloutT > 0.4) calloutT = 0.4;
+    if (calloutQueue.some((c) => c.key === "fall")) {
+      calloutQueue = calloutQueue.filter((c) => c.key !== "fall");
+      said.delete("fall");
+      fell = false; peakSinceFall = 0; fallT = 0;
     }
+    if (calloutCur && calloutCur.key === "fall" && calloutT > 0.4) calloutT = 0.4;
   }
   // Room to breathe between lessons: back-to-back they kept a text box on
   // screen for most of a trial. The urgent beats skip the wait.
@@ -293,7 +356,7 @@ function makeCreatureCoach(opts) {
     if (calloutCur && clock - calloutShownAt < 2) calloutQueue.unshift(calloutCur);
     calloutCur = null; calloutT = 0;
   };
-  let groundQuietT = 0;
+  let groundQuietT = 0, tipDue = true;
   const introHintUp = () => {
     const hi = stage && stage.querySelector(".controls-hint");
     return !!hi && hi.style.opacity !== "0" && !!hi.textContent.trim();
@@ -327,12 +390,11 @@ function makeCreatureCoach(opts) {
       return;
     }
     if (!calloutQueue.length || readOpen || readResultT > 0) return;
-    if ((exposureBlocked || calloutGap > 0) && !calloutQueue[0].urgent) return;
+    if ((exposureBlocked || calloutGap > 0) && !calloutQueue[0].urgent && !calloutQueue[0].now) return;
+    if (HUD && HUD.open) return;
     if (document.querySelector(".tour-overlay:not(.dismiss), .countdown")) return;
-    // The trial's orientation line (the engine's .controls-hint) stays up
-    // until the player first moves. A lesson waits for it: the first seconds
-    // of a trial carry one line, not "walk closer…" and Mira's prediction
-    // side by side.
+    // The trial's opening line (the engine's .controls-hint) stays up until
+    // the player first moves; everything but an urgent beat waits for it.
     if (!calloutQueue[0].urgent && introHintUp()) return;
     // Wait for the lane: a question or another beat on screen goes first;
     // a lesson outranks a caption or a context beat and takes the slot.
@@ -344,13 +406,7 @@ function makeCreatureCoach(opts) {
     const c = calloutQueue.shift();
     calloutCur = c; calloutShownAt = clock;
     calloutKey = c.key;
-    // These are Mira's lessons — the story's lantern-keeper, beside you in
-    // the room — so they carry her face (the baked 3D portrait once it
-    // exists; see Story.upgradeFaces).
-    const S = window.Story;
-    const face = S && S.portrait ? S.portrait("mira", 30) : "";
-    callout.innerHTML = face ? `<span class="dc-mira" aria-hidden="true">${face}</span><span class="dc-say">${c.html}</span>` : c.html;
-    if (face) { try { S.upgradeFaces(callout); } catch {} }
+    callout.innerHTML = c.html;
     callout.classList.add("show");
     calloutT = ms / 1000;
   }
@@ -366,11 +422,11 @@ function makeCreatureCoach(opts) {
     o.expect = e;
     try {
       if (K.place) teach("prediction", tf("dc.tPredictPlace",
-        "Your alarm's prediction: <b>“{f}”</b>{b}. This trial is the test — notice what actually happens.",
-        { f: esc(K.fearText(o.expect.fear)), b: o.expect.belief != null ? tf("dc.tPredictSure", " — {n}% sure", { n: o.expect.belief }) : "" }), 9000);
+        "Your alarm says: <b>“{f}”</b>. Notice what actually happens.",
+        { f: esc(K.fearText(o.expect.fear)) }), 6500);
       else teach("prediction", tf("dc.tPredict",
-        "Your alarm's prediction: <b>“{f}”</b>{b}. This trial is the test — keep an eye on what {dog} actually does.",
-        { f: esc(K.fearText(o.expect.fear)), b: o.expect.belief != null ? tf("dc.tPredictSure", " — {n}% sure", { n: o.expect.belief }) : "", dog: nameH }), 9000);
+        "Your alarm says: <b>“{f}”</b>. Watch what {dog} actually does.",
+        { f: esc(K.fearText(o.expect.fear)), dog: nameH }), 6500);
     } catch {}
   }
   if (o.expect && o.expect.fear) nameThePrediction(o.expect);
@@ -382,7 +438,6 @@ function makeCreatureCoach(opts) {
   // ever gets room to look around and take a step before the quiz starts.
   let readCooldown = (o.novice != null ? o.novice : window.__lwNovice) ? 16 : 6;
   let readResultT = 0;
-  const readPos = { x: null, y: null };
   const readStarDone = () => { const g = goals.find((x) => x.id === "read"); return !g || g.done; };
   function signal(id, s = {}) {
     if (!K.signals[id] || readStarDone() || readOffer || readOpen || readResultT > 0 || readCooldown > 0) return false;
@@ -390,32 +445,34 @@ function makeCreatureCoach(opts) {
     if (stage && stage.classList.contains("breathing")) return false;
     if (s.onScreen === false) return false;
     if (s.dist != null && s.dist > 9.5) return false;
+    if (!engaged && introHintUp()) return false;
     readOffer = { id, until: clock + 16 };
     readButton.hidden = false;
+    if (HUD) HUD.want("read", readButton);
     return true;
   }
   function clearReadOffer() {
     readOffer = null;
     readButton.hidden = true;
+    if (HUD) HUD.want("read", null);
   }
+  function hideRead() { readBox.classList.remove("show", "result"); if (HUD) HUD.asking(false); }
   function openRead() {
     if (!readOffer || readStarDone()) return;
     if (stage?.classList.contains("breathing") || window.PhobiaFear?.isGrounding?.()) return;
     const L = lane();
     if (L && L.busy("safety")) return;
-    const openFor = o.coarse ? 11 : 9;
+    const openFor = o.coarse ? 14 : 12;
     if (L && !L.claim("read", (openFor + 4) * 1000, null)) return;
     const { id } = readOffer;
     clearReadOffer();
     readOpen = { id, t0: clock, until: clock + openFor };
-    readPos.x = null;
     readBox.innerHTML = `
-      <div class="dc-read-q"><span class="dc-read-eye">👁</span> ${tf(K.readQKey || "dc.readQ", K.readQ || "<b>{dog}</b>: {look}. How is it feeling?", { dog: esc(o.title || o.dogName), look: esc(K.place ? (() => { const l = K.signalText(id, "look"); return l.charAt(0).toUpperCase() + l.slice(1); })() : K.signalText(id, "look")) })}</div>
+      <div class="dc-read-q">${tf(K.readQKey || "dc.readQ", K.readQ || "<b>{dog}</b>: {look}. How is it feeling?", { dog: esc(o.title || o.dogName), look: esc(K.place ? (() => { const l = K.signalText(id, "look"); return l.charAt(0).toUpperCase() + l.slice(1); })() : K.signalText(id, "look")) })}</div>
       <div class="dc-read-opts">${Object.keys(K.classes).map((c) =>
-        `<button type="button" class="dc-opt dc-${K.classes[c].tone || c}" data-c="${c}"><span>${K.classes[c].dot}</span> ${esc(K.classLabel(c))}${o.coarse ? "" : ` <kbd>${K.classes[c].key}</kbd>`}</button>`).join("")}</div>
-      <button type="button" class="dc-read-skip">${t("dc.readSkip", "Skip")}</button>
+        `<button type="button" class="dc-opt dc-${K.classes[c].tone || c}" data-c="${c}"><span class="dc-dot">${K.classes[c].dot}</span><span>${esc(K.classLabel(c))}</span>${o.coarse ? "" : ` <kbd>${K.classes[c].key}</kbd>`}</button>`).join("")}</div>
+      <button type="button" class="dc-read-skip" aria-label="${esc(t("dc.readSkip", "Skip"))}">✕</button>
       <div class="dc-read-timer"><i></i></div>`;
-    readBox._sz = null;
     readBox.querySelectorAll(".dc-opt").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); answer(b.dataset.c); }));
     readBox.querySelector(".dc-read-skip").addEventListener("click", (e) => {
       e.stopPropagation();
@@ -424,6 +481,7 @@ function makeCreatureCoach(opts) {
     });
     readBox.classList.remove("result");
     readBox.classList.add("show");
+    if (HUD) HUD.asking(true);
     try { if (window.PhobiaFX && window.PhobiaFX.haptic) window.PhobiaFX.haptic(8); } catch {}
     return true;
   }
@@ -451,11 +509,11 @@ function makeCreatureCoach(opts) {
         <div class="dc-res-means">${esc(K.signalText(id, "means"))}</div>
       </div>`;
     readBox.classList.add("result");
-    readBox._sz = null;
-    readResultT = 4.5;
-    { const L = lane(); if (L) L.claim("read", 8000, null); }
+    // Long enough to read (a longer line stays longer); a tap puts it away.
+    readResultT = Math.max(4, Math.min(8, 2 + readBox.textContent.trim().split(/\s+/).length * 0.24));
+    { const L = lane(); if (L) L.claim("read", (readResultT + 4) * 1000, null); }
     readCooldown = 10;
-    if (right && ev.readsRight === 1) teach("firstRead", K.texts.firstRead(), 7500);
+    if (right && ev.readsRight === 1) teach("firstRead", K.texts.firstRead(), 6500);
   }
   // Close an open question quietly, without credit: the moment it asked
   // about has passed (grounding began, you stepped out, the torch came on —
@@ -465,7 +523,7 @@ function makeCreatureCoach(opts) {
   // the jump came unannounced. An open question is left alone.
   function endReadResult() {
     if (!(readResultT > 0)) return false;
-    readResultT = 0; readBox.classList.remove("show", "result");
+    readResultT = 0; hideRead();
     const L = lane(); if (L) L.release("read");
     return true;
   }
@@ -473,7 +531,7 @@ function makeCreatureCoach(opts) {
     clearReadOffer();
     if (!readOpen) return false;
     readOpen = null;
-    readBox.classList.remove("show");
+    hideRead();
     readCooldown = Math.max(readCooldown, 8);
     const L = lane(); if (L) L.release("read");
     return true;
@@ -579,7 +637,7 @@ function makeCreatureCoach(opts) {
     label: (sec, minHold, eng, ready) => {
       const zone = o.inZoneDist.toFixed(1).replace(/\.0$/, "");
       const HT = o.holdText || K.holdText;   // place realms word it by place (a rung may word its own)
-      if (!everEngaged) return { label: HT ? HT.begin() : tf("dc.hBegin", "Walk within {m} m of {dog} to begin — at your pace", { m: zone, dog: o.dogName }), pill: t("dc.pWalk", "walk in") };
+      if (!everEngaged) return { label: HT ? HT.begin() : tf("dc.hBegin", "Walk within {m} m of {dog} to begin, at your pace", { m: zone, dog: o.dogName }), pill: t("dc.pWalk", "walk in") };
       if (!eng) return { label: HT ? HT.back() : tf("dc.hBack", "Paused — come back within {m} m of {dog} to carry on", { m: zone, dog: o.dogName }), pill: t("dc.pPaused", "paused") };
       if (sec < minHold) return { label: HT ? tf("dc.hStayPlace", "{s} / {n}s · just stay", { s: sec, n: minHold }) : tf("dc.hStay", "{s} / {n}s with {dog} · just stay", { s: sec, n: minHold, dog: o.dogName }), pill: `${window.fnum(sec)}/${window.fsecs(minHold)}` };
       if (!ready) return { label: t("dc.hSettle", "Stay — let the alarm come down to the line on its own"), pill: t("dc.pSettle", "settling…") };
@@ -623,7 +681,7 @@ function makeCreatureCoach(opts) {
       if (maxTonic > 0.08 && jump > 0.05 && toward < 0.3) {
         ev.newGround++;
         if (fell) teach("newGround", K.texts.newGround ? K.texts.newGround() : t("dc.tNewGround",
-          "Closer means a fresh wave — smaller than the first. Up, then down again. That's how a ladder is climbed: one wave at a time."), 7500);
+          "Closer means a fresh wave, smaller than the first. Up, then down again."), 6000);
       }
       h = Math.min(1, h + jump);
       maxTonic = base;
@@ -712,9 +770,7 @@ function makeCreatureCoach(opts) {
       if (window.__rungHoldComplete) goalDone("settle");   // settled after a long-stay finish
       mark("settle");
       root.classList.add("dc-settled");
-      teach("settled", K.texts.settled ? K.texts.settled() : tf("dc.tSettled",
-        "<b>Settled.</b> Same {dog}, same distance — a quieter alarm. You didn't fight it or flee it. You stayed, and your body did the rest.",
-        { dog: nameH }), 8000, true);
+      retireStale();
     }
     if (settledLatched && cur > line + 12) { settledLatched = false; root.classList.remove("dc-settled"); }
     // The hold can also finish on the long-stay fallback (a stubborn alarm).
@@ -729,18 +785,21 @@ function makeCreatureCoach(opts) {
       }
     }
 
-    if (dare && !dareShown && window.__rungHoldComplete) {
-      // A breath after the hold's own praise, so the two aren't one noise.
-      dareWait += d;
-      if (dareWait > 2.5 && trusted) {
-        dareShown = true; renderGoals();
-        teach("dare", tf("dc.tDare", "<b>One step further?</b> {text}. Or step out whenever you like: you're done.", { text: esc(dare.text) }), 9000);
-      }
+    // The hold is met: the one moment the trial speaks up (TrialHud.held) —
+    // the stars, the way on, and what is still open if you'd like to stay: a
+    // star first, else the dare. A breath after it lands, never over a
+    // question or a creature mid-spring (the scene's own gate), and it folds
+    // itself away.
+    if (window.__rungHoldComplete && !heldShown && HUD) {
+      heldWait += d;
+      let calmBeat = true;
+      try { calmBeat = !window.__holdCelebrationGate || !!window.__holdCelebrationGate(); } catch {}
+      if (heldWait > 1.4 && trusted && !readOpen && readResultT <= 0 && !HUD.open && (calmBeat || heldWait > 7)) raiseHeld();
     }
 
     // Rise / fall teaching beats
     if (engaged && cur > 22) teach("rise", K.texts.rise ? K.texts.rise() : t("dc.tRise",
-      "That rise is your alarm doing its job: <b>loud, not necessarily right</b>. You don't have to do anything about it. Stay, and watch the line."), 7500);
+      "That rise is your alarm doing its job: <b>loud, not necessarily right</b>. Just stay."), 6000);
     if (engaged && trusted && cur > peakSinceFall) { peakSinceFall = cur; baseAtPeak = base; distAtPeak = dist; }
     // Not while they're on the way out: a fall that comes with stepping
     // back (the MRI ball, the door) is relief, and praising it as "you
@@ -759,8 +818,7 @@ function makeCreatureCoach(opts) {
     fallT = fallNow ? fallT + d : 0;
     if (fallT > 1) {
       fell = true;
-      teach("fall", t("dc.tFall",
-        "See it coming down? You didn't escape, argue or distract yourself — you <b>stayed</b>. That fall is habituation: your body updating, live."), 8000, true);
+      if (!replay) teach("fall", t("dc.tFall", "Feel it coming down? You didn't escape. You <b>stayed</b>."), 5500, true);
     }
 
     // Escape: YOU backing off fast out of the zone while the alarm is up —
@@ -774,7 +832,7 @@ function makeCreatureCoach(opts) {
       h = Math.min(1, h + 0.14);          // relief without learning: it'll be back
       closeRead();                        // a question about the moment you just left
       mark("escape");
-      teach("escape", K.texts.escape(), 10000, true);
+      teach("escape", K.texts.escape(), 7000, true);
       retireStayPraise();
     }
 
@@ -808,171 +866,8 @@ function makeCreatureCoach(opts) {
     const legendOn = engagedPeak >= 12 && !settledLatched;
     if (legendOn !== hudCache.legend) { hudCache.legend = legendOn; legendEl.classList.toggle("on", legendOn); }
     const sig = liveIdx + "|" + liveMarks.length + "|" + (legendOn ? Math.round(settleLine()) : -1);
-    if (sig !== hudCache.sig) { hudCache.sig = sig; draw(); }
+    if (HUD && HUD.open && sig !== hudCache.sig) { hudCache.sig = sig; draw(); }
 
-    // Float the card in the band under the top HUD row, following the dog
-    // across (clamped clear of this panel), eased so it doesn't jitter with
-    // the gait. It used to sit just above the dog's head — which, with the
-    // dog at your feet or the camera behind you, put it squarely over the dog
-    // you were meant to be reading, and over your own character.
-    // The animal's whole projected body (contract: anchorBox, stage CSS px),
-    // when the realm sends it; the head point alone missed the body.
-    const B = s.anchorBox && s.anchorBox.r > s.anchorBox.l && s.anchorBox.b > s.anchorBox.t ? s.anchorBox : null;
-    const anchX = s.anchorX != null ? s.anchorX : (B ? (B.l + B.r) / 2 : null);
-    if ((readOpen || readResultT > 0) && anchX != null && s.stageW) {
-      // Sizes are measured once per card (content change), not every frame:
-      // reading layout right after this frame's style writes forced a
-      // synchronous reflow 60 times a second while a question was open.
-      // …and again when the stage itself changes size: a card left open
-      // through a rotation kept the portrait height and hung below the stage.
-      if (readBox._sz && (readBox._sz.sw !== s.stageW || readBox._sz.sh !== s.stageH)) readBox._sz = null;
-      if (!readBox._sz) {
-        readBox._sz = { bw: readBox.offsetWidth || 420, bh: readBox.offsetHeight || 96, pw: root.offsetWidth || 0, pb: (root.offsetTop || 0) + (root.offsetHeight || 0), ch: (root.parentElement && root.parentElement.clientHeight) || 0, sw: s.stageW, sh: s.stageH };
-        // The touch thumb lane — Ground me over the joystick, bottom-left.
-        // Only an open hotbar used to be kept clear, so on a rung without
-        // one (the barking dog) the card's answers sat under Ground me and a
-        // tap on "Relaxed" started grounding.
-        let lane = null;
-        const stg = root.parentElement;
-        if (stg) for (const el of stg.querySelectorAll(":scope > .ground-btn, :scope > .joystick")) {
-          if (!el.offsetWidth) continue;
-          const lt = el.offsetTop, lr = el.offsetLeft + el.offsetWidth;
-          lane = lane ? { t: Math.min(lane.t, lt), r: Math.max(lane.r, lr) } : { t: lt, r: lr };
-        }
-        readBox._sz.lane = lane;
-      }
-      const { bw, bh } = readBox._sz;
-      const panelW = (readBox._sz.pw && s.stageW > 700) ? readBox._sz.pw + 16 : 0;
-      const lo = bw / 2 + 8, hi = s.stageW - bw / 2 - 8 - panelW;
-      let tx = hi > lo ? Math.max(lo, Math.min(hi, anchX)) : s.stageW / 2;
-      let ty = Math.max(bh + 96, Math.min(bh + 104, (s.anchorY != null ? s.anchorY : B ? B.t : 0) - 16));
-      // A narrow stage can't seat the card beside the coach panel — put it
-      // under the panel instead of over it.
-      if (s.stageW <= 700 && readBox._sz.pb) ty = Math.max(ty, readBox._sz.pb + 8 + bh);
-      // ...and its bottom edge (ty — the card is translated up by its own
-      // height) above an open command bar: on a phone held sideways the bar
-      // clipped the answer row.
-      const stEl = root.parentElement;
-      const barTop0 = stEl ? parseFloat(stEl.style.getPropertyValue("--cmdbar-top")) : 0;
-      // What the card's bottom edge must stay above: the open hotbar, and on
-      // a tall enough stage the thumb lane too (else it sits beside the lane,
-      // below). A stage too short to seat the card under the top HUD row and
-      // over the bar (a phone held sideways) moves the bar aside while the
-      // question is up — it used to push the card over the camera switch.
-      const chh0 = readBox._sz.ch || s.stageH || 0;
-      const lane = readBox._sz.lane;
-      const HUD_ROW = 60;
-      const hideBar = barTop0 > 0 && chh0 > 0 && chh0 - barTop0 - 8 - bh < HUD_ROW;
-      const wrapEl = stEl && stEl.parentElement;
-      if (wrapEl && wrapEl.classList.contains("stage-wrap")) wrapEl.classList.toggle("read-hides-bar", hideBar);
-      let barTop = hideBar ? 0 : (barTop0 > 0 ? barTop0 : 0);
-      const laneUp = lane && chh0 > 0 ? chh0 - lane.t + 8 : 0;
-      const laneAbove = laneUp > 0 && chh0 - laneUp - bh >= HUD_ROW;
-      if (laneAbove) barTop = Math.max(barTop, laneUp);
-      if (barTop > 0 && readBox._sz.ch) ty = Math.max(bh + 8, Math.min(ty, readBox._sz.ch - barTop - 8));
-      // Never over the animal it asks about: the band above clamps the card
-      // to a fixed height, and a dog whose head sat in that band (the far dog
-      // on rung 1, almost every creature on a portrait phone) was hidden
-      // behind the question. Slide beside it; else above; else below.
-      const ay = s.anchorY;
-      let overPanel = false;
-      if (B) {
-        // With the body's box: beside it, else above, else below (each kept
-        // inside the stage, under the HUD band / coach panel, above an open
-        // command bar), else wherever it covers least — a big dog at your
-        // feet can fill the view. A spot that went clear stays chosen while
-        // it stays clear, so the card doesn't hop with the gait.
-        const pb = readBox._sz.pb || 0;
-        const chh = readBox._sz.ch || s.stageH || 0;
-        const maxBot = chh ? chh - (barTop > 0 ? barTop : 0) - 8 : Infinity;
-        let minBot = (s.stageW <= 700 && pb) ? pb + 8 + bh : bh + 96;
-        if (maxBot < minBot) minBot = Math.max(bh + 8, maxBot);
-        const hiFull = s.stageW - bw / 2 - 8;
-        const fit = (cx, by) => {
-          by = Math.max(minBot, Math.min(Math.max(minBot, maxBot), by));
-          // Below the coach panel the card may use the full width.
-          const h2 = (panelW && by - bh >= pb + 8) ? hiFull : hi;
-          cx = h2 > lo ? Math.max(lo, Math.min(h2, cx)) : s.stageW / 2;
-          return [cx, by];
-        };
-        const over = (p, m) => {
-          const ox = Math.min(p[0] + bw / 2, B.r + m) - Math.max(p[0] - bw / 2, B.l - m);
-          const oy = Math.min(p[1], B.b + m) - Math.max(p[1] - bh, B.t - m);
-          // (Under half a pixel is touching, not covering: a spot set exactly
-          // at the margin came out a float hair inside it.)
-          return ox > 0.5 && oy > 0.5 ? ox * oy : 0;
-        };
-        const M = 12;
-        if (readPos.x == null) readPos.kind = null;
-        // Each spot is worked out from the box as it is now, so a side spot
-        // follows the animal; the kind chosen is remembered.
-        const spot = {
-          home: () => fit(tx, ty),
-          right: () => fit(B.r + M + bw / 2, ty),
-          left: () => fit(B.l - M - bw / 2, ty),
-          above: () => fit(tx, B.t - M),
-          below: () => fit(tx, B.b + M + bh),
-        };
-        const prev = readPos.kind;
-        let kind = null;
-        // Home (following the animal across, as without a box) when clear —
-        // with a little extra room before leaving a side spot for it; else
-        // the side it already sits on, while that stays clear (half margin,
-        // so a pixel of growth in the box doesn't send it gliding across).
-        if (over(spot.home(), prev && prev !== "home" ? M + 24 : M) === 0) kind = "home";
-        else if (prev && prev !== "home" && spot[prev] && over(spot[prev](), M / 2) === 0) kind = prev;
-        else kind = ["right", "left", "above", "below"].find((k) => over(spot[k](), M) === 0) || null;
-        // A small phone has no clear spot between the coach card and the
-        // thumb lane: the question may rise over the coach card (which fades
-        // while it's up) rather than cover the animal it asks about.
-        if (!kind && s.stageW <= 700 && pb && minBot > HUD_ROW + bh) {
-          const keepMin = minBot;
-          minBot = Math.max(bh + 8, Math.min(HUD_ROW + bh, maxBot));
-          kind = ["home", "right", "left", "above", "below"].find((k) => over(spot[k](), M) === 0) || null;
-          if (kind) overPanel = spot[kind]()[1] - bh < pb + 4;
-          else minBot = keepMin;
-        }
-        let pick = kind ? spot[kind]() : null;
-        if (!pick) {
-          let best = Infinity;
-          for (const x of [lo, hiFull, tx, B.r + M + bw / 2, B.l - M - bw / 2]) {
-            for (const y of [ty, B.t - M, B.b + M + bh, maxBot]) {
-              const p = fit(x, y);
-              const a = over(p, 0) + 0.01 * (Math.abs(p[0] - (readPos.x ?? tx)) + Math.abs(p[1] - (readPos.y ?? ty)));
-              if (a < best) { best = a; pick = p; }
-            }
-          }
-        }
-        readPos.kind = kind;
-        tx = pick[0]; ty = pick[1];
-        // Moving to a new spot (the animal rose, or walked under the card):
-        // jump rather than glide when the glide would pass over the body.
-        if (readPos.x != null && kind !== prev && over([(readPos.x + tx) / 2, (readPos.y + ty) / 2], 0) > 0) { readPos.x = tx; readPos.y = ty; }
-      } else if (ay != null && ay > 0 && s.anchorX != null) {
-        const covers = (bot) => (bot - bh) < ay + 70 && bot > ay - 60;
-        if (covers(ty) && Math.abs(tx - s.anchorX) < bw / 2 + 40) {
-          const right = s.anchorX + bw / 2 + 70, left = s.anchorX - bw / 2 - 70;
-          const ch = readBox._sz.ch || s.stageH || 0;
-          const maxBot = ch ? ch - (barTop > 0 ? barTop : 0) - 8 : Infinity;
-          if (hi > lo && right <= hi) tx = right;
-          else if (hi > lo && left >= lo) tx = left;
-          else if (ay - 70 >= ((s.stageW <= 700 && readBox._sz.pb) ? readBox._sz.pb + 8 + bh : bh + 96)) ty = ay - 70;
-          else if (ay + 110 + bh <= maxBot) ty = ay + 110 + bh;
-        }
-      }
-      root.classList.toggle("under-read", overPanel);
-      // A short stage: beside the thumb lane rather than over it.
-      if (lane && !laneAbove && ty > lane.t - 4 && tx - bw / 2 < lane.r + 8) {
-        const nx = lane.r + 8 + bw / 2;
-        if (nx + bw / 2 <= s.stageW - 8) tx = nx;
-      }
-      if (readPos.x == null) { readPos.x = tx; readPos.y = ty; }
-      readPos.x += (tx - readPos.x) * Math.min(1, d * 6);
-      readPos.y += (ty - readPos.y) * Math.min(1, d * 6);
-      readBox.style.left = readPos.x.toFixed(0) + "px";
-      readBox.style.top = readPos.y.toFixed(0) + "px";
-      readBox.style.bottom = "auto";
-    }
     // read prompt lifetime
     if (readOpen) {
       const k = Math.max(0, (readOpen.until - clock) / (readOpen.until - readOpen.t0));
@@ -981,7 +876,16 @@ function makeCreatureCoach(opts) {
       if (stage && stage.classList.contains("breathing")) readOpen.until += d;   // the question waits out a breath
       if (clock > readOpen.until) closeRead();
     }
-    if (readResultT > 0) { readResultT -= d; if (readResultT <= 0) { readBox.classList.remove("show", "result"); const L = lane(); if (L) L.release("read"); } }
+    if (readResultT > 0) { readResultT -= d; if (readResultT <= 0) { hideRead(); const L = lane(); if (L) L.release("read"); } }
+    offerGoal(d, grounding);
+    // Nobody has gone in yet and the opening line is long gone: how to begin,
+    // once more, with the zone in it.
+    if (!everEngaged && !grounding && beginT >= 0 && (beginT += d) > 42) { beginT = -1; const L = holdPolicy.label(0, o.minHold, false, false); if (L) nudge("goal", esc(L.label), 6000); }
+    // Once per device: what the lantern in the corner is.
+    if (tipDue && engagedSec > 9 && !readOpen && readResultT <= 0) {
+      tipDue = false;
+      try { if (localStorage.getItem("fobia.hudTip") !== "1") { teach("tip", t("hud.tip", "Your lantern fills while you stay. Tap it to see your stars and what you can do."), 6000); if (HUD) HUD.ping(); localStorage.setItem("fobia.hudTip", "1"); } } catch {}
+    }
     pumpCallout(d, grounding, s.exposureBlocked);
     if (s.trust != null) setTrust(s.trust);
   }
@@ -1001,7 +905,7 @@ function makeCreatureCoach(opts) {
     if (K.habKinds && K.habKinds.includes(kind)) {
       mark(K.lungeKinds && K.lungeKinds.includes(kind) ? "lunge" : "spike");
       const all = K.habKinds.reduce((a, k2) => a + (evN[k2] || 0), 0);
-      if (all === 3) teach("barkHab", K.texts.hab(), 8000);
+      if (all === 3) teach("barkHab", K.texts.hab(), 6000);
     } else if (K.lungeKinds && K.lungeKinds.includes(kind)) {
       mark("lunge");
     }
@@ -1019,7 +923,7 @@ function makeCreatureCoach(opts) {
     ev.escapes++;
     h = Math.min(1, h + 0.12);
     mark("escape");
-    teach("escape", K.texts.escape(), 10000, true);
+    teach("escape", K.texts.escape(), 7000, true);
     retireStayPraise();
   }
   // A creature with no bond to track (spider, snake) shows its mood instead.
@@ -1038,70 +942,6 @@ function makeCreatureCoach(opts) {
     if (kind === "jump") ev.jumped++;
     if (kind === "run") { ev.ranAtYou++; ev._explicitRuns = true; ev._running = false; mark("run"); }
   }
-  // The animal's box on screen, for the read card (anchorBox): the realm
-  // calls this with the creature's group and passes the result to update().
-  // The world box is pose-true — sampled skinned vertices, since these rigs'
-  // bind-pose bbox is far off — re-measured ~6×/s and kept as offsets from
-  // the group, so it follows the animal in between; its 8 corners are
-  // projected every frame. Only while a card is up: it is the only reader.
-  const _sbV = new THREE.Vector3(), _sbO = new THREE.Vector3();
-  const sb = { obj: null, t: -99, ok: false, lo: [0, 0, 0], hi: [0, 0, 0] };
-  function measureBox(obj) {
-    const root = (obj.userData && obj.userData.parts && obj.userData.parts.model) || obj;
-    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    let n = 0;
-    // (The rig's matrices are last render's — a frame old, fine at this rate.)
-    const add = (v) => {
-      n++;
-      if (v.x < lo[0]) lo[0] = v.x; if (v.x > hi[0]) hi[0] = v.x;
-      if (v.y < lo[1]) lo[1] = v.y; if (v.y > hi[1]) hi[1] = v.y;
-      if (v.z < lo[2]) lo[2] = v.z; if (v.z > hi[2]) hi[2] = v.z;
-    };
-    root.traverseVisible((m) => {
-      const pos = m.isMesh && m.geometry && m.geometry.attributes && m.geometry.attributes.position;
-      if (!pos) return;
-      if (m.isSkinnedMesh && m.skeleton) {
-        const step = Math.max(1, Math.floor(pos.count / 400));
-        for (let i = 0; i < pos.count; i += step) { m.getVertexPosition(i, _sbV); add(_sbV.applyMatrix4(m.matrixWorld)); }
-      } else {
-        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
-        const bb = m.geometry.boundingBox;
-        for (let k = 0; k < 8; k++) {
-          add(_sbV.set(k & 1 ? bb.max.x : bb.min.x, k & 2 ? bb.max.y : bb.min.y, k & 4 ? bb.max.z : bb.min.z).applyMatrix4(m.matrixWorld));
-        }
-      }
-    });
-    if (!n || !isFinite(lo[0] + hi[0] + lo[1] + hi[1] + lo[2] + hi[2])) return false;
-    obj.getWorldPosition(_sbO);
-    sb.lo = [lo[0] - _sbO.x, lo[1] - _sbO.y, lo[2] - _sbO.z];
-    sb.hi = [hi[0] - _sbO.x, hi[1] - _sbO.y, hi[2] - _sbO.z];
-    return true;
-  }
-  function screenBox(obj, camera, sw, sh) {
-    if (!obj || !camera || !(sw > 0) || !(sh > 0)) return null;
-    if (!readOpen && !(readResultT > 0)) { sb.obj = null; return null; }
-    try {
-      if (sb.obj !== obj || clock - sb.t > 0.16) { sb.obj = obj; sb.t = clock; sb.ok = measureBox(obj); }
-      if (!sb.ok) return null;
-      obj.getWorldPosition(_sbO);
-      // Mid-frame the camera's matrices can still hold an earlier pass's pose.
-      camera.updateMatrixWorld();
-      const near = camera.near || 0.05;
-      let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
-      for (let k = 0; k < 8; k++) {
-        _sbV.set(_sbO.x + (k & 1 ? sb.hi[0] : sb.lo[0]), _sbO.y + (k & 2 ? sb.hi[1] : sb.lo[1]), _sbO.z + (k & 4 ? sb.hi[2] : sb.lo[2]));
-        _sbV.applyMatrix4(camera.matrixWorldInverse);
-        // A corner behind the lens (the animal at your feet) is pulled onto
-        // the near plane: it then lands far off-screen and the box fills the view.
-        if (_sbV.z > -near) _sbV.z = -near;
-        _sbV.applyMatrix4(camera.projectionMatrix);
-        const x = (_sbV.x + 1) / 2 * sw, y = (1 - _sbV.y) / 2 * sh;
-        if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y;
-      }
-      l = Math.max(0, l); t = Math.max(0, t); r = Math.min(sw, r); b = Math.min(sh, b);
-      return (r - l >= 2 && b - t >= 2) ? { l, t, r, b } : null;
-    } catch { return null; }
-  }
   function evidence() {
     const out = Object.assign({}, ev);
     delete out._running; delete out._close; delete out._runFrom; delete out._lastRunT; delete out._explicitRuns;
@@ -1116,12 +956,14 @@ function makeCreatureCoach(opts) {
   }
   function dispose() {
     window.removeEventListener("keydown", onKey);
+    window.removeEventListener("hud-sheet", onSheet);
     { const b = verbBtn(litVerb); if (b) b.classList.remove("cmd-goal"); litVerb = null; }
     { const L = lane(); if (L) { L.release("read"); L.release("callout"); } }
-    try { root.remove(); callout.remove(); readBox.remove(); } catch {}
+    if (HUD) { HUD.want("verb", null); HUD.want("read", null); HUD.asking(false); }
+    try { root.remove(); callout.remove(); readBox.remove(); readButton.remove(); } catch {}
   }
   return {
-    update, pulse, signal, answer, note, teach, retire, goalDone, goalCount, setVerb, setTrust, setFoot, safety, screenBox,
+    update, pulse, signal, answer, note, teach, retire, goalDone, goalCount, setVerb, setTrust, setFoot, safety,
     dareCount, dareDone, get dareOpen() { return dareOpen(); },
     // "waiting" covers the couple of seconds between the hold and the offer:
     // a realm must not let the thing the dare needs be used up in them.

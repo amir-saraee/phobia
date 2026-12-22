@@ -1225,11 +1225,12 @@
     if (!n) return "";
     const today = new Date().toDateString();
     try { if (localStorage.getItem(NOTE_KEY) === today) return ""; localStorage.setItem(NOTE_KEY, today); } catch {}
-    return (_noteThisLoad = `<div class="mira-note">
-      <span class="mn-portrait" aria-hidden="true">${portrait("mira", 40)}</span>
-      <div><span class="mn-k">${T("st.noteK", "✉ A note from Mira")}</span>
-      <p>${n.lines.map(esc).join(" ")}</p><span class="mn-sig">— ${esc(L(CAST.mira.name))}</span></div>
-    </div>`);
+    // One line on the home page; the rest opens under it.
+    return (_noteThisLoad = `<details class="mira-note">
+      <summary><span class="mn-portrait" aria-hidden="true">${portrait("mira", 40)}</span>
+        <span class="mn-first"><span class="mn-k">${T("st.noteK2", "A note from Mira")}</span>${esc(n.lines[0])}</span></summary>
+      <p>${n.lines.slice(1).map(esc).join(" ")}</p>
+    </details>`);
   }
 
   // ---------------------------------------------------------------------------

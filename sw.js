@@ -9,7 +9,7 @@
 //     round trip for each before a trial.
 //   - Cross-origin (CDN) requests: network-first with cache fallback.
 
-const VERSION = "lanternwalk-v35";
+const VERSION = "lanternwalk-v36";
 // Installed on the first visit, in the background — so it holds only what the
 // six open realms need to boot and play offline: their code, plus the models
 // and textures of the creature realms (dogs, spiders, snakes; the place realms
@@ -39,6 +39,7 @@ const SHELL = [
   "./src/app/progress.js",
   "./src/app/router.js",
   "./src/app/handlers.js",
+  "./src/app/hud.js",
   "./src/app/views-journey.js",
   "./src/app/views-trial.js",
   "./src/app/experiments.js",

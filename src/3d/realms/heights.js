@@ -7,7 +7,6 @@ import * as THREE from "three";
 import { IS_COARSE_POINTER, sceneQuality } from "../renderer.js";
 import { _UP } from "../hands.js";
 import { makeConcreteMaps, makePlankMaps, makePlasterMaps } from "../textures.js";
-import { _coachSize } from "../dog-controller.js";
 import { makeCreatureCoach } from "../coach.js";
 import { active } from "../live.js";
 import {
@@ -423,7 +422,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
   let _leanEnv = 0;
   let storedActiveControls = null;
 
-  const playerState = { pressingAgainstRail: 0, leanHinted: false };
+  const playerState = { pressingAgainstRail: 0, leanOffered: 0 };
   // Falling coins (one per "Drop a coin" press) — they tumble far below
   const coins = [];
   let coinDropAnim = null;   // pending hand-extend beat before the coin exists
@@ -449,7 +448,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
   function dropCoin(controls) {
     if (!coinReady(controls)) {
       try { window.PhobiaFX && window.PhobiaFX.contextPrompt && window.PhobiaFX.contextPrompt(
-        window.t("sc.h.coinWalk", "Stand at the edge and face the drop — then let the coin go."), 3200, { ttl: 4000 }); } catch {}
+        window.t("sc.h.coinWalk", "Stand at the edge and face the drop — then let the coin go."), 3200, { ttl: 4000, reply: true }); } catch {}
       return false;
     }
     // The hand extends past the rail and opens BEFORE the coin exists — the
@@ -501,9 +500,10 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
             // rail in about a second — past the fear-gait and the colliders
             // — and paid the lean star for a walk you never made. Within
             // ~0.6 m of the rail it leans; further back it says walk up first.
+            if (leanT > 0) break;   // already leaning: a second tap used to start it over
             if (c.position.z + 0.4 > 0.62) {
               try { window.PhobiaFX && window.PhobiaFX.contextPrompt && window.PhobiaFX.contextPrompt(
-                window.t("sc.h.leanWalk", "Walk up to the railing first — then lean over."), 3200, { ttl: 4000 }); } catch {}
+                window.t("sc.h.leanWalk", "Walk up to the railing first — then lean over."), 3200, { ttl: 4000, reply: true }); } catch {}
               break;
             }
             hCoach.note("lean"); setTimeout(() => hSignal("pull"), 900);
@@ -571,22 +571,25 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
     { sizeMul: 0.92, tau: 18, hFloor: 0.38 },
   ][rung];
   const hZone = 1.1;   // within ~1 m of the rail
-  // The skill star is a verb at the edge, on the hotbar: drop a coin over
+  let hLastDist = 9;
+  // The skill star is something to do at the edge: drop a coin over
   // the low ledge; lean over the railing and look down; drop a coin from ten
   // floors and watch it all the way to the street; lean out into the wind.
   // (The skywalk is standing on glass and looking down.)
+  // (A verb at the rail comes up only where it works: within a hand's reach.)
+  const atRail = (m) => () => hLastDist <= m;
   const hSkill = [
-    { id: "coinEdge",  icon: "🪙", verb: "coin", text: window.t("dc.h.gCoinEdge", "Step up to the edge and drop a coin over") },
-    { id: "leanLook",  icon: "⤴", verb: "lean", text: window.t("dc.h.gLeanLook", "Lean over the railing and look down") },
-    { id: "coinWatch", icon: "🪙", verb: "coin", text: window.t("dc.h.gCoinWatch", "Drop a coin and watch it all the way down") },
-    { id: "leanGust",  icon: "💨", verb: "lean", text: window.t("dc.h.gLeanGust", "Lean over the edge while the wind blows") },
-    { id: "glassLook", icon: "⤓", verb: "lookdown", text: window.t("dc.h.gGlassLook", "On the glass, look straight down for 8 seconds") },
+    { id: "coinEdge",  icon: "🪙", verb: "coin", when: atRail(0.75), text: window.t("dc.h.gCoinEdge", "Step up to the edge and drop a coin over") },
+    { id: "leanLook",  icon: "⤴", verb: "lean", when: atRail(0.62), text: window.t("dc.h.gLeanLook", "Lean over the railing and look down") },
+    { id: "coinWatch", icon: "🪙", verb: "coin", when: atRail(0.75), text: window.t("dc.h.gCoinWatch", "Drop a coin and watch it all the way down") },
+    { id: "leanGust",  icon: "💨", verb: "lean", when: atRail(0.62), text: window.t("dc.h.gLeanGust", "Lean over the edge while the wind blows") },
+    { id: "glassLook", icon: "⤓", verb: "lookdown", when: () => _wasOnGlass, text: window.t("dc.h.gGlassLook", "On the glass, look straight down for 8 seconds") },
   ][rung];
   // One step further, for whoever wants it once the trial is met.
   const hDare = [
-    { id: "chalk",  icon: "🔎", verb: "lean", text: window.t("dc.h.dChalk", "Lean over and find the chalk lantern below") },
-    { id: "wish",   icon: "⛲", verb: "coin", text: window.t("dc.h.dWish", "Drop a coin into the little basin below") },
-    { id: "glass",  icon: "⤓", verb: "lookdown", text: window.t("dc.h.dGlass", "Step on the glass and look straight down") },
+    { id: "chalk",  icon: "🔎", verb: "lean", when: atRail(0.62), text: window.t("dc.h.dChalk", "Lean over and find the chalk lantern below") },
+    { id: "wish",   icon: "⛲", verb: "coin", when: atRail(0.75), text: window.t("dc.h.dWish", "Drop a coin into the little basin below") },
+    { id: "glass",  icon: "⤓", verb: "lookdown", when: () => _wasOnGlass, text: window.t("dc.h.dGlass", "Step on the glass and look straight down") },
     { id: "find",   icon: "🔎", text: window.t("dc.h.dFind", "Find the fountain, far down in the square") },
     { id: "glassEnd", icon: "👣", text: window.t("dc.h.dGlassEnd", "Walk the glass all the way to its end") },
   ][rung];
@@ -609,7 +612,6 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
   });
   hCoach.setFoot(window.tf("coach.h.drop", "{m} m drop", { m: DROP < 2 ? DROP.toFixed(1) : Math.round(DROP) }));
   window.__coach = hCoach;
-  let hLastDist = 9;
   if (window.PhobiaFear && window.PhobiaFear.setDirect) {
     window.PhobiaFear.setDirect(() => hCoach.target(), (st) => hCoach.pulse(st, "event", hLastDist));
   }
@@ -712,7 +714,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
         // A gripped rail transmits the wobble into the hands/head
         if (_gripSteady > 0.25 && controls.kickShake) controls.kickShake(0.02);
         if (window.PhobiaFX && window.PhobiaFX.contextPrompt) {
-          window.PhobiaFX.contextPrompt(window.t("sc.h.rail", "The railing is solid. It moves a little — it's strong."), 3500);
+          window.PhobiaFX.contextPrompt(window.t("sc.h.rail", "The railing is solid. It moves a little — it's strong."), 3500, { reply: true });
         }
         return;
       }
@@ -753,6 +755,9 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
         else if (k < 0.7)   pitch = autoLookTarget;
         else                pitch = autoLookTarget + (autoLookFrom - autoLookTarget) * ((k - 0.7) / 0.3);
         controls.pitch = pitch;
+        // The smoothed look eases toward where you last dragged: left there,
+        // it pulled this halfway back up (the skywalk star never counted).
+        if (controls._pitchT != null) controls._pitchT = pitch;
       }
 
       // Auto "Walk to edge / back" animation — interpolate position.z from
@@ -852,6 +857,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
           env = 1 - u * u * (3 - 2 * u);
         }
         controls.pitch = p;
+        if (controls._pitchT != null) controls._pitchT = p;
         controls.position.z = z;
         _leanEnv = leanT > 0 ? env : 0;
         // Eye past the rail: 0.35 m forward of the feet at the hold, which
@@ -888,9 +894,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
         if (onGlass && !_wasOnGlass) {
           if (!_glassCrossed) { _glassCrossed = true; hCoach.pulse(0.22, "glass", hLastDist); }
           if (controls.kickShake) controls.kickShake(0.02);
-          if (window.PhobiaAudio && window.PhobiaAudio.indicatorClick) {
-            try { window.PhobiaAudio.indicatorClick({ x: controls.position.x, y: platTopY, z: controls.position.z }); } catch {}
-          }
+          try { window.PhobiaAudio?.object?.("glass_floor", { x: controls.position.x, y: platTopY, z: controls.position.z }); } catch {}
         }
         _wasOnGlass = onGlass;
       }
@@ -974,14 +978,10 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
           const edgeDist = Math.max(0, controls.position.z + 0.4);
           hLastDist = _wasOnGlass ? Math.min(edgeDist, 0.15) : edgeDist;
           const lookK = lookProx;
-          // (Renderer size, not clientWidth — no forced reflow per frame.)
-          if (active && active.renderer) active.renderer.getSize(_coachSize); else _coachSize.set(0, 0);
           hCoach.update(dtN, {
             dist: hLastDist, gaze: Math.min(1, lookK * 1.2), dogToward: 0,
             px: controls.position.x, pz: controls.position.z, dogX: controls.position.x, dogZ: -0.45,
             onScreen: true, dogGazing: false, trust: null,
-            anchorX: (active && active.renderer ? _coachSize.x / 2 : null), anchorY: 0,
-            stageW: _coachSize.x, stageH: 0,
           });
           const eng = hCoach.engaged;
           // Looking straight down is its own habituating spike.
@@ -1023,8 +1023,8 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
                      && hState.clock - (hState.glassTpHintAt ?? -99) > 6) {
               let shown = false;
               try { shown = !!(window.PhobiaFX && window.PhobiaFX.contextPrompt && window.PhobiaFX.contextPrompt(IS_COARSE_POINTER
-                ? window.t("sc.h.glassFpT", "To look straight down through the glass, switch to first person — tap the View button.")
-                : window.t("sc.h.glassFp", "To look straight down through the glass, switch to first person — press V."), 4500, { ttl: 12000 })); } catch {}
+                ? window.t("sc.h.glassFpT", "To look straight down through the glass, use your own eyes: tap your lantern, then the view.")
+                : window.t("sc.h.glassFp", "To look straight down through the glass, use your own eyes: press V."), 4500, { ttl: 12000, reply: true })); } catch {}
               // Retried every few seconds until it's queued; then a long rest. (It
               // waits up to 12 s for the lane: reads and lessons held it longer
               // than the default and the queued line expired unseen.)
@@ -1060,23 +1060,18 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
         }
       }
 
-      // Walking INTO the railing for most of a second points at the Lean verb,
-      // once: leaning is a choice, and an unasked-for pitch toward a drop is a
+      // Walking INTO the railing for most of a second brings up Lean over:
+      // leaning is a choice, and an unasked-for pitch toward a drop is a
       // startle (and a nausea risk).
-      if (controls && !playerState.leanHinted) {
+      if (controls && window.TrialHud) {
         const minZ = (controls.opts.bounds && controls.opts.bounds.minZ) || -0.2;
         const goingIn = controls.isMovingForward
           ? controls.isMovingForward()
           : (controls.keys && (controls.keys.KeyW || controls.keys.ArrowUp));
         playerState.pressingAgainstRail = goingIn && controls.position.z <= minZ + 0.05 ? playerState.pressingAgainstRail + (dt || 0.016) : 0;
-        if (playerState.pressingAgainstRail > 0.8 && leanT <= 0) {
-          playerState.leanHinted = true;
-          try {
-            window.PhobiaFX && window.PhobiaFX.contextPrompt && window.PhobiaFX.contextPrompt(IS_COARSE_POINTER
-              ? window.t("sc.h.leanHintT", "You're at the rail. Tap ⤴ Lean over when you choose to look over.")
-              : window.t("sc.h.leanHint", "You're at the rail. Use ⤴ Lean over when you choose to look over."), 4000);
-          } catch {}
-        }
+        if (playerState.pressingAgainstRail > 0.8) playerState.leanOffered = 12;
+        else if (playerState.leanOffered > 0) playerState.leanOffered -= dt || 0.016;
+        window.TrialHud.want("spot", playerState.leanOffered > 0 && controls.position.z + 0.4 < 0.62 && leanT <= 0 ? "lean" : null);
       }
 
       // Heartbeat audio now comes from the global body-feel rig (mount()),
@@ -1236,16 +1231,16 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
           if (inBasin) {
             basin.splash(t);
             if (hCoach.dareOpen) hCoach.dareDone?.();
-            try { window.PhobiaAudio?.splash?.(0.35, { x: coin.position.x, y: basin.y, z: coin.position.z }); } catch {}
+            try { window.PhobiaAudio?.object?.("coin_water", { x: coin.position.x, y: basin.y, z: coin.position.z }); } catch {}
           }
           // Tiny ping on landing — delayed by the real speed of sound over
           // the drop height, spatialised at the landing spot so distance
           // attenuation makes a rooftop drop faint and a balcony drop crisp.
           // Beyond ~60 m the ping wouldn't reach the ear at all: skip it.
-          if (!inBasin && window.PhobiaAudio && window.PhobiaAudio.indicatorClick && cameraY <= 60) {
+          if (!inBasin && window.PhobiaAudio?.object && cameraY <= 60) {
             const delayMs = Math.max(80, (cameraY / 343) * 1000);
             const landPos = { x: coin.position.x, y: groundY, z: coin.position.z };
-            setTimeout(() => window.PhobiaAudio.indicatorClick(landPos), delayMs);
+            setTimeout(() => window.PhobiaAudio.object("coin_stone", landPos), delayMs);
           }
           // Remove old coins after a few seconds to avoid clutter
           setTimeout(() => {

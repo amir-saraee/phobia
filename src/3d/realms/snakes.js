@@ -8,7 +8,6 @@ import { angleGap } from "../human-rig.js";
 import { sceneContext } from "../scene-context.js";
 import { makeEarthMaps, makeGrassMaps, heightCanvasToNormal } from "../textures.js";
 import { makeScaleNormal, coatFor, SNAKE_COATS } from "../creature-kit.js";
-import { _coachSize } from "../dog-controller.js";
 import { makeCreatureCoach } from "../coach.js";
 import { active } from "../live.js";
 
@@ -2661,20 +2660,11 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
           camera.updateMatrixWorld();
           _snV.project(camera);
           snOnScreen = _snV.z < 1 && Math.abs(_snV.x) < 0.92 && Math.abs(_snV.y) < 0.92;
-          // The renderer's CSS size, not the canvas's clientWidth: reading
-          // layout here forced a synchronous reflow every frame.
-          if (active && active.renderer) active.renderer.getSize(_coachSize); else _coachSize.set(0, 0);
-          const sw = _coachSize.x, shh = _coachSize.y;
-          const ax = _snV.z < 1 ? (_snV.x + 1) / 2 * sw : null;
-          const ay = _snV.z < 1 ? (1 - _snV.y) / 2 * shh - 30 : null;
           const facing = (Math.sin(snakeCtl.heading) * dxs + Math.cos(snakeCtl.heading) * dzs) / (distS || 1) > 0.8;
           snCoach.update(dtN, {
             dist: distS, gaze: gazeAlign, dogToward: snToward,
             px: CP.x, pz: CP.z, dogX: SP.x, dogZ: SP.z,
             onScreen: snOnScreen, dogGazing: facing && snakeCtl.state === "watch", trust: null,
-            anchorX: ax, anchorY: ay, stageW: sw, stageH: shh,
-            // Its whole body on screen (not just the head), for the read card to avoid.
-            anchorBox: snCoach.screenBox(snake, camera, sw, shh),
           });
           void dxp; void dzp;
           const inZone = snCoach.engaged;
@@ -2726,7 +2716,6 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
           // snake settles with its mouth locked open / striking flag stuck true.
           snakeCtl.strikePhase = "none"; snakeCtl.striking = false; snakeCtl.jawTarget = 0;
           if (snakeCtl.state !== "retreat") snakeEnter(intensity === "apex" && distS < 3 ? "retreat" : "bask", controls);
-          if (window.PhobiaFX && window.PhobiaFX.contextPrompt) window.PhobiaFX.contextPrompt(window.t("sc.n.settled", "It settled. You held your ground and it stood down."), 4500);
         }
         if (snCoach.dareOpen) {
           const tt = snakeCtl.ctrl ? snakeCtl.ctrl._tongueT : -1;

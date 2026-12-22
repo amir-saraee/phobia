@@ -312,9 +312,7 @@ function setupStorms(scene, camera, level) {
     matchLit = 1.0;
     handMatch.visible = true;
     handMatchFlameMat.opacity = 1;
-    if (window.PhobiaAudio && window.PhobiaAudio.indicatorClick) {
-      try { window.PhobiaAudio.indicatorClick(); } catch {}
-    }
+    try { window.PhobiaAudio?.object?.("match"); } catch {}
     if (window.PhobiaVoice) window.PhobiaVoice.speak("A small flame. Bring it to the candle.");
   }
   function lightCandleNow() {

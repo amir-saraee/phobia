@@ -1,5 +1,6 @@
-// mountExposure(): the trial stage around the 3D scene — countdown, hold
-// timer, HUD, scene audio, breathing.
+// mountExposure(): the trial around the 3D scene — opening card, countdown,
+// hold timer, captions, scene audio. What is on screen over the scene, and
+// when, is src/app/hud.js.
 // Classic script: index.html runs src/app/*.js in order, and they share one
 // global scope — a top-level name here is visible to every later file.
 
@@ -38,6 +39,7 @@ function mountExposure(phobiaKey, levelIdx) {
   const lv = p.levels[levelIdx];
   const stage = document.getElementById("stage");
   const minHold = parseInt(stage.dataset.minHold, 10) || 6;
+  TrialHud.mount(stage);
   // The opening card (views-trial.js trialIntroHTML): the scene mounts behind
   // it and holds still (engine.js, .pre-start); nothing about the trial —
   // its clock, its hold, its sound, its keys — starts until the player steps
@@ -69,29 +71,22 @@ function mountExposure(phobiaKey, levelIdx) {
   // The experiment deck for this realm/rung (renders nothing when the realm
   // has no deck). Torn down by unmount() via PhobiaExperiments.end().
   // Not on a realm's very first trial: that one is for meeting the room and
-  // the alarm, and an "Experiments" chip beside the camera toggle was one more
-  // thing to read before the first step. From the second visit on, it's there.
+  // the alarm. From the second visit on, it's in the lantern panel.
   const firstVisitHere = (() => { try { return (getProgress(phobiaKey).highestCompleted ?? -1) < 0 && !state.log.some((l) => l.phobia === phobiaKey); } catch { return false; } })();
   if (!firstVisitHere || window.__demoMode) {
-    try { PhobiaExperiments.begin(phobiaKey, levelIdx, stage); } catch {}
+    try { PhobiaExperiments.begin(phobiaKey, levelIdx, document.querySelector(".hs-exp") || stage); } catch {}
   }
   // ---- Instant-demo chrome ----
   // Same scene, different exits: the Continue button leads to the invitation
   // instead of the rate flow (no ladder writes for a visitor with no
-  // traveler), a small chip names the situation, and after ~75 s the
-  // invitation offers itself once. Everything else — the hold, the dog, the
+  // traveler), and after ~75 s the invitation offers itself once. Everything else — the hold, the dog, the
   // experiments — is the real product, deliberately.
   if (window.__demoMode) {
     const cont = document.getElementById("continueBtn");
     if (cont) {
       cont.dataset.action = "demo-end";
-      cont.textContent = t("demo.stepOut", "Step out — I've had a taste");
       cont.classList.remove("holding");
     }
-    const chip = document.createElement("div");
-    chip.className = "demo-chip";
-    chip.innerHTML = `✨ ${t("demo.chip", "A taste of the valley — walk to the dog, call it (C), try an experiment")}`;
-    stage.appendChild(chip);
     setTimeout(() => {
       if (window.__demoMode && location.hash.replace(/^#/, "") === "/try" && !document.querySelector(".demo-end")) {
         try { showDemoEnd(); } catch {}
@@ -99,99 +94,11 @@ function mountExposure(phobiaKey, levelIdx) {
     }, 75000);
   }
 
-  // ---------- Immersion ----------
-  // The scene was a ~1150×560 card with a step badge above it and a button row
-  // below — the user looked AT a room instead of standing in one, and no
-  // amount of texture work fixes that framing. Two layers, because they have
-  // different costs: theater mode is pure CSS and can apply immediately, while
-  // true fullscreen needs a user gesture and can be refused.
-  const immersiveOn = (() => {
-    try { return localStorage.getItem("fobia.immersive") !== "0"; } catch { return true; }
-  })();
-  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
-  if (immersiveOn) {
-    stage.classList.add("theater");
-    // Theater makes the stage ~100dvh tall. On phones the page above it
-    // (header + step badge) pushes the stage's BOTTOM below the fold — which
-    // is exactly where the joystick lives, so touch players got half a
-    // joystick clipped off-screen. Scroll the stage to the top of the
-    // viewport AFTER the router's own scroll-to-top runs (that one fires
-    // post-render, which is why a bare rAF here lost the race).
-    setTimeout(() => {
-      try { stage.scrollIntoView({ block: "start" }); } catch {}
-    }, 180);
-    fitTheaterStage();
-  }
-
-  // The stage and the row under it (Pause & breathe, Step out / Continue,
-  // the hold bar) share exactly one screen. The stage used to be a fixed
-  // 100dvh − 80px, which on a phone (where that row wraps) and on most
-  // laptops left the way out — and the Continue button — below the fold, to
-  // be found by scrolling a page that was otherwise a game screen.
-  function fitTheaterStage() {
-    const row = document.querySelector(".exposure-panel .step-controls");
-    if (!row || typeof ResizeObserver === "undefined") return;
-    const apply = () => {
-      if (!stage.isConnected) { ro.disconnect(); return; }
-      if (fsEl() === stage) return;
-      stage.style.setProperty("--stepctl-h", Math.ceil(row.getBoundingClientRect().height) + "px");
-    };
-    const ro = new ResizeObserver(apply);
-    ro.observe(row);
-    apply();
-  }
-
-  // Fullscreen hides every sibling of #stage, which includes the hold bar and
-  // the continue button — leaving the user with no way to see progress or move
-  // on. Carry them inside for the duration and put them back after. Listeners
-  // are bound per-element, so they survive the move.
-  let fsMoved = null;
-  const onFsChange = () => {
-    const full = fsEl() === stage;
-    if (full && !fsMoved) {
-      fsMoved = [];
-      for (const sel of [".scene-cmd-bar", ".step-controls"]) {
-        const el = document.querySelector(sel);
-        if (el && !stage.contains(el)) {
-          fsMoved.push({ el, parent: el.parentNode, next: el.nextSibling });
-          stage.appendChild(el);
-        }
-      }
-    } else if (!full && fsMoved) {
-      for (const m of fsMoved) {
-        try { m.parent.insertBefore(m.el, m.next); } catch { try { m.parent.appendChild(m.el); } catch {} }
-      }
-      fsMoved = null;
-    }
-  };
-  document.addEventListener("fullscreenchange", onFsChange);
-  document.addEventListener("webkitfullscreenchange", onFsChange);
-
-  // No longer asked for on the first click or key. The browser spends Esc on
-  // leaving fullscreen, so the first press of the key every trial promises
-  // will ground you did nothing — and a page jumping to fullscreen when you
-  // touch W is a surprise, not immersion. The theater layout already fills
-  // the screen (stage + controls fit the viewport, see fitTheaterStage).
-
-  // Leaving the rung must not leave the browser in fullscreen or the listeners
-  // on the window.
-  const releaseImmersion = () => {
-    window.removeEventListener("hashchange", releaseImmersion);
-    document.removeEventListener("fullscreenchange", onFsChange);
-    document.removeEventListener("webkitfullscreenchange", onFsChange);
-    // (These two held every finished trial's stage — and this whole scope —
-    // alive for the rest of the session.)
-    document.removeEventListener("fullscreenchange", refreshQuickBar);
-    document.removeEventListener("webkitfullscreenchange", refreshQuickBar);
-    if (fsEl() === stage) {
-      try {
-        const exit = document.exitFullscreen || document.webkitExitFullscreen;
-        if (exit) Promise.resolve(exit.call(document)).catch(() => {});
-      } catch {}
-    }
-    onFsChange();   // put the borrowed rows back even if exit is async
-  };
-  window.addEventListener("hashchange", releaseImmersion, { once: true });
+  // The trial is exactly one screen. A phone's address bar, or a page that
+  // was scrolled when the trial opened, can leave it part-way down: seat it
+  // once the router's own scroll has run.
+  const seat = () => { try { if (stage.isConnected && Math.abs(stage.getBoundingClientRect().top) > 4) stage.scrollIntoView({ block: "start" }); } catch {} };
+  setTimeout(seat, 180);
 
   // Read user preferences
   const heartEnabled = (() => {
@@ -231,56 +138,6 @@ function mountExposure(phobiaKey, levelIdx) {
   // screen that never stops shaking says "danger" over every calm moment.)
   if (levelIdx >= 4 && !motionReduced && phobiaKey !== "dogs") stage.classList.add("shake");
 
-  // Quick action bar — always-visible icons in the top-right of the stage:
-  //  - voice mute / unmute
-  //  - sound mute / unmute
-  //  - theater mode (taller stage that fills the viewport)
-  //  - fullscreen mode (browser fullscreen API)
-  // Theater + fullscreen are independent so the user can pick whichever
-  // feels right (theater stays inside the page, fullscreen takes the screen).
-  const quickBar = document.createElement("div");
-  quickBar.className = "stage-quick-bar";
-  function isTheater() { return stage.classList.contains("theater"); }
-  function isFullscreen() {
-    return document.fullscreenElement === stage ||
-           document.webkitFullscreenElement === stage;
-  }
-  function refreshQuickBar() {
-    const aMuted = window.PhobiaAudio && window.PhobiaAudio.isMuted();
-    const theater = isTheater();
-    const full = isFullscreen();
-    // One essential control — scene sound. (The voice-guidance mute is gone
-    // with spoken narration itself: guidance now shows as on-screen tips,
-    // and the Settings captions toggle controls those.)
-    quickBar.innerHTML = `
-      <button class="stage-quick-btn ${aMuted ? "muted" : ""}" id="quickAudio"
-        title="${aMuted ? t("qa.mutedTip", "Scene sound muted — click to unmute") : t("qa.muteTip", "Mute scene sound")}"
-        aria-label="${aMuted ? t("qa.muted", "Sound muted") : t("qa.mute", "Mute sound")}">${aMuted ? "🔈" : "🔊"}</button>
-    `;
-    const a = quickBar.querySelector("#quickAudio");
-    if (a) a.onclick = () => {
-      window.PhobiaAudio.unlock();
-      const next = !window.PhobiaAudio.isMuted();
-      window.PhobiaAudio.setMuted(next);
-      const ab = document.getElementById("audioBtn");
-      if (ab) ab.textContent = next ? "🔇" : "🔊";
-      refreshQuickBar();
-    };
-  }
-  // Re-render the icons when fullscreen state changes (e.g. user pressed Esc)
-  document.addEventListener("fullscreenchange", refreshQuickBar);
-  document.addEventListener("webkitfullscreenchange", refreshQuickBar);
-  refreshQuickBar();
-  stage.appendChild(quickBar);
-
-  // Compact hold-progress pill — the ONLY progress readout ≤600px where the
-  // hold-bar is display:none (phone users previously had no idea whether
-  // they were earning the hold at all). CSS keeps it hidden on desktop.
-  const holdPill = document.createElement("div");
-  holdPill.className = "hold-pill";
-  holdPill.innerHTML = `<span class="hp-txt">${fnum(0)}/${fsecs(minHold)}</span><span class="hp-bar"><span class="hp-fill"></span></span>`;
-  stage.appendChild(holdPill);
-
   // Closed captions for voice (respect user's preference)
   let captions = null;
   let captionsTimer = null;
@@ -306,9 +163,9 @@ function mountExposure(phobiaKey, levelIdx) {
     if (!captions || !captions.isConnected) return;
     // The player's own commands ("You: Go fetch.") were echoed back as
     // captions on every press — they did the thing; they don't need to read
-    // it. And during grounding the 5-4-3-2-1 text is already mid-screen.
+    // it. Nor while the player is resting (Calm) or reading the panel.
     if (e.detail.speaker === "you" || !e.detail.text || shownCaptions.has(e.detail.text)) return;
-    try { if (window.PhobiaFear && window.PhobiaFear.isGrounding && window.PhobiaFear.isGrounding()) return; } catch {}
+    if (TrialHud.resting || TrialHud.open) return;
     // One message at a time: a caption waits its turn behind a lesson, a
     // question or a beat already on screen (and is simply dropped — it was
     // about this moment).
@@ -537,28 +394,6 @@ function mountExposure(phobiaKey, levelIdx) {
     // nagging. Event-driven cues and the grounding exit still speak.
     const rungReplay = (() => { try { return getProgress(phobiaKey).highestCompleted >= levelIdx; } catch { return false; } })();
     const lines = rungReplay ? [] : ((VOICE_LINES[phobiaKey] || [])[levelIdx] || []);
-    // (Today's practice used to pop up here nine seconds in. It is on the
-    // gate page and in the header; mid-trial it was one more card.)
-    // The rung's framing line nearly repeats the subtitle printed right above
-    // the stage. When that header is actually on screen, the caption would be
-    // the same sentence twice — skip it (fullscreen hides the header, so the
-    // caption is then the only place the framing appears, and it stays).
-    const _words = (x) => new Set(String(x || "").toLowerCase().replace(/[^a-z0-9\u0600-\u06ff ]+/g, " ").split(/\s+/).filter(w => w.length > 2));
-    const _similar = (a, b) => {
-      const A = _words(a), B = _words(b);
-      if (!A.size || !B.size) return false;
-      let n = 0; A.forEach(w => { if (B.has(w)) n++; });
-      return n / Math.min(A.size, B.size) >= 0.6;
-    };
-    const headerShowing = () => {
-      try {
-        if (document.fullscreenElement || document.webkitFullscreenElement) return false;
-        const h = document.querySelector(".exposure-header");
-        if (!h) return false;
-        const r = h.getBoundingClientRect();
-        return r.bottom > 8 && r.top < window.innerHeight && getComputedStyle(h).display !== "none";
-      } catch { return false; }
-    };
     lines.forEach((line0, i) => {
       const line = t(`vl.${phobiaKey}.${levelIdx}.${i}`, line0);
       // Jittered cadence — a fixed 14 s metronome reads as scripted tape.
@@ -571,54 +406,17 @@ function mountExposure(phobiaKey, levelIdx) {
         // timed follow-up ("Walk in at your own pace…") landing after the
         // player has already walked in reads as the game not watching.
         if (i > 0 && (window.__coach || window.__dogCoach)) return;
-        // A coach realm's framing line repeats the gate page and the intro
-        // hint landing in the same second.
+        // A coach realm's framing line repeats the opening card and the
+        // intro hint landing in the same second.
         if (i === 0 && hasCreatureKit(phobiaKey)) return;
-        if (i === 0 && headerShowing() && (_similar(line0, lv && lv.desc) || _similar(line, lvDesc(phobiaKey, levelIdx)))) return;
         PhobiaVoice.speak(line, { audible: i === 0 });
       }, delay));
     });
-    // The room is live — let the interface start getting out of the way, and
-    // glide the page so the scene is what fills the screen rather than the
-    // rung's title card. (A no-op in true fullscreen, where it already does.)
-    // (The chrome no longer auto-hides: buttons that faded after 3.5 s and
-    // came back on every key press and mouse move read as buttons constantly
-    // popping up. The HUD is small and stays put instead.)
-    if (immersiveOn) {
-      // "start", not "center": the stage and the controls row under it are
-      // sized to fill the screen together, so the stage's top is the
-      // screen's top (centring it pushed the controls row back off-screen).
-      try { stage.scrollIntoView({ block: "start", behavior: "smooth" }); } catch {}
-      // A smooth scroll is cancelled by any layout change while it runs (the
-      // canvas, the hotbar and the controls row all settle in the first
-      // second), which left the scene part-way down the page — half the
-      // view and the joystick below the fold. Check it landed, a few times
-      // while the page settles, and snap it there if not. Not once the
-      // player has scrolled the page themselves.
-      let userScrolled = false;
-      const markUser = (e) => { if (!(e.target && e.target.closest && e.target.closest("#stage"))) userScrolled = true; };
-      window.addEventListener("wheel", markUser, { passive: true, once: true });
-      window.addEventListener("touchmove", markUser, { passive: true, once: true });
-      // "once" only removes the one that fires — the other kept this trial's
-      // whole stage (and through it the scene) alive after unmount.
-      setTimeout(() => {
-        window.removeEventListener("wheel", markUser);
-        window.removeEventListener("touchmove", markUser);
-      }, 3200);
-      [700, 1500, 3000].forEach((ms) => setTimeout(() => {
-        if (userScrolled || !stage.isConnected) return;
-        const top = stage.getBoundingClientRect().top;
-        if (Math.abs(top) > 4) { try { stage.scrollIntoView({ block: "start" }); } catch {} }
-      }, ms));
-      // Turning the phone re-lays the page; back to portrait it left the
-      // stage half below the fold with the joystick out of reach. Re-seat it
-      // once the new layout has settled. (Removed with the trial's audio.)
-      stage._orientSnap = () => setTimeout(() => {
-        if (!stage.isConnected) return;
-        if (Math.abs(stage.getBoundingClientRect().top) > 4) { try { stage.scrollIntoView({ block: "start" }); } catch {} }
-      }, 450);
-      window.addEventListener("orientationchange", stage._orientSnap);
-    }
+    // The room fills the screen: seat it again as the page settles (the
+    // canvas and fonts arrive in the first second) and when a phone turns.
+    [700, 1500, 3000].forEach((ms) => setTimeout(seat, ms));
+    stage._orientSnap = () => setTimeout(seat, 450);
+    window.addEventListener("orientationchange", stage._orientSnap);
     // Inactivity watcher — start once the scene is live.
     lastActivity = Date.now();
     INACTIVITY_EVENTS.forEach(ev => window.addEventListener(ev, onAnyActivity, { passive: true }));
@@ -723,6 +521,21 @@ function mountExposure(phobiaKey, levelIdx) {
       kick();
     };
     window.__trialBegin = begin;
+    // A returning player's card asks two things, one after the other: what
+    // the alarm predicts, then how high. The first answer folds to a line
+    // (tap it to change it) and the numbers take its place.
+    const expect = intro.querySelector(".ti-expect"), ask = intro.querySelector(".ti-ask");
+    intro.addEventListener("click", (e) => {
+      const chip = e.target && e.target.closest && e.target.closest(".expect-chip");
+      const back = e.target && e.target.closest && e.target.closest(".ti-picked");
+      if (!expect || (!chip && !back)) return;
+      const line = expect.querySelector(".ti-picked");
+      if (chip) line.firstElementChild.textContent = chip.dataset.fear === "none" ? chip.textContent : tf("camp.sayLine", "“{line}”", { line: chip.textContent });
+      line.hidden = !!back;
+      ask.classList.toggle("answered", !!chip);
+      const to = chip ? intro.querySelector(".suds-chips .sc") : expect.querySelector(".expect-chip.on, .expect-chip");
+      try { if (to && e.detail === 0) to.focus({ preventScroll: true }); } catch {}   // the keyboard follows along
+    });
     intro.addEventListener("click", (e) => {
       const sc = e.target && e.target.closest && e.target.closest('.suds-chips[data-for="predictedSuds"] .sc');
       // A beat for the number to light before the card goes.
@@ -762,6 +575,7 @@ function mountExposure(phobiaKey, levelIdx) {
   // back when the alarm spikes again after completion, and the exit must
   // never re-lock.
   let holdMet = false;
+  let outMs = 0, pausedSaidAt = -1e9;   // out of the exposure for how long; last time we said so
   // From the first moment, so leaving before the first tick still rates
   // this trial (as an early step-out) rather than "no trial to rate".
   // (Under the opening card there is no trial yet: leaving from the card
@@ -794,11 +608,6 @@ function mountExposure(phobiaKey, levelIdx) {
   const interval = setInterval(() => {
     if (!timer || !timer.isConnected) {
       clearInterval(interval); stopAllAudio(); unblockKeys();
-      // go() navigates with pushState, which fires no hashchange — so the
-      // immersion listeners (chrome wake, goImmersive, fullscreenchange)
-      // used to leak into every later page. The stage leaving the DOM is the
-      // one signal every exit shares.
-      try { releaseImmersion(); } catch {}
       return;
     }
     // Before the player steps in there is no trial to time or credit (the
@@ -893,40 +702,23 @@ function mountExposure(phobiaKey, levelIdx) {
       const inZone = creditFactor > 0.5;
       holdBar.parentElement.classList.toggle("in-zone", inZone);
       holdBar.parentElement.classList.toggle("idle", !inZone && hasFearInputs);
-      // Mobile pill mirrors the bar
-      const hpF = holdPill.querySelector(".hp-fill");
-      const hpT = holdPill.querySelector(".hp-txt");
-      if (hpF) hpF.style.width = pct + "%";
-      let polLabel = null, polPill = null;
+      let polLabel = null;
       if (pol && typeof pol.label === "function") {
-        try { const L = pol.label(facingSec, minHold, polEngaged, polReady); if (L) { polLabel = L.label || null; polPill = L.pill || null; } } catch {}
+        try { const L = pol.label(facingSec, minHold, polEngaged, polReady); if (L) polLabel = L.label || null; } catch {}
       }
-      // Held: the pill becomes the exit, carrying the stars so far — a star
-      // that lands after the hold shows up here too.
-      let starTxt = "";
-      const SC = window.__coach;
-      if (holdMet && SC && SC.starsTotal) starTxt = "★".repeat(SC.stars) + "☆".repeat(Math.max(0, SC.starsTotal - SC.stars));
-      const pillTxt = holdMet ? (starTxt ? `🏮 ${starTxt}` : t("hold.pillDone3", "🏮 held"))
-        : grounding ? tf("hold.pillGround", "⏸ {a}/{b}", { a: facingSec, b: fsecs(minHold) })
-        : (polPill || `${fnum(facingSec)}/${fsecs(minHold)}`);
-      if (hpT && hpT.textContent !== pillTxt) hpT.textContent = pillTxt;
-      holdPill.classList.toggle("in-zone", inZone);
-      // Held: the pill shows it (and the stars so far). It is no longer a
-      // second Continue button — the one under the stage is always on screen
-      // (fitTheaterStage), and two exits saying the same thing read as noise.
-      if (holdMet && !holdPill.classList.contains("complete")) holdPill.classList.add("complete");
+      TrialHud.progress(pct / 100, started && !holdMet && facingTimeMs > 400 && !inZone);
+      // The hold has stopped counting and the player may not know why: say
+      // so once, in the message line, after they've been out for a moment.
+      if (pol && facingTimeMs > 400 && !holdMet && !grounding && !polEngaged) {
+        outMs += dtMs;
+        if (outMs > 2600 && now - pausedSaidAt > 30000 && polLabel && window.PhobiaFX && window.PhobiaFX.contextPrompt && !TrialHud.busy) {
+          if (window.PhobiaFX.contextPrompt(polLabel, 3600, { ttl: 1500, reply: true })) pausedSaidAt = now;
+        }
+      } else outMs = 0;
 
       if (!holdMet) {
-        const remain = Math.max(0, minHold - facingSec);
-        // The demo's button is an exit, not a hold coach — the per-tick label
-        // rewrite would clobber "Step out — I've had a taste" within a second.
-        // This button is the always-live EXIT. It used to read "Stay with
-        // it · 6s", so the one control that leaves said to stay.
-        if (!window.__demoMode) {
-          continueBtn.textContent = t("hold.stepOut2", "Step out");
-        }
         if (grounding) {
-          holdLabel.textContent = tf("hold.groundPause", "{a} / {b}s · paused while you ground", { a: facingSec, b: minHold });
+          holdLabel.textContent = tf("hold.groundPause", "{a} / {b}s · paused while you rest", { a: facingSec, b: minHold });
         } else if (polLabel) {
           holdLabel.textContent = polLabel;
         } else if (isLookOnlyScene || !hasFearInputs) {
@@ -942,16 +734,10 @@ function mountExposure(phobiaKey, levelIdx) {
         }
       } else if (continueBtn.classList.contains("holding")) {
         // The BUTTON flips immediately — the user's exit is never gated.
-        continueBtn.classList.remove("holding");
-        continueBtn.classList.add("ready-pulse");
-        continueBtn.textContent = window.__demoMode
-          ? t("demo.stepOut", "Step out — I've had a taste")
-          : t("hold.ready", "Continue");
+        // Same place, new word: Step out has become Continue.
+        TrialHud.ready(window.__demoMode ? t("demo.stepOut2", "I've had a taste") : t("hold.ready", "Continue"));
         holdLabel.textContent = tf("hold.held", "held {n}s — well done", { n: facingSec });
         window.__rungHoldComplete = true;   // scenes read this for a diegetic beat
-        // The story's spine, in the HUD: holding a trial lights its flame in
-        // the realm's lantern (the coach card's lamp catches).
-        try { stage.querySelectorAll(".dog-coach").forEach((c) => c.classList.add("dc-lit")); } catch {}
         // The held-it moment, made physical: a tiny double pulse in the palm.
         try { if (window.PhobiaFX && window.PhobiaFX.haptic) window.PhobiaFX.haptic([16, 90, 16]); } catch {}
         celebrationDue = Date.now();
@@ -981,9 +767,7 @@ function mountExposure(phobiaKey, levelIdx) {
           // The avatar's face relaxes with the praise (brows past neutral,
           // soft lower-lid raise) — Body listens for this event.
           try { window.dispatchEvent(new CustomEvent("mira-relief")); } catch {}
-          // Not in a policy scene (dogs): its coach panel already ticks the
-          // goal and the caption says it aloud — the toast was a fourth card
-          // stacked on the same second.
+          // Not in a policy scene: its coach raises the held card.
           if (window.PhobiaFX && window.PhobiaFX.achievement && !window.__holdPolicy) {
             window.PhobiaFX.achievement(
               `${phobiaKey}.rungHeld.${levelIdx}`,
@@ -1109,15 +893,20 @@ document.addEventListener("input", (e) => {
     // it beside the guess made at the gate.
     const echo = isPeak && document.getElementById("predEcho");
     if (echo) {
-      echo.textContent = tf("rate.predEcho2", "Before you stepped in, you guessed {p}. It peaked at {v}.", { p: +echo.dataset.p, v: +e.target.value });
+      echo.textContent = tf("rate.guessed", "You guessed {p}.", { p: +echo.dataset.p });
       echo.hidden = false;
     }
     // The second question steps in once the first is answered (views-trial
     // viewRate), and scrolls into reach on a short screen.
     const step2 = isPeak && document.getElementById("dbStep2");
-    if (step2 && step2.hidden) {
+    if (step2) {
+      const was = document.querySelector(".db-was"), step1 = document.getElementById("dbStep1");
       step2.hidden = false;
-      setTimeout(() => { try { step2.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch {} }, 80);
+      if (was && step1) {
+        was.innerHTML = `<span>${t("rate.worst", "At its worst")}</span><b>${fnum(+e.target.value)}</b>`;
+        was.setAttribute("aria-label", `${t("rate.worst", "At its worst")} ${fnum(+e.target.value)}. ${t("rate.change", "Change")}`);
+        was.hidden = false; step1.hidden = true;
+      }
     }
     const submit = document.getElementById("rateSubmit");
     if (submit) {
@@ -1172,7 +961,7 @@ function stopCurrentTrialAudio() {
 (function secondFingerTaps() {
   const downs = new Map();   // pointerId → { el, x, y, t }
   const control = (n) => n && n.closest && n.closest("button, [role=button], a[href], [data-action], .cmd-btn, .dc-opt");
-  const inTrial = (el) => !!el.closest(".stage-wrap, .step-controls, .exposure-panel");
+  const inTrial = (el) => !!el.closest(".stage-wrap, .exposure-panel");
   document.addEventListener("pointerdown", (e) => {
     if (e.pointerType !== "touch" || e.isPrimary) return;
     const el = control(e.target);

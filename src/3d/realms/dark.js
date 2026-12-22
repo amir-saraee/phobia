@@ -5,7 +5,6 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { IS_COARSE_POINTER, IS_LOW_POWER, sceneQuality, texAniso } from "../renderer.js";
 import { sceneContext } from "../scene-context.js";
 import { makePlankMaps, makePlasterMaps, makeRugMaps } from "../textures.js";
-import { _coachSize } from "../dog-controller.js";
 import { makeCreatureCoach } from "../coach.js";
 import { active } from "../live.js";
 
@@ -693,7 +692,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
       const dot = _dir.dot(_to.normalize());
       if (dot > bestDot) { bestDot = dot; best = i; }
     });
-    const btnLbl = document.querySelector('.scene-cmd-bar[data-scene="dark"] [data-cmd="name"] > span:last-child');
+    const btnLbl = document.querySelector('.scene-cmd-bar[data-scene="dark"] [data-cmd="name"] .cmd-label');
     const flash = (txt) => {
       if (!btnLbl) return;
       if (!btnLbl.dataset.base) btnLbl.dataset.base = btnLbl.textContent;
@@ -714,7 +713,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
     // the doorway, before the trial had begun.
     const inIt = !!coach.engaged;
     if (window.PhobiaFX && window.PhobiaFX.contextPrompt) {
-      window.PhobiaFX.contextPrompt(inIt ? line : window.t("dc.d.nameInside", "That's it — now walk in, and name things from inside the dark."), 2600, { ttl: 1 });
+      window.PhobiaFX.contextPrompt(inIt ? line : window.t("dc.d.nameInside", "That's it — now walk in, and name things from inside the dark."), 2600, { ttl: 1, reply: true });
     }
     if (!inIt) return;
     const fresh = !namedIdx.has(best);
@@ -741,7 +740,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
       try { A && A.fridgeHum && A.fridgeHum(4.5, { x: 0, y: -4, z: 0 }); } catch {}
       coach.pulse(0.12, "sound", lastDist); coach.note("hum"); setTimeout(() => sig("hum"), 4600);
     } else if (kind === "curtain") {
-      curtainSway = 1; coach.note("curtain"); sig("curtain");
+      curtainSway = 1; snd("curtain", { x: WIN.cx, y: WIN.cy, z: R.z0 }); coach.note("curtain"); sig("curtain");
     }
     if (kind !== "curtain") {
       soundsHeard++;
@@ -755,7 +754,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
     if (dDare.id === "lampOff") { dareT = lampOn ? 0 : dareT + d; if (dareT > 2) coach.dareDone(); }
     // At the window the curtains draw themselves aside for you.
     else if (dDare.id === "curtain") {
-      if (Math.abs(px - WIN.cx) < 0.9 && pz < R.z0 + 1.35 && lookingAt(WIN.cx, WIN.cy, R.z0, 0.8)) curtainOpen = Math.max(curtainOpen, 0.01);
+      if (Math.abs(px - WIN.cx) < 0.9 && pz < R.z0 + 1.35 && lookingAt(WIN.cx, WIN.cy, R.z0, 0.8) && !curtainOpen) { curtainOpen = 0.01; snd("curtain", { x: WIN.cx, y: WIN.cy, z: R.z0 }); }
       if (curtainOpen > 0) dareT += d;
       if (dareT > 3) coach.dareDone();
     }
@@ -764,7 +763,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
       if (near) {
         dareT += d;
         if (hh && hh.setReachTarget) hh.setReachTarget(_hand.set(COAT.x - 0.17, 0.36, COAT.z + 0.10), { hand: "right", grip: "flat", normal: _palmN, palm: true, maxReach: 0.9 });
-        if (dareT > 0.9) coatTouch = Math.max(coatTouch, 1);
+        if (dareT > 0.9) { if (!coatTouch) snd("coat"); coatTouch = 1; }
         if (dareT > 1.8) { hh?.clearReachTarget?.(); coach.dareDone(); }
       } else if (dareT > 0) { dareT = 0; hh?.clearReachTarget?.(); }
     }
@@ -777,6 +776,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
       if (matchT > 0.05) { burned = true; dareT = 0; } else if (burned) { dareT = flashlightHeld ? 0 : dareT + d; if (dareT > 8) coach.dareDone(); }
     }
   }
+  const snd = (name, pos) => { try { window.PhobiaAudio?.object?.(name, pos); } catch {} };
   function livelyCloth(d) {
     if (curtainOpen > 0) {
       curtainOpen = Math.min(1, curtainOpen + d * 0.7);
@@ -789,7 +789,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
   // ---- Command bar ----
   function lightMatch() {
     matchT = 1; strikeAnim = 1;
-    try { window.PhobiaAudio && window.PhobiaAudio.indicatorClick && window.PhobiaAudio.indicatorClick(); } catch {}
+    snd("match");
     coach.safety("match");
   }
   function wireDarkCmds() {
@@ -798,7 +798,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
     bar.dataset.wired = "1";
     const fb = bar.querySelector('[data-cmd="flashlight"]');
     if (fb) {
-      const press = (e) => { e.stopPropagation(); flashlightHeld = true; fb.classList.add("pressed"); coach.safety("light"); };
+      const press = (e) => { e.stopPropagation(); if (!flashlightHeld) snd("switch"); flashlightHeld = true; fb.classList.add("pressed"); coach.safety("light"); };
       const release = () => { flashlightHeld = false; fb.classList.remove("pressed"); };
       fb.addEventListener("pointerdown", press); fb.addEventListener("pointerup", release);
       fb.addEventListener("pointerleave", release); fb.addEventListener("pointercancel", release);
@@ -818,7 +818,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
   function switchLamp() {
     if (!lampHit || Math.hypot(controlsPos.x + 0.575, controlsPos.z + 2.54) > 3.2) return;
     lampOn = !lampOn;
-    try { window.PhobiaAudio?.indicatorClick?.(); } catch {}
+    snd("switch", { x: -0.575, y: -0.3, z: -2.54 });
     if (!lampOn) eyeAdapt = 0; else coach.safety("light");
   }
   const onDown = (e) => { downX = e.clientX; downY = e.clientY; downId = e.pointerId; };
@@ -832,7 +832,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
   const onKey = (e) => {
     if (e.code === "KeyE" && e.type === "keydown" && !e.repeat && !(e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) { switchLamp(); return; }
     if (e.code !== "KeyF" || e.repeat || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return;
-    if (e.type === "keydown") { flashlightHeld = true; coach.safety("light"); } else flashlightHeld = false;
+    if (e.type === "keydown") { snd("switch"); flashlightHeld = true; coach.safety("light"); } else flashlightHeld = false;
   };
   const releaseLight = () => {
     flashlightHeld = false;
@@ -932,7 +932,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
       controlsPos.x = px; controlsPos.z = pz;
       if (nameFlashT > 0) {
         nameFlashT -= d;
-        if (nameFlashT <= 0) { const lb = document.querySelector('.scene-cmd-bar[data-scene="dark"] [data-cmd="name"] > span:last-child'); if (lb && lb.dataset.base) lb.textContent = lb.dataset.base; }
+        if (nameFlashT <= 0) { const lb = document.querySelector('.scene-cmd-bar[data-scene="dark"] [data-cmd="name"] .cmd-label'); if (lb && lb.dataset.base) lb.textContent = lb.dataset.base; }
       }
       // Eyes adapt, over about 14 s: the shapes come back first, then their
       // names. A light undoes it, as it does for real eyes.
@@ -952,18 +952,15 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
         if (torchPausedT > 1.5 && clock - torchToldAt > 12) {
           torchToldAt = clock;
           try { window.PhobiaFX && window.PhobiaFX.contextPrompt && window.PhobiaFX.contextPrompt(
-            window.t("sc.d.torchPause", "The light keeps the dark away, so the trial waits while it's on. Let it go when you're ready."), 4500); } catch {}
+            window.t("sc.d.torchPause", "The light keeps the dark away, so the trial waits while it's on. Let it go when you're ready."), 4500, { reply: true }); } catch {}
         }
       } else torchPausedT = 0;
       const facing = lookingAt(HEART.x, -0.2, HEART.z, 0.5) ? 1 : 0.3;
-      // (Renderer size, not clientWidth — no forced reflow per frame.)
-      if (active && active.renderer) active.renderer.getSize(_coachSize); else _coachSize.set(0, 0);
-      const sw = _coachSize.x;
       coach.update(d, {
         dist: lastDist, gaze: facing, dogToward: 0,
         px, pz, dogX: HEART.x, dogZ: HEART.z,
         onScreen: true, dogGazing: false, trust: null,
-        anchorX: sw / 2, anchorY: 0, stageW: sw, stageH: 0, exposureBlocked: lightOn,
+        exposureBlocked: lightOn,
       });
       const eng = coach.engaged;
       if (prevX != null) moved += Math.hypot(px - prevX, pz - prevZ);

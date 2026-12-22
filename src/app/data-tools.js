@@ -529,9 +529,9 @@ function exportData() {
 }
 
 // ---------- First-run tutorial tour ----------
-// Steps the new user through: 1) the scene controls, 2) the command bar,
-// 3) the hold timer, 4) the continue button. Each step shows a card with an
-// arrow pointing at the relevant UI element.
+// Steps the new user through: 1) looking and walking, 2) what this place
+// offers, 3) the lantern (progress, and everything you can do), 4) Calm and
+// Step out. Each step shows a card with an arrow at the thing it names.
 function runTutorialTour(stage, phobiaKey) {
   // Strip any orphan tour overlays from previous mounts. The tour is appended
   // to document.body, so if the user navigates between scenes before finishing
@@ -552,15 +552,15 @@ function runTutorialTour(stage, phobiaKey) {
   // are walk-up-and-interact; the button bar is a secondary affordance on
   // desktop and the PRIMARY one on touch, so the copy differs per input.
   const interactCopy = isTouch ? {
-    dogs: t("tour.i.dogs.m", "Walk up with the joystick, then tap the dog to pet it. The buttons below the scene throw a ball, share a treat, or call it over."),
+    dogs: t("tour.i.dogs.m", "Walk up with the joystick, then tap the dog to pet it. When there's something to try — a treat, a ball, calling it over — its button comes up at the bottom."),
     heights: t("tour.i.heights.m", "Walk to the edge with the joystick and look down when you're ready. Tap things in the world to interact."),
     spiders: t("tour.i.spiders.m", "Walk a little closer at your own pace. Tap the spider to lower a glass jar over it."),
-    snakes: t("tour.i.snakes.m", "Walk toward the snake slowly. The buttons below help you hold still or extend a hand."),
+    snakes: t("tour.i.snakes.m", "Walk toward the snake slowly. When there's something to try, its button comes up at the bottom."),
     water: t("tour.i.water", "Wade in step by step. Look down and splash when you feel ready."),
-    dark: t("tour.i.dark.m", "Walk into the dark with the joystick. The buttons below hold a flashlight or strike a match — the coach will count what they do."),
-    enclosed: t("tour.i.enclosed.m", "Walk in with the joystick, then use the buttons below to close the door, ride the lift, or slide into the scanner. The door always opens."),
+    dark: t("tour.i.dark.m", "Walk into the dark with the joystick. A flashlight and matches are in your lantern — the coach will count what they do."),
+    enclosed: t("tour.i.enclosed.m", "Walk in with the joystick, then use the button at the bottom to close the door, ride the lift, or slide into the scanner. The door always opens."),
   } : {
-    dogs: t("tour.i.dogs.d", "Walk up to the dog, then click it to pet. Click the floor to throw a ball (shift-click for a treat) — the “Show controls” pill reveals buttons too."),
+    dogs: t("tour.i.dogs.d", "Walk up to the dog, then click it to pet. Click the floor to throw a ball (shift-click for a treat)."),
     heights: t("tour.i.heights.d", "Walk to the edge and look down when you're ready. Click things in the world to interact."),
     spiders: t("tour.i.spiders.d", "Walk a little closer at your own pace. Click the spider to lower a glass jar over it."),
     snakes: t("tour.i.snakes.d", "Walk toward the snake slowly. Hold still and it stays calm."),
@@ -570,8 +570,8 @@ function runTutorialTour(stage, phobiaKey) {
   };
   const sceneAction = interactCopy[phobiaKey]
     || (isTouch
-      ? t("tour.i.any.m", "Use the buttons under the scene to interact, and stay as long as you can.")
-      : t("tour.i.any.d", "Use the action buttons under the scene to interact, and stay as long as you can."));
+      ? t("tour.i.any.m", "Use the button at the bottom of the scene, and stay as long as you can.")
+      : t("tour.i.any.d", "Use the button at the bottom of the scene, and stay as long as you can."));
   const steps = [
     {
       target: () => stage.querySelector("canvas") || stage,
@@ -582,68 +582,31 @@ function runTutorialTour(stage, phobiaKey) {
       arrow: "down",
     },
     {
-      // Point at the command bar only if it's actually expanded/visible;
-      // character-driven scenes keep it collapsed (0 px), so fall back to the
-      // scene canvas and describe the real interaction instead of spotlighting
-      // empty space.
-      target: () => {
-        const bar = document.querySelector(".scene-cmd-bar");
-        if (bar && !bar.classList.contains("collapsed") && bar.getBoundingClientRect().height > 24) return bar;
-        return stage.querySelector("canvas") || stage;
-      },
+      target: () => stage.querySelector("canvas") || stage,
       title: t("tour.g2t", "How to interact"),
       text: sceneAction,
       arrow: "down",
     },
     {
-      target: () => document.querySelector(".hold-bar") || document.getElementById("continueBtn"),
+      target: () => document.getElementById("hudMore"),
       title: t("tour.g3t", "Stay with it"),
-      text: t("tour.g3", "The hold timer asks you to remain in the scene long enough for the anxiety to fall. You can continue any time."),
+      text: t("tour.g3b", "Your lantern fills while you stay. Tap it to see what this trial asks and everything you can do here."),
       arrow: "down",
     },
     {
-      target: () => document.querySelector('.btn-warn[data-action="do-breathe"]'),
+      target: () => document.getElementById("calmBtn"),
       title: t("tour.g4t", "Pause any time"),
-      text: t("tour.g4", "Nothing locks. If anything is too much, take a guided breath instead."),
+      text: t("tour.g4b", "Calm softens the room and holds the trial while you breathe. Step out leaves — never a failure."),
       arrow: "down",
     },
   ];
-  // The creature and place realms teach their own loop — the coach panel says
-  // what to do as it becomes relevant — so the orientation is ONE card, and
-  // it doesn't stop the game: no dimmed screen, input goes straight through,
-  // and the first step you take puts it away. (It was two modal cards on a
-  // timer, after a countdown, between the player and the first dog.)
-  // Decided by the realm, not by whether the coach panel exists yet: on a
-  // cold entry the scene (and its panel) mounts after this runs.
+  // The six open realms teach their own loop as it becomes relevant, so the
+  // orientation there is two cards on the two things that never move: the
+  // corner that lets you stop, and the lantern that holds the rest. It
+  // doesn't stop the game — no dimmed screen, input goes straight through,
+  // and the first step you take puts it away.
   let soft = false;
-  if (hasCreatureKit(phobiaKey)) {
-    const isPlace = isPlaceKit(phobiaKey);
-    soft = true;
-    steps.length = 0;
-    steps.push({
-      target: () => stage.querySelector(".dog-coach .dc-wave") || stage.querySelector(".dog-coach") || stage.querySelector("canvas") || stage,
-      title: t("tour.one.t", "Your alarm"),
-      text: isPlace
-        ? (isTouch
-          ? t("tour.one.pm", "Walk in with the joystick, only as far as you choose. This line is your alarm: it climbs as you go in, and falls on its own if you stay. 🛟 grounds you — leaving is never a failure.")
-          : t("tour.one.pd", "Walk in with WASD or the arrows (Shift to creep), only as far as you choose. This line is your alarm: it climbs as you go in, and falls on its own if you stay. Esc grounds you — leaving is never a failure."))
-        : (isTouch
-          ? t("tour.one.cm", "Walk in with the joystick, only as close as you choose. This line is your alarm: it climbs as you get close, and falls on its own if you stay. 🛟 grounds you — leaving is never a failure.")
-          : t("tour.one.cd", "Walk in with WASD or the arrows (Shift to creep), only as close as you choose. This line is your alarm: it climbs as you get close, and falls on its own if you stay. Esc grounds you — leaving is never a failure.")),
-      arrow: "up",
-    });
-    // The action bar: the verbs each trial's stars ask for. Nothing else
-    // ever names it (skipped when the bar is collapsed to nothing).
-    steps.push({
-      target: () => {
-        const bar = document.querySelector(".scene-cmd-bar:not(.collapsed)");
-        return bar && bar.offsetHeight > 4 ? bar : document.querySelector(".cmd-toggle");
-      },
-      title: t("tour.bar.t", "Things you can do"),
-      text: t("tour.bar", "These buttons are this trial's actions — each one has its key shown on it. The glowing one is the step that earns a star. None of them is required."),
-      arrow: "down",
-    });
-  }
+  if (hasCreatureKit(phobiaKey)) { soft = true; steps.splice(0, steps.length - 2); steps.reverse(); }
   let i = 0;
   const overlay = document.createElement("div");
   overlay.className = "tour-overlay" + (soft ? " soft" : "");
@@ -662,8 +625,8 @@ function runTutorialTour(stage, phobiaKey) {
     const step = steps[stepIdx];
     const target = step.target();
     const r = target ? target.getBoundingClientRect() : null;
-    // Skip steps whose target is missing OR collapsed to ~zero size (e.g. the
-    // command bar in character-driven scenes) — never spotlight empty space.
+    // Skip steps whose target is missing or has no size — never spotlight
+    // empty space.
     if (!target || !r || r.width < 4 || r.height < 4) {
       if (stepIdx + 1 < steps.length) return show(stepIdx + 1);
       return done();
@@ -726,8 +689,8 @@ function runTutorialTour(stage, phobiaKey) {
   const t0 = Date.now();
   const ready = () => {
     if (!overlay.isConnected || overlay.classList.contains("dismiss")) return;
-    // A soft card waits (up to ~8 s) for the coach panel it points at.
-    if (soft && !stage.querySelector(".dog-coach") && Date.now() - t0 < 8000) { setTimeout(ready, 300); return; }
+    // Not over the opening card or a scene that hasn't arrived (up to ~8 s).
+    if (stage.classList.contains("pre-start") || (!stage.querySelector("canvas") && Date.now() - t0 < 8000)) { setTimeout(ready, 300); return; }
     show(i);
   };
   setTimeout(ready, cdOn ? 3000 : 1400);

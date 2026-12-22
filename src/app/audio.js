@@ -458,11 +458,23 @@ const PhobiaAudio = (() => {
   const FOLEY = {
     step_hard: [6, 0.5], step_wood: [6, 0.5], step_soft: [6, 0.5],
     step_grass: [6, 0.5], step_splash: [6, 0.65], step_glass: [6, 0.5],
-    bounce: [6, 0.25], ceramic: [2, 0.4], wood_hit: [4, 0.32],
-    metal_hit: [4, 0.25], door: [2, 1.45], floor: [5, 0.8],
-    glass: [5, 0.29], switch: [4, 0.22], drip: [4, 0.36], clock: [2, 0.24], fridge: [1, 4.5],
-    splash: [1, 1.75], thunder_near: [1, 10.75], thunder_far: [1, 4.65],
-    dog_paw: [6, 0.20], snake_hiss: [3, 0.95],
+    ceramic: [2, 0.4], floor: [5, 0.8], switch: [4, 0.22], drip: [4, 0.36], fridge: [1, 4.5],
+    splash: [1, 1.75], thunder_near: [1, 10.75], thunder_far: [1, 4.65], snake_hiss: [3, 0.95],
+    // Made for these scenes by scripts/render-sounds.mjs, which checks this table.
+    dog_whine: [3, 0.55], dog_sniff: [2, 0.8], dog_lap: [1, 3.0], dog_chomp: [3, 0.35],
+    dog_collar: [4, 0.5], dog_shake: [1, 1.3], paw_grass: [4, 0.26], ball_grass: [2, 0.32],
+    songbird: [4, 1.6], owl: [1, 2.0], crow: [1, 2.6], bee: [1, 3.2], gust_grass: [1, 3.6],
+    joist: [2, 1.2], steps_above: [1, 3.4], fly: [1, 3.0], spider_legs: [1, 3.0], bristle: [3, 0.3],
+    snake_strike: [1, 0.6],
+    rail_shake: [1, 1.6], coin_stone: [1, 1.5], coin_water: [2, 0.7], glass_floor: [1, 0.5],
+    gust_tower: [1, 3.6], pigeon: [2, 1.5], wings: [1, 1.5],
+    gull: [3, 0.75], car_horn: [1, 1.2], siren: [1, 7.0],
+    match: [1, 1.8], twig_glass: [5, 0.3], curtain: [2, 1.2], coat: [2, 0.6], eaves: [1, 4.2],
+    wall_clock: [4, 0.2],
+    door_open: [1, 1.5], door_close: [1, 1.3], booth_open: [1, 1.0], booth_close: [1, 1.2],
+    lift_open: [1, 2.0], lift_close: [1, 2.0], lift_ding: [1, 1.6], lift_button: [1, 0.45],
+    cord_switch: [2, 0.35], vent_swell: [1, 4.0], pipes: [4, 0.35], cabin_creak: [1, 1.3], far_door: [1, 0.9],
+    block_wood: [2, 0.7], gasp: [1, 0.6], lantern_lit: [1, 1.6],
   };
   const foleyBanks = new Map();
   const activeFoley = new Map();
@@ -510,9 +522,62 @@ const PhobiaAudio = (() => {
       gain.disconnect();
       if (node !== gain) node.disconnect();
     };
-    src.start(opts.when ?? ctx.currentTime, take * duration, duration);
+    // `span` plays just a stretch of a long take, from a random point in it.
+    const span = Math.min(duration, opts.span ?? duration), at = opts.when ?? ctx.currentTime;
+    if (span < duration) {
+      gain.gain.setValueAtTime(peak / 0.72, at + span * 0.7);
+      gain.gain.linearRampToValueAtTime(0, at + span);
+    }
+    src.start(at, take * duration + Math.random() * (duration - span), span);
     activeFoley.set(src, gain);
     return true;
+  }
+
+  // What the things in the scenes sound like: [peak, how it carries]. A realm
+  // names the thing — object("match") — and never borrows another thing's sound.
+  const near = { refDistance: 0.8, maxDistance: 14 }, room = { refDistance: 1.2, maxDistance: 18, air: true };
+  const street = { refDistance: 8, maxDistance: 220, rolloffFactor: 1, air: true };
+  const OBJECTS = {
+    match: [0.12, near], switch: [0.063, near], cord_switch: [0.07, near], coat: [0.06, near],
+    curtain: [0.09, room], lantern_lit: [0.16, { refDistance: 1.5, maxDistance: 20 }],
+    rail_shake: [0.34, near], glass_floor: [0.16, near], coin_water: [0.12, { refDistance: 2.5, maxDistance: 60, air: true }],
+    coin_stone: [0.18, { refDistance: 3, maxDistance: 90, rolloffFactor: 1, air: true }],
+    door_open: [0.22, room], door_close: [0.26, room], booth_open: [0.17, room], booth_close: [0.22, room],
+    lift_open: [0.12, room], lift_close: [0.14, room], lift_ding: [0.14, room], lift_button: [0.05, near],
+    vent_swell: [0.075, room], pipes: [0.11, room], cabin_creak: [0.1, room], far_door: [0.07, { refDistance: 4, maxDistance: 40, air: true }],
+    joist: [0.1, { ...room, reverb: 0.25 }], steps_above: [0.09, { refDistance: 2, maxDistance: 22, air: true }],
+    fly: [0.08, near], bee: [0.08, near],
+    songbird: [0.075, { refDistance: 3, maxDistance: 50, air: true }], crow: [0.09, street], owl: [0.09, street],
+    gust_grass: [0.14, room], gust_tower: [0.15, room],
+    pigeon: [0.06, room], wings: [0.13, room], gull: [0.10, street], car_horn: [0.09, street], siren: [0.07, street],
+    eaves: [0.075, room], wall_clock: [0.07, near],
+  };
+  function object(name, pos = null, k = 1, opts = {}) {
+    if (!ensureCtx()) return false;
+    const [peak, space] = OBJECTS[name];
+    return playFoley(name, peak * k, pos, { ...space, ...opts });
+  }
+
+  // A machine that runs for as long as the scene says: a loop, eased in and out.
+  function machine(name, secs, gain = 0.3, pos = null) {
+    const c = ensureCtx(); if (!c) return { stop() {} };
+    const end = c.currentTime + secs;
+    let src = null, g = null, off = false;
+    loadEnvironmentBed(name).then((buffer) => {
+      const now = c.currentTime;
+      if (off || !buffer || end - now < 0.6) return;
+      src = c.createBufferSource(); src.buffer = buffer; src.loop = true;
+      g = c.createGain();
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(gain, now + 0.25);
+      g.gain.setValueAtTime(gain, end - 0.35);
+      g.gain.linearRampToValueAtTime(0, end);
+      src.connect(g).connect(spatial(pos, room));
+      src.onended = () => { activeFoley.delete(src); src.disconnect(); g.disconnect(); };
+      src.start(now); src.stop(end + 0.05);
+      activeFoley.set(src, g);
+    });
+    return { stop() { off = true; if (src && activeFoley.delete(src)) fadeFoley(src, g, c.currentTime); } };
   }
 
   function fadeFoley(src, gain, now) {
@@ -539,12 +604,19 @@ const PhobiaAudio = (() => {
       flying: ["hard"], driving: ["hard"], storms: ["hard"],
     };
     const objects = {
-      dogs: ["bounce", "ceramic", "wood_hit", "floor", "metal_hit", "dog_paw"],
-      spiders: ["drip", "metal_hit"], snakes: ["snake_hiss"], heights: ["metal_hit", "switch"],
-      dark: ["floor", "glass", "switch", "clock", "fridge"], enclosed: ["door", "switch", "metal_hit"],
-      water: ["splash"], driving: ["switch"], flying: ["switch"], speaking: ["switch"],
-      storms: ["thunder_near", "thunder_far", "switch"],
+      dogs: ["ceramic", "block_wood", "floor", "dog_whine", "dog_sniff", "dog_lap", "dog_chomp", "dog_collar",
+        "dog_shake", "paw_grass", "ball_grass", "songbird", "crow", "gust_grass", "owl", "gasp"],
+      spiders: ["drip", "joist", "steps_above", "fly", "eaves", "spider_legs", "bristle", "gasp"],
+      snakes: ["snake_hiss", "snake_strike", "songbird", "crow", "bee", "gust_grass", "gasp"],
+      heights: ["rail_shake", "coin_stone", "coin_water", "glass_floor", "gust_tower",
+        "pigeon", "wings", "gull", "car_horn", "siren"],
+      dark: ["floor", "twig_glass", "switch", "wall_clock", "fridge", "match", "curtain", "coat", "eaves"],
+      enclosed: ["door_open", "door_close", "booth_open", "booth_close", "lift_open", "lift_close", "lift_ding",
+        "lift_button", "switch", "cord_switch", "vent_swell", "pipes", "cabin_creak", "far_door", "steps_above"],
+      water: ["splash", "gull"], driving: ["switch"], flying: ["switch"], speaking: ["ceramic"],
+      storms: ["thunder_near", "thunder_far", "match"],
     };
+    for (const kind of ["lantern_lit", "coat"]) loadFoley(kind, true);   // the lantern and the sleeve are everywhere
     for (const surface of steps[realm] || []) loadFoley("step_" + surface, true);
     for (const kind of objects[realm] || []) loadFoley(kind, true);
   }
@@ -774,84 +846,14 @@ const PhobiaAudio = (() => {
   }
 
   // ---- Outdoor life ----
-  // A yard / clearing is air, then something happens: a leaf, a twig, an
-  // insect, a distant animal. Sparse and placed, same idea as startRoomLife.
-  function startOutdoorLife(opts = {}) {
-    const c = ensureCtx(); if (!c) return { stop() {} };
-    const level = opts.level == null ? 1 : opts.level;
-    const night = !!opts.night;
-    let alive = true;
-    const timers = new Set();
-    const later = (fn, ms) => {
-      const id = setTimeout(() => { timers.delete(id); if (alive) fn(); }, ms);
-      timers.add(id);
-    };
-    const leaf = () => {
-      const now = c.currentTime;
-      const out = spatial(
-        { x: (Math.random() - 0.5) * 10, y: 0.4 + Math.random() * 1.6, z: -2 - Math.random() * 8 },
-        { refDistance: 2.2, maxDistance: 28, air: true }
-      );
-      const src = c.createBufferSource(); src.buffer = noiseBuffer(0.35);
-      const bp = c.createBiquadFilter();
-      bp.type = "bandpass"; bp.frequency.value = 1800 + Math.random() * 1400; bp.Q.value = 0.8;
-      const g = c.createGain();
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.exponentialRampToValueAtTime(0.016 * level, now + 0.04);
-      g.gain.exponentialRampToValueAtTime(0.0004, now + 0.28);
-      src.connect(bp).connect(g).connect(out);
-      src.start(now); src.stop(now + 0.35);
-      later(leaf, 5000 + Math.random() * 11000);
-    };
-    const twig = () => {
-      const now = c.currentTime;
-      const out = spatial(
-        { x: (Math.random() - 0.5) * 8, y: 0.05, z: -1 - Math.random() * 6 },
-        { refDistance: 1.6, maxDistance: 18 }
-      );
-      const o = c.createOscillator(); o.type = "sawtooth";
-      const f0 = 180 + Math.random() * 140;
-      o.frequency.setValueAtTime(f0, now);
-      o.frequency.exponentialRampToValueAtTime(f0 * 0.55, now + 0.08);
-      const lp = c.createBiquadFilter();
-      lp.type = "lowpass"; lp.frequency.value = 1100; lp.Q.value = 0.7;
-      const g = c.createGain();
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.exponentialRampToValueAtTime(0.012 * level, now + 0.008);
-      g.gain.exponentialRampToValueAtTime(0.0004, now + 0.09);
-      o.connect(lp).connect(g).connect(out); o.start(now); o.stop(now + 0.12);
-      later(twig, 14000 + Math.random() * 22000);
-    };
-    const insect = () => {
-      const now = c.currentTime;
-      const dur = night ? (1.4 + Math.random() * 2.2) : (0.5 + Math.random() * 0.9);
-      const out = spatial(
-        { x: (Math.random() - 0.5) * 12, y: 0.15, z: -3 - Math.random() * 9 },
-        { refDistance: 2.4, maxDistance: 30, air: true }
-      );
-      const src = c.createBufferSource(); src.buffer = noiseBuffer(dur + 0.1);
-      const bp = c.createBiquadFilter();
-      bp.type = "bandpass";
-      bp.frequency.value = (night ? 3800 : 4600) + Math.random() * 900;
-      bp.Q.value = night ? 8 : 5;
-      const g = c.createGain();
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.exponentialRampToValueAtTime((night ? 0.010 : 0.008) * level, now + 0.2);
-      g.gain.exponentialRampToValueAtTime(0.0004, now + dur);
-      src.connect(bp).connect(g).connect(out);
-      src.start(now); src.stop(now + dur);
-      later(insect, (night ? 4000 : 8000) + Math.random() * 10000);
-    };
-    later(leaf, 1800 + Math.random() * 4000);
-    later(twig, 8000 + Math.random() * 12000);
-    later(insect, 2200 + Math.random() * 5000);
-    return {
-      stop() {
-        alive = false;
-        for (const id of timers) clearTimeout(id);
-        timers.clear();
-      },
-    };
+  // The yard once the sun is low: a breath of wind over the grass, and an owl
+  // somewhere in the pines. The crickets are the bed.
+  function startOutdoorLife() {
+    if (!ensureCtx()) return { stop() {} };
+    const L = _life();
+    L.every(() => object("gust_grass", { x: _rnd(-6, 6), y: 0.4, z: -3 - Math.random() * 5 }, 0.8), 12000, 30000, 4000);
+    L.every(() => object("owl", { x: _rnd(-25, 25), y: 6, z: -22 - Math.random() * 15 }), 28000, 70000, 9000 + Math.random() * 9000);
+    return { stop: L.stop };
   }
 
   // Night valley bed for the 3D landing.
@@ -1263,7 +1265,9 @@ const PhobiaAudio = (() => {
   // when the user can see them move — sight and sound agreeing is what sells it.
   function skitterBurst(pos = null, duration = 0.4, intensity = 1.0) {
     const c = ensureCtx(); if (!c) return;
-    const out = sfxOut("skitterBurst", pos, { refDistance: 1.0, maxDistance: 20, rolloffFactor: 1.9 });
+    const space = { refDistance: 1.0, maxDistance: 20, rolloffFactor: 1.9 };
+    if (playFoley("spider_legs", 0.11 * Math.max(0.2, Math.min(1, intensity)), pos, { ...space, span: duration })) return;
+    const out = sfxOut("skitterBurst", pos, space);
     const nb = noiseBuffer(1);
     const now = c.currentTime;
     const k = Math.max(0.2, Math.min(1, intensity));
@@ -1293,7 +1297,9 @@ const PhobiaAudio = (() => {
     const c = ensureCtx(); if (!c) return;
     const duration = opts.duration || 0.35, legRate = opts.legRate || 42;
     const k = Math.max(0.1, Math.min(1, opts.intensity ?? 1));
-    const out = sfxOut("skitterTicks", pos, { refDistance: 1.0, maxDistance: 22, rolloffFactor: 1.9, creature: true, air: true, reverb: 0.14 });
+    const space = { refDistance: 1.0, maxDistance: 22, rolloffFactor: 1.9, creature: true, air: true, reverb: 0.14 };
+    if (playFoley("spider_legs", 0.11 * k, pos, { ...space, span: Math.max(0.14, duration), rate: 0.8 + legRate / 160 })) return;
+    const out = sfxOut("skitterTicks", pos, space);
     const nb = noiseBuffer(1);
     const now = c.currentTime;
     let when = now, tick = 0;
@@ -1329,7 +1335,9 @@ const PhobiaAudio = (() => {
   function bristleRustle(pos = null, opts = {}) {
     const c = ensureCtx(); if (!c) return;
     const intensity = opts.intensity == null ? 0.6 : opts.intensity;
-    const out = sfxOut("bristleRustle", pos, { refDistance: 1.2, maxDistance: 18, creature: true, air: true, reverb: 0.12 });
+    const space = { refDistance: 1.2, maxDistance: 18, creature: true, air: true, reverb: 0.12 };
+    if (playFoley("bristle", 0.08 * intensity, pos, space)) return;
+    const out = sfxOut("bristleRustle", pos, space);
     const now = c.currentTime, dur = 0.12 + Math.random() * 0.06;
     const nb = noiseBuffer(dur + 0.05);
     const src = c.createBufferSource(); src.buffer = nb;
@@ -1348,7 +1356,9 @@ const PhobiaAudio = (() => {
   function chitinTik(pos = null, opts = {}) {
     const c = ensureCtx(); if (!c) return;
     const intensity = opts.intensity == null ? 1 : opts.intensity;
-    const out = sfxOut("chitinTik", pos, { refDistance: 0.8, maxDistance: 20, rolloffFactor: 2.0, creature: true, reverb: 0.18 });
+    const space = { refDistance: 0.8, maxDistance: 20, rolloffFactor: 2.0, creature: true, reverb: 0.18 };
+    if (playFoley("spider_legs", 0.14 * intensity, pos, { ...space, span: 0.16 })) return;   // eight feet landing at once
+    const out = sfxOut("chitinTik", pos, space);
     const now = c.currentTime;
     const nb = noiseBuffer(0.05);
     const src = c.createBufferSource(); src.buffer = nb;
@@ -1366,7 +1376,9 @@ const PhobiaAudio = (() => {
   function webPluck(pos = null, opts = {}) {
     const c = ensureCtx(); if (!c) return;
     const intensity = opts.intensity == null ? 0.5 : opts.intensity;
-    const out = sfxOut("webPluck", pos, { refDistance: 1.5, maxDistance: 16, creature: true, reverb: 0.22, air: true });
+    const space = { refDistance: 1.5, maxDistance: 16, creature: true, reverb: 0.22, air: true };
+    if (playFoley("bristle", 0.08 * intensity, pos, { ...space, rate: 0.8 })) return;   // the legs drawing in
+    const out = sfxOut("webPluck", pos, space);
     const now = c.currentTime, f = 180 + Math.random() * 90;
     const o = c.createOscillator(); o.type = "triangle";
     o.frequency.setValueAtTime(f, now); o.frequency.exponentialRampToValueAtTime(f * 0.86, now + 0.4);
@@ -1436,11 +1448,14 @@ const PhobiaAudio = (() => {
     return { stop() { alive = false; if (timer) clearTimeout(timer); } };
   }
 
+  let _scanReady = false, _scanN = false;
   // One MRI imaging sequence: `secs` of rhythmic gradient-coil knocking, then
   // quiet. Fired by the scene so the "loud knocking" prompt lands on it.
   // Returns { stop } — asking to come out cuts the scan off, as it would.
   function mriSequence(secs = 6) {
     const c = ensureCtx(); if (!c) return { stop() {} };
+    // Two sequences a real scanner runs, in turn: hammering, then the buzz.
+    if (_scanReady) return machine((_scanN = !_scanN) ? "mri_knock" : "mri_buzz", secs, 0.5);
     const nb = noiseBuffer(1);
     const bus = c.createGain(); bus.gain.value = 1; bus.connect(master);
     const now = c.currentTime;
@@ -1464,24 +1479,9 @@ const PhobiaAudio = (() => {
     }
     return { stop() { try { bus.gain.setTargetAtTime(0, c.currentTime, 0.03); setTimeout(() => { try { bus.disconnect(); } catch {} }, 400); } catch {} } };
   }
-  // A machine hum that swells and fades: a lift motor, a ventilation fan.
-  function machineHum(secs = 5, freq = 60, level = 0.08, pos = null) {
-    const c = ensureCtx(); if (!c) return;
-    const out = pos ? sfxOut("doorCreak", pos, { refDistance: 1.5, maxDistance: 12 }) : master;
-    const now = c.currentTime;
-    const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 380;
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(level, now + 0.8);
-    g.gain.setValueAtTime(level, now + secs - 0.8); g.gain.exponentialRampToValueAtTime(0.0001, now + secs);
-    for (const [f, a] of [[freq, 1], [freq * 2, 0.5], [freq * 3.02, 0.2]]) {
-      const o = c.createOscillator(); o.type = "sawtooth"; o.frequency.value = f;
-      const og = c.createGain(); og.gain.value = a * 0.4;
-      o.connect(og).connect(lp); o.start(now); o.stop(now + secs + 0.1);
-    }
-    lp.connect(g).connect(out);
-  }
   // Soft two-tone lift chime.
-  function liftChime() {
+  function liftChime(pos = null) {
+    if (object("lift_ding", pos)) return;
     const c = ensureCtx(); if (!c) return;
     const now = c.currentTime;
     for (const [f, t0] of [[880, 0], [698, 0.32]]) {
@@ -1527,6 +1527,7 @@ const PhobiaAudio = (() => {
   function breathCatch(intensity = 0.6) {
     const c = ensureCtx(); if (!c) return;
     const k = Math.max(0, Math.min(1, intensity));
+    if (playFoley("gasp", 0.045 + 0.055 * k, null)) return;
     const now = c.currentTime;
     const dur = 0.16 + 0.06 * k;
     const buf = noiseBuffer(dur + 0.05);
@@ -1862,6 +1863,15 @@ const PhobiaAudio = (() => {
     const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5400;
     const gShear = c.createGain(); gShear.gain.value = 0;
     shear.connect(bp).connect(lp).connect(gShear).connect(panner);
+    // The recorded slither takes over from the filtered noise once it's in.
+    let belly = null, gBelly = null;
+    loadEnvironmentBed("slither").then((buffer) => {
+      if (!buffer || !alive) return;
+      belly = c.createBufferSource(); belly.buffer = buffer; belly.loop = true;
+      gBelly = c.createGain(); gBelly.gain.value = 0;
+      belly.connect(gBelly).connect(panner); belly.start();
+      gShear.disconnect(); gDrag.disconnect();
+    });
     const drag = c.createBufferSource(); drag.buffer = noiseBuffer(2.2); drag.loop = true;
     const dlp = c.createBiquadFilter(); dlp.type = "lowpass"; dlp.frequency.value = 340; dlp.Q.value = 0.7;
     const gDrag = c.createGain(); gDrag.gain.value = 0;
@@ -1875,12 +1885,17 @@ const PhobiaAudio = (() => {
           const k = Math.max(0, Math.min(1, intensity));
           if (panner.positionX) { panner.positionX.value = pos.x; panner.positionY.value = pos.y; panner.positionZ.value = pos.z; }
           else if (panner.setPosition) panner.setPosition(pos.x, pos.y, pos.z);
+          if (gBelly) {
+            gBelly.gain.setTargetAtTime(0.42 * k, c.currentTime, 0.12);
+            belly.playbackRate.setTargetAtTime(0.85 + 0.3 * k, c.currentTime, 0.2);
+            return;
+          }
           gShear.gain.setTargetAtTime(0.10 * k, c.currentTime, 0.12);
           gDrag.gain.setTargetAtTime(0.05 * Math.max(0, (k - 0.35)) / 0.65, c.currentTime, 0.15);
           bp.frequency.setTargetAtTime(1300 + k * 900, c.currentTime, 0.15);
         } catch {}
       },
-      stop() { alive = false; try { gShear.gain.setTargetAtTime(0, c.currentTime, 0.2); gDrag.gain.setTargetAtTime(0, c.currentTime, 0.2); setTimeout(() => { try { shear.stop(); drag.stop(); } catch {} }, 700); } catch {} },
+      stop() { alive = false; try { if (gBelly) { gBelly.gain.setTargetAtTime(0, c.currentTime, 0.1); belly.stop(c.currentTime + 0.6); } gShear.gain.setTargetAtTime(0, c.currentTime, 0.2); gDrag.gain.setTargetAtTime(0, c.currentTime, 0.2); setTimeout(() => { try { shear.stop(); drag.stop(); } catch {} }, 700); } catch {} },
     };
   }
   // Very short faint dry tongue tick (fires in pairs from the flick).
@@ -1903,7 +1918,12 @@ const PhobiaAudio = (() => {
   function snakeStrike(pos = null, opts = {}) {
     const c = ensureCtx(); if (!c) return;
     const k = Math.max(0.4, Math.min(1, opts.intensity == null ? 1 : opts.intensity));
-    const out = sfxOut("snakeStrike", pos, { refDistance: 0.7, maxDistance: 22, rolloffFactor: 2.0, creature: true, air: true });
+    const space = { refDistance: 0.7, maxDistance: 22, rolloffFactor: 2.0, creature: true, air: true };
+    if (playFoley("snake_strike", 0.26 * k, pos, space)) {
+      setTimeout(() => { try { snakeHiss(pos, { intensity: Math.min(1, 0.85 * k + 0.15), dur: 0.5 }); } catch {} }, 60);
+      return;
+    }
+    const out = sfxOut("snakeStrike", pos, space);
     const now = c.currentTime;
     const nb = noiseBuffer(0.18);
     const w = c.createBufferSource(); w.buffer = nb;
@@ -2327,9 +2347,12 @@ const PhobiaAudio = (() => {
   // noise snap (the segment jumping in its bracket) over inharmonic ring-mode
   // partials that decay fast. Pure hardware — no envelope or formant shared
   // with any creature sound. Call it a few times at 40–90 ms gaps for a shake.
+  let _railAt = -9;
   function metalRattle(intensity = 1.0, pos = null) {
-    if (playFoley("metal_hit", 0.18 * intensity, pos, { refDistance: 0.8, maxDistance: 12, air: true })) return;
     const c = ensureCtx(); if (!c) return;
+    // The recording is the whole shake: the calls after the first are in it.
+    if (c.currentTime - _railAt < 0.8) return;
+    if (object("rail_shake", pos, intensity)) { _railAt = c.currentTime; return; }
     const out = sfxOut("metalRattle", pos, { refDistance: 0.8, maxDistance: 12 });
     const now = c.currentTime;
     // Clatter snap — the 900–1800 Hz body of rattling tube steel
@@ -2366,6 +2389,7 @@ const PhobiaAudio = (() => {
   // breath layer. Higher pitch + vibrato + occasional crack = small-dog "hmm".
   function dogWhine(intensity = 0.6, pos = null) {
     const c = ensureCtx(); if (!c) return;
+    if (playFoley("dog_whine", 0.13 * intensity, pos, { refDistance: 1.2, maxDistance: 18, creature: true })) return;
     const out = sfxOut("dogWhine", pos, { refDistance: 1.2, maxDistance: 18, creature: true, reverb: 0.18 });
     if (!out) return;
     const now = c.currentTime;
@@ -2474,6 +2498,7 @@ const PhobiaAudio = (() => {
   // Sniff — rapid wet breathy puffs with pitch drift across the burst.
   function dogSniff(intensity = 0.5, pos = null) {
     const c = ensureCtx(); if (!c) return;
+    if (playFoley("dog_sniff", 0.18 * intensity, pos, { refDistance: 0.8, maxDistance: 8, creature: true })) return;
     const out = sfxOut("dogSniff", pos, { refDistance: 0.8, maxDistance: 8, creature: true, reverb: 0.06 });
     if (!out) return;
     const N = 5 + Math.floor(Math.random() * 3);
@@ -2504,9 +2529,9 @@ const PhobiaAudio = (() => {
   // click-train approaching through the HRTF panner.
   function dogFootfall(strength = 0.5, pos = null) {
     const space = { refDistance: 1.2, maxDistance: 20, rolloffFactor: 1.5, creature: true, reverb: 0.10, air: true };
-    // Pads on turf: the thud without the claws' click, and the grass giving.
-    if (playFoley("dog_paw", 0.075 * strength, pos, { ...space, lowpass: 900 + 700 * strength })) {
-      playFoley("step_grass", 0.04 * strength, pos, { ...space, rate: 1.45 });
+    // Pads on turf: a dull thud, and the grass giving under it.
+    if (playFoley("paw_grass", 0.075 * strength, pos, { ...space, lowpass: 900 + 900 * strength })) {
+      playFoley("step_grass", 0.035 * strength, pos, { ...space, rate: 1.45 });
       return;
     }
     const c = ensureCtx(); if (!c) return;
@@ -2559,10 +2584,10 @@ const PhobiaAudio = (() => {
     }
   }
 
-  // Rubber ball on wood. v = normalized impact 0..1. Master bus (it's not a
+  // Rubber ball on the lawn. v = normalized impact 0..1. Master bus (it's not a
   // creature vocal, so it correctly ducks under the therapist voice).
   function ballBounce(v = 0.5, pos = null) {
-    if (playFoley("bounce", 0.17 * v, pos, { refDistance: 1.2, maxDistance: 18, reverb: 0.04, air: true, lowpass: 1500 })) return;
+    if (playFoley("ball_grass", 0.17 * v, pos, { refDistance: 1.2, maxDistance: 18, air: true })) return;
     const c = ensureCtx(); if (!c) return;
     const out = sfxOut("ballBounce", pos, { refDistance: 1.2, maxDistance: 18, reverb: 0.2 });
     const t0 = c.currentTime;
@@ -2595,7 +2620,7 @@ const PhobiaAudio = (() => {
       ballBounce(strength, pos);
       return;
     }
-    const kind = material === "ceramic" ? "ceramic" : "wood_hit";
+    const kind = material === "ceramic" ? "ceramic" : "block_wood";
     const space = { refDistance: 1.2, maxDistance: 18, air: true };
     if (playFoley(kind, 0.20 * strength, pos, space)) return;
     const c = ensureCtx(); if (!c) return;
@@ -2611,8 +2636,10 @@ const PhobiaAudio = (() => {
   // trots, a full shake-out burst on the shake-off.
   function collarJingle(intensity = 0.4, pos = null, opts = {}) {
     const c = ensureCtx(); if (!c) return;
-    const out = sfxOut("collarJingle", pos, { refDistance: 0.9, maxDistance: 9, creature: true, reverb: 0.10 });
-    const k = Math.max(0, Math.min(1, intensity));
+    const k = Math.max(0, Math.min(1, intensity)), space = { refDistance: 0.9, maxDistance: 9, creature: true };
+    // A long count is the shake-off: ears, coat and tags together.
+    if (opts.count > 4 ? playFoley("dog_shake", 0.22, pos, space) : playFoley("dog_collar", 0.13 * k, pos, space)) return;
+    const out = sfxOut("collarJingle", pos, { ...space, reverb: 0.10 });
     const pings = opts.count || (2 + (Math.random() < 0.4 ? 1 : 0));
     const t0 = c.currentTime;
     for (let i = 0; i < pings; i++) {
@@ -2635,6 +2662,7 @@ const PhobiaAudio = (() => {
 
   // Jaw pickup: two damped chomps + a soft thump.
   function dogMouthGrab(pos = null) {
+    if (playFoley("dog_chomp", 0.075, pos, { refDistance: 1.0, maxDistance: 10, creature: true })) return;
     const c = ensureCtx(); if (!c) return;
     const out = sfxOut("dogMouthGrab", pos, { refDistance: 1.0, maxDistance: 10, creature: true, reverb: 0.1 });
     const t0 = c.currentTime;
@@ -2667,6 +2695,7 @@ const PhobiaAudio = (() => {
   // Returns { stop() } and MUST be registered for scene teardown.
   function dogLapping(pos = null, dur = 3.0) {
     const c = ensureCtx(); if (!c) return { stop() {} };
+    if (playFoley("dog_lap", 0.07, pos, { refDistance: 1.0, maxDistance: 10, creature: true })) return { stop() {} };
     const lapG = c.createGain();
     lapG.gain.value = 1;
     const out = sfxOut("dogLapping", pos, { refDistance: 1.0, maxDistance: 10, creature: true, reverb: 0.12 });
@@ -2829,6 +2858,7 @@ const PhobiaAudio = (() => {
   // continuous wind. Heights uses this as the user nears the railing or
   // tilts their pitch downward — the visceral "the wind is real" cue.
   function windHowl(intensity = 0.6) {
+    if (object("gust_tower", null, 0.45 + 0.6 * intensity)) return;
     const c = ensureCtx(); if (!c) return;
     const out = sfxOut("windHowl", null);
     const now = c.currentTime;
@@ -2904,9 +2934,12 @@ const PhobiaAudio = (() => {
     };
   }
 
-  // Door creak — used at the start of the enclosed scene's tighter rungs
+  // A door moving: `kind` is what it's made of (door: panelled wood, booth:
+  // glass with a rubber seal, lift: sliding leaves).
+  function doorMove(kind, open, pos = null) {
+    if (!object(kind + (open ? "_open" : "_close"), pos)) doorCreak(pos);
+  }
   function doorCreak(pos = null) {
-    if (playFoley("door", 0.16, pos, { refDistance: 1, maxDistance: 12, air: true })) return;
     const c = ensureCtx(); if (!c) return;
     const out = sfxOut("doorCreak", pos, { refDistance: 1, maxDistance: 12 });
     const now = c.currentTime;
@@ -2962,11 +2995,11 @@ const PhobiaAudio = (() => {
   function windowTap(pos = null, n = 3) {
     const c = ensureCtx(); if (!c) return;
     const space = { refDistance: 1, maxDistance: 10, air: true };
-    if (loadFoley("glass").buffer) {
+    if (loadFoley("twig_glass").buffer) {
       let when = c.currentTime;
       const output = spatial(pos, space);
       for (let i = 0; i < n; i++) {
-        playFoley("glass", 0.10 * (0.72 + Math.random() * 0.28), pos, { output, when });
+        playFoley("twig_glass", 0.10 * (0.72 + Math.random() * 0.28), pos, { output, when });
         when += 0.28 + Math.random() * 0.35;
       }
       return;
@@ -3096,6 +3129,8 @@ const PhobiaAudio = (() => {
       const f = [659.25, 783.99, 987.77][+kind.slice(4) - 1];
       bell(f, now, 0.45, 0.05);
       bell(f * 1.5, now + 0.06, 0.7, 0.032);
+    } else if (kind === "tick") {
+      _tick(out, now, 1500, 1.2, 0.03, 0.03 * volMul);   // a choice taking hold
     } else {
       // "whoosh" — a soft air swell for stepping into a realm / trial.
       const src = c.createBufferSource(); src.buffer = noiseBuffer(0.8);
@@ -3115,12 +3150,18 @@ const PhobiaAudio = (() => {
   // crossfades adjacent copies so the seam and codec padding stay inaudible.
   const ENV_BASE = "assets/audio/env/";
   const FIELD_LAYERS = new Set([
-    "yard_day", "insects_dusk", "rain_glass", "rain_leaves", "meadow_breeze",
-    "wind_low", "wind_high", "city_near", "city_far", "house_night",
-    "vent_small", "vent_large", "office_beyond", "audience", "lake_shore",
-    "driving", "cabin_jet", "fire",
+    "insects_dusk", "rain_glass", "rain_leaves", "meadow_breeze", "wind_low", "wind_high",
+    "house_night", "vent_small", "audience", "lake_shore", "driving", "cabin_jet", "fire",
+    // scripts/render-sounds.mjs: the places, then the machines and the snake
+    "yard_gold", "cellar_stone", "clearing_noon", "square_near", "city_below", "wind_tower",
+    "office_open", "lift_idle", "mri_idle",
+    "lift_ride", "mri_knock", "mri_buzz", "mri_table", "light_hum", "slither",
   ]);
-  const ENV_FALLBACKS = { vent_large: "cellar", audience: "hall_large", driving: "car_idle" };
+  const ENV_FALLBACKS = {
+    audience: "hall_large", driving: "car_idle", yard_gold: "yard_day", cellar_stone: "cellar",
+    clearing_noon: "insects_day", square_near: "city_near", city_below: "city_far", wind_tower: "wind_high",
+    office_open: "office_beyond", lift_idle: "lift_cab", mri_idle: "mri_room", light_hum: "fluorescent",
+  };
   async function loadEnvironmentBed(name) {
     if (FIELD_LAYERS.has(name)) {
       const recorded = await _loadBed("assets/audio/field/" + name + ".m4a");
@@ -3267,215 +3308,67 @@ const PhobiaAudio = (() => {
   }
   const _lowTier = () => { try { return !!(window.Scene3D && window.Scene3D.quality && window.Scene3D.quality() === "low"); } catch { return false; } };
 
-  // The cellar (spiders): water finding its way in, the pipes, the boiler
-  // through the wall, someone walking overhead, a fly.
+  // The cellar (spiders): a stone room under a wooden floor. Water finding its
+  // way in, the joists settling, a draught at the window well, someone walking
+  // about upstairs, a fly.
   function startCellarLife(opts = {}) {
-    const c = ensureCtx(); if (!c) return { stop() {} };
-    const L = _life(), k = opts.intensity == null ? 0.5 : opts.intensity, low = _lowTier();
+    if (!ensureCtx()) return { stop() {} };
+    const L = _life(), k = opts.intensity == null ? 0.5 : opts.intensity;
     const R = opts.room || { x: 0, z: -1.5, rx: 3, rz: 3.5 };
-    const drip = () => {
-      const pos = { x: R.x + (Math.random() - 0.5) * 2 * R.rx, y: _rnd(0.0, 0.3), z: R.z + (Math.random() - 0.5) * 2 * R.rz };
-      const space = { refDistance: 1, maxDistance: 16, reverb: 0.45, air: true };
-      if (playFoley("drip", 0.09, pos, space)) return;
-      const now = c.currentTime;
-      const out = spatial(pos, space);
-      const f = _rnd(1400, 2600);
-      _tone(out, now, "sine", f, f * 0.35, 0.07, 0.07, 0.003);        // the drop
-      _tick(out, now, f * 1.6, 14, 0.09, 0.03);                        // its ring on the puddle
-      if (Math.random() < 0.3) { const t2 = now + _rnd(0.12, 0.3); _tone(out, t2, "sine", f * 1.1, f * 0.4, 0.05, 0.035, 0.003); }
-    };
-    const pipeTick = () => {
-      const now = c.currentTime;
-      const out = spatial({ x: (Math.random() - 0.5) * 5, y: _rnd(1.8, 2.5), z: R.z + (Math.random() - 0.5) * 6 }, { refDistance: 1.2, maxDistance: 18, reverb: 0.35, air: true });
-      const n = 1 + Math.floor(Math.random() * 3);
-      for (let i = 0; i < n; i++) { const t = now + i * _rnd(0.25, 0.7); _tick(out, t, 2200, 7, 0.08, 0.05); _tick(out, t, 3600, 9, 0.06, 0.025); }
-    };
-    const pipeKnock = () => {
-      const now = c.currentTime;
-      const out = spatial({ x: (Math.random() - 0.5) * 5, y: 2.2, z: R.z - R.rz }, { refDistance: 1.5, maxDistance: 20, reverb: 0.3, air: true });
-      _tone(out, now, "sine", 170, 95, 0.12, 0.07, 0.004);
-      _tick(out, now, 900, 3, 0.05, 0.03);
-    };
-    const boiler = () => {
-      const now = c.currentTime;
-      const out = spatial({ x: R.x + R.rx + 1.5, y: 0.8, z: R.z }, { refDistance: 2, maxDistance: 24, air: true });
-      _tone(out, now, "sine", 80, 55, 0.25, 0.06, 0.01);                 // the kick as it lights
-      _swell(out, now + 0.05, _rnd(2.5, 4), "lowpass", 140, 0.9, 0.09, true);
-    };
-    const overhead = () => {
-      const now = c.currentTime;
-      const x0 = (Math.random() - 0.5) * 4, z0 = R.z + (Math.random() - 0.5) * 4, dir = Math.random() < 0.5 ? 1 : -1;
-      const n = 3 + Math.floor(Math.random() * 3);
-      for (let i = 0; i < n; i++) {
-        const out = spatial({ x: x0 + dir * i * 0.6, y: 2.9, z: z0 }, { refDistance: 2, maxDistance: 20, air: true });
-        const t = now + i * _rnd(0.48, 0.6);
-        _tone(out, t, "sine", 120, 70, 0.11, 0.05, 0.005);
-        _tick(out, t, 220, 1.2, 0.08, 0.02);
-      }
-    };
-    const fly = () => {
-      if (low) return;
-      const now = c.currentTime, dur = _rnd(2, 3.5);
-      const a = { x: (Math.random() - 0.5) * 4, y: _rnd(1.2, 2), z: -1 - Math.random() * 3 };
-      const b = { x: -a.x + (Math.random() - 0.5) * 2, y: _rnd(1.2, 2.2), z: -1 - Math.random() * 3 };
-      const out = _mover(a, b, dur, { refDistance: 0.6, maxDistance: 10, rolloffFactor: 2 });
-      const o = c.createOscillator(); o.type = "sawtooth"; o.frequency.setValueAtTime(_rnd(210, 260), now);
-      const lfo = c.createOscillator(); lfo.type = "sine"; lfo.frequency.value = 28; const lg = c.createGain(); lg.gain.value = 10; lfo.connect(lg).connect(o.frequency);
-      const bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 900; bp.Q.value = 1.1;
-      const g = c.createGain();
-      g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(0.012, now + 0.3);
-      g.gain.setValueAtTime(0.012, now + dur - 0.4); g.gain.exponentialRampToValueAtTime(0.0003, now + dur);
-      o.connect(bp).connect(g).connect(out); o.start(now); o.stop(now + dur + 0.05); lfo.start(now); lfo.stop(now + dur + 0.05);
-    };
-    L.every(drip, 4000 / (0.6 + k), 11000 / (0.6 + k), 1800);
-    L.every(pipeTick, 14000, 32000);
-    L.every(pipeKnock, 40000, 90000);
-    L.every(boiler, 55000, 120000, 25000 + Math.random() * 20000);
-    L.every(overhead, 45000, 110000, 30000 + Math.random() * 30000);
-    if (!low) L.every(fly, 50000, 140000, 20000 + Math.random() * 40000);
+    const at = (y, s = 1) => ({ x: R.x + _rnd(-R.rx, R.rx) * s, y, z: R.z + _rnd(-R.rz, R.rz) * s });
+    L.every(() => playFoley("drip", 0.09, at(_rnd(0, 0.3)), { refDistance: 1, maxDistance: 16, reverb: 0.45, air: true }),
+      4000 / (0.6 + k), 11000 / (0.6 + k), 1800);
+    L.every(() => object("joist", at(2.4)), 16000, 38000);
+    L.every(() => object("eaves", { x: R.x, y: 2.1, z: R.z - R.rz }, 0.6, { lowpass: 900 }), 30000, 70000);
+    L.every(() => object("steps_above", at(2.9, 0.6)), 45000, 110000, 30000 + Math.random() * 30000);
+    L.every(() => {
+      const a = { x: _rnd(-2, 2), y: _rnd(1.2, 2), z: -1 - Math.random() * 3 }, b = { x: -a.x, y: _rnd(1.2, 2.2), z: -1 - Math.random() * 3 };
+      object("fly", null, 1, { output: _mover(a, b, 3, { refDistance: 0.6, maxDistance: 10, rolloffFactor: 2 }) });
+    }, 50000, 140000, 20000 + Math.random() * 40000);
     return { stop: L.stop };
   }
 
   // The city (heights): what a height SOUNDS like — pigeons and close traffic
-  // at the ledge, gulls, a flag and the far wash of streets from the roof.
+  // at the ledge, gulls and far-off horns from the roof.
   function startCityLife(opts = {}) {
-    const c = ensureCtx(); if (!c) return { stop() {} };
-    const L = _life(), h = opts.height == null ? 0.5 : opts.height, low = _lowTier();
+    if (!ensureCtx()) return { stop() {} };
+    const L = _life(), h = opts.height == null ? 0.5 : opts.height;
     const below = opts.streetY == null ? 0 : opts.streetY;   // the street's own height (world y)
     const P = () => _lp || { x: 0, y: 1.6, z: 0 };            // the listener: near sounds are placed around them
-    const pigeon = () => {
-      const now = c.currentTime;
-      const p = P();
-      const out = spatial({ x: p.x + (Math.random() - 0.5) * 10, y: p.y + _rnd(-1, 1.5), z: p.z - 3 - Math.random() * 6 }, { refDistance: 2, maxDistance: 30, air: true });
-      const f = _rnd(300, 360);
-      // oo-ROO-coo: three syllables, the middle one longer and warbled
-      _tone(out, now, "sine", f, f * 1.05, 0.18, 0.03, 0.03);
-      const o = _tone(out, now + 0.22, "sine", f * 1.1, f * 0.95, 0.45, 0.035, 0.04);
-      const v = c.createOscillator(); v.frequency.value = 9; const vg = c.createGain(); vg.gain.value = 12; v.connect(vg).connect(o.frequency); v.start(now + 0.22); v.stop(now + 0.7);
-      _tone(out, now + 0.75, "sine", f * 0.98, f * 0.9, 0.2, 0.025, 0.03);
-    };
-    const wings = () => {
-      const now = c.currentTime;
-      const p = P();
-      const a = { x: p.x + (Math.random() - 0.5) * 6, y: p.y + _rnd(-1, 0.5), z: p.z - 2 - Math.random() * 3 };
-      const b = { x: a.x + (Math.random() - 0.5) * 20, y: a.y + _rnd(2, 6), z: a.z - _rnd(6, 14) };
-      const out = _mover(a, b, 1.6, { refDistance: 1.5, maxDistance: 30 });
-      for (let i = 0; i < 7; i++) _tick(out, now + i * 0.11, 1300, 1.2, 0.05, 0.03 * (1 - i / 8));
-    };
-    const gull = () => {
-      const now = c.currentTime;
-      const p = P();
-      const out = spatial({ x: p.x + (Math.random() - 0.5) * 60, y: p.y + _rnd(-6, 14), z: p.z - 20 - Math.random() * 30 }, { refDistance: 6, maxDistance: 120, air: true });
-      const n = 1 + Math.floor(Math.random() * 3);
-      for (let i = 0; i < n; i++) {
-        const t = now + i * _rnd(0.45, 0.7), f = _rnd(1050, 1350);
-        const o = c.createOscillator(); o.type = "sawtooth";
-        o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.72, t + 0.38);
-        const bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 1700; bp.Q.value = 1.6;
-        const g = c.createGain();
-        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.04); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.42);
-        o.connect(bp).connect(g).connect(out); o.start(t); o.stop(t + 0.45);
-      }
-    };
-    const horn = () => {
-      const now = c.currentTime, dur = _rnd(0.35, 0.9);
-      const out = spatial({ x: (Math.random() - 0.5) * 80, y: below, z: -30 - Math.random() * 60 }, { refDistance: 10, maxDistance: 300, rolloffFactor: 1, air: true });
-      const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 900; lp.connect(out);
-      _tone(lp, now, "sawtooth", 370, 370, dur, 0.03, 0.03);
-      _tone(lp, now, "sawtooth", 440, 440, dur, 0.025, 0.03);
-    };
-    const siren = () => {
-      if (low) return;
-      const now = c.currentTime, dur = _rnd(6, 9);
-      const side = Math.random() < 0.5 ? -1 : 1;
-      const out = _mover({ x: side * 90, y: below, z: -40 }, { x: -side * 90, y: below, z: -60 }, dur, { refDistance: 12, maxDistance: 400, rolloffFactor: 0.9, air: 1600 });
-      const o = c.createOscillator(); o.type = "triangle"; o.frequency.value = 800;
-      const lfo = c.createOscillator(); lfo.type = "sine"; lfo.frequency.value = 0.55; const lg = c.createGain(); lg.gain.value = 170; lfo.connect(lg).connect(o.frequency);
-      const g = c.createGain();
-      g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(0.03, now + dur * 0.5); g.gain.exponentialRampToValueAtTime(0.0003, now + dur);
-      o.connect(g).connect(out); o.start(now); o.stop(now + dur + 0.05); lfo.start(now); lfo.stop(now + dur + 0.05);
-    };
-    const flag = () => {
-      const now = c.currentTime;
-      const p = P();
-      const out = spatial({ x: p.x + _rnd(3, 6) * (Math.random() < 0.5 ? -1 : 1), y: p.y + 1, z: p.z - 2 }, { refDistance: 2, maxDistance: 25 });
-      const n = 4 + Math.floor(Math.random() * 6), rate = _rnd(8, 14);
-      for (let i = 0; i < n; i++) _tick(out, now + i / rate * _rnd(0.85, 1.15), 1200, 1.4, 0.045, 0.04 * (0.6 + 0.4 * Math.random()));
-    };
-    const farVoices = () => {
-      // a shout from the street, too far to be words
-      const now = c.currentTime;
-      const out = spatial({ x: (Math.random() - 0.5) * 40, y: below, z: -10 - Math.random() * 30 }, { refDistance: 8, maxDistance: 200, air: true });
-      const bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 600; bp.Q.value = 2; bp.connect(out);
-      const f = _rnd(180, 260);
-      _tone(bp, now, "sawtooth", f, f * 1.2, 0.3, 0.04, 0.03);
-      if (Math.random() < 0.5) _tone(bp, now + 0.4, "sawtooth", f * 1.1, f * 0.9, 0.35, 0.035, 0.03);
-    };
-    if (h < 0.3) { L.every(pigeon, 9000, 22000, 3000); L.every(wings, 20000, 45000); L.every(farVoices, 25000, 60000); }
-    if (h >= 0.3 && opts.hour !== "night") { L.every(gull, 14000, 40000, 5000 + Math.random() * 5000); }
-    if (h >= 0.6) { L.every(flag, 6000, 16000, 2500); }
-    L.every(horn, 30000, 75000, 15000 + Math.random() * 15000);
-    if (!low) L.every(siren, 70000, 160000, 40000 + Math.random() * 40000);
+    const by = (dx, y0, y1, z0, z1) => { const p = P(); return { x: p.x + _rnd(-dx, dx), y: p.y + _rnd(y0, y1), z: p.z - _rnd(z0, z1) }; };
+    if (h < 0.3) {
+      L.every(() => object("pigeon", by(5, -1, 1.5, 3, 9)), 9000, 22000, 3000);
+      L.every(() => {
+        const a = by(3, -1, 0.5, 2, 5), b = { x: a.x + _rnd(-10, 10), y: a.y + _rnd(2, 6), z: a.z - _rnd(6, 14) };
+        object("wings", null, 1, { output: _mover(a, b, 1.6, { refDistance: 1.5, maxDistance: 30 }) });
+      }, 20000, 45000);
+    } else if (opts.hour !== "night") L.every(() => object("gull", by(30, -6, 14, 20, 50)), 14000, 40000, 5000 + Math.random() * 5000);
+    // The higher you stand, the further down the horns and sirens are.
+    const far = 1 - 0.45 * h;
+    L.every(() => object("car_horn", { x: _rnd(-40, 40), y: below, z: -30 - Math.random() * 60 }, far), 30000, 75000, 15000 + Math.random() * 15000);
+    L.every(() => {
+      const s = Math.random() < 0.5 ? -1 : 1;
+      object("siren", null, far, { output: _mover({ x: s * 90, y: below, z: -40 }, { x: -s * 90, y: below, z: -60 }, 7, { refDistance: 12, maxDistance: 400, rolloffFactor: 0.9, air: 1600 }) });
+    }, 70000, 160000, 40000 + Math.random() * 40000);
     return { stop: L.stop };
   }
 
-  // The clearing (snakes): birds with a few calls of their own, a bee going
+  // The clearing (snakes) and the yard by day (dogs): a songbird, a bee going
   // past, a gust through the grass, a crow two fields over.
   function startMeadowLife(opts = {}) {
-    const c = ensureCtx(); if (!c) return { stop() {} };
-    const L = _life(), hour = opts.hour || "noon", wet = opts.weather === "rain", low = _lowTier();
-    const dusk = hour === "dusk" || hour === "golden" || hour === "dawn";
-    const birdPos = () => ({ x: (Math.random() - 0.5) * 16, y: _rnd(2, 5), z: -4 - Math.random() * 10 });
-    const bird = () => {
-      const now = c.currentTime;
-      const out = spatial(birdPos(), { refDistance: 2.5, maxDistance: 40, air: true });
-      const kind = Math.random();
-      if (kind < 0.4) {          // chips
-        const n = 3 + Math.floor(Math.random() * 4), f = _rnd(3200, 4200);
-        for (let i = 0; i < n; i++) _tone(out, now + i * _rnd(0.09, 0.14), "sine", f * _rnd(0.97, 1.03), f * 0.9, 0.045, 0.028, 0.004);
-      } else if (kind < 0.75) {  // a rising whistle, twice
-        for (let i = 0; i < 2; i++) { const t = now + i * 0.5, f = _rnd(2000, 2600); _tone(out, t, "sine", f, f * 1.55, 0.26, 0.03, 0.03); }
-      } else {                   // a trill
-        const o = _tone(out, now, "sine", _rnd(2600, 3100), 2800, 0.45, 0.026, 0.03);
-        const v = c.createOscillator(); v.frequency.value = 24; const vg = c.createGain(); vg.gain.value = 320; v.connect(vg).connect(o.frequency); v.start(now); v.stop(now + 0.5);
-      }
-    };
-    const crow = () => {
-      const now = c.currentTime;
-      const out = spatial({ x: (Math.random() - 0.5) * 60, y: 6, z: -25 - Math.random() * 20 }, { refDistance: 8, maxDistance: 120, air: true });
-      const n = 2 + Math.floor(Math.random() * 2);
-      for (let i = 0; i < n; i++) {
-        const t = now + i * _rnd(0.4, 0.55);
-        const o = c.createOscillator(); o.type = "sawtooth"; o.frequency.setValueAtTime(470, t); o.frequency.exponentialRampToValueAtTime(380, t + 0.2);
-        const b1 = c.createBiquadFilter(); b1.type = "bandpass"; b1.frequency.value = 1100; b1.Q.value = 1.4;
-        const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.22);
-        o.connect(b1).connect(g).connect(out); o.start(t); o.stop(t + 0.25);
-      }
-    };
-    const bee = () => {
-      if (low) return;
-      const now = c.currentTime, dur = _rnd(2.5, 4);
-      const a = { x: (Math.random() - 0.5) * 6 - 3, y: _rnd(0.6, 1.4), z: -1.5 - Math.random() * 2 };
-      const b = { x: a.x + _rnd(4, 8) * (Math.random() < 0.5 ? -1 : 1), y: _rnd(0.6, 1.6), z: a.z + (Math.random() - 0.5) * 4 };
-      const out = _mover(a, b, dur, { refDistance: 0.7, maxDistance: 10, rolloffFactor: 2 });
-      const o = c.createOscillator(); o.type = "sawtooth"; o.frequency.setValueAtTime(_rnd(200, 240), now);
-      const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2200; lp.Q.value = 0.7;
-      const g = c.createGain();
-      g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(0.014, now + 0.4);
-      g.gain.setValueAtTime(0.014, now + dur - 0.5); g.gain.exponentialRampToValueAtTime(0.0003, now + dur);
-      o.connect(lp).connect(g).connect(out); o.start(now); o.stop(now + dur + 0.05);
-    };
-    const gust = () => {
-      const now = c.currentTime, dur = _rnd(1.8, 3.2);
-      const side = Math.random() < 0.5 ? -1 : 1;
-      const out = _mover({ x: side * 7, y: 0.4, z: -3 }, { x: -side * 4, y: 0.4, z: -1 }, dur, { refDistance: 2, maxDistance: 30 });
-      _swell(out, now, dur, "bandpass", _rnd(1400, 1900), 0.8, 0.05, false);
-    };
+    if (!ensureCtx()) return { stop() {} };
+    const L = _life(), hour = opts.hour || "noon", wet = opts.weather === "rain", dusk = _duskish(hour);
     const rate = wet ? 0.35 : dusk ? 0.6 : 1;
-    L.every(bird, 7000 / rate, 16000 / rate, 2500);
-    L.every(crow, 40000 / rate, 90000 / rate, 15000 + Math.random() * 20000);
-    if (!dusk && !wet) L.every(bee, 35000, 90000, 12000 + Math.random() * 20000);
-    L.every(gust, 9000, 22000, 4000);
+    L.every(() => object("songbird", { x: _rnd(-8, 8), y: _rnd(2, 5), z: -4 - Math.random() * 10 }), 7000 / rate, 16000 / rate, 2500);
+    L.every(() => object("crow", { x: _rnd(-30, 30), y: 6, z: -25 - Math.random() * 20 }), 40000 / rate, 90000 / rate, 15000 + Math.random() * 20000);
+    if (!dusk && !wet) L.every(() => {
+      const a = { x: _rnd(-6, 0), y: _rnd(0.6, 1.4), z: -1.5 - Math.random() * 2 }, b = { x: a.x + _rnd(4, 8) * (Math.random() < 0.5 ? -1 : 1), y: _rnd(0.6, 1.6), z: a.z + _rnd(-2, 2) };
+      object("bee", null, 1, { output: _mover(a, b, 3.2, { refDistance: 0.7, maxDistance: 10, rolloffFactor: 2 }) });
+    }, 35000, 90000, 12000 + Math.random() * 20000);
+    L.every(() => {
+      const s = Math.random() < 0.5 ? -1 : 1;
+      object("gust_grass", null, 1, { output: _mover({ x: s * 7, y: 0.4, z: -3 }, { x: -s * 4, y: 0.4, z: -1 }, 3.6, { refDistance: 2, maxDistance: 30 }) });
+    }, 9000, 22000, 4000);
     return { stop: L.stop };
   }
 
@@ -3487,39 +3380,26 @@ const PhobiaAudio = (() => {
     const L = _life(), k = opts.intensity == null ? 1 : opts.intensity;
     const win = opts.window || { x: 0, y: 1.2, z: -4 };
     const clockPos = opts.clock || { x: 2.6, y: 1.8, z: 1.5 };
-    let tock = false, clockOut = null;
-    const clock = () => {
-      // one shared panner — a clock doesn't move
-      if (!clockOut) clockOut = spatial(clockPos, { refDistance: 1.2, maxDistance: 14, rolloffFactor: 1.8, reverb: 0.15 });
-      if (playFoley("clock", 0.06 * k, clockPos, { output: clockOut })) return;
-      const now = c.currentTime;
-      tock = !tock;
-      _tick(clockOut, now, tock ? 2500 : 3300, 6, 0.012, 0.02 * k);
-      _tone(clockOut, now, "sine", tock ? 1800 : 2300, tock ? 1700 : 2200, 0.02, 0.006 * k, 0.001);
-    };
-    const eaves = () => {
-      const now = c.currentTime, dur = _rnd(2.5, 4.5);
-      const out = spatial({ x: win.x + (Math.random() - 0.5) * 2, y: win.y + 0.8, z: win.z - 0.5 }, { refDistance: 2, maxDistance: 20, air: true });
-      _swell(out, now, dur, "lowpass", _rnd(300, 520), 0.9, 0.05 * k, true);
-    };
-    const farDog = () => {
-      const now = c.currentTime;
-      const out = spatial({ x: win.x + (Math.random() - 0.5) * 60, y: win.y, z: win.z - 50 - Math.random() * 40 }, { refDistance: 10, maxDistance: 250, air: true });
-      const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1100; lp.connect(out);
-      const n = 1 + Math.floor(Math.random() * 3);
-      for (let i = 0; i < n; i++) {
-        const t = now + i * _rnd(0.35, 0.6), f = _rnd(380, 460);
-        const o = c.createOscillator(); o.type = "sawtooth"; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.7, t + 0.13);
-        const bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 750; bp.Q.value = 1.8;
-        const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.15);
-        o.connect(bp).connect(g).connect(lp); o.start(t); o.stop(t + 0.17);
-      }
-    };
+    // One shared panner — a clock doesn't move.
+    const clockOut = spatial(clockPos, { refDistance: 1.2, maxDistance: 14, rolloffFactor: 1.8, reverb: 0.15 });
     // The clock keeps time on its own interval (not jittered).
     let clockTimer = null;
-    const tickLoop = () => { if (!L.alive) return; try { clock(); } catch {} clockTimer = setTimeout(tickLoop, 1000); };
+    const tickLoop = () => { if (!L.alive) return; object("wall_clock", null, k, { output: clockOut }); clockTimer = setTimeout(tickLoop, 1000); };
     clockTimer = setTimeout(tickLoop, 600);
-    L.every(eaves, 14000, 34000, 6000);
+    // The dog in the yard realm, two streets away: its own bark, all but the
+    // low end lost on the way.
+    const farDog = () => _loadBed("assets/audio/dog/bark_big_a.m4a").then((buffer) => {
+      if (!buffer || !L.alive || muted) return;
+      const [offset, length] = DOG_TAKES.bark_big_a, n = 1 + Math.floor(Math.random() * 3);
+      const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1100;
+      const g = c.createGain(); g.gain.value = 0.22;
+      lp.connect(g).connect(spatial({ x: win.x + _rnd(-30, 30), y: win.y, z: win.z - 50 - Math.random() * 40 }, { refDistance: 10, maxDistance: 250, air: true }));
+      for (let i = 0; i < n; i++) {
+        const s = c.createBufferSource(); s.buffer = buffer; s.playbackRate.value = _rnd(0.94, 1.02);
+        s.connect(lp); s.start(c.currentTime + i * _rnd(0.42, 0.65), offset, length);
+      }
+    });
+    L.every(() => object("eaves", { x: win.x + _rnd(-1, 1), y: win.y + 0.8, z: win.z - 0.5 }, k), 14000, 34000, 6000);
     L.every(farDog, 60000, 150000, 35000 + Math.random() * 40000);
     return { stop() { L.stop(); if (clockTimer) clearTimeout(clockTimer); } };
   }
@@ -3527,31 +3407,17 @@ const PhobiaAudio = (() => {
   // The tight places (enclosed): per rung, the few things that happen in a
   // small room, a lift, a closet — all quiet, all explicable.
   function startEnclosedLife(rung = 0) {
-    const c = ensureCtx(); if (!c) return { stop() {} };
-    const L = _life();
-    const ventPos = { x: 0, y: 2.3, z: -0.5 };
-    const surge = () => { const now = c.currentTime; const out = spatial(ventPos, { refDistance: 1.5, maxDistance: 10 }); _swell(out, now, _rnd(1.6, 2.8), "lowpass", 700, 0.7, 0.035, false); };
-    const corridorDoor = () => {
-      const now = c.currentTime;
-      const out = spatial({ x: (Math.random() < 0.5 ? -1 : 1) * _rnd(6, 10), y: 1, z: _rnd(-4, 4) }, { refDistance: 3, maxDistance: 30, air: true });
-      _tone(out, now, "sine", 130, 70, 0.14, 0.05, 0.004);
-      _tick(out, now + _rnd(0.15, 0.3), 1800, 4, 0.03, 0.02);   // the latch
-    };
-    const ballastTick = () => { const now = c.currentTime; const out = spatial({ x: 0, y: 2.4, z: 0 }, { refDistance: 1.5, maxDistance: 8 }); _tick(out, now, _rnd(3500, 5500), 3, 0.012, 0.03); };
-    const cableTick = () => { const now = c.currentTime; const out = spatial({ x: 0, y: 2.6, z: 0 }, { refDistance: 1.5, maxDistance: 10 }); _tick(out, now, 3100, 10, 0.05, 0.03); _tick(out, now + 0.004, 5200, 12, 0.04, 0.015); };
-    const beyondWall = () => {
-      // steps and a voice somewhere in the building, through the wall
-      const now = c.currentTime;
-      const out = spatial({ x: (Math.random() < 0.5 ? -1 : 1) * _rnd(3, 6), y: 1.2, z: _rnd(-3, 3) }, { refDistance: 2.5, maxDistance: 24, air: true });
-      const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 260; lp.connect(out);
-      const n = 2 + Math.floor(Math.random() * 4);
-      for (let i = 0; i < n; i++) { const t = now + i * _rnd(0.45, 0.6); _tone(lp, t, "sine", 110, 70, 0.1, 0.06, 0.005); }
-    };
-    const pipeTick = () => { const now = c.currentTime; const out = spatial({ x: _rnd(-1, 1), y: _rnd(0.3, 2), z: -0.8 }, { refDistance: 1, maxDistance: 8 }); _tick(out, now, 2600, 8, 0.06, 0.03); if (Math.random() < 0.5) _tick(out, now + _rnd(0.3, 0.9), 2400, 8, 0.06, 0.025); };
-    if (rung === 0) { L.every(surge, 18000, 40000, 8000); L.every(corridorDoor, 40000, 100000, 20000 + Math.random() * 20000); L.every(ballastTick, 20000, 50000); }
-    if (rung === 1) { L.every(corridorDoor, 35000, 90000, 15000 + Math.random() * 20000); }
-    if (rung === 2) { L.every(cableTick, 12000, 30000, 5000); L.every(ballastTick, 25000, 60000); }
-    if (rung === 3) { L.every(beyondWall, 30000, 80000, 12000 + Math.random() * 15000); L.every(pipeTick, 20000, 50000, 8000); }
+    if (!ensureCtx()) return { stop() {} };
+    const L = _life(), side = () => (Math.random() < 0.5 ? -1 : 1);
+    const corridorDoor = () => object("far_door", { x: side() * _rnd(6, 10), y: 1, z: _rnd(-4, 4) });
+    if (rung === 0) { L.every(() => object("vent_swell", { x: 0, y: 2.3, z: -0.5 }, 0.7), 26000, 60000, 9000); L.every(corridorDoor, 40000, 100000, 20000 + Math.random() * 20000); }
+    if (rung === 1) L.every(corridorDoor, 35000, 90000, 15000 + Math.random() * 20000);
+    if (rung === 2) L.every(() => object("cabin_creak", { x: _rnd(-0.6, 0.6), y: 2.4, z: _rnd(-1.2, 0) }), 12000, 30000, 5000);
+    if (rung === 3) {
+      // someone in the building, through the wall; the pipes behind the coats
+      L.every(() => object("steps_above", { x: side() * _rnd(3, 6), y: 1.2, z: _rnd(-3, 3) }, 1, { lowpass: 420 }), 30000, 80000, 12000 + Math.random() * 15000);
+      L.every(() => object("pipes", { x: _rnd(-1, 1), y: _rnd(0.3, 2), z: -0.8 }), 20000, 50000, 8000);
+    }
     // rung 4 (MRI): the scanner and the technician are the scene's own.
     return { stop: L.stop };
   }
@@ -3560,20 +3426,8 @@ const PhobiaAudio = (() => {
   function startShoreLife(opts = {}) {
     const c = ensureCtx(); if (!c) return { stop() {} };
     const L = _life(), deep = !!opts.deep;
-    const gull = () => {
-      const now = c.currentTime;
-      const out = spatial({ x: (Math.random() - 0.5) * 50, y: _rnd(5, 18), z: -15 - Math.random() * 30 }, { refDistance: 6, maxDistance: 100, air: true });
-      const n = 1 + Math.floor(Math.random() * 3);
-      for (let i = 0; i < n; i++) {
-        const t = now + i * _rnd(0.45, 0.7), f = _rnd(1050, 1350);
-        const o = c.createOscillator(); o.type = "sawtooth"; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.72, t + 0.38);
-        const bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 1700; bp.Q.value = 1.6;
-        const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.055, t + 0.04); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.42);
-        o.connect(bp).connect(g).connect(out); o.start(t); o.stop(t + 0.45);
-      }
-    };
     const plop = () => { try { splash(0.25, { x: (Math.random() - 0.5) * 20, y: 0, z: -6 - Math.random() * 14 }); } catch {} };
-    L.every(gull, 15000, 40000, 6000);
+    L.every(() => object("gull", { x: _rnd(-25, 25), y: _rnd(5, 18), z: -15 - Math.random() * 30 }), 15000, 40000, 6000);
     if (!deep) L.every(plop, 25000, 70000, 15000);
     return { stop: L.stop };
   }
@@ -3595,18 +3449,20 @@ const PhobiaAudio = (() => {
         // Out in the yard: grass and pines moving, birds while there's sun,
         // crickets once it's gone (the hour is the scene's own, see yard.js).
         const eve = hour === "dusk" || hour === "night";
-        bed("meadow_breeze", 0.20);
-        if (any || !eve) bed("yard_day", 0.18);
+        if (any || !eve) bed("yard_gold", 0.30);
+        if (any || eve) bed("meadow_breeze", 0.18);   // the pines
         if (any || eve) bed("insects_dusk", hour === "night" ? 0.17 : 0.14);
         break;
       }
       case "spiders": {
         const size = lv.size == null ? 0.5 : lv.size;
-        bed("vent_large", 0.19 + size * 0.06, { lowpass: 620 });
+        bed("cellar_stone", 0.22 + size * 0.06);
         break;
       }
       case "snakes": {
-        bed("meadow_breeze", rain ? 0.14 : overcast ? 0.30 : 0.22);
+        const sunny = !rain && !dusk;
+        if (any || sunny) bed("clearing_noon", overcast ? 0.14 : 0.26);
+        if (any || !sunny || overcast) bed("meadow_breeze", rain ? 0.14 : 0.22);
         if (any || (dusk && !rain)) bed("insects_dusk", 0.16);
         if (any || rain) bed("rain_leaves", 0.30);
         if (any || overcast) bed("wind_low", 0.14);
@@ -3616,10 +3472,11 @@ const PhobiaAudio = (() => {
         const h = lv.height == null ? 0.5 : lv.height;
         // Street level is loud and close; from the roof the city is one far
         // wash and the wind is the loudest thing there is.
-        if (any || h < 0.5) bed("city_near", h < 0.1 ? 0.30 : 0.22 - h * 0.2);
-        if (any || h >= 0.15) bed("city_far", 0.12 + 0.16 * Math.min(1, h * 1.3) * (1 - 0.35 * Math.max(0, h - 0.75) / 0.25));
-        if (any || h < 0.6) bed("wind_low", 0.10 + h * 0.3 + (overcast ? 0.08 : 0));
-        if (any || h >= 0.4) bed("wind_high", (h - 0.4) * 0.55 + (overcast ? 0.08 : 0));
+        // (The trees are down on the square: the wind up here has only steel to move.)
+        if (any || h < 0.4) bed("square_near", h < 0.1 ? 0.30 : 0.24);
+        if (any || h >= 0.4) bed("city_below", 0.28 - 0.14 * Math.min(1, (h - 0.4) / 0.6));
+        if (any || h < 0.4) bed("wind_low", 0.06 + h * 0.2 + (overcast ? 0.06 : 0));
+        if (any || h >= 0.4) bed("wind_tower", 0.10 + (h - 0.4) * 0.42 + (overcast ? 0.06 : 0));
         if (any || rain) bed("rain_leaves", 0.22);
         break;
       }
@@ -3631,11 +3488,11 @@ const PhobiaAudio = (() => {
       }
       case "enclosed": {
         const r = levelIdx | 0;
-        if (any || r === 0) { bed("vent_small", 0.24); bed("fluorescent", 0.07); }
-        if (any || r === 1) { bed("office_beyond", 0.36, { pos: { x: 0, y: 1.4, z: -1.6 }, spatial: { refDistance: 1.5, maxDistance: 20, rolloffFactor: 0.9 } }); bed("vent_small", 0.12); }
-        if (any || r === 2) bed("vent_large", 0.22, { lowpass: 480 });
+        if (any || r === 0) { bed("vent_small", 0.24); bed("light_hum", 0.05); }
+        if (any || r === 1) { bed("office_open", 0.36, { pos: { x: 0, y: 1.4, z: -1.6 }, spatial: { refDistance: 1.5, maxDistance: 20, rolloffFactor: 0.9 } }); bed("vent_small", 0.12); }
+        if (any || r === 2) bed("lift_idle", 0.24);
         if (any || r === 3) { bed("house_night", 0.26, { lowpass: 320 }); }
-        if (any || r === 4) bed("vent_large", 0.24);
+        if (any || r === 4) bed("mri_idle", 0.28);
         break;
       }
       case "water": {
@@ -3685,6 +3542,9 @@ const PhobiaAudio = (() => {
   function startEnvironment(realm, levelIdx, info = {}) {
     const c = ensureCtx(); if (!c) return [];
     preloadFoley(realm);
+    // The scanner, the lift and the snake run on loops of their own.
+    const loops = { snakes: ["slither"], enclosed: levelIdx === 2 ? ["lift_ride"] : levelIdx === 4 ? ["mri_knock", "mri_buzz", "mri_table"] : ["light_hum"] }[realm] || [];
+    Promise.all(loops.map(loadEnvironmentBed)).then((b) => { if (levelIdx === 4) _scanReady = b.every(Boolean); });
     const H = [];
     const low = _lowTier();
     const beds = envBeds(realm, levelIdx, info);
@@ -3695,10 +3555,13 @@ const PhobiaAudio = (() => {
     const rain = weather === "rain";
     switch (realm) {
       case "dogs":
-        H.push(hour === "golden" ? startMeadowLife({ hour }) : startOutdoorLife({ night: true, level: 0.8 }));
+        H.push(hour === "golden" ? startMeadowLife({ hour }) : startOutdoorLife());
         break;
       case "spiders":
         H.push(startCellarLife({ intensity: 0.3 + (lv.size || 0.5) * 0.6 }));
+        break;
+      case "snakes":
+        H.push(startMeadowLife({ hour, weather }));
         break;
       case "heights":
         H.push(startCityLife({ height: lv.height == null ? 0.5 : lv.height, hour }));
@@ -3750,8 +3613,9 @@ const PhobiaAudio = (() => {
     snakeHiss, startSnakeSlither, tongueFlick, snakeStrike, startClearingAmbient,
     // Spider foley (additive)
     skitterTicks, bristleRustle, chitinTik, webPluck, startCellarAmbient,
+    object, machine, doorMove,
     bark, splash, doorCreak, thunder, indicatorClick, footstep,
-    floorCreak, windowTap, fridgeHum, mriSequence, machineHum, liftChime,
+    floorCreak, windowTap, fridgeHum, mriSequence, liftChime,
     metalRattle,
     // Dog vocalisations — dogVocal is the unified entry (samples-first with
     // synth fallback); the individual synths stay exported for direct use.

@@ -98,8 +98,7 @@ body {
   overflow-x: hidden;       /* never let a stray child push horizontal scroll */
 }
 /* Buttons + interactive controls always meet the 44px touch-target rule */
-button, .btn-primary, .btn-ghost, .btn-warn, .home-btn,
-.audio-btn, .swatch, .preset-btn, .pick-card, .cmd-btn {
+button, .btn-primary, .btn-ghost, .btn-warn, .home-btn, .audio-btn, .swatch, .preset-btn, .pick-card {
   min-height: var(--touch-min);
 }
 /* Smoother focus state for keyboard users */
@@ -307,79 +306,20 @@ button:active { transform: translateY(1px); }
 }
 .intensity i.on { background: linear-gradient(180deg, var(--accent), var(--accent-2)); }
 
-/* Exposure page — panel with no padding so the stage can extend edge-to-edge.
-   The header + step-controls handle their own padding. The header is kept
-   single-row and compact: every pixel above the scene is a pixel the user
-   doesn't see the scene with. */
-.exposure-panel { padding: 0; overflow: hidden; }
 /* Headings and <main> get programmatic focus on route change (screen
    readers land on the new page) — that must not paint a browser focus ring
    around the page title for everyone else. */
 [tabindex="-1"]:focus { outline: none; }
-.exposure-header {
-  padding: var(--space-3) var(--space-5);
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-.exposure-header .badge {
-  display: inline-block;
-  padding: 4px 12px;
-  background: rgba(124,209,197,.10);
-  border: 1px solid rgba(124,209,197,.30);
-  color: var(--accent);
-  border-radius: var(--radius-pill);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: .4px;
-  flex: 0 0 auto;
-}
-.exposure-header h2 {
-  margin: 0;
-  font-size: var(--text-lg);
-  line-height: 1.2;
-  flex: 0 0 auto;
-}
-.exposure-header p {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-@media (max-width: 600px) {
-  .exposure-header { padding: var(--space-2) var(--space-3); gap: var(--space-2); }
-  .exposure-header h2 { font-size: var(--text-base); }
-  .exposure-header p { display: none; }
-}
 
-/* Stage (the simulation canvas) — the scene is the product, give it real
-   estate. Now ideal 78vh (was 60vh) and capped higher so big displays get
-   a properly cinematic frame. */
-/* The stage stays INSIDE its frame on tablet/desktop. The old full-bleed
-   negative margin (-28px) pushed the stage past the surrounding panel
-   border, so corner controls (View toggle, trust HUD, Show controls)
-   rendered half OUTSIDE the frame. Edge-to-edge is now a phones-only
-   treatment (≤600px, where the screen edge IS the frame). */
-.stage-wrap { margin: 0; }
+.exposure-panel { padding: 0; overflow: hidden; }
+/* The stage is the whole screen: a trial is the room and nothing else. The
+   interface floats over it (see "In the room", at the end of this file). */
+.stage-wrap { position: relative; margin: 0; }
 .stage {
-  height: clamp(360px, 78vh, 900px);
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
+  height: 100vh;
+  height: 100dvh;   /* iOS: exclude browser chrome */
   overflow: hidden; position: relative;
   background: #0a0f1c;
-  transition: height .25s ease;
-}
-/* Tablet/desktop: a fully framed, rounded stage — neat and contained. */
-@media (min-width: 601px) {
-  .stage {
-    border: 1px solid var(--border-2);
-    border-radius: 14px;
-  }
 }
 /* First-person: a soft view vignette — the through-the-eyes cue. Sits under
    the HUD chips (z 5+) and never intercepts input. */
@@ -389,63 +329,6 @@ button:active { transform: translateY(1px); }
   pointer-events: none; z-index: 4;
   background: radial-gradient(ellipse 105% 90% at 50% 46%, transparent 58%, rgba(4, 7, 16, .42) 100%);
 }
-/* Theater mode — taller stage that fills more of the viewport without
-   going full-fullscreen. Toggled via the 🎬 button in the quick bar. */
-.stage.theater {
-  height: calc(100vh - 80px);
-  height: calc(100dvh - 80px); /* iOS: exclude browser chrome */
-}
-/* True browser fullscreen — the stage takes the whole screen. */
-.stage:fullscreen {
-  height: 100vh; width: 100vw;
-  border: none; border-radius: 0;
-}
-.stage:-webkit-full-screen {
-  height: 100vh; width: 100vw;
-  border: none; border-radius: 0;
-}
-/* In fullscreen ONLY #stage and its descendants render, so the hold bar and
-   the continue button — which live in .step-controls, a sibling — would be
-   invisible and the user would be stuck. The script moves that row inside
-   the stage on entry and puts it back on exit; this floats it over the
-   scene instead of letting it sit in the layout flow. */
-.stage:fullscreen > .step-controls,
-.stage:-webkit-full-screen > .step-controls {
-  position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%);
-  z-index: 12; width: min(760px, calc(100% - 32px));
-  background: rgba(8, 11, 22, .58);
-  border: 1px solid rgba(255,255,255,.10);
-  border-radius: 14px; backdrop-filter: blur(10px);
-  padding: 10px 16px;
-}
-.stage:fullscreen > .scene-cmd-bar,
-.stage:-webkit-full-screen > .scene-cmd-bar {
-  position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%);
-  z-index: 12; margin: 0;
-}
-/* Auto-hiding chrome. Once the scene is live and the user has been still
-   for a few seconds, everything that says "web page" fades out and the room
-   is all that is left; any input brings it back. Same contract as a video
-   player, and the reason it is opacity rather than display is that the
-   layout must not reflow underneath a running scene. */
-.stage .mode-badge, .stage .camera-toggle, .stage .controls-hint,
-.stage .stage-quick-bar, .stage .trust-hud, .stage .hold-pill,
-.stage .ml-toggle, .stage .cmd-toggle,
-.stage > .step-controls, .stage > .scene-cmd-bar {
-  transition: opacity .55s ease;
-}
-.stage.chrome-hidden .mode-badge, .stage.chrome-hidden .camera-toggle,
-.stage.chrome-hidden .controls-hint, .stage.chrome-hidden .stage-quick-bar,
-.stage.chrome-hidden .trust-hud, .stage.chrome-hidden .ml-toggle,
-.stage.chrome-hidden .cmd-toggle,
-.stage.chrome-hidden > .step-controls, .stage.chrome-hidden > .scene-cmd-bar {
-  opacity: 0; pointer-events: none;
-}
-/* Two things are exempt, for the same reason: they are the ones a frightened
-   person needs. The grounding button is the way out, and once .step-controls
-   has faded the pill is the only remaining answer to "how much longer". */
-.stage.chrome-hidden .ground-btn { opacity: 1; pointer-events: auto; }
-.stage.chrome-hidden .hold-pill { opacity: 1; }
 .stage-caption {
   padding: 14px 28px 4px; font-size: 14px;
   color: var(--muted); display: flex; justify-content: space-between;
@@ -549,31 +432,7 @@ button:active { transform: translateY(1px); }
   font-size: 11px; font-weight: 600; letter-spacing: .4px;
   backdrop-filter: blur(6px); pointer-events: none;
 }
-.stage .camera-toggle {
-  position: absolute; top: 14px; left: 14px; z-index: 7;
-  background: linear-gradient(135deg, rgba(124,209,197,.85), rgba(165,180,252,.85));
-  color: #0b1020;
-  border: 1px solid rgba(255,255,255,.30);
-  padding: 8px 14px; border-radius: 999px;
-  font-size: 12px; font-weight: 700; letter-spacing: .2px;
-  cursor: pointer; backdrop-filter: blur(8px);
-  box-shadow: 0 4px 20px rgba(124,209,197,.35);
-  display: inline-flex; align-items: center; gap: 6px;
-  white-space: nowrap;
-  max-width: calc(100% - 28px);
-  transition: background .15s ease, transform .08s ease, box-shadow .2s ease;
-}
-.stage .camera-toggle::before {
-  content: ""; width: 14px; height: 14px;
-  background: currentColor;
-  -webkit-mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 4h6l1.5 2H20a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2h3.5L9 4zm3 4a5 5 0 100 10 5 5 0 000-10z"/></svg>') center/contain no-repeat;
-          mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 4h6l1.5 2H20a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2h3.5L9 4zm3 4a5 5 0 100 10 5 5 0 000-10z"/></svg>') center/contain no-repeat;
-}
-.stage .camera-toggle:hover {
-  box-shadow: 0 6px 30px rgba(124,209,197,.55);
-  transform: translateY(-1px);
-}
-.stage .camera-toggle:active { transform: translateY(1px); }
+
 .stage .vignette {
   position: absolute; inset: 0; pointer-events: none; z-index: 4;
   /* Softened: the old .55 corner darkening (starting at 55%) stacked on top
@@ -700,57 +559,6 @@ html.reduce-motion .stage .heart::before { opacity: .4; }
 .brand .audio-btn:hover { color: var(--text); border-color: #3a4870; }
 .brand .nav-actions { display: flex; gap: 6px; align-items: center; }
 
-/* Step controls — hold progress */
-.step-controls .hold-bar {
-  height: 6px; flex: 1; max-width: 220px;
-  background: #2b3753; border-radius: 999px; overflow: hidden;
-  margin-left: 10px;
-  position: relative;
-  transition: box-shadow .3s ease;
-}
-.step-controls .hold-bar > div {
-  height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2));
-  width: 0%; transition: width .25s linear, box-shadow .3s ease;
-}
-/* When the user is FACING the fear, the hold-bar glows + the fill
-   pulses to show they're earning credit right now. */
-.step-controls .hold-bar.in-zone {
-  box-shadow: 0 0 14px rgba(124,209,197,.45);
-}
-.step-controls .hold-bar.in-zone > div {
-  box-shadow: 0 0 12px rgba(124,209,197,.7);
-  animation: holdPulse 1.4s ease-in-out infinite;
-}
-/* When the user is in the scene but NOT facing the fear (back at safety),
-   the bar dims to communicate "you're not earning credit right now". */
-.step-controls .hold-bar.idle {
-  opacity: 0.5;
-}
-/* Completion celebration: a single green flash + brighten as the rung
-   completes. The user feels rewarded for staying with it. */
-.step-controls .hold-bar.complete {
-  box-shadow: 0 0 24px rgba(52, 211, 153, .85);
-  animation: holdComplete 1.6s ease-out;
-}
-.step-controls .hold-bar.complete > div {
-  background: linear-gradient(90deg, var(--ok), var(--accent));
-  box-shadow: 0 0 18px rgba(52, 211, 153, 1);
-  animation: none;
-}
-@keyframes holdComplete {
-  0%   { transform: scale(1); }
-  20%  { transform: scaleY(1.5); }   /* taller, never wider: it sits between two buttons */
-  100% { transform: scale(1); }
-}
-@keyframes holdPulse {
-  0%, 100% { filter: brightness(1); }
-  50%      { filter: brightness(1.35); }
-}
-.step-controls .hold-label {
-  font-size: 12px; color: var(--muted); margin-left: 8px;
-  font-variant-numeric: tabular-nums;
-}
-
 /* Subtle screen-level shake at the very last rung only. Half-amplitude and
    slower than before so it reads as a held-breath jitter rather than a
    panic-tremor. */
@@ -762,32 +570,6 @@ html.reduce-motion .stage .heart::before { opacity: .4; }
   75%  { transform: translate(-.25px, .5px); }
 }
 
-/* Controls hint overlay */
-.stage .controls-hint {
-  position: absolute; left: 12px; bottom: 12px; z-index: 6;
-  /* Cap the width and let long orientation copy wrap to a few lines instead
-     of stretching a single-line pill across the bottom (it used to slide
-     under the "Show controls" toggle on the right). Leave a gutter for that
-     toggle. Rounded-rect reads cleanly whether it's one line or three. */
-  max-width: min(58ch, calc(100% - 160px));
-  background: rgba(10, 14, 28, .78); color: var(--accent);
-  border: 1px solid rgba(124,209,197,.35);
-  padding: 7px 13px; border-radius: 14px;
-  font-size: 12px; font-weight: 600; letter-spacing: .3px; line-height: 1.5;
-  backdrop-filter: blur(6px);
-  transition: opacity 1s ease;
-  pointer-events: none;
-}
-/* "nudge" — applied when a walkable scene detects the user hasn't moved yet.
-   A gentle breathing glow draws the eye back to the walk instruction without
-   alarming a frightened user. */
-.stage .controls-hint.nudge {
-  /* A couple of soft breaths, then it rests — a forever-pulse (and the old
-     up/down jitter) reads as pressure, the opposite of what an anxious user
-     needs. Finite + glow-only. */
-  animation: hintNudge 2.6s ease-in-out 3;
-  border-color: rgba(124,209,197,.55);
-}
 @keyframes hintNudge {
   0%, 100% { box-shadow: 0 0 0 0 rgba(124,209,197,0); }
   50%      { box-shadow: 0 0 12px 2px rgba(124,209,197,.28); }
@@ -866,248 +648,12 @@ html.reduce-motion .stage .heart::before { opacity: .4; }
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
 }
-/* ---- Behavioral experiments (the in-scene quest deck) ---- */
-/* Top-LEFT column under the camera pill (top-right belongs to the quick-bar
-   + trust HUD, bottom-left to the touch joystick, bottom-centre to the
-   hold-bar). Interactive, unlike the trust HUD. */
-.stage .exp-panel {
-  position: absolute; top: 64px; left: 10px; z-index: 7;
-  width: 252px; max-width: min(66vw, 272px);
-  background: rgba(10, 14, 28, .62);
-  border: 1px solid rgba(159, 170, 231, .38);
-  border-radius: 12px;
-  color: var(--text);
-  backdrop-filter: blur(6px);
-  font-size: 12.5px;
-  overflow: hidden;
-}
-.stage .exp-panel.collapsed { width: auto; }
-/* Scenes with the mouse-look toggle (dogs, spiders) put it at top:66 left:14
-   — exactly on top of this panel. Step the panel down beneath it. */
-.stage:has(.ml-toggle) .exp-panel { top: 108px; }
-.exp-head {
-  display: flex; align-items: center; gap: 7px;
-  padding: 8px 11px; cursor: pointer; user-select: none;
-  font-weight: 700; letter-spacing: .2px;
-}
-.exp-head .exp-n { color: #9faae7; font-weight: 600; font-size: 11px; }
-.exp-list { display: flex; flex-direction: column; gap: 6px; padding: 0 9px 9px; }
-.exp-item {
-  text-align: start; border: 1px solid rgba(255,255,255,.14); border-radius: 9px;
-  background: rgba(20, 26, 48, .55); color: var(--text);
-  padding: 7px 9px; cursor: pointer; font-size: 12px; line-height: 1.35;
-}
-.exp-item:hover { border-color: #9faae7; }
-.exp-item.done { opacity: .55; }
-.exp-item .exp-check { color: var(--ok); margin-right: 4px; }
-.exp-pick { padding: 2px 9px 10px; }
-.exp-pick .exp-q { font-size: 12px; color: var(--muted); margin: 4px 0 7px; line-height: 1.35; }
-.exp-chip {
-  display: block; width: 100%; text-align: start; margin-top: 5px;
-  border: 1px solid rgba(255,255,255,.18); border-radius: 9px;
-  background: rgba(28, 34, 60, .6); color: var(--text);
-  padding: 7px 9px; cursor: pointer; font-size: 12px;
-}
-.exp-chip:hover { border-color: var(--accent); }
-.exp-run { padding: 2px 11px 11px; }
-.exp-run .exp-how { font-size: 11.5px; color: var(--muted); margin: 3px 0 8px; line-height: 1.4; }
-.exp-bar { height: 5px; border-radius: 3px; background: rgba(255,255,255,.14); overflow: hidden; }
-.exp-bar i { display: block; height: 100%; width: 0%; border-radius: 3px;
-  background: linear-gradient(90deg, var(--accent), var(--ok)); transition: width .25s linear; }
-.exp-result { padding: 2px 11px 11px; }
-.exp-result .exp-out { font-size: 12.5px; line-height: 1.45; margin: 4px 0 6px; }
-.exp-result .exp-vs { font-size: 11px; color: #a9e8d2; }
-.exp-cancel {
-  margin-top: 7px; font-size: 11px; color: var(--muted); background: none;
-  border: none; cursor: pointer; padding: 0; text-decoration: underline;
-}
 
-/* ---- The dog coach: your alarm as a live wave + this trial's card ----
-   Top-right, where the trust card used to sit (it now lives in the card's
-   footer). Not auto-hidden with the rest of the chrome: it IS the feedback
-   loop — the wave falling while you stay is the lesson. */
-.stage .dog-coach {
-  position: absolute; top: 64px; right: 10px; z-index: 7;
-  width: 236px; box-sizing: border-box;
-  padding: 9px 11px 8px;
-  background: rgba(10, 14, 28, .64);
-  border: 1px solid rgba(124,209,197,.32);
-  border-radius: 14px;
-  color: var(--text);
-  backdrop-filter: blur(8px);
-  font-size: 12px;
-  box-shadow: 0 6px 24px rgba(0,0,0,.25);
-  transition: border-color .5s ease;
-  --dc-c: #7cd1c5;
-}
-.dog-coach .dc-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.dog-coach .dc-title { font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: #b4c0d2; font-weight: 700; }
-.dog-coach .dc-word { color: var(--dc-c); font-weight: 700; font-size: 12.5px; transition: color .3s ease; }
-/* The stage's own "canvas" rules (100% height, fade-in from opacity 0)
-   are for the 3D view — keep them off the wave. */
-.stage .dog-coach canvas.dc-wave {
-  display: block; width: 100% !important; height: 52px !important; margin: 5px 0 1px;
-  opacity: 1; animation: none; transition: none;
-}
-.dog-coach .dc-legend { font-size: 10px; color: rgba(124,209,197,.8); height: 12px; opacity: 0; transition: opacity .4s ease; }
-.dog-coach .dc-legend.on { opacity: 1; }
-.dog-coach .dc-l-line::before {
-  content: ""; display: inline-block; width: 14px; margin-right: 5px; vertical-align: middle;
-  border-top: 1px dashed rgba(124,209,197,.75);
-}
-.dog-coach .dc-goals {
-  list-style: none; margin: 6px 0 0; padding: 7px 0 0;
-  border-top: 1px solid rgba(255,255,255,.08);
-  display: flex; flex-direction: column; gap: 5px;
-}
-.dog-coach .dc-goal { display: flex; gap: 7px; align-items: flex-start; line-height: 1.3; color: #cbd5e1; transition: color .3s ease; }
-.dog-coach .dc-goal i { font-style: normal; flex: 0 0 16px; text-align: center; opacity: .8; }
-.dog-coach .dc-goal.req span { font-weight: 600; color: var(--text); }
-.dog-coach .dc-goal.done, .dog-coach .dc-goal.done span { color: #a9e8d2; }
-.dog-coach .dc-goal.done span { text-decoration: line-through; text-decoration-color: rgba(169,232,210,.45); }
-.dog-coach .dc-goal.done i { color: var(--ok); opacity: 1; }
-.dog-coach .dc-n { color: #9faae7; font-weight: 700; margin-left: 3px; }
-/* Trial stars: a row atop the goals, and a star at the end of each goal. */
-.dog-coach .dc-stars-row {
-  display: flex; justify-content: space-between; align-items: center;
-  font-size: 11px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; color: #b4c0d2;
-}
-.dog-coach .dc-stars { letter-spacing: 1px; font-size: 14px; }
-.dog-coach .dc-stars i, .dog-coach .dc-gs { font-style: normal; color: var(--star-dim); transition: color .4s ease, text-shadow .4s ease; }
-.dog-coach .dc-stars i.on { color: var(--star); text-shadow: 0 0 8px rgba(252,211,77,.55); }
-.dog-coach .dc-goal span { flex: 1 1 auto; }
-.dog-coach .dc-gs { flex: 0 0 auto; font-weight: 400; font-size: 12px; margin-inline-start: 4px; }
-.dog-coach .dc-goal.done .dc-gs { color: var(--star); text-shadow: 0 0 6px rgba(252,211,77,.5); }
-.dog-coach .dc-foot { display: flex; justify-content: space-between; align-items: baseline; margin-top: 7px; font-size: 11px; color: var(--muted); }
-.dog-coach .dc-dog { font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
-.dog-coach .dc-trust { color: #f4a3b4; letter-spacing: 1px; }
-.dog-coach .dc-trust:empty { display: none; }
-.dog-coach .dc-trust.dc-note { color: var(--muted); letter-spacing: normal; font-style: italic; font-size: 11px; }
-.dog-coach.dc-settled { border-color: rgba(52,211,153,.65); }
-.dog-coach.dc-ping { animation: dcPing .9s ease; }
-@keyframes dcPing { 0% { box-shadow: 0 0 0 0 rgba(52,211,153,.55); } 100% { box-shadow: 0 0 0 14px rgba(52,211,153,0); } }
-/* The coach's wave replaces the unlabelled 6px fear bar in this scene. */
-.stage:has(.dog-coach) .fear-meter { display: none !important; }
-
-/* Teaching callouts — beside the card, pointing at the wave they explain. */
-.stage .dc-callout {
-  position: absolute; top: 64px; right: 256px; z-index: 8;
-  width: min(300px, calc(100% - 290px)); box-sizing: border-box;
-  padding: 10px 13px; border-radius: 12px;
-  background: rgba(22, 30, 54, .9); border: 1px solid rgba(165,180,252,.45);
-  color: var(--text); font-size: 13px; line-height: 1.45;
-  backdrop-filter: blur(8px); box-shadow: 0 8px 28px rgba(0,0,0,.3);
-  opacity: 0; transform: translateX(8px);
-  transition: opacity .35s ease, transform .35s ease;
-  pointer-events: none;
-}
-.stage .dc-callout::after {
-  content: ""; position: absolute; right: -6px; top: 24px; width: 10px; height: 10px;
-  transform: rotate(45deg); background: rgba(22,30,54,.9);
-  border-right: 1px solid rgba(165,180,252,.45); border-top: 1px solid rgba(165,180,252,.45);
-}
-.stage .dc-callout.show { opacity: 1; transform: none; }
-.stage .dc-callout b { color: #c7d0ff; }
-
-/* Reading the dog — bottom-centre, above the captions. While it waits for
-   an answer the reach hint and context prompt step aside. */
-.stage .dc-read {
-  /* Anchored above the dog's head by the coach (left/top set per frame);
-     the bottom-centre spot is only the fallback before the first frame. */
-  position: absolute; left: 50%; bottom: 128px; z-index: 9;
-  transform: translate(-50%, calc(-100% + 8px));
-  width: min(500px, calc(100% - 24px)); box-sizing: border-box;
-  padding: 11px 13px 10px; border-radius: 14px;
-  background: rgba(12, 17, 32, .88); border: 1px solid rgba(165,180,252,.5);
-  color: var(--text); backdrop-filter: blur(8px);
-  box-shadow: 0 10px 30px rgba(0,0,0,.35);
-  opacity: 0; pointer-events: none;
-  transition: opacity .25s ease, transform .25s ease;
-}
-.stage .dc-read.show { opacity: 1; transform: translate(-50%, -100%); pointer-events: auto; }
-.stage .dc-read[style*="top"] { bottom: auto; }
-.stage .dc-read.result { pointer-events: none; }
-.dc-read-q { font-size: 13.5px; line-height: 1.4; margin-bottom: 8px; }
-.dc-read-offer, .dc-read-skip {
-  min-height: 32px;
-  padding: 4px 9px;
-  border: 1px solid rgba(165, 180, 252, .35);
-  border-radius: 8px;
-  color: var(--text);
-  background: rgba(28, 36, 64, .78);
-  font: inherit;
-  cursor: pointer;
-}
-.dc-read-offer { width: 100%; margin-block-start: 5px; font-size: 12px; }
-.dc-read-offer kbd { opacity: .75; }
-.dc-read-skip { margin-block-start: 6px; font-size: 12px; }
-.dc-read-offer:focus-visible, .dc-read-skip:focus-visible { outline: 2px solid var(--accent); }
-.dc-read-q b { color: #c7d0ff; }
-.dc-read-eye { opacity: .9; }
-.dc-read-opts { display: flex; gap: 6px; flex-wrap: wrap; }
-.dc-opt {
-  flex: 1 1 0; min-width: 120px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 8px 10px; border-radius: 10px; cursor: pointer;
-  border: 1px solid rgba(255,255,255,.16); background: rgba(28,36,64,.78);
-  color: var(--text); font-size: 12.5px; font-weight: 600;
-}
-.dc-opt:hover, .dc-opt:focus-visible { border-color: var(--accent); }
-.dc-opt kbd {
-  font: 600 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 5px; border-radius: 4px;
-  background: rgba(255,255,255,.1); color: var(--muted);
-}
-.dc-read-timer { height: 3px; margin-top: 9px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; }
-.dc-read-timer i { display: block; height: 100%; width: 100%; background: rgba(165,180,252,.7); }
-.dc-read-res .dc-res-top { font-size: 13.5px; margin-bottom: 4px; }
-.dc-read-res.ok .dc-res-top { color: #a9e8d2; }
-.dc-read-res.no .dc-res-top { color: #f5c98a; }
-.dc-read-res .dc-res-means { font-size: 13px; line-height: 1.45; color: #dbe3f0; }
-.dc-new { font-size: 10.5px; font-weight: 700; color: #0b1020; background: #a5b4fc; padding: 1px 6px; border-radius: 999px; margin-left: 6px; white-space: nowrap; }
-.stage:has(.dc-read.show) .ctx-prompt, .stage:has(.dc-read.show) .reach-hint { opacity: 0 !important; }
-@media (max-width: 600px) {
-  .stage .dog-coach { top: 58px; right: 8px; width: 156px; padding: 7px 9px 6px; border-radius: 12px; }
-  .stage .dog-coach canvas.dc-wave { height: 34px !important; }
-  .dog-coach .dc-legend { display: none; }
-  .dog-coach .dc-goal { display: none; }
-  .dog-coach .dc-goal.next, .dog-coach.dc-open .dc-goal { display: flex; }
-  .dog-coach .dc-goals { font-size: 11px; }
-  .dog-coach .dc-foot { margin-top: 5px; }
-  .dog-coach .dc-title { font-size: 10.5px; letter-spacing: .06em; }
-  .stage .dc-callout { top: 264px; bottom: auto; right: 8px; left: 8px; width: auto; font-size: 12.5px; }
-  /* The phone's gyro toggle lives top-right — where the coach card is. */
-  .stage:has(.dog-coach) .gyro-btn { top: 220px !important; right: 8px !important; }
-  .stage .dc-callout::after { display: none; }
-  .stage .dc-read { width: min(360px, calc(100% - 16px)); }
-  .dc-opt { min-width: 0; font-size: 12px; padding: 10px 6px; }
-}
-@media (max-width: 600px) {
-  /* Below 600px the hold-pill owns the top-left slot (it is the phone's
-     only hold readout) — the experiments chip drops beneath it. */
-  /* Never wider than the gap left of the coach card (156px wide, 8px in). */
-  .stage .exp-panel { top: 92px; left: 8px; font-size: 12px; width: min(216px, calc(100% - 184px)); max-width: none; }
-  /* The demo chip becomes a full-width strip instead of a floating bubble
-     four lines tall in the middle of the view. (.stage prefix: the base
-     .demo-chip rule sits LATER in the sheet, so this needs the extra
-     specificity to win the cascade.) */
-  .stage .demo-chip {
-    top: 4px; left: 10px; right: 10px; transform: none;
-    width: auto; max-width: none; border-radius: 10px;
-    font-size: 11px; padding: 4px 10px; line-height: 1.35;
-  }
-}
 @media (max-width: 480px) {
   /* restored from the trust-hud block this CSS was spliced into */
   .stage .trust-hud .trust-name { max-width: 110px; }
 }
-/* ---- Instant demo ---- */
-.demo-chip {
-  position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
-  z-index: 8; max-width: min(86%, 560px);
-  background: rgba(10, 14, 28, .68); border: 1px solid rgba(159, 170, 231, .4);
-  border-radius: 999px; padding: 7px 16px;
-  font-size: 12.5px; color: var(--text); text-align: center;
-  backdrop-filter: blur(6px); pointer-events: none;
-}
+
 .landing-actions .demo-cta, .story-actions .demo-cta { display: block; margin: 10px auto 0; font-size: 13px; }
 .demo-end {
   position: absolute; inset: 0; z-index: 12;
@@ -1255,68 +801,6 @@ html.reduce-motion .stage .heart::before { opacity: .4; }
   overflow: hidden;
 }
 
-/* Compact hold-progress pill (top-centre) — the ONLY progress readout on
-   ≤600px screens where the hold-bar is display:none. Hidden on desktop. */
-.stage .hold-pill {
-  /* Sits BELOW the top control row (camera toggle left, quick-bar right) —
-     at 375px a top-centred pill slid underneath the camera toggle. */
-  position: absolute; top: 52px; left: 50%; transform: translateX(-50%);
-  z-index: 7; display: none; align-items: center; gap: 8px;
-  background: rgba(10,14,28,.65);
-  border: 1px solid rgba(124,209,197,.35);
-  border-radius: 999px; padding: 5px 12px;
-  font-size: 11px; font-weight: 600; color: var(--text);
-  backdrop-filter: blur(6px); pointer-events: none;
-}
-.stage .hold-pill .hp-bar {
-  width: 64px; height: 4px; border-radius: 999px;
-  background: rgba(255,255,255,.12); overflow: hidden; display: inline-block;
-}
-.stage .hold-pill .hp-fill {
-  height: 100%; width: 0%; display: block;
-  background: linear-gradient(90deg, var(--accent), var(--ok));
-  transition: width .25s ease;
-}
-.stage .hold-pill.in-zone { border-color: rgba(124,209,197,.85); }
-.stage .hold-pill.complete {
-  border-color: var(--ok); pointer-events: auto; cursor: pointer;
-  background: rgba(16, 44, 38, .82); color: #d6fbef;
-  box-shadow: 0 0 0 0 rgba(52,211,153,.5); animation: pillReady 2.4s ease-out 1;
-}
-.stage .hold-pill.complete:hover { background: rgba(22, 60, 50, .9); }
-@keyframes pillReady { 0% { box-shadow: 0 0 0 0 rgba(52,211,153,.55); } 100% { box-shadow: 0 0 0 16px rgba(52,211,153,0); } }
-/* The hold-bar is hidden ≤600px — the pill becomes the progress read.
-   (This override must live AFTER the base display:none rule above.) */
-@media (max-width: 600px) {
-  /* Left-aligned under the camera toggle: centred it slid under the trust
-     HUD, top-centred it slid under the toggle. This column is free. */
-  .stage .hold-pill { display: flex; left: 12px; transform: none; }
-}
-/* A viewport-filling stage pushes .step-controls — and with it the hold bar —
-   below the fold, so desktop needs the pill for the same reason phones did:
-   it is the only progress readout still on screen. */
-.stage.theater .hold-pill, .stage:fullscreen .hold-pill,
-.stage:-webkit-full-screen .hold-pill { display: flex; }
-/* ...except in desktop fullscreen, where the whole .step-controls row (hold
-   bar, seconds, timer) is moved INTO the stage: the pill was then the same
-   progress bar shown twice, top and bottom. Phones hide the bar, so they
-   keep the pill. */
-@media (min-width: 601px) {
-  .stage:fullscreen .hold-pill, .stage:-webkit-full-screen .hold-pill { display: none; }
-}
-
-/* Touch panic-stop: a persistent "ground me" button above the joystick —
-   the touch equivalent of Esc. Grounds IN PLACE (the scene survives). */
-.stage .ground-btn {
-  position: absolute; left: 12px; bottom: 118px; z-index: 9;
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 8px 13px; border-radius: 999px;
-  background: rgba(10,14,28,.72);
-  border: 1px solid rgba(165,180,252,.55);
-  color: var(--text); font: inherit; font-size: 12px; font-weight: 600;
-  backdrop-filter: blur(8px); cursor: pointer;
-}
-
 /* Pointer-lock crosshair dot — the only aim reference once the OS cursor
    is captured. */
 .stage .pl-dot {
@@ -1327,87 +811,11 @@ html.reduce-motion .stage .heart::before { opacity: .4; }
   z-index: 6; pointer-events: none; display: none;
 }
 
-/* Opt-in "Mouse look" pill — sits under the camera toggle. Capturing the
-   cursor is now a deliberate click, never a side effect of interacting, so
-   the user can't get trapped. */
-.stage .ml-toggle {
-  position: absolute; top: 66px; left: 14px; z-index: 7;
-  display: inline-flex; align-items: center; gap: 6px;
-  background: rgba(10, 14, 28, .62); color: var(--text);
-  border: 1px solid rgba(255,255,255,.20);
-  padding: 6px 12px; border-radius: 999px;
-  font-size: 12px; font-weight: 600; letter-spacing: .2px;
-  cursor: pointer; backdrop-filter: blur(8px);
-  transition: background .15s ease, transform .08s ease;
-}
-.stage .ml-toggle:hover { background: rgba(20, 28, 48, .85); }
-.stage .ml-toggle:active { transform: translateY(1px); }
 .stage .perf-hud {
   position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
   font: 11px/1.6 ui-monospace, monospace; color: #9fd6c8;
   background: rgba(10, 16, 30, .55); padding: 1px 9px; border-radius: 9px;
   pointer-events: none; z-index: 8; white-space: nowrap;
-}
-/* Persistent release banner shown the WHOLE time the cursor is captured —
-   the exit is always visible, so mouse-look never feels like a trap. */
-.stage .pl-release {
-  position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
-  z-index: 8; display: none; align-items: center; gap: 6px;
-  background: rgba(10, 14, 28, .78); color: var(--text);
-  border: 1px solid rgba(165,180,252,.55);
-  padding: 6px 14px; border-radius: 999px;
-  font-size: 12px; font-weight: 600; letter-spacing: .2px;
-  backdrop-filter: blur(8px); pointer-events: none;
-  box-shadow: 0 4px 20px rgba(0,0,0,.35);
-}
-.stage .pl-release b { color: var(--accent); }
-.stage .pl-release.visible { display: inline-flex; }
-
-/* Quick mute buttons floating in the top-right of the stage. Always
-   visible during exposure so the user can silence voice / sound any
-   time without diving into Settings. */
-.stage .stage-quick-bar {
-  position: absolute; top: 14px; right: 14px; z-index: 8;
-  display: flex; gap: 8px;
-}
-.stage .stage-quick-btn {
-  width: 38px; height: 38px; flex: 0 0 38px;
-  border-radius: 999px;
-  background: rgba(10, 14, 28, .65);
-  border: 1px solid rgba(124,209,197,.40);
-  color: var(--text);
-  font-size: 16px; line-height: 1;
-  display: flex; align-items: center; justify-content: center;
-  cursor: pointer;
-  backdrop-filter: blur(8px);
-  transition: background .15s ease, color .15s ease, transform .12s ease;
-}
-.stage .stage-quick-btn:hover { transform: scale(1.06); }
-@media (max-width: 480px) {
-  .stage .stage-quick-bar { top: 10px; right: 10px; gap: 6px; }
-  .stage .stage-quick-btn { width: 34px; height: 34px; flex: 0 0 34px; font-size: 14px; }
-}
-.stage .stage-quick-btn:hover { background: rgba(124,209,197,.18); }
-.stage .stage-quick-btn.muted { color: #ff8a8a; border-color: rgba(255,138,138,.45); }
-.stage .stage-quick-btn.active {
-  background: rgba(124,209,197,.30);
-  border-color: rgba(124,209,197,.85);
-  color: #d4f8f0;
-}
-/* Interaction prompt that appears when something is reachable */
-.stage .reach-hint {
-  position: absolute; left: 50%; bottom: 24px; z-index: 6;
-  transform: translateX(-50%);
-  background: rgba(124,209,197,.18); color: #fff;
-  border: 1px solid rgba(124,209,197,.55);
-  padding: 7px 16px; border-radius: 999px;
-  font-size: 13px; font-weight: 600;
-  backdrop-filter: blur(6px);
-  box-shadow: 0 0 20px rgba(124,209,197,.25);
-  opacity: 0;
-  transition: opacity .25s ease;
-  pointer-events: none;
-  white-space: nowrap;
 }
 
 /* Header layout left/right */
@@ -1468,9 +876,6 @@ body.light-mode .menu-avatar { background: linear-gradient(180deg, #e8eef7 0%, #
 .menu-list button:hover { background: var(--panel-2); border-color: var(--border); }
 /* One icon column: every row's icon sits in the same fixed cell (openMenu
    splits it off the label), so the labels start on one line. */
-.menu-list button:has(.mi-ic) { display: flex; align-items: center; gap: 12px; min-height: 46px; }
-.menu-list .mi-ic { flex: 0 0 1.5em; width: 1.5em; text-align: center; font-size: 17px; line-height: 1; }
-.menu-divider { height: 1px; background: var(--border); margin: 14px 0; }
 .menu-footer {
   margin: 0; padding: 0 4px;
   font-size: 11px; color: var(--muted); letter-spacing: .3px;
@@ -2469,13 +1874,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   margin-right: 4px; vertical-align: middle;
 }
 
-/* "Speak" button pressed state */
-.cmd-btn.pressed {
-  background: rgba(124,209,197,.18);
-  border-color: var(--accent);
-  transform: translateY(1px);
-}
-
 /* Phobia information panel */
 .phobia-info {
   margin: 14px 0 6px; padding: 0;
@@ -2538,22 +1936,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .info-warning strong { color: #fff; }
 
 /* Phobia tabs (when user has multiple) */
-.phobia-tabs {
-  display: flex; gap: 6px; flex-wrap: wrap;
-  margin-bottom: 16px;
-}
-.phobia-tab {
-  background: var(--panel-2); color: var(--muted);
-  border: 1px solid var(--border);
-  padding: 6px 14px; border-radius: 999px;
-  font-size: 13px; cursor: pointer;
-  transition: border-color .15s, background .15s, color .15s;
-}
-.phobia-tab:hover { color: var(--text); border-color: #3a4870; }
-.phobia-tab.active {
-  background: rgba(124,209,197,.12); color: var(--accent);
-  border-color: var(--accent);
-}
 
 /* Character creation callout on the home page */
 .character-callout {
@@ -2747,41 +2129,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .reality-card.rc-no { border-color: rgba(52,211,153,.42); background: linear-gradient(180deg, #15293a, #0e1525); }
 .reality-card .bridge-invite-kicker { color: #c7d0ff; }
 .reality-card.rc-no .bridge-invite-kicker { color: #8fe3c9; }
-.rc-row { display: grid; grid-template-columns: 150px 1fr; gap: 10px; margin-top: 8px; font-size: 14px; line-height: 1.5; }
-.rc-lab { color: var(--muted); font-size: 12.5px; padding-top: 2px; }
-.rc-bel { color: #9faae7; font-size: 12.5px; font-weight: 700; margin-left: 4px; }
 .rc-verdict { margin: 12px 0 0; font-weight: 700; font-size: 15px; color: var(--text); }
 .reality-card.rc-no .rc-verdict { color: #a9e8d2; }
 .wave-card .wave-svg { display: block; width: 100%; height: auto; max-height: 150px; margin: 8px 0 4px; }
 .wave-note { margin: 4px 0 0; font-size: 14px; color: #dbe3f0; line-height: 1.5; }
 .wave-note b { color: var(--text); }
 .wave-extra { margin: 6px 0 0; color: var(--muted); line-height: 1.5; }
-@media (max-width: 560px) { .rc-row { grid-template-columns: 1fr; gap: 2px; } }
-/* In-scene guided breath (Pause & breathe inside a trial). */
-.stage .stage-breath {
-  position: absolute; left: 50%; top: 50%; z-index: 11;
-  transform: translate(-50%, -50%) scale(.96); opacity: 0;
-  width: 250px; padding: 18px 18px 14px; border-radius: 20px; text-align: center;
-  background: rgba(10, 14, 28, .62); border: 1px solid rgba(124,209,197,.35);
-  backdrop-filter: blur(6px); color: var(--text);
-  transition: opacity .35s ease, transform .35s ease;
-}
-.stage .stage-breath.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-.stage .stage-breath.gone { opacity: 0; }
-.sb-ring {
-  width: 112px; height: 112px; margin: 2px auto 12px; border-radius: 50%;
-  border: 2px solid rgba(124,209,197,.45); display: flex; align-items: center; justify-content: center;
-}
-.sb-core {
-  width: 46px; height: 46px; border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, rgba(165,240,225,.9), rgba(124,209,197,.35));
-  transform: scale(1); transition: transform var(--sb-s, 4s) ease-in-out;
-}
-.sb-ring.in .sb-core { transform: scale(2.2); }
-.sb-ring.out .sb-core { transform: scale(1); }
-.sb-text { font-size: 15px; font-weight: 600; min-height: 22px; }
-.sb-count { font-size: 12px; color: var(--muted); margin: 4px 0 10px; min-height: 16px; }
-.sb-close { font-size: 12.5px; padding: 6px 12px; }
+
 /* ---- Realm page: the way out (treatment path) ---- */
 .treat-path { margin: 16px 0 6px; }
 .tp-steps { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; counter-reset: none; }
@@ -2853,12 +2207,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .keep-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; line-height: 1.5; }
 @media (max-width: 600px) { .pr-cols, .pr-grid { grid-template-columns: 1fr; } }
 /* Calm reward strip on the Complete screen — courage/streak/milestone. */
-.reward-strip {
-  margin: 10px 0 4px; padding: 8px 14px; border-radius: 12px;
-  background: rgba(124,209,197,.10); border: 1px solid rgba(124,209,197,.28);
-  color: var(--accent); font-size: 13px; font-weight: 700; letter-spacing: .2px;
-}
-.reward-strip .reward-milestone { margin-top: 4px; color: var(--text); font-weight: 600; font-size: 12.5px; }
 
 /* Pill-shaped select element used in settings */
 .select-pill {
@@ -2951,7 +2299,6 @@ body.light-mode .tour-card p { color: var(--muted); }
 html[dir="rtl"] .arr { display: inline-block; transform: scaleX(-1); }
 html[dir="rtl"] .ladder-cta .btn-primary:hover .arr { transform: scaleX(-1) translateX(3px); }
 html[dir="rtl"] .grid.big .card:hover .card-go .arr { transform: scaleX(-1) translateX(4px); }
-.ladder-cta-sub { font-size: 12px; color: var(--muted); }
 @media (max-width: 600px) {
   .ladder-cta { gap: 8px; }
   .ladder-cta .btn-primary { width: 100%; text-align: center; justify-content: center; }
@@ -3226,60 +2573,6 @@ body.light-mode .journal-entry p { color: var(--muted); }
   to   { opacity: 1; }
 }
 
-/* Glow ring when an interactive object is reachable */
-.stage .reach-hint {
-  box-shadow: 0 0 20px rgba(124,209,197,.25), 0 0 0 0 rgba(124,209,197,.5);
-  animation: reach-pulse 1.8s ease-in-out infinite;
-}
-.stage .reach-hint[style*="opacity: 0"] { animation: none; }
-@keyframes reach-pulse {
-  0%, 100% { box-shadow: 0 0 20px rgba(124,209,197,.25), 0 0 0 0 rgba(124,209,197,.45); }
-  50%      { box-shadow: 0 0 28px rgba(124,209,197,.35), 0 0 0 6px rgba(124,209,197,0); }
-}
-
-/* Per-phobia command bar — a game HOTBAR floating INSIDE the stage frame
-   (it used to be a plain strip below the frame, which read as buttons
-   hanging out of the game). Absolute against .stage-wrap: the bar takes no
-   flow space, so the wrap's height IS the stage's and "bottom" pins it
-   inside the frame, above the toggle/hint line. */
-.stage-wrap { position: relative; }
-.scene-cmd-bar, .dog-cmd-bar {
-  position: absolute; left: 50%; bottom: 64px; z-index: 7;
-  transform: translateX(-50%);
-  display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
-  width: max-content; max-width: min(92%, 640px);
-  padding: 8px 10px;
-  background: rgba(10, 14, 28, .72);
-  border: 1px solid rgba(124, 209, 197, .28);
-  border-radius: 18px;
-  backdrop-filter: blur(10px);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
-  transition: opacity .22s ease, transform .22s ease;
-}
-/* Character-driven scenes start with the command bar collapsed — events
-   fire from where the player walks / what they look at / what they click
-   on, not from a button row. The bar is still there as an accessibility
-   fallback (touch users, screen readers, anyone who prefers explicit
-   controls) but the player gets a clean view by default. */
-.scene-cmd-bar.collapsed {
-  opacity: 0; pointer-events: none;
-  transform: translateX(-50%) translateY(10px);
-}
-/* Floating "show controls" / "hide controls" toggle that lives in the
-   scene UI when the bar is collapsible. */
-.stage .cmd-toggle {
-  position: absolute; right: 14px; bottom: 14px; z-index: 7;
-  background: rgba(10, 14, 28, .70); color: var(--text);
-  border: 1px solid rgba(255,255,255,.22);
-  padding: 7px 14px; border-radius: 999px;
-  font-size: 12px; font-weight: 600;
-  white-space: nowrap;
-  max-width: calc(100% - 28px);
-  cursor: pointer; backdrop-filter: blur(8px);
-  transition: background .15s ease, transform .08s ease;
-}
-.stage .cmd-toggle:hover { background: rgba(20, 28, 48, .85); }
-.stage .cmd-toggle:active { transform: translateY(1px); }
 /* Fear-driven visual overlay — radial vignette that tightens AND a colour
    shift toward red/desaturation as the unified Fear value rises. CSS
    filter on the canvas is updated per frame in JS. The vignette is the
@@ -3330,58 +2623,9 @@ body.light-mode .journal-entry p { color: var(--muted); }
    opacity 0, so the idle overlay desaturated the whole stage — an extra
    full-screen pass on every frame of every trial. */
 .stage .grounding-overlay.active { opacity: 1; backdrop-filter: saturate(40%); }
-.stage .grounding-text {
-  position: absolute; left: 50%; top: 38%; z-index: 8;
-  transform: translateX(-50%);
-  color: #eaf3ff; font-size: 22px; font-weight: 500;
-  text-align: center; letter-spacing: .3px;
-  text-shadow: 0 2px 16px rgba(0,0,0,.5);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity .5s ease;
-  max-width: 80%;
-}
-.stage .grounding-text.visible { opacity: 1; }
-/* Persistent desktop exit affordance during grounding (touch has its own
-   "I'm okay — continue" button). */
-.stage .grounding-exit-hint {
-  /* Under the grounding text, not at the bottom edge — the command bar
-     (z-index 12) sat on top of it there. */
-  position: absolute; left: 50%; top: calc(50% + 74px); bottom: auto; z-index: 13;
-  transform: translateX(-50%);
-  color: rgba(234,243,255,.82); font-size: 13px; font-weight: 600;
-  letter-spacing: .3px; text-align: center;
-  background: rgba(10,14,28,.55); border: 1px solid rgba(165,180,252,.4);
-  padding: 7px 16px; border-radius: 999px; backdrop-filter: blur(6px);
-  opacity: 0; pointer-events: none; transition: opacity .5s ease;
-}
-.stage .grounding-exit-hint.visible { opacity: 1; }
-/* While grounding, nothing else asks for attention: no read card, no
-   "click to pet" hint, no context prompts — and no lesson from Mira or the
-   intro hint either (both kept talking over the 5-4-3-2-1 text). */
-.stage:has(.grounding-overlay.active) .dc-read,
-.stage:has(.grounding-overlay.active) .reach-hint,
-.stage:has(.grounding-overlay.active) .ctx-prompt,
-.stage:has(.grounding-overlay.active) .dc-callout,
-.stage:has(.grounding-overlay.active) .controls-hint { opacity: 0 !important; pointer-events: none !important; }
-/* The coach card steps back too: on a phone the 5-4-3-2-1 text was drawn
-   over its goals and hearts. Grounding is the one thing on screen. */
-.stage:has(.grounding-overlay.active) .dog-coach { opacity: 0 !important; pointer-events: none !important; transition: opacity .3s ease; }
+
 /* Tiny pulse indicator showing fear level — small dot at top-left under
    the camera toggle. Visible to the user as biofeedback. */
-.stage .fear-meter {
-  position: absolute; top: 56px; left: 12px; z-index: 6;
-  width: clamp(60px, 20vw, 100px); height: 6px; border-radius: 999px;
-  background: rgba(20, 24, 36, .60);
-  border: 1px solid rgba(255,255,255,.15);
-  pointer-events: none; overflow: hidden;
-  transition: opacity .2s ease;
-}
-.stage .fear-meter-fill {
-  height: 100%; width: 0%;
-  background: linear-gradient(90deg, var(--ok), var(--warn), var(--danger));
-  transition: width .25s ease, background-position .2s ease;
-}
 /* Achievement toast — slides in from the right when the player hits a
    milestone (first time at the edge, first pet, etc.). Auto-dismisses
    after 3.5 s. Stack-friendly: multiple toasts queue vertically. */
@@ -3420,82 +2664,9 @@ body.light-mode .journal-entry p { color: var(--muted); }
   text-transform: uppercase; letter-spacing: .8px;
   font-weight: 700;
 }
-/* Soft contextual prompt that fades in when the player crosses a
-   character-driven event boundary (reached the edge, dog noticed you,
-   etc.). No buttons — informational only. */
-.stage .ctx-prompt {
-  position: absolute; left: 50%; bottom: 122px; z-index: 7;
-  transform: translateX(-50%);
-  background: rgba(10, 14, 28, .80); color: var(--text);
-  border: 1px solid rgba(165,180,252,.40);
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-pill);
-  font-size: var(--text-sm); font-weight: 500; line-height: 1.35;
-  backdrop-filter: blur(8px);
-  box-shadow: var(--shadow-sm);
-  max-width: min(360px, 85%); text-align: center;
-  overflow-wrap: break-word;
-  opacity: 0; pointer-events: none;
-  transition: opacity .35s ease, transform .35s ease;
-}
-.stage .ctx-prompt.visible {
-  opacity: 1; transform: translateX(-50%) translateY(-4px);
-}
-@media (max-width: 480px) {
-  .stage .ctx-prompt {
-    bottom: 104px;
-    font-size: var(--text-xs);
-    padding: 6px var(--space-3);
-    max-width: 90%;
-  }
-}
-.cmd-btn {
-  /* Glassy in-frame style so the hotbar buttons match the rest of the
-     stage HUD (quick bar, camera toggle) instead of the page's panels. */
-  background: rgba(16, 22, 40, .82);
-  color: var(--text);
-  border: 1px solid rgba(255, 255, 255, .16);
-  padding: 8px 14px; border-radius: 999px;
-  font: inherit; font-size: 13px; font-weight: 600;
-  display: inline-flex; align-items: center; gap: 6px;
-  flex-shrink: 1; min-width: 0;   /* narrow phones: shrink + wrap, never overflow */
-  cursor: pointer;
-  transition: border-color .15s, background .15s, transform .08s;
-}
-.cmd-btn:hover { border-color: var(--accent); background: rgba(124,209,197,.15); }
-.cmd-btn:active { transform: translateY(1px); }
-.cmd-btn .cmd-icon { font-size: 16px; line-height: 1; }
-@media (max-width: 600px) {
-  .scene-cmd-bar, .dog-cmd-bar { bottom: 60px; padding: 6px 8px; gap: 6px; }
-  .cmd-btn { padding: 8px 12px; font-size: 12px; }
-}
 
-/* Touch joystick (mobile) */
-.stage .joystick {
-  position: absolute; left: 18px; bottom: 18px; z-index: 8;
-  width: 96px; height: 96px;
-  border-radius: 50%;
-  background: rgba(10, 14, 28, .35);
-  border: 1.5px solid rgba(124,209,197,.35);
-  backdrop-filter: blur(6px);
-  touch-action: none;
-  user-select: none;
-}
-.stage .joystick::before {
-  content: ""; position: absolute; inset: 0;
-  border-radius: 50%;
-  background: radial-gradient(circle at center, rgba(124,209,197,.10), transparent 60%);
-  pointer-events: none;
-}
-.stage .joystick-thumb {
-  position: absolute; left: 50%; top: 50%;
-  width: 42px; height: 42px;
-  margin: -21px 0 0 -21px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  box-shadow: 0 4px 14px rgba(124,209,197,.4);
-  pointer-events: none;
-  transition: transform .05s linear;
+@media (max-width: 600px) {
+  .dog-cmd-bar { bottom: 60px; padding: 6px 8px; gap: 6px; }
 }
 
 /* Mobile responsive tweaks */
@@ -3505,33 +2676,10 @@ body.light-mode .journal-entry p { color: var(--muted); }
      reach edge-to-edge too, so the cmd buttons get the full screen width. */
   .app { padding: 14px 6px 100px; }
   .panel { padding: 14px; }
-  .stage-wrap { margin: 0 max(calc(50% - 50vw), -14px); }
   h2 { font-size: 20px; }
   .show-grid { grid-template-columns: 1fr; }
   .pillars { grid-template-columns: 1fr; }
-  .step-controls {
-    flex-wrap: wrap; gap: 8px;
-    padding: 12px 16px;
-  }
-  .step-controls .timer, .step-controls .hold-label {
-    width: 100%; text-align: right;
-  }
-  .step-controls .hold-bar { display: none; }
-  /* Viewport-aware, not a fixed 280px — landscape phones got a crushed letterbox */
-  .stage { height: clamp(280px, 62vh, 640px); }
-  .stage .joystick { left: 12px; bottom: 12px; width: 84px; height: 84px; }
-  .stage .joystick-thumb { width: 36px; height: 36px; margin: -18px 0 0 -18px; }
-  /* The lowest 108px belong to the joystick and action buttons. Messages
-     stack above that control deck instead of making the controls untappable. */
-  .stage .reach-hint {
-    bottom: 126px;
-    font-size: 12px; padding: 6px 12px; max-width: 88%;
-    white-space: normal; text-align: center;
-  }
-  .stage .captions {
-    font-size: 12px; max-width: 90%; padding: 6px 12px;
-    bottom: 174px; line-height: 1.3; overflow-wrap: break-word;
-  }
+
   .phobia-grid { grid-template-columns: 1fr; }
   .info-grid { grid-template-columns: 1fr; }
   .char-badge-name { display: none; }
@@ -3554,25 +2702,6 @@ body.light-mode .journal-entry p { color: var(--muted); }
   .hero .floaters { display: none; }
   .journey { grid-template-columns: 1fr; }
   button { min-height: 44px; }  /* Apple's recommended touch target */
-}
-
-/* Closed captions for voice guidance */
-.stage .captions {
-  position: absolute; left: 50%; bottom: 56px; z-index: 7;
-  transform: translateX(-50%);
-  background: rgba(0,0,0,.65);
-  color: #fff; padding: 8px 14px; border-radius: 6px;
-  font-size: 14px; line-height: 1.4;
-  max-width: 70%; text-align: center;
-  backdrop-filter: blur(4px);
-  opacity: 0; transition: opacity .35s ease;
-  pointer-events: none;
-  border-left: 3px solid var(--accent);
-}
-.stage .captions.show { opacity: 1; }
-/* Player-spoken lines ("You: Come here.") — visually a different voice */
-.stage .captions.you {
-  border-left-color: #8ab4ff; font-style: italic; color: #dbe7ff;
 }
 
 /* Heights scene */
@@ -3620,55 +2749,9 @@ body.light-mode .journal-entry p { color: var(--muted); }
   background: var(--accent); box-shadow: 0 0 30px rgba(124,209,197,.5);
 }
 
-.step-controls {
-  display: flex; gap: 10px; padding: 10px 20px;
-  border-top: 1px solid var(--border);
-  align-items: center;
-  /* Wrap so the Pause + Continue + timer + hold-bar all stay visible on
-     narrow screens. Without wrap the timer (margin-left: auto) was pushing
-     the right side off-screen on mobile. */
-  flex-wrap: wrap;
-}
-.step-controls > * { flex-shrink: 0; }
-.step-controls .hold-bar { flex-shrink: 1; min-width: 0; }
-.step-controls .timer {
-  margin-left: auto; color: var(--muted); font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-
 @media (max-width: 600px) {
-  /* Stage caption / step-controls inset matches the panel inner padding
-     so action buttons (Pause, Continue, etc.) line up with the rest of
-     the panel content without clipping. */
-  /* Single source of truth for the mobile stage height (an earlier rule in
-     the other 600px block used to fight this one) — landscape-friendly. */
-  .stage { height: clamp(280px, 62vh, 640px); }
-  .stage-caption, .step-controls { padding-left: 14px; padding-right: 14px; }
+  .stage-caption { padding-left: 14px; padding-right: 14px; }
   .app { padding: 16px 14px 64px; }
-  .stage-wrap { margin: 0 max(calc(50% - 50vw), -14px); }
-  /* Camera toggle + fear meter — bring them in from the corner so they
-     don't get clipped by the rounded panel edges on phones. */
-  .stage .camera-toggle {
-    top: 8px; left: 8px;
-    padding: 6px 12px; font-size: 12px;
-  }
-  /* The hold pill is the compact phone progress readout. A second meter in
-     the same corner only obscures the scene. */
-  .stage .fear-meter { display: none; }
-  .stage .cmd-toggle { right: 8px; bottom: 8px; }
-  .stage .ctx-prompt {
-    bottom: 222px;
-    font-size: 12px; padding: 8px 12px; max-width: 90%;
-  }
-  /* Persistent orientation copy occupies the open lane beside the joystick,
-     clear of Ground me and Show controls. */
-  .stage .controls-hint {
-    left: 108px; right: 8px; bottom: 62px;
-    max-width: none;
-    padding: 6px 10px;
-    font-size: 10px;
-    line-height: 1.35;
-  }
 }
 /* Tablet / mid-width refinement (stage stays contained — no bleed) */
 @media (min-width: 601px) and (max-width: 900px) {
@@ -4104,23 +3187,6 @@ body.light-mode .pip { background: #cbd3e0; }
 /* Sits UNDER the hero, not inside it. In the hero it covered the artwork and
    pushed the realm's epithet behind a panel — the numbers deserve room and
    the realm deserves its title back. */
-.ground-box {
-  position: relative; z-index: 1;
-  display: flex; flex-direction: column; gap: 8px;
-  background: linear-gradient(180deg, var(--panel), var(--panel-3));
-  border: 1px solid var(--border-2); border-radius: var(--radius-lg);
-  padding: 12px 16px; margin-top: 10px;
-}
-.ground-title {
-  font-size: 10px; letter-spacing: 1.2px; text-transform: uppercase;
-  color: #aab6d4; font-weight: 700;
-}
-.ground-meter { height: 5px; border-radius: 3px; background: rgba(255,255,255,.14); overflow: hidden; }
-.ground-meter-fill {
-  height: 100%; border-radius: 3px;
-  background: linear-gradient(90deg, var(--accent), var(--ok));
-  transition: width .5s ease;
-}
 /* An even grid: wrapping flex left one stat alone on a second row on phones
    (three, then "real steps" by itself). Two columns there, one row wide. */
 .ground-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px 16px; }
@@ -4143,17 +3209,7 @@ body.light-mode .pip { background: #cbd3e0; }
   background: linear-gradient(90deg, var(--accent), var(--ok));
 }
 .gg-note { font-size: 12px; color: #a9e8d2; line-height: 1.4; }
-@media (max-width: 600px) {
-  .ground-box { min-width: 0; width: 100%; max-width: none; }
-}
-.realm-bubble {
-  display: flex; align-items: center; gap: 10px;
-  background: var(--panel); border: 1px solid var(--border-2); border-radius: 14px;
-  padding: 9px 14px; font-size: 14px; color: var(--text); font-style: italic;
-}
-.realm-bubble-avatar { flex: 0 0 auto; display: flex; }
 .trial-path { list-style: none; margin: 4px 0 0; padding: 0; }
-.trial-link { height: 26px; margin-left: 27px; border-left: 2px dashed #3a4a72; }
 .trial { display: flex; gap: 14px; align-items: stretch; }
 .trial-marker {
   flex: 0 0 56px; width: 56px; height: 56px; border-radius: 50%; align-self: center;
@@ -4175,7 +3231,6 @@ body.light-mode .pip { background: #cbd3e0; }
 .trial.future .trial-card { opacity: .72; }
 .trial-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .trial-head strong { font-size: 15.5px; }
-.trial-flames { display: flex; gap: 3px; }
 .tf { width: 7px; height: 11px; border-radius: 4px 4px 2px 2px; background: #2c3854; }
 body.light-mode .tf { background: #cbd3e0; }
 .tf.on { background: linear-gradient(180deg, #ffd86b, #ff7a3d); }
@@ -4197,7 +3252,6 @@ body.light-mode .tf { background: #cbd3e0; }
 @media (max-width: 560px) {
   .trial { gap: 10px; }
   .trial-marker { flex-basis: 44px; width: 44px; height: 44px; font-size: 16px; }
-  .trial-link { margin-left: 21px; }
   .realm-hero { flex-wrap: wrap; }
 }
 
@@ -4333,7 +3387,7 @@ html[dir="rtl"] .quest-card { text-align: right; }
 .quest-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; }
 .realm-view .story-card { margin: 12px 0; }
 .realm-story-line { margin: 10px 0; font-size: 13.5px; color: var(--muted); }
-.exposure-header .exp-focus { margin: 6px 0 0; font-size: 13.5px; color: var(--star); font-weight: 600; }
+
 .quest-actions > * { flex: 1 1 auto; }
 /* Title screen, returning: previously / next. */
 .arrive-recap { font-size: 13.5px !important; }
@@ -4388,7 +3442,6 @@ html[dir="rtl"] .arrive-recap span { letter-spacing: 0; font-size: 12px; }
 body.light-mode .vc-chip.ember { color: #c2410c; }
 body.light-mode .vc-stat { background: var(--panel-2); }
 @keyframes vcChip { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.vc-ms { margin: 6px 0 0; font-size: 12.5px; font-weight: 600; color: var(--text); }
 .vc-rank { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; max-width: 520px; margin: 12px auto 2px; font-size: 12.5px; }
 .vc-rank-title { font-weight: 700; color: var(--text); white-space: nowrap; }
 .vc-rank .rank-bar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
@@ -4506,75 +3559,6 @@ body.light-mode .vc-stat { background: var(--panel-2); }
    When the hotbar is open (.cmds-open) the whole stack slides up above it.
    Late in the sheet on purpose: these override the older per-element
    positions at equal specificity. */
-.stage .captions,
-.stage .ctx-prompt,
-.stage .reach-hint {
-  background: rgba(10, 14, 28, .78);
-  border: 1px solid rgba(124, 209, 197, .28);
-  border-radius: 14px;
-  backdrop-filter: blur(8px);
-  box-shadow: 0 6px 22px rgba(0, 0, 0, .3);
-  line-height: 1.4;
-  text-align: center;
-  overflow-wrap: break-word;
-}
-.stage .captions {
-  bottom: 56px; font-size: 13.5px; padding: 8px 14px;
-  max-width: min(560px, 84%);
-  transition: opacity .3s ease, bottom .25s ease;
-}
-.stage .reach-hint { font-size: 12.5px; transition: opacity .3s ease, bottom .25s ease; }
-.stage .ctx-prompt {
-  bottom: 148px; font-size: 13px; max-width: min(420px, 84%);
-  transition: opacity .35s ease, transform .35s ease, bottom .25s ease;
-}
-/* Hotbar open: the message stack rides up above it (bar ≈ 64px + height). */
-.stage.cmds-open .captions   { bottom: 132px; }
-.stage.cmds-open .ctx-prompt { bottom: 224px; }
-/* Fullscreen: the hold/continue row floats INSIDE the stage (bottom 22px,
-   ~72px tall), right where slots 1–2 sit — captions and the reach hint
-   rendered underneath the buttons. Lift the stack clear of it (and of the
-   command bar above it when that is open). Always, not just while the
-   chrome shows, so the text doesn't bob as the controls fade. */
-.stage:fullscreen .reach-hint, .stage:-webkit-full-screen .reach-hint { bottom: 104px; }
-.stage:fullscreen .captions,   .stage:-webkit-full-screen .captions   { bottom: 140px; }
-.stage:fullscreen .ctx-prompt, .stage:-webkit-full-screen .ctx-prompt { bottom: 226px; }
-.stage.cmds-open:fullscreen .reach-hint, .stage.cmds-open:-webkit-full-screen .reach-hint { bottom: 162px; }
-/* The intro hint sat under that row too (first click/key goes fullscreen,
-   and the hint stays until the player moves). The joystick lane has its
-   own placement. */
-.stage:fullscreen:not(:has(.joystick)) .controls-hint,
-.stage:-webkit-full-screen:not(:has(.joystick)) .controls-hint { bottom: 104px; }
-.stage.cmds-open:fullscreen:not(:has(.joystick)) .controls-hint,
-.stage.cmds-open:-webkit-full-screen:not(:has(.joystick)) .controls-hint { bottom: 162px; }
-.stage.cmds-open:fullscreen .captions,   .stage.cmds-open:-webkit-full-screen .captions   { bottom: 198px; }
-.stage.cmds-open:fullscreen .ctx-prompt, .stage.cmds-open:-webkit-full-screen .ctx-prompt { bottom: 284px; }
-@media (max-width: 600px) {
-  .stage .captions {
-    bottom: 52px; font-size: 12px; padding: 6px 11px; max-width: 90%;
-  }
-  /* The message stack, bottom-up: captions low in the middle; the reach
-     hint above the Ground-me pill (it ends ~163 px up — at 126 the hint's
-     first words sat under the pill); the context prompt above that. With
-     the bar open the stack starts above its measured top edge
-     (--cmdbar-top, set by the controls toggle). */
-  .stage .reach-hint { bottom: 172px; }
-  .stage .ctx-prompt { bottom: 236px; font-size: 12px; max-width: 90%; }
-  .stage.cmds-open .reach-hint { bottom: max(172px, calc(var(--cmdbar-top, 176px) + 8px)); }
-  .stage.cmds-open .captions   { bottom: max(228px, calc(var(--cmdbar-top, 176px) + 64px)); }
-  .stage.cmds-open .ctx-prompt { bottom: max(292px, calc(var(--cmdbar-top, 176px) + 128px)); }
-  /* The hold pill shares the top row with the coach card: cap it short of
-     the card, and drop the (full) bar once it becomes "continue". */
-  .stage:has(.dog-coach) .hold-pill { max-width: calc(100% - 200px); }
-  /* Two lines, bar underneath, rather than "walk…" at 360 px. */
-  .stage .hold-pill { flex-wrap: wrap; row-gap: 4px; border-radius: 12px; }
-  .stage .hold-pill .hp-txt {
-    min-width: 0; flex: 1 1 100%; line-height: 1.3;
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-  }
-  .stage .hold-pill .hp-bar { flex: 1 1 100%; width: auto; }
-  .stage .hold-pill.complete .hp-bar { display: none; }
-}
 
 /* ---- The Real Path (real-world bridge quests) ---- */
 .bridge-block {
@@ -4638,18 +3622,10 @@ body.light-mode .vc-stat { background: var(--panel-2); }
 .bridge-done-note { color: #7cd1a5; }
 .bridge-locked-note { font-style: italic; }
 .bridge-btn { flex: 0 0 auto; align-self: center; font-size: 12.5px; padding: 8px 14px; border-color: #2e6b58; }
-.bridge-invite {
-  margin: 14px 0; border-radius: 14px; padding: 14px 16px;
-  background: linear-gradient(180deg, rgba(22, 40, 34, .8), rgba(14, 26, 24, .85));
-  border: 1px solid #2e6b58;
-  display: flex; flex-direction: column; gap: 4px; align-items: flex-start;
-}
 .bridge-invite-kicker {
   font-size: 10.5px; letter-spacing: 1.4px; text-transform: uppercase;
   font-weight: 800; color: #8fe3c9;
 }
-.bridge-invite strong { font-size: 15px; color: #d9efe7; }
-.bridge-invite p { margin: 2px 0 8px; font-size: 12.8px; color: #9dbfb4; }
 .camp-stat.worldsteps { border-color: #2e6b58; color: #a9e8d2; }
 .ws-modal { max-width: 420px; }
 @media (max-width: 560px) {
@@ -4702,61 +3678,6 @@ body.light-mode .vc-stat { background: var(--panel-2); }
 .fc-delta.down { color: #7cd1a5; }
 .fc-delta.up { color: #e8a25c; }
 
-/* ---- Touch-mode stage fixes ---- */
-/* The joystick owns the bottom-left lane at EVERY width (a touch-capable
-   wide device — iPad landscape, touch laptop — used to get the hint box
-   underneath the joystick). :has() is supported everywhere we ship 3D. */
-.stage:has(.joystick) .controls-hint {
-  left: 112px; bottom: 14px; max-width: min(420px, 58%);
-}
-/* ...and above the "Show controls" pill, which shares the bottom edge on
-   phones and covered the hint's last line — the 🛟 "ground yourself" one.
-   (The phone rule's bottom: 62px lost to the :has() rule above.) Left of
-   128px clears the Ground me pill (≈ 123px wide in English). */
-.stage:has(.joystick):has(.cmd-toggle) .controls-hint { left: 128px; bottom: 62px; }
-/* Open command bar on touch: reserve the left lane for the joystick and
-   the Ground-me pill (they collided with the first buttons), and hide the
-   intro hint while the bar is open — it re-shows when controls collapse.
-   NOTE: the bar is a SIBLING of #stage inside .stage-wrap, so the :has()
-   guard must live on the wrap, not the stage. */
-.stage-wrap:has(.joystick) .scene-cmd-bar:not(.collapsed) { padding-left: 118px; }
-.stage.cmds-open:has(.joystick) .controls-hint { display: none; }
-/* Same on any touch screen: the open bar's buttons say what the hint says
-   (the MRI's "Slide in" sat on top of "Tap Slide in when you're ready"). */
-@media (pointer: coarse) { .stage.cmds-open .controls-hint { display: none; } }
-/* Phones held sideways: the stage is ~300 px tall and the full coach card
-   ran from top to bottom over the pills. Compact card (next goal only),
-   callout centred above the room. Gyro look is portrait-mapped — hidden. */
-@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
-  .stage .dog-coach { top: 60px; right: 8px; width: 170px; padding: 7px 9px 6px; border-radius: 12px; }
-  .stage .dog-coach canvas.dc-wave { height: 30px !important; }
-  .dog-coach .dc-legend { display: none; }
-  .dog-coach .dc-goal { display: none; }
-  .dog-coach .dc-goal.next, .dog-coach.dc-open .dc-goal { display: flex; }
-  .dog-coach .dc-goals { font-size: 11px; }
-  .stage .dc-callout { top: 92px; bottom: auto; left: auto; right: 190px; width: min(320px, calc(100% - 420px)); font-size: 12.5px; }
-  .stage .dc-callout::after { display: none; }
-  .stage .gyro-btn { display: none !important; }
-}
-/* Both live on the bottom edge: a long reach hint ("the dog is sniffing —
-   stay still, or click to reach out") slid over the intro hint and left
-   half of each unreadable. The live one wins; the intro returns after. */
-.stage:has(.reach-hint[style*="opacity: 1"]) .controls-hint { opacity: 0 !important; }
-@media (max-width: 600px) {
-  .stage-wrap:has(.joystick) .scene-cmd-bar:not(.collapsed) .cmd-btn {
-    font-size: 12px; padding: 8px 10px; min-height: 40px;
-  }
-  /* Two columns beside the joystick lane, labels allowed to wrap. As a
-     wrapping flex row, one label a few px too long (Persian, or any 360 px
-     phone) dropped every button onto its own line — a tall column over
-     the scene. */
-  .stage-wrap:has(.joystick) .scene-cmd-bar:not(.collapsed) {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .stage-wrap:has(.joystick) .scene-cmd-bar:not(.collapsed) .cmd-btn {
-    white-space: normal; line-height: 1.25; text-align: start;
-  }
-}
 /* Compact creature trust HUD on phones: at full size it covered half the
    room. Name + bar + % stay; the hint shrinks; width is capped. */
 @media (max-width: 480px) {
@@ -4833,24 +3754,14 @@ html[dir="rtl"] .menu-drawer.open { transform: translateX(0); }
 html[dir="rtl"] .realm-node.side-r { margin-left: 0; margin-right: min(64px, 8%); }
 html[dir="rtl"] .realm-node.side-l { margin-right: 0; margin-left: min(64px, 8%); }
 html[dir="rtl"] .realm-body { text-align: right; }
-html[dir="rtl"] .trial-link { margin-left: 0; margin-right: 27px; border-left: none; border-right: 2px dashed #3a4a72; }
 @media (max-width: 560px) {
-  html[dir="rtl"] .trial-link { margin-right: 21px; }
   html[dir="rtl"] .bridge-btn { margin-left: 0; margin-right: 29px; }
 }
 html[dir="rtl"] .you-marker { left: auto; right: 8px; }
 html[dir="rtl"] .realm-shadow, html[dir="rtl"] .realm-tamed { right: auto; left: 8px; }
 /* Keep the 3D stage + its HUD in LTR geometry regardless of UI language */
 html[dir="rtl"] .stage, html[dir="rtl"] .stage-wrap { direction: ltr; }
-/* ...but the TEXT on it reads right-to-left. Under the LTR stage a Persian
-   sentence rendered with its full stop first and a Latin name (the dog's)
-   stranded at the wrong end. Positions are set by left/right, so flipping
-   direction on these overlays only reorders what's inside them. */
-html[dir="rtl"] .stage-wrap :is(.controls-hint, .reach-hint, .captions, .ctx-prompt,
-  .countdown, .grounding-text, .grounding-exit-hint, .pl-release, .achievement-toast,
-  .dog-coach, .dc-callout, .dc-read, .exp-panel, .hold-pill, .hold-label, .stage-breath,
-  .cmd-btn, .cmd-toggle, .ground-btn, .ml-toggle, .camera-toggle, .demo-chip,
-  .trust-hud, .step-controls button, .scene-cmd-bar) { direction: rtl; }
+
 /* The report reads in Persian (RTL); its English version is marked
    lang=en dir=ltr, which lays it out left to right on its own. */
 html[dir="rtl"] .lang-btn, .lang-btn { font-weight: 800; font-size: 13px; }
@@ -5270,24 +4181,6 @@ html[lang="fa"] .lw-name, html[lang="fa"] .lw-mark span, html[lang="fa"] .lw-mar
 .tour-overlay.soft .tour-card { pointer-events: auto; }
 .tour-overlay.soft .tour-spot { box-shadow: 0 0 24px rgba(124, 209, 197, .55); animation: tourPulseSoft 1.6s ease-in-out infinite; }
 @keyframes tourPulseSoft { 0%, 100% { box-shadow: 0 0 18px rgba(124, 209, 197, .45); } 50% { box-shadow: 0 0 34px rgba(124, 209, 197, .9); } }
-/* Theater: stage + the controls row under it fill exactly one screen. The
-   row's height is measured into --stepctl-h (fitTheaterStage). */
-.stage.theater {
-  height: calc(100vh - var(--stepctl-h, 80px));
-  height: calc(100dvh - var(--stepctl-h, 80px));
-  min-height: 260px;
-}
-@media (max-width: 600px) {
-  /* One row on a phone: the two buttons. The in-stage hold pill already
-     shows the hold, so the label and the wall clock don't need rows of
-     their own under it. */
-  .exposure-panel .step-controls { flex-wrap: nowrap; padding-top: 10px; padding-bottom: 10px; }
-  .exposure-panel .step-controls .timer, .exposure-panel .step-controls .hold-label { display: none; }
-  .exposure-panel .step-controls > button { flex: 1 1 0; min-width: 0; white-space: normal; }
-}
-@media (max-width: 600px) {
-  .exposure-panel .step-controls > button { font-size: 14px; padding: 10px 12px; }
-}
 .menu-count {
   display: inline-block; min-width: 18px; padding: 0 6px; margin-inline-start: 6px;
   border-radius: 99px; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center;
@@ -5307,152 +4200,6 @@ img.cast-face.baked { animation: castIn .35s ease; }
   margin: 10px -16px 0; padding: 10px 16px calc(12px + var(--safe-b, 0px));
   background: linear-gradient(to top, color-mix(in srgb, var(--panel) 96%, transparent) 70%, transparent);
 }
-/* Mira speaks the coach's lessons: her face beside each one. */
-.stage .dc-callout:has(.dc-mira) { display: flex; gap: 10px; align-items: flex-start; }
-.stage .dc-mira {
-  flex: 0 0 30px; width: 30px; height: 30px; border-radius: 50%; overflow: hidden;
-  box-shadow: 0 0 0 1.5px rgba(255, 214, 140, .45);
-}
-.stage .dc-mira > * { width: 30px; height: 30px; display: block; }
-.stage .dc-say { min-width: 0; }
-
-/* ============ Quiet HUD (v3) — one message, stable buttons ============
-   Players called the trial "notifications and buttons constantly
-   appearing". The rules that answer it:
-   • ONE message slot. Captions, context beats, Mira's lessons and the reach
-     hint all sit in the same bottom-centre spot, and the lane in engine.js
-     lets only one of them be up at a time (the reach hint steps aside
-     whenever anything else is speaking: .lane-busy).
-   • Nothing blinks. The chrome no longer auto-hides and re-appears on every
-     key press; the hotbar is open from the start and has no toggle.
-   • No duplicates. Desktop drops the hold pill (the row under the stage
-     shows the hold); the coach card shows the next goal, not all three.
-   • Phones: actions are a 2×2 thumb cluster bottom-right, opposite the
-     joystick, instead of a band across the bottom third of the view.
-   Late in the sheet on purpose: these override the older positions. */
-
-/* ---- the message slot ---- */
-.stage-wrap .stage .captions,
-.stage-wrap .stage .ctx-prompt,
-.stage-wrap .stage .reach-hint,
-.stage-wrap .stage .dc-callout {
-  left: 50%; right: auto; top: auto;
-  bottom: 64px;
-  max-width: min(480px, calc(100% - 24px));
-  white-space: normal;
-}
-.stage-wrap .stage.cmds-open .captions,
-.stage-wrap .stage.cmds-open .ctx-prompt,
-.stage-wrap .stage.cmds-open .reach-hint,
-.stage-wrap .stage.cmds-open .dc-callout {
-  bottom: calc(var(--cmdbar-top, 58px) + 10px);
-}
-.stage-wrap .stage .captions { transform: translateX(-50%); }
-.stage-wrap .stage .reach-hint { transform: translateX(-50%); }
-.stage-wrap .stage .ctx-prompt { transform: translateX(-50%) translateY(6px); }
-.stage-wrap .stage .ctx-prompt.visible { transform: translateX(-50%); }
-.stage-wrap .stage .dc-callout {
-  width: min(480px, calc(100% - 24px));
-  transform: translateX(-50%) translateY(6px);
-  background: rgba(14, 20, 38, .9);
-}
-.stage-wrap .stage .dc-callout.show { transform: translateX(-50%); }
-.stage-wrap .stage .dc-callout::after { display: none; }
-/* The reach hint is an affordance, not news — it waits while anything else
-   is on screen. (Inline opacity is set per frame by the engine.) */
-.stage.lane-busy .reach-hint { opacity: 0 !important; transition: none !important; }
-.stage .reach-hint { animation: none; }
-
-/* ---- progress: one readout per screen ---- */
-@media (min-width: 601px) {
-  .stage-wrap .stage .hold-pill { display: none; }
-}
-.stage .hold-pill.complete { pointer-events: none; cursor: default; }
-
-/* ---- coach card: the wave, the stars, the next goal ---- */
-@media (min-width: 601px) {
-  .stage .dog-coach { width: 214px; }
-  .dog-coach .dc-goal { display: none; }
-  .dog-coach .dc-goal.next, .dog-coach.dc-open .dc-goal, .dog-coach:hover .dc-goal { display: flex; }
-}
-.dc-read-timer i { transform-origin: left center; transition: none; }
-
-/* ---- intro hint: top-centre on desktop, top-left column on touch ---- */
-.stage-wrap .stage .controls-hint {
-  top: 14px; bottom: auto; left: 50%; transform: translateX(-50%);
-  max-width: min(520px, calc(100% - 340px));
-  text-align: center;
-}
-.stage-wrap .stage:has(.joystick) .controls-hint,
-.stage-wrap .stage.cmds-open:has(.joystick) .controls-hint {
-  display: block;
-  top: 92px; bottom: auto; left: 12px; transform: none;
-  max-width: calc(100% - 188px);
-  text-align: start; font-size: 11px;
-}
-.stage-wrap .stage:has(.joystick):has(.exp-panel) .controls-hint { top: 132px; }
-@media (pointer: coarse) { .stage-wrap .stage.cmds-open .controls-hint { display: block; } }
-
-/* ---- desktop hotbar: small, bottom-centre, with keycaps ---- */
-.stage-wrap .scene-cmd-bar:not(.collapsed) { bottom: 12px; padding: 6px 8px; gap: 6px; border-radius: 16px; }
-.stage-wrap .scene-cmd-bar:not(.collapsed) .cmd-btn {
-  padding: 6px 11px; min-height: 34px; font-size: 12.5px; border-radius: 12px;
-}
-/* Touch scenes without a joystick (the MRI) used this desktop size too: the
-   scene's one action was a 34px target on phones and tablets. */
-@media (pointer: coarse) {
-  .stage-wrap:not(:has(.joystick)) .scene-cmd-bar:not(.collapsed) .cmd-btn { min-height: 48px; padding: 8px 16px; font-size: 14.5px; border-radius: 14px; }
-}
-.scene-cmd-bar .cmd-key {
-  display: inline-block; min-width: 16px; margin-inline-start: 5px; padding: 0 4px;
-  border-radius: 4px; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.06);
-  font: 600 10.5px/16px ui-monospace, monospace; color: var(--muted); text-align: center;
-}
-
-/* A bar with more than four actions keeps its Show/Hide toggle; with the
-   cluster open, the toggle rides above it instead of under its buttons
-   (where it could no longer be tapped to collapse the bar again). */
-.stage-wrap:has(.joystick) .stage.cmds-open .cmd-toggle { bottom: calc(var(--cmdbar-top, 140px) + 6px); }
-/* A swipe that starts on the action buttons must not scroll the page out
-   from under the trial (it did, and cancelled the snap-back too). */
-.stage-wrap:has(.joystick) .scene-cmd-bar { touch-action: none; overscroll-behavior: contain; }
-
-/* ---- touch: a 2×2 thumb cluster, bottom-right, opposite the joystick ---- */
-.stage-wrap:has(.joystick) .scene-cmd-bar:not(.collapsed) {
-  left: auto; right: 8px; bottom: 8px; transform: none;
-  display: grid; grid-template-columns: repeat(2, 74px); gap: 6px;
-  width: auto; max-width: none; padding: 0;
-  background: none; border: none; box-shadow: none; backdrop-filter: none;
-}
-.stage-wrap:has(.joystick) .scene-cmd-bar:not(.collapsed) .cmd-btn {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  width: 74px; height: 62px; min-height: 0; padding: 6px 4px;
-  border-radius: 16px; background: rgba(10, 14, 28, .74);
-  border: 1px solid rgba(124, 209, 197, .38); backdrop-filter: blur(6px);
-  font-size: 10.5px; font-weight: 600; line-height: 1.15; text-align: center; white-space: normal;
-}
-.stage-wrap:has(.joystick) .scene-cmd-bar:not(.collapsed) .cmd-btn .cmd-icon { font-size: 19px; line-height: 1; margin: 0; }
-.stage-wrap:has(.joystick) .scene-cmd-bar:not(.collapsed) .cmd-btn > span:last-child {
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 100%;
-}
-/* The message slot rides above both thumbs (Ground me ends ~152 px up). */
-.stage-wrap .stage:has(.joystick) .captions,
-.stage-wrap .stage:has(.joystick) .ctx-prompt,
-.stage-wrap .stage:has(.joystick) .reach-hint,
-.stage-wrap .stage:has(.joystick) .dc-callout {
-  bottom: max(164px, calc(var(--cmdbar-top, 0px) + 12px));
-  max-width: calc(100% - 20px); width: max-content;
-  font-size: 12.5px;
-}
-.stage-wrap .stage:has(.joystick) .dc-callout { width: calc(100% - 20px); }
-/* Gyro look: a round icon beside the sound button (top-right). */
-.stage-wrap .stage .gyro-btn {
-  position: absolute; top: 14px; right: 60px; left: auto; z-index: 8;
-}
-@media (max-width: 480px) { .stage-wrap .stage .gyro-btn { top: 10px; right: 50px; } }
-.stage-wrap .stage:has(.dog-coach) .gyro-btn { top: 14px !important; right: 60px !important; }
-@media (max-width: 480px) { .stage-wrap .stage:has(.dog-coach) .gyro-btn { top: 10px !important; right: 50px !important; } }
-@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) { .stage-wrap .stage .gyro-btn { display: none !important; } }
 
 /* ---- Title screen: pick the fear (first visit) ---- */
 .arrive-pick { padding-top: 14px; }
@@ -5531,67 +4278,6 @@ html[dir="rtl"] .gs-kicker { letter-spacing: 0; }
   .gate-actions .btn-ghost { display: none; }
   .gs-quote { font-size: 14.5px; }
 }
-/* The trial's flame: dark until the trial is held, then it catches. */
-/* Lamp and label are one unit: a flex row's first item shrank on phones and
-   wrapped the lamp onto a line of its own, above the label. Unlit, it is a
-   pale grey lantern — brightness(.55) turned it into a dark smudge. */
-.dog-coach .dc-stars-row > span:first-child { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; min-width: 0; }
-.dog-coach .dc-lamp { display: inline-block; font-size: 13px; line-height: 1; letter-spacing: 0; filter: grayscale(1) brightness(1.2); opacity: .5; transition: filter .6s ease, opacity .6s ease; }
-.dog-coach.dc-lit .dc-lamp { filter: drop-shadow(0 0 6px rgba(255, 186, 92, .9)); opacity: 1; animation: dcLampCatch 1.4s ease-out 1; }
-@keyframes dcLampCatch { 0% { transform: scale(.8); } 35% { transform: scale(1.35); } 100% { transform: scale(1); } }
-@media (prefers-reduced-motion: reduce) { .dog-coach.dc-lit .dc-lamp { animation: none; } }
-/* Phones: the coach card keeps the lamp, a small label and the stars on one
-   line (without the label the lamp read as a stray dot), and drops the
-   creature's mood note — the wave and the next goal are the read. */
-@media (max-width: 600px) {
-  .dog-coach .dc-stars-row { font-size: 9.5px; letter-spacing: .02em; gap: 4px; }
-  .dog-coach .dc-stars-row .dc-stars-lbl { white-space: nowrap; }
-  /* Lamp, label and three stars on one line in a ~130px card. */
-  .dog-coach .dc-stars-row > span:first-child { gap: 4px; }
-  .dog-coach .dc-lamp { font-size: 12px; }
-  .dog-coach .dc-stars { font-size: 12.5px; letter-spacing: 0; flex: 0 0 auto; }
-  .dog-coach .dc-trust.dc-note { display: none; }
-  .dog-coach .dc-stars-row { align-items: center; }
-}
-/* The camera switch is a tool, not a call to action: quiet glass like the
-   other stage buttons (it was a glowing gradient pill — the brightest thing
-   in the frame, competing with the creature). */
-.stage-wrap .stage .camera-toggle {
-  background: rgba(10, 14, 28, .66); color: var(--text);
-  border: 1px solid rgba(255, 255, 255, .22); box-shadow: none;
-  padding: 7px 12px; font-size: 11.5px; font-weight: 600;
-}
-.stage-wrap .stage .camera-toggle:hover { background: rgba(20, 28, 48, .85); box-shadow: none; }
-/* The skill star's verb: the hotbar button this trial's skill goal names
-   wears a soft gold ring until the star lands — the answer to "what do I do
-   here?" without another line of text — then ticks once. The selector
-   carries the bar so it outranks the touch cluster's own border. */
-.scene-cmd-bar .cmd-btn.cmd-goal,
-.stage-wrap:has(.joystick) .scene-cmd-bar:not(.collapsed) .cmd-btn.cmd-goal {
-  border-color: rgba(252, 211, 77, .85);
-  box-shadow: 0 0 0 1px rgba(252, 211, 77, .35), 0 0 12px rgba(252, 211, 77, .28);
-  animation: cmdGoalGlow 2.6s ease-in-out infinite;
-}
-.scene-cmd-bar .cmd-btn.cmd-goal-done,
-.stage-wrap:has(.joystick) .scene-cmd-bar:not(.collapsed) .cmd-btn.cmd-goal-done {
-  position: relative; border-color: rgba(52, 211, 153, .9);
-  box-shadow: 0 0 0 1px rgba(52, 211, 153, .45), 0 0 14px rgba(52, 211, 153, .35);
-}
-.scene-cmd-bar .cmd-btn.cmd-goal-done::after {
-  content: "✓"; position: absolute; top: -7px; right: -5px;
-  width: 17px; height: 17px; border-radius: 50%;
-  background: #34d399; color: #062018; font: 800 11px/17px system-ui, sans-serif; text-align: center;
-  animation: cmdGoalTick 1.6s ease-out 1 forwards;
-}
-@keyframes cmdGoalGlow {
-  0%, 100% { box-shadow: 0 0 0 1px rgba(252, 211, 77, .30), 0 0 8px rgba(252, 211, 77, .18); }
-  50% { box-shadow: 0 0 0 1px rgba(252, 211, 77, .55), 0 0 16px rgba(252, 211, 77, .38); }
-}
-@keyframes cmdGoalTick { 0% { transform: scale(.4); opacity: 0; } 18% { transform: scale(1.15); opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .scene-cmd-bar .cmd-btn.cmd-goal, .stage-wrap:has(.joystick) .scene-cmd-bar:not(.collapsed) .cmd-btn.cmd-goal { animation: none; }
-  .scene-cmd-bar .cmd-btn.cmd-goal-done::after { animation: none; opacity: 1; }
-}
 
 /* Page pinch-zoom is allowed again (low-vision readers); on the 3D stage a
    pinch or drag belongs to the game. */
@@ -5601,102 +4287,13 @@ html[dir="rtl"] .gs-kicker { letter-spacing: 0; }
    blocks with zoom: the pages (not while the 3D stage is on them — zooming
    the canvas would skew its pointer maths), and the trial's text overlays. */
 html.big-text #app:not(:has(.stage)) { zoom: 1.15; }
-html.big-text .stage .dog-coach, html.big-text .stage .hold-pill,
-html.big-text .stage .controls-hint, html.big-text .stage .captions,
-html.big-text .stage .ctx-prompt, html.big-text .stage .dc-callout,
-html.big-text .stage .dc-read, html.big-text .stage .reach-hint,
-html.big-text .stage .exp-panel, html.big-text .stage .ml-toggle { zoom: 1.2; }
+
 html.big-text .settings-drawer .row, html.big-text .goal-modal { zoom: 1.12; }
 
 /* ============ Phone fit pass (QA sweep 2026-11-07) ============
    Late in the sheet on purpose, like the Quiet HUD block: each rule here
    settles a fight an older phone rule lost on order or specificity.
    Measured with real rects at 390×844, 360×640, 844×390 and 768×1024. */
-
-/* A swipe that started on the stage's chrome — the coach card, Ground me,
-   the camera pill, the quick buttons — scrolled the page out from under the
-   trial (only the canvas, joystick and hotbar said no). The whole touch
-   stage belongs to the game. A tap is not a pan, so every button on it
-   still works; pages without a stage keep pinch-zoom. */
-.stage-wrap:has(.joystick) .stage { touch-action: none; overscroll-behavior: contain; }
-/* …and the row under it (Pause & breathe, Step out): stage + row fill the
-   screen exactly, so a swipe there only scrolled the trial 79 px off its top.
-   Taps are unaffected (touch-action governs panning, not clicks). */
-.exposure-panel:has(.stage-wrap .joystick) .step-controls { touch-action: none; overscroll-behavior: contain; }
-
-/* Ground me is the way out. On a 360×640 phone the read card's lowest spot
-   — just above the thumb cluster, i.e. --cmdbar-top — reached 16 px into
-   it: Ground me's top sits 162 px up, the 2×2 cluster's only 138. On
-   phones the cluster's box now reaches up to Ground me's row (an empty,
-   click-through strip over its buttons), so everything that keeps clear of
-   --cmdbar-top — the read card, the message stack — clears both thumbs. */
-@media (max-width: 600px) {
-  .stage-wrap:has(.joystick) .scene-cmd-bar:not(.collapsed) { padding-top: 24px; pointer-events: none; }
-  .stage-wrap:has(.joystick) .scene-cmd-bar:not(.collapsed) .cmd-btn { pointer-events: auto; }
-}
-/* ...and if a card still meets it, Ground me draws on top whatever the
-   order the realm built them in. */
-.stage-wrap .stage:has(.joystick) .dc-read { z-index: 8; }
-/* While the read card waits for an answer the intro hint steps aside too,
-   as the reach hint and context lines already do: on a sideways phone and a
-   tablet the card was placed across it. */
-.stage:has(.dc-read.show) .controls-hint { opacity: 0 !important; }
-
-/* At ≥601 px the coach card is 214 px wide, not the phone's 156, so the
-   touch intro hint has to stop short of it — on a 768 px tablet the hint
-   ran under the card. 12 (hint inset) + 214 + 10 (card inset) + 10 gap. */
-@media (min-width: 601px) {
-  .stage-wrap .stage:has(.joystick) .controls-hint,
-  .stage-wrap .stage.cmds-open:has(.joystick) .controls-hint { max-width: calc(100% - 246px); }
-}
-
-/* Phones held sideways (stage ≈ 800×320). The older landscape block lost to
-   the ≥601 px card width and to the touch message slot: the full card ran
-   down behind the thumb cluster, and Mira's lesson lay across the card and
-   the intro hint. Here the card is compact and ends above the cluster
-   (--cmdbar-top is measured by the engine), and the message slot moves to
-   the free band between the two thumbs, at the bottom. */
-@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
-  .stage-wrap .stage .dog-coach {
-    top: 60px; right: 8px; width: 196px; padding: 5px 9px 4px; border-radius: 12px;
-    max-height: calc(100% - var(--cmdbar-top, 140px) - 66px); overflow: hidden;
-  }
-  .stage-wrap .stage .dog-coach canvas.dc-wave { height: 20px !important; margin: 3px 0 0; }
-  .stage-wrap .dog-coach .dc-legend, .stage-wrap .dog-coach .dc-foot { display: none; }
-  /* Persian's taller line box made each of these rows 7–10 px taller. */
-  .stage-wrap .dog-coach .dc-head, .stage-wrap .dog-coach .dc-stars-row { line-height: 1.3; }
-  .stage-wrap .dog-coach .dc-title { font-size: 10.5px; letter-spacing: .06em; }
-  .stage-wrap .dog-coach .dc-goals { margin-top: 4px; padding-top: 3px; gap: 3px; font-size: 11px; }
-  /* The next goal only (a tap leaves :hover stuck on, which showed all
-     three), at most two lines. */
-  .stage-wrap .dog-coach .dc-goal { display: none; }
-  .stage-wrap .dog-coach .dc-goal.next, .stage-wrap .dog-coach.dc-open .dc-goal { display: flex; }
-  .stage-wrap .dog-coach .dc-goal > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-  /* Opened by a tap on its head: every goal, one line each, and the wave
-     gives up its room for them. */
-  .stage-wrap .stage .dog-coach.dc-open canvas.dc-wave { display: none !important; }
-  .stage-wrap .dog-coach.dc-open .dc-goal > span { -webkit-line-clamp: 1; }
-  /* Captions, context lines, Mira's lessons and the reach hint: bottom
-     centre, clear of the joystick column (≈ 125 px) and the cluster
-     (≈ 162 px) on either side. */
-  .stage-wrap .stage:has(.joystick) .captions,
-  .stage-wrap .stage:has(.joystick) .ctx-prompt,
-  .stage-wrap .stage:has(.joystick) .reach-hint,
-  .stage-wrap .stage:has(.joystick) .dc-callout {
-    bottom: 10px; max-width: calc(100% - 360px);
-  }
-  .stage-wrap .stage:has(.joystick) .dc-callout { width: calc(100% - 360px); }
-  /* The intro hint keeps the top-left column: just under the camera pill
-     (no hold pill or mouse-look pill sideways), so even three lines end
-     above Ground me, and short of the card: 12 + 196 + 8 + 16 gap. */
-  .stage-wrap .stage:has(.joystick) .controls-hint,
-  .stage-wrap .stage.cmds-open:has(.joystick) .controls-hint { top: 66px; max-width: calc(100% - 232px); }
-  .stage-wrap .stage:has(.joystick):has(.exp-panel) .controls-hint { top: 104px; }
-}
-/* A sideways phone under 380 px tall has no room for the wave as well. */
-@media (pointer: coarse) and (orientation: landscape) and (max-height: 380px) {
-  .stage-wrap .stage .dog-coach canvas.dc-wave { display: none !important; }
-}
 
 /* ---- Tap targets: 44 px at the least, like the rest of the app ---- */
 @media (max-width: 600px) {
@@ -5721,43 +4318,6 @@ html.big-text .settings-drawer .row, html.big-text .goal-modal { zoom: 1.12; }
 }
 /* "Not sure which fear?" under the title's fear tiles. */
 .arrive-pick .arrive-link { min-height: 44px; }
-/* The stage's round 🔊 / 📱 buttons: 44 px on any touch screen (they were
-   42 wide on a phone, 38 on a tablet). The gyro button, placed beside the
-   sound button on its own, moves over to keep its gap. */
-@media (pointer: coarse) {
-  .stage .stage-quick-btn { width: 44px; min-width: 44px; height: 44px; flex: 0 0 44px; }
-  .stage-wrap .stage .gyro-btn, .stage-wrap .stage:has(.dog-coach) .gyro-btn { right: 66px !important; }
-}
-@media (pointer: coarse) and (max-width: 480px) {
-  .stage-wrap .stage .gyro-btn, .stage-wrap .stage:has(.dog-coach) .gyro-btn { right: 60px !important; }
-}
-
-/* ---- Larger text on the trial page itself ----
-   It reached the overlays on the stage but skipped the page's own controls:
-   the header, the step's title, the row under the stage (Pause & breathe,
-   Step out early, the hold label and clock) and the action buttons. None
-   of these contains the canvas, so zoom is safe on them — it never goes on
-   #app while the stage is inside it. The engine measures the bar and the
-   row with real rects, so the stage and the message stack follow. */
-html.big-text #app:has(.stage) > header.brand,
-html.big-text .exposure-panel .exposure-header,
-html.big-text .exposure-panel .step-controls,
-html.big-text .stage-wrap .scene-cmd-bar { zoom: 1.15; }
-
-/* Larger text, sideways: zoomed, the card needs the top edge — it moves up
-   beside the 🔊 button (14 + 44 + 8) and ends above the zoomed cluster.
-   Lengths inside a zoomed box are scaled by its zoom, so the stage-space
-   measure is divided back out. The row under the stage stays unzoomed
-   here: zoomed, it took 40 px of a 320 px stage. */
-@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
-  html.big-text .stage-wrap .stage .dog-coach {
-    top: 8px; right: 66px;
-    max-height: calc(100% - (var(--cmdbar-top, 140px) + 6px) / 1.2 - 8px);
-  }
-  html.big-text .stage-wrap .stage:has(.joystick) .controls-hint,
-  html.big-text .stage-wrap .stage.cmds-open:has(.joystick) .controls-hint { max-width: calc(100% - 290px); }
-  html.big-text .exposure-panel .step-controls { zoom: 1; }
-}
 
 /* ============================================================================
    One path (v4): Home → Trial → Debrief.
@@ -5881,15 +4441,7 @@ html[lang="fa"] .home-mark { font-family: inherit; }
 .home-sheet .ft-text { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 10px 12px 12px; min-width: 0; }
 .home-sheet .ft-name { font-size: 16.5px; font-weight: 750; text-align: inherit; overflow-wrap: anywhere; text-shadow: 0 1px 8px rgba(0, 0, 0, .8); }
 .home-sheet .ft-realm { font-size: 12.5px; color: #cfd7e6; text-align: inherit; text-shadow: 0 1px 6px rgba(0, 0, 0, .9); }
-.ft-stars {
-  position: absolute; z-index: 1; top: 8px; inset-inline-end: 8px; padding: 2px 8px; border-radius: 999px;
-  font-size: 12.5px; font-weight: 700; color: var(--star); background: rgba(5, 8, 22, .72);
-}
-.hp-pips { display: inline-flex; gap: 4px; vertical-align: middle; }
-.hp-pips i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, .3); }
-.hp-pips i.on { background: var(--lamp); box-shadow: 0 0 6px rgba(255, 207, 110, .7); }
-.hp-pips i.gold { background: #fff0c2; box-shadow: 0 0 0 2px rgba(255, 186, 72, .75), 0 0 10px rgba(255, 190, 80, .95); }
-.home-sheet .fear-tile .hp-pips { margin-top: 5px; }
+
 .home-note { margin: 0; font-size: 14px; line-height: 1.5; text-align: center; color: #c9d2e3; text-shadow: 0 1px 10px rgba(0, 0, 0, .8); }
 .home-link {
   align-self: center; min-height: 44px; padding: 6px 10px; border: 0; background: none; cursor: pointer;
@@ -5980,20 +4532,12 @@ body.trial-mode #view.view-enter { animation: none; }
    border and made the page 28px taller than the screen, so the trial could
    be dragged up under the thumb. */
 body.trial-mode .exposure-panel { padding: 0; border: 0; border-radius: 0; box-shadow: none; background: #070a14; }
-body.trial-mode .exposure-header { display: none; }
-body.trial-mode .stage-wrap { margin: 0; }
-body.trial-mode .stage { border-radius: 0; border-left: 0; border-right: 0; border-top: 0; }
-body.trial-mode .exposure-panel .step-controls {
-  border-top: 1px solid rgba(255, 255, 255, .07); background: #0b0f1d;
-  padding-bottom: max(10px, env(safe-area-inset-bottom));
-}
 
 /* Before the player steps in: only the room (holding still) and the card. */
 .stage.pre-start > :not(canvas):not(.trial-intro):not(.loading) { visibility: hidden !important; }
 .stage.pre-start > .loading { opacity: 0; }
 .stage.pre-start canvas { filter: saturate(.85) brightness(.82); transition: filter .5s ease; }
-.exposure-panel.pre-start .step-controls,
-.exposure-panel.pre-start .scene-cmd-bar { visibility: hidden !important; }
+
 .trial-intro .suds-range { display: none; }
 /* Fixed, not absolute: the card owns the whole screen, the empty controls
    row under the stage included. */
@@ -6047,7 +4591,6 @@ body.trial-mode .exposure-panel .step-controls {
 .ti-story .story-card { padding: 12px 14px; gap: 10px; }
 .ti-block { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--g-line); }
 .ti-q { font-size: 15.5px; font-weight: 700; line-height: 1.35; }
-.ti-opt { margin-inline-start: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .ti-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ti-chips .expect-chip {
   min-height: 38px; padding: 7px 12px; border-radius: 999px; cursor: pointer;
@@ -6064,7 +4607,6 @@ body.trial-mode .exposure-panel .step-controls {
 }
 .ti-guess .suds-chips .sc { background: rgba(255, 255, 255, .05); border-color: rgba(255, 255, 255, .14); }
 .ti-guess .suds-chips .sc:hover { background: rgba(255, 255, 255, .1); }
-.ti-hint { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
 .trial-intro .suds-ends { display: none; }
 .ti-skip {
   align-self: center; min-height: 40px; padding: 4px 10px; border: 0; background: none; cursor: pointer;
@@ -6092,16 +4634,6 @@ body.trial-mode .exposure-panel .step-controls {
   .flow-steps li + li::before { width: 12px; margin: 0 6px; }
 }
 /* The chapter's opening, folded to one line once it has been read. */
-.ti-fold { padding: 0; border-radius: 16px; background: rgba(255, 207, 110, .06); border: 1px solid rgba(255, 207, 110, .22); }
-.ti-fold > summary {
-  list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px;
-  min-height: 42px; padding: 8px 14px; font-size: 13.5px; font-weight: 650; color: #f3d9a4;
-}
-.ti-fold > summary::-webkit-details-marker { display: none; }
-.ti-fold > summary::after { content: "›"; margin-inline-start: auto; font-size: 18px; line-height: 1; color: var(--muted); transition: transform .2s ease; }
-.ti-fold[open] > summary::after { transform: rotate(90deg); }
-.ti-fold .ti-fold-body { padding: 0 6px 6px; }
-.ti-fold .ti-fold-body .gate-story { background: none; border: 0; }
 /* The second rating question, revealed after the first (viewRate). */
 .db-step2 { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--border); animation: tiCard .4s var(--ease-out) both; }
 .db-step2[hidden] { display: none; }   /* a display rule would otherwise beat the attribute */
@@ -6157,10 +4689,6 @@ body.trial-mode .exposure-panel .step-controls {
 .debrief .vc-hero .db-kicker { align-self: center; }
 .db-title { margin: 0; font-size: clamp(22px, 4.6vw, 30px); line-height: 1.2; font-weight: 780; letter-spacing: -.4px; opacity: 1; }
 .debrief > .db-title, .debrief > .db-kicker { text-align: center; }
-.db-stars { display: flex; justify-content: center; gap: 8px; font-size: 40px; line-height: 1; }
-.db-stars i { font-style: normal; color: var(--star-dim); }
-.db-stars i.on { color: var(--star); text-shadow: 0 0 18px rgba(252, 211, 77, .45); animation: dbStar .5s var(--ease-out) both; animation-delay: calc(var(--i) * .12s); }
-@keyframes dbStar { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
 .db-card.suds { display: flex; flex-direction: column; gap: 10px; padding: 16px; margin: 0; border-radius: 20px; background: var(--panel-2); border: 1px solid var(--border); }
 .db-q { display: block; font-size: 15.5px; font-weight: 700; color: var(--text); }
 .db-card .db-q + * { margin-top: 0; }
@@ -6180,7 +4708,6 @@ body.trial-mode .exposure-panel .step-controls {
   color: var(--muted); font: inherit; font-size: 14px;
 }
 .db-link:hover { color: var(--text); }
-.db-note { font-size: 13px; color: var(--muted); text-align: center; line-height: 1.5; }
 .db-lesson { margin: 2px auto 0; max-width: 34em; font-size: 15px; line-height: 1.5; color: #d9e1ee; }
 body.light-mode .db-lesson { color: var(--text); }
 .db-lesson strong { color: var(--text); }
@@ -6188,12 +4715,10 @@ body.light-mode .db-lesson { color: var(--text); }
 .debrief .vc-stars i:nth-child(2) { font-size: 56px; }
 .debrief .vc-statrow { margin: 4px 0 0; }
 .debrief .ground-gain { margin: 4px 0 0; }
-.debrief .vc-chips-only .vc-rank, .debrief .vc-chips-only .reward-milestone { display: none; }
-.debrief .vc-chips-only .vc-chips { margin: 0; }
 .debrief .vc-cta { flex-direction: column; align-items: stretch; gap: 8px; margin-top: 6px; }
 .debrief .vc-cta .btn-primary { min-height: 54px; border-radius: 16px; font-size: 16.5px; font-weight: 760; }
 .debrief .vc-cta .btn-ghost { min-height: 46px; border-radius: 14px; }
-.debrief .story-card, .debrief .reality-card, .debrief .bridge-invite, .debrief .mirror-invite, .debrief .vc-checkin { margin: 0; border-radius: 20px; }
+.debrief .story-card, .debrief .reality-card, .debrief .mirror-invite, .debrief .vc-checkin { margin: 0; border-radius: 20px; }
 .debrief .vc-more { margin: 0; border-radius: 18px; }
 .debrief .vc-more > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 650; color: var(--muted); }
 .db-foot { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 14px; padding-top: 4px; border-top: 1px solid var(--border); }
@@ -6205,26 +4730,8 @@ body.light-mode .db-lesson { color: var(--text); }
 
 /* A guided breath over any page (the rating, the results' check-in). */
 .page-breath { position: fixed; inset: 0; z-index: 300; background: rgba(5, 8, 20, .62); }
-.page-breath .stage-breath {
-  position: absolute; left: 50%; top: 50%;
-  transform: translate(-50%, -50%) scale(.96); opacity: 0;
-  width: min(280px, calc(100% - 32px)); padding: 20px 18px 14px; border-radius: 22px; text-align: center;
-  background: rgba(10, 14, 28, .92); border: 1px solid rgba(124, 209, 197, .35); color: #eef2f9;
-  transition: opacity .35s ease, transform .35s ease;
-}
-.page-breath .stage-breath.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-.page-breath .stage-breath.gone { opacity: 0; }
-.page-breath .sb-close { color: #eef2f9; border-color: rgba(255, 255, 255, .2); }
 
 /* ---- Realm page: the trials first; everything else folded ---- */
-.realm-more { margin: 18px 0 0; border: 1px solid var(--border-2); border-radius: 18px; padding: 0 16px; background: rgba(255, 255, 255, .02); }
-.realm-more > summary { cursor: pointer; min-height: 48px; display: flex; align-items: center; font-size: 14px; font-weight: 650; color: var(--muted); list-style: none; }
-.realm-more > summary::-webkit-details-marker { display: none; }
-.realm-more > summary::before { content: "▸"; display: inline-block; margin-inline-end: 10px; transition: transform .2s ease; }
-[dir="rtl"] .realm-more > summary::before { transform: scaleX(-1); }
-.realm-more[open] > summary::before { transform: rotate(90deg); }
-.realm-more[open] { padding-bottom: 14px; }
-.realm-more > :not(summary) { margin-top: 12px; }
 /* The opening card sits in the (LTR-geometry) stage but is a page of text. */
 html[dir="rtl"] .stage .trial-intro { direction: rtl; }
 
@@ -6258,7 +4765,6 @@ body.light-mode :is(.path-block, .bridge-block, .companion-block) {
 body.light-mode .bridge-block { border-color: #9fd3c1; }
 body.light-mode .bridge-head h3, body.light-mode .path-block .bridge-head h3, body.light-mode .companion-block .bridge-head h3 { color: var(--text); }
 body.light-mode :is(.tp-step button, .fg-card) { background: var(--panel-2); border-color: var(--border); }
-body.light-mode .ground-title { color: var(--muted); }
 
 /* A link styled as a button lays out like one (the helpline link sat glued
    to the top-left of an empty box). */
@@ -6296,70 +4802,15 @@ a.btn-ghost, a.btn-primary {
   .ti-chips .expect-chip { min-height: 30px; padding: 4px 10px; font-size: 12.5px; }
   .trial-intro .suds-chips { grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 4px; }
   .trial-intro .suds-chips .sc { min-height: 40px; font-size: 14px; }
-  .ti-hint { font-size: 12px; }
   .ti-skip { min-height: 34px; }
 }
 /* Right to left, a range's 0 is on the right: so is its calm end. */
 html[dir="rtl"] .suds input[type=range] { background: linear-gradient(270deg, #34d399, #fbbf24, #ef4444); }
 
-/* ---- The trial's control dock ----
-   One slim bar under the room: Breathe at one end, the way out (which
-   becomes "I'm ready — continue" once the hold is met) at the other, and
-   between them the hold — its bar over the line that says what's next.
-   On a phone the bar runs along the dock's top edge and the floating hold
-   pill in the room goes: one place to look for progress, not two. */
-body.trial-mode .exposure-panel .step-controls {
-  display: grid; align-items: center;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  grid-template-areas: "breathe bar timer exit" "breathe label timer exit";
-  column-gap: 16px; row-gap: 7px;
-  padding: 10px max(18px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
-  background: linear-gradient(180deg, #0c1121, #080b16);
-  border-top: 1px solid rgba(255, 255, 255, .07);
-}
-body.trial-mode .step-controls > .sc-breathe { grid-area: breathe; }
-body.trial-mode .step-controls > #continueBtn { grid-area: exit; }
-body.trial-mode .step-controls > .hold-bar { grid-area: bar; align-self: end; display: block; width: 100%; max-width: none; height: 5px; margin: 0; background: rgba(255, 255, 255, .1); }
-body.trial-mode .step-controls > .hold-label { grid-area: label; align-self: start; margin: 0; font-size: 12.5px; color: #a3afc4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-body.trial-mode .step-controls > .timer { grid-area: timer; margin: 0; font-size: 12.5px; color: #7f8aa3; }
-body.trial-mode .step-controls > button {
-  min-height: 44px; padding: 0 20px; border-radius: 999px;
-  font-size: 15px; font-weight: 650; letter-spacing: .1px; white-space: nowrap;
-  transition: background .2s ease, border-color .2s ease, color .2s ease, transform .12s ease;
-}
-body.trial-mode .step-controls > button:active { transform: scale(.97); }
-body.trial-mode .step-controls > .sc-breathe {
-  background: rgba(245, 176, 75, .1); border: 1px solid rgba(245, 176, 75, .32); color: #f6d58f;
-}
-body.trial-mode .step-controls > .sc-breathe:hover { background: rgba(245, 176, 75, .16); }
-body.trial-mode .step-controls > #continueBtn.holding {
-  background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .16); color: #dfe6f2; opacity: 1;
-}
-body.trial-mode .step-controls > #continueBtn.holding:hover { background: rgba(255, 255, 255, .1); }
-body.trial-mode .step-controls > #continueBtn:not(.holding) {
-  border: 0; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #0b1020;
-  box-shadow: 0 8px 22px rgba(124, 209, 197, .25);
-}
-@media (max-width: 600px) {
-  body.trial-mode .exposure-panel .step-controls {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-areas: "bar bar" "label label" "breathe exit";
-    column-gap: 10px; row-gap: 8px;
-    padding-top: 0; padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right));
-  }
-  body.trial-mode .step-controls > .hold-bar { height: 3px; border-radius: 0; margin: 0 calc(-1 * max(12px, env(safe-area-inset-left))); width: auto; align-self: start; }
-  body.trial-mode .exposure-panel .step-controls > .hold-label { display: block; text-align: center; font-size: 12px; }
-  body.trial-mode .exposure-panel .step-controls > .timer { display: none; }
-  body.trial-mode .step-controls > button { min-height: 46px; padding: 6px 10px; font-size: 15px; white-space: normal; }
-  body.trial-mode .stage .hold-pill { display: none !important; }
-}
-/* Big text keeps the dock on one screen. */
-html.big-text body.trial-mode .step-controls > .hold-label { white-space: normal; }
-
 /* ---- Motion: arrivals and departures ----
    Fill-mode "backwards" only, so a finished entrance never pins a transform
    that a hover or a press wants to change. */
-.stage.leaving, .exposure-panel.leaving .step-controls, .exposure-panel.leaving .scene-cmd-bar { opacity: 0; transition: opacity .24s ease; }
+.stage.leaving { opacity: 0; transition: opacity .24s ease; }
 @keyframes lwRise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @keyframes lwFade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: no-preference) {
@@ -6393,17 +4844,16 @@ html.big-text body.trial-mode .step-controls > .hold-label { white-space: normal
 .debrief .story-card .sc-portrait, .debrief .story-card .sc-portrait svg, .debrief .story-card .sc-portrait img { width: 44px; height: 44px; }
 .debrief .story-card .sc-title { font-size: 15px; }
 .debrief .story-card .sc-quote { font-size: 13px; }
-.debrief .story-card .sc-read, .debrief .bridge-invite .btn-ghost, .debrief .first-next .btn-ghost, .debrief .mirror-invite .btn-ghost {
+.debrief .story-card .sc-read, .debrief .first-next .btn-ghost, .debrief .mirror-invite .btn-ghost {
   background: transparent; box-shadow: none; animation: none;
   min-height: 38px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 650;
   border: 1px solid rgba(255, 207, 110, .45); color: #f6dca4;
 }
-.debrief .bridge-invite .btn-ghost { border-color: rgba(110, 231, 183, .45); color: #b9f0da; }
 .debrief :is(.first-next, .mirror-invite) .btn-ghost { border-color: rgba(195, 184, 236, .45); color: #ddd6f7; }
 body.light-mode .debrief .story-card .sc-read { color: var(--text); border-color: rgba(180, 120, 20, .5); }
-.debrief .bridge-invite, .debrief .mirror-invite { padding: 12px 14px; gap: 4px; }
-.debrief .bridge-invite p, .debrief .mirror-invite p { font-size: 12.5px; margin: 0 0 6px; }
-.debrief .bridge-invite strong, .debrief .first-next strong { font-size: 14.5px; }
+.debrief .mirror-invite { padding: 12px 14px; gap: 4px; }
+.debrief .mirror-invite p { font-size: 12.5px; margin: 0 0 6px; }
+.debrief .first-next strong { font-size: 14.5px; }
 .debrief .first-next .actions { gap: 6px; margin-top: 6px !important; }
 @media (max-width: 600px) {
   .debrief .vc-stars { font-size: 40px; }
@@ -6419,54 +4869,24 @@ body.light-mode .debrief .story-card .sc-read { color: var(--text); border-color
   .realm-view .trial { gap: 10px; }
   .realm-view .trial-marker { flex: 0 0 34px; width: 34px; height: 34px; font-size: 14px; border-width: 2px; }
   .realm-view .trial.done .trial-marker { font-size: 16px; }
-  .realm-view .trial-link { height: 14px; margin-left: 0; margin-inline-start: 16px; }
   .realm-view .trial-card { padding: 10px 12px; border-radius: 16px; }
   .realm-view .trial-whisper.misty { display: none; }
   .realm-view .trial-foot .btn-ghost, .realm-view .trial-foot .btn-primary { min-height: 44px; padding: 0 14px; border-radius: 999px; font-size: 14px; }
   .realm-view .path-block, .realm-view .bridge-block { padding: 14px 12px; border-radius: 20px; }
 }
 
-/* ---- Touch scenes with no joystick (the MRI: you lie still) ----
-   They fell through to the desktop rules: the intro hint was centred with a
-   340 px gutter (≈50 px wide on a phone — one word per line), and the
-   message slot sat on top of Ground me. Same places as the joystick scenes. */
-@media (max-width: 600px) {
-  .stage-wrap .stage:not(:has(.joystick)):has(.ground-btn) .controls-hint {
-    top: 66px; bottom: auto; left: 12px; transform: none;
-    max-width: calc(100% - 188px); text-align: start; font-size: 11px;
-  }
-}
-.stage-wrap .stage:not(:has(.joystick)):has(.ground-btn) :is(.captions, .ctx-prompt, .reach-hint, .dc-callout) {
-  bottom: max(164px, calc(var(--cmdbar-top, 0px) + 12px));
-}
-.stage-wrap .stage:not(:has(.joystick)):has(.ground-btn) .dc-callout { width: calc(100% - 20px); max-width: calc(100% - 20px); }
-
 /* A goal that counts shows how far it got ("1/2"), beside its text. */
 .vc-goals .vc-gn { margin-inline-start: 4px; color: #9faae7; font-weight: 700; white-space: nowrap; }
-/* The intro hint's second line: how to ground, under the instruction. */
-.stage .controls-hint .hint-esc { display: block; margin-top: 2px; opacity: .75; font-weight: 500; }
-/* A phone held sideways can't seat a read question above an open hotbar:
-   the bar steps aside while the question is up (coach.js, read-hides-bar). */
-.stage-wrap.read-hides-bar:has(.dc-read.show) > .scene-cmd-bar { opacity: 0; pointer-events: none; transition: opacity .2s ease; }
+
 /* The results page's check-in: its two ways to calm down are full touch
    targets (they were 38px). */
 .debrief .vc-checkin .actions .btn-ghost { min-height: 44px; display: inline-flex; align-items: center; }
-/* Phones: the coach card's footer name ("A first-floor balcony", "An MRI
-   scan…") wraps instead of being cut off mid-word — the mood note beside it
-   is hidden at this width anyway. */
-@media (max-width: 600px) {
-  .dog-coach .dc-dog { max-width: none; flex: 1 1 auto; min-width: 0; white-space: normal; line-height: 1.25; }
-  .dog-coach .dc-foot { gap: 6px; }
-}
-/* A read question risen over the coach card on a small phone (coach.js,
-   under-read): the card fades while the question is up. */
-.stage:has(.dc-read.show) .dog-coach.under-read { opacity: .12; transition: opacity .25s ease; }
 
 /* The fifth trial's results end on the story: the chapter's last page sits in
    the hero and carries the one filled button. */
 .debrief .vc-finale { margin: 4px 0 2px; text-align: start; }
 .debrief .vc-finale .story-card .sc-read {
-  background: linear-gradient(135deg, var(--accent), var(--accent-2, #a5b4fc)); color: #0b1020; border-color: transparent; font-weight: 700;
+  background: var(--go); color: var(--go-ink); border-color: transparent; font-weight: 700;
 }
 .home-next .hn-lit { display: block; font-size: 13px; line-height: 1.4; color: #f6dca4; margin-bottom: 6px; }
 /* A phone on its side: the results hero is short enough that the next step
@@ -6498,39 +4918,13 @@ body.light-mode .debrief .story-card .sc-read { color: var(--text); border-color
   [dir="rtl"] #travelerStage ~ .mob-top { right: 0; left: 440px; }
   [dir="rtl"] #travelerStage ~ .mob-sheet { right: auto; left: 0; }
 }
-/* A 360 px phone: "I'm ready — continue" is wider than half the dock, so the
-   exit button takes the larger share and both labels drop a size. */
-@media (max-width: 380px) {
-  body.trial-mode .exposure-panel .step-controls { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); column-gap: 8px; }
-  body.trial-mode .step-controls > button { padding: 0 8px; font-size: 14px; }
-}
 
-/* ---------- One step further (the dare) ----------
-   Offered after a trial's hold is already met, and never needed for
-   anything. Gold, apart from the three goals, so it can't read as a fourth
-   thing still owed. (A phone already shows only the next open goal, so a
-   star still to earn stays in view above it.) */
-.dog-coach .dc-dare {
-  display: flex; gap: 7px; align-items: flex-start; line-height: 1.3; color: #ffe2ad;
-  margin-top: 4px; padding: 6px 7px; border-radius: 9px;
-  background: rgba(255, 186, 92, .12); border: 1px solid rgba(255, 196, 112, .34);
-}
-.dog-coach .dc-dare i { font-style: normal; flex: 0 0 16px; text-align: center; }
-.dog-coach .dc-dare .dc-dare-l { display: block; font-size: .86em; color: #ffc46e; font-weight: 700; }
-.dog-coach .dc-dare .dc-n { color: #ffd394; }
-.dog-coach .dc-dare.done { background: rgba(255, 186, 92, .2); border-color: rgba(255, 206, 130, .6); }
-.dog-coach.dc-gold { border-color: rgba(255, 200, 112, .7); }
-.dog-coach.dc-gold .dc-lamp { filter: sepia(.4) saturate(2.4) drop-shadow(0 0 8px rgba(255, 200, 90, 1)); opacity: 1; }
-@media (max-width: 760px), (max-height: 520px) {
-  .dog-coach .dc-dare { padding: 4px 6px; margin-top: 0; }
-}
 .vc-dare {
   display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 2px 8px;
   margin: 10px auto 0; max-width: 420px; padding: 8px 14px; border-radius: 12px; text-align: center;
   color: #ffe2ad; background: rgba(255, 186, 92, .12); border: 1px solid rgba(255, 196, 112, .34); font-size: 14px;
 }
 .vc-dare b { color: #ffc46e; }
-.trial-gold { margin-inline-start: auto; margin-inline-end: 6px; filter: drop-shadow(0 0 6px rgba(255, 190, 90, .8)); }
 
 /* ---------- Where it happened: the picture at the head of a debrief ---------- */
 .realm-hero-pic { position: absolute; inset: 0; background-size: cover; background-position: 50% 45%; }
@@ -6568,9 +4962,514 @@ body.light-mode .debrief .story-card .sc-read { color: var(--text); border-color
    (home, the rating, the results, the realm, the trial's own bar), so it is
    found by its colour. Teal stays for links, focus and progress. */
 :root { --go: linear-gradient(135deg, #ffd27a, #ffb35c); --go-ink: #24160a; --go-glow: rgba(255, 170, 80, .3); }
-.btn-primary:not(.holding), .mob-btn-primary, .db-primary, .home-btn-primary,
-body.trial-mode .step-controls > #continueBtn:not(.holding) { background: var(--go); color: var(--go-ink); }
+.btn-primary:not(.holding), .mob-btn-primary, .db-primary, .home-btn-primary { background: var(--go); color: var(--go-ink); }
 .btn-primary:not(.holding):hover, .db-primary:not(:disabled):hover { box-shadow: 0 8px 24px var(--go-glow); }
-body.trial-mode .step-controls > #continueBtn:not(.holding) { box-shadow: 0 8px 22px var(--go-glow); }
+
 .btn-primary.ready-pulse { animation-name: goPulse; }
 @keyframes goPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 186, 92, .6); } 50% { box-shadow: 0 0 0 12px rgba(255, 186, 92, 0); } }
+
+/* ==========================================================================
+   Lighter pages: home, the realm, the trial's card, the rating, the results
+   and the menu.
+   One main button a page, in lantern gold. What the page is for stays open;
+   the rest is a line that opens (.fold, views-trial.js foldHTML).
+   ========================================================================== */
+.fold { border: 0; margin: 0; padding: 0; background: none; border-radius: 0; }
+.folds { display: flex; flex-direction: column; border-top: 1px solid var(--border); }
+.folds > .fold { border-bottom: 1px solid var(--border); }
+.fold > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px;
+  min-height: 54px; padding: 8px 2px; font-size: 15px; font-weight: 650; line-height: 1.3; color: var(--text);
+}
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: none; }
+.fold > summary::after, .trial-head::after {
+  content: ""; flex: none; width: 7px; height: 7px; margin: -3px 6px 0; border: solid var(--muted); border-width: 0 1.8px 1.8px 0;
+  transform: rotate(45deg); transition: transform .2s ease;
+}
+.fold[open] > summary::after, .trial-card[open] > .trial-head::after { transform: translateY(4px) rotate(225deg); }
+.fold > summary:hover, .trial-head:hover strong { color: #fff; }
+body.light-mode .fold > summary:hover, body.light-mode .trial-head:hover strong { color: #000; }
+.fold-t { flex: none; }
+.realm-view .trial.future .trial-card { opacity: 1; }
+.realm-view .trial.future .trial-head strong { color: #c3cde0; }
+body.light-mode .realm-view .trial.future .trial-head strong { color: var(--text); }
+.fold-n { flex: 1; min-width: 0; text-align: end; font-size: 13.5px; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fold > summary > .fold-t:only-child { flex: 1; }
+/* A phone hasn't the width for both: the note takes its own line. */
+@media (max-width: 600px) { .f-real > summary, .f-step > summary { flex-wrap: wrap; row-gap: 2px; } .f-real > summary .fold-t, .f-step > summary .fold-t { flex: 1 1 60%; } .f-real > summary .fold-n, .f-step > summary .fold-n { order: 3; flex: 1 0 100%; text-align: start; white-space: normal; } }
+.fold-b { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 20px; }
+.fold[open] > .fold-b, .trial-card[open] > .trial-b { animation: foldIn .25s ease both; }
+@keyframes foldIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.fold-b > * { margin-block: 0 !important; }
+.fold-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.fold-b .btn-ghost { min-height: 44px; border-radius: 999px; padding: 0 16px; font-size: 14px; align-self: flex-start; }
+
+/* ---- the realm: the place, one button, five lines ---- */
+.realm-view { max-width: 680px; margin-inline: auto; gap: 16px; }
+.realm-view .realm-hero:has(.realm-hero-pic) { min-height: clamp(180px, 28vh, 260px); border-radius: 22px; border-color: transparent; }
+.realm-view .realm-epithet { margin: 0; display: flex; gap: 14px; font-size: 14.5px; font-style: normal; color: #dbe3f0; }
+.rh-stars { color: var(--star); font-weight: 650; }
+.realm-view .ladder-cta { margin: 0; }
+.realm-view .ladder-cta .arr { white-space: nowrap; }
+.realm-view .ladder-cta .btn-primary { width: 100%; min-height: 56px; border-radius: 16px; font-size: 16.5px; font-weight: 750; text-align: center; justify-content: center; }
+.realm-view .path-block { margin: 0; padding: 0; background: none; border: 0; border-radius: 0; }
+.realm-view .trial-path { margin: 0; }
+.realm-view .trial { display: block; border-bottom: 1px solid var(--border); }
+.realm-view .trial:last-child { border-bottom: 0; }
+.realm-view .trial-card, .realm-view .trial.current .trial-card { padding: 0; border: 0; border-radius: 0; background: none; opacity: 1; }
+.realm-view .trial-head { list-style: none; cursor: pointer; justify-content: flex-start; gap: 14px; min-height: 58px; padding: 8px 2px; }
+.trial-head::-webkit-details-marker { display: none; }
+.realm-view .trial-head strong { flex: 1; min-width: 0; font-size: 15.5px; font-weight: 600; }
+.realm-view .trial-marker, .realm-view .trial.done .trial-marker {
+  flex: none; width: 32px; height: 32px; font-size: 14px; font-weight: 700; animation: none;
+  background: rgba(255, 255, 255, .06); border: 1px solid transparent; color: var(--muted);
+}
+.realm-view .trial.done .trial-marker { color: #ffcf6e; background: rgba(255, 190, 90, .13); }
+.realm-view .trial.current .trial-marker { color: #24160a; background: #ffc56b; border-color: transparent; animation: none; }
+.realm-view .trial.current .trial-head strong { font-weight: 750; }
+.trial-next { flex: none; font-size: 13px; font-weight: 650; color: #ffcf6e; }
+body.light-mode .trial-next { color: #8a5a00; }
+body.light-mode .realm-view :is(.path-block, .bridge-block, .companion-block) { background: none; box-shadow: none; }
+body.light-mode .realm-view .trial-marker { background: rgba(20, 30, 60, .07); }
+body.light-mode .realm-view .trial.done .trial-marker { color: #8a5a00; background: rgba(255, 190, 90, .25); }
+body.light-mode .realm-view .dog-band { color: #8a5a00; }
+.trial-stars.gold { filter: drop-shadow(0 0 5px rgba(255, 190, 90, .85)); }
+.trial-b { padding: 0 0 18px; padding-inline-start: 48px; }
+.trial-b p { margin: 0 0 8px; font-size: 14.5px; line-height: 1.5; }
+.realm-view .trial-b .trial-foot { justify-content: flex-start; gap: 14px; margin-top: 12px; }
+.realm-view .trial-foot .btn-ghost { min-height: 44px; padding: 0 18px; border-radius: 999px; font-size: 14.5px; }
+.realm-view .trial-stats { font-size: 13px; }
+.realm-view .fold-b > :is(.treat-path, .companion-block, .fieldguide-block, .evidence-block, .goal-block, .phobia-info) { padding: 0; border: 0; background: none; box-shadow: none; }
+.realm-view .bridge-sub { margin: 0; font-size: 14px; }
+.realm-view .bridge-block { margin: 0; padding: 0; border: 0; background: none; display: flex; flex-direction: column; gap: 10px; }
+.realm-view .bridge-list { gap: 0; }
+.realm-view .bridge-step { padding: 12px 0; background: none; border: 0; border-top: 1px solid var(--border); border-radius: 0; flex-wrap: nowrap; }
+.realm-view .bridge-text strong { font-weight: 600; font-size: 14.5px; }
+.realm-view .bridge-btn { margin: 0; }
+.realm-view .ground-stats { gap: 14px; }
+.realm-view .ground-stat .gs-l { font-size: 12px; letter-spacing: 0; text-transform: none; font-weight: 500; }
+
+/* ---- the trial's card: the place, the question, in ---- */
+.flow-steps { display: flex; justify-content: center; align-items: center; gap: 6px; margin: 0; padding: 0; }
+.flow-steps i { width: 26px; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, .16); }
+body.light-mode .debrief .flow-steps i { background: rgba(20, 30, 60, .16); }
+.flow-steps i.done { background: rgba(255, 197, 107, .5); }
+.flow-steps i.cur { background: #ffc56b; }
+.ti-card { width: min(500px, 100%); gap: 14px; }
+.ti-main { display: flex; flex-direction: column; gap: 8px; }
+.ti-kicker { text-transform: none; letter-spacing: 0; font-size: 13.5px; }
+.ti-desc { margin: 0; }
+.ti-block { border-top: 0; padding-top: 4px; }
+.ti-ask { display: block; }
+.ti-ask.two .ti-guess { display: none; }
+.ti-ask.two.answered .ti-guess { display: flex; margin-top: 12px; animation: foldIn .25s ease both; }
+.ti-ask.answered :is(.ti-expect > .ti-q, .ti-chips) { display: none; }
+.ti-chips { gap: 8px; }
+.ti-chips .expect-chip { min-height: 44px; padding: 9px 15px; font-size: 14.5px; }
+.ti-chips .expect-chip.quiet { color: var(--muted); border-style: dashed; }
+.ti-picked, .db-was {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 46px; padding: 8px 14px; cursor: pointer;
+  border: 0; border-radius: 14px; background: rgba(255, 255, 255, .06); color: var(--text); font: inherit; font-size: 14.5px; font-weight: 600; text-align: start;
+}
+.ti-picked::after { content: "✎"; color: var(--muted); font-weight: 400; }
+.ti-picked[hidden], .db-was[hidden] { display: none; }
+.trial-intro .suds-ends { display: flex; }
+.trial-intro .suds-chips .sc:focus:not(:focus-visible) { outline: none; }
+.ti-card > .fold { border-top: 1px solid var(--g-line); }
+.ti-card > .fold > summary { min-height: 48px; font-size: 14px; font-weight: 600; color: #e6d3a8; }
+.ti-card > .fold > .fold-b { gap: 10px; padding-bottom: 8px; }
+.ti-story .gate-story, .ti-story .story-card { padding: 0; border: 0; background: none; box-shadow: none; }
+.ti-story .gs-kicker, .ti-story .gs-mira { display: none; }
+.ti-story .gs-quote { -webkit-line-clamp: 6; }
+.ti-story .gs-read { min-height: 44px; }
+.ti-skip { min-height: 44px; margin-top: -6px; }
+
+/* ---- the rating ---- */
+.db-card.suds { padding: 0; border: 0; background: none; border-radius: 0; gap: 12px; }
+.db-step1, .db-step2 { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; border: 0; }
+.db-step1[hidden], .db-step2[hidden] { display: none; }
+.db-card .db-q, .db-card .db-step2 .db-q { margin: 0; padding: 0; border: 0; font-size: 18px; line-height: 1.35; text-align: center; }
+body.light-mode .db-was { background: rgba(20, 30, 60, .06); }
+.db-was b { font-size: 18px; }
+.db-card .pred-echo { order: 5; text-align: center; color: var(--muted); }
+.db-card .pred-echo:not([hidden]) { display: block; }
+#rateSubmit:disabled { display: none; }
+
+/* ---- the results ---- */
+.debrief { max-width: 520px; }
+.debrief .vc-hero { gap: 12px; }
+.debrief .vc-stars-wrap { margin: 0; }
+.debrief .vc-stars-head { margin: 0; }
+.db-link .hi { width: 18px; height: 18px; margin-inline-end: 7px; vertical-align: -4px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.vc-open { margin: 6px 0 0; font-size: 14px; line-height: 1.45; color: #f6dca4; }
+body.light-mode .vc-open { color: #7a5200; }
+.debrief .vc-chips { justify-content: center; flex-wrap: wrap; }
+.debrief .reality-card, .debrief .reality-card.rc-no { padding: 4px 6px; border: 0; background: none; text-align: center; display: flex; flex-direction: column; gap: 4px; }
+.rc-said, .rc-was, .debrief .rc-verdict { margin: 0; line-height: 1.45; }
+.rc-said { font-size: 14px; color: var(--muted); }
+.rc-was { font-size: 16.5px; font-weight: 650; color: var(--text); text-wrap: balance; }
+.debrief .rc-verdict { font-size: 14px; font-weight: 500; color: var(--muted); }
+.debrief .story-card { grid-template-columns: auto 1fr auto; padding: 10px 14px; }
+.debrief .story-card:not(.closes) .sc-quote { display: none; }
+.debrief .story-card .sc-read { grid-column: auto; min-height: 44px; }
+.debrief .vc-goals { margin: 0; }
+.debrief .vc-goals li { font-size: 14px; }
+.debrief .vc-sl { font-size: 12px; letter-spacing: 0; text-transform: none; }
+.debrief .vc-stat { background: none; border: 0; }
+.debrief .fold-b .btn-ghost { border-color: var(--border-2); color: var(--text); }
+.debrief .vc-more, .debrief .vc-more[open] { border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: 0; background: none; }
+.debrief .vc-more > summary { min-height: 54px; color: var(--text); }
+.debrief .first-next, .debrief .vc-note { background: none; }
+.db-foot { border-top: 0; padding: 0; }
+.db-foot .fb-after { display: inline-flex; }
+.db-link { min-height: 44px; }
+
+/* ---- the menu: places to go, three switches, the small print ---- */
+.menu-drawer { width: min(320px, 86vw); padding: max(14px, var(--safe-t)) 16px max(16px, var(--safe-b)); gap: 6px; }
+.menu-drawer .hi { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.menu-drawer .close-btn { display: grid; place-items: center; min-width: 44px; min-height: 44px; margin: 0; padding: 0; }
+.menu-drawer > * { flex-shrink: 0; }
+.menu-drawer .menu-character { width: 100%; margin: 0 0 8px; padding: 8px; border: 0; border-radius: 16px; background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.menu-drawer .menu-character:hover, .menu-drawer .menu-list button:hover, .menu-sw button:hover { background: rgba(255, 255, 255, .06); border-color: transparent; }
+body.light-mode .menu-drawer :is(.menu-character, .menu-list button, .menu-sw button):hover { background: rgba(20, 30, 60, .06); }
+.menu-character-text .small { font-size: 13px; }
+.menu-drawer .menu-list { margin: 0; }
+.menu-drawer .menu-list button { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 8px 12px; border-radius: 14px; font-size: 16.5px; font-weight: 600; }
+.menu-drawer .menu-list .hi { color: #ffcf6e; }
+body.light-mode .menu-drawer .menu-list .hi { color: #a86a00; }
+.menu-sw { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: auto; padding-top: 16px; }
+.menu-sw button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 66px; padding: 8px 4px; cursor: pointer;
+  border: 0; border-radius: 14px; background: none; color: var(--muted); font: inherit; font-size: 12.5px; line-height: 1.2; text-align: center;
+}
+.menu-drawer .menu-footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 4px; padding: 6px 0 0; border-top: 1px solid var(--border); font-size: 12.5px; letter-spacing: 0; text-align: center; }
+.menu-footer button { min-height: 44px; padding: 0 10px; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.menu-footer button:hover { color: var(--text); }
+.menu-footer span { flex-basis: 100%; }
+
+/* ---- home, coming back ---- */
+.hp-pips { display: inline-flex; gap: 4px; vertical-align: middle; }
+.hp-pips i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, .3); }
+.hp-pips i.on { background: var(--lamp); }
+.hp-pips i.gold { background: #fff0c2; box-shadow: 0 0 0 2px rgba(255, 186, 72, .75); }
+.home-sheet .fear-tile .hp-pips { margin-top: 5px; }
+.home-main:not(.fresh) .home-sub { margin-top: 6px; }
+.home-link { text-decoration: none; }
+.home-link:hover { text-decoration: underline; }
+.home-sheet .mira-note { display: block; padding: 0; margin: 0; border: 0; border-radius: 16px; background: rgba(10, 14, 32, .55); }
+.mira-note > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 10px 14px; font-size: 14px; line-height: 1.45; }
+.mira-note > summary::-webkit-details-marker { display: none; }
+.mira-note .mn-first { flex: 1; min-width: 0; }
+.mira-note .mn-k { display: block; font-size: 13px; }
+.mira-note > p { margin: 0 !important; padding: 0 14px 14px; padding-inline-start: 66px; font-size: 14px !important; }
+.home-sheet .backup-nudge { max-width: none; margin: 0; padding: 8px 14px; border: 0; border-radius: 16px; background: rgba(10, 14, 32, .55); color: #c9d2e3; font-size: 14px; }
+.home-sheet .backup-nudge .btn-ghost, .home-sheet .backup-later { min-height: 44px; font-size: 14px; }
+.home-sheet .backup-later { color: var(--muted); }
+
+@media (max-width: 600px) {
+  .realm-view { gap: 12px; }
+  .realm-view .realm-hero:has(.realm-hero-pic) { min-height: clamp(150px, 22dvh, 200px); padding: 14px 16px; }
+  .realm-view .trial-card, .realm-view .trial.current .trial-card { padding: 0; }
+  .realm-view .path-block, .realm-view .bridge-block { padding: 0; }
+  .realm-view .trial-marker, .realm-view .trial.done .trial-marker { width: 30px; height: 30px; font-size: 13.5px; }
+  .realm-view .trial-head { min-height: 54px; gap: 12px; }
+  .trial-b { padding-inline-start: 42px; }
+  .ti-card { gap: 12px; padding: 16px 16px 8px; }
+  .ti-story .gs-quote { -webkit-line-clamp: 6; }
+  .ti-chips .expect-chip { min-height: 42px; padding: 8px 14px; font-size: 14px; }
+  .debrief { padding: 16px 16px 10px; }
+  .debrief .story-card { grid-template-columns: auto 1fr auto; }
+  .debrief .story-card .sc-read { grid-column: auto; }
+}
+@media (max-width: 560px) {
+  /* coming back: the next step first, the six fears three across */
+  .home-main:not(.fresh) .home-sheet .fear-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .home-main:not(.fresh) .home-sheet .fear-tile { height: clamp(88px, 13dvh, 112px); }
+  .home-main:not(.fresh) .ft-realm { display: none; }
+  .home-main:not(.fresh) .ft-name { font-size: 14px; line-height: 1.2; }
+}
+/* A phone on its side: the card's question beside its title. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .trial-intro .ti-story { display: none; }
+  .realm-view .realm-hero:has(.realm-hero-pic) { min-height: 110px; }
+  .home-main:not(.fresh) { align-items: flex-start; }
+  .home-main:not(.fresh) .home-hero { padding-top: 14px; }
+  .debrief { padding: 12px 16px; gap: 10px; }
+  .debrief .db-scene { min-height: 62px; padding: 8px 12px; }
+  .debrief .db-card .db-q { font-size: 16px; }
+  .debrief.victory-panel { max-width: 780px; }
+  /* the stars beside what they were for, the button in reach */
+  .debrief .vc-hero { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); grid-auto-rows: min-content; gap: 8px 22px; align-items: center; }
+  .debrief .vc-hero > .db-scene { grid-column: 1; grid-row: 1; }
+  .debrief .vc-hero > .vc-stars-wrap { grid-column: 1; grid-row: 2 / span 3; align-self: start; }
+  .debrief .vc-hero > :not(.db-scene):not(.vc-stars-wrap):not(.ember-burst) { grid-column: 2; }
+}
+@media (max-height: 560px) and (min-width: 640px) {
+  .ti-card { width: min(820px, 100%); grid-template-rows: auto 1fr auto; }
+  .ti-card > .ti-ask { grid-row: 1 / span 3; align-self: center; padding-top: 36px; }
+  .ti-card > .ti-skip { grid-column: 1; grid-row: 3; justify-self: start; margin: 0; padding-inline: 0; min-height: 44px; }
+  .ti-ask > .ti-block:first-child { padding-inline-end: 0; }
+  .ti-chips .expect-chip { min-height: 40px; padding: 7px 13px; font-size: 13.5px; }
+}
+@media (prefers-reduced-motion: reduce) { .fold[open] > .fold-b, .trial-card[open] > .trial-b, .ti-ask .ti-guess { animation: none !important; } }
+
+/* ==========================================================================
+   Inside a trial (src/app/hud.js)
+   The room fills the screen. Two quiet buttons in one top corner, a lantern
+   in the other; everything else comes up in one place at the bottom, one
+   thing at a time, and leaves. Anything sooner is behind the lantern.
+   ========================================================================== */
+.sr-only { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+.stage-wrap {
+  --glass: rgba(8, 11, 22, .56); --glass-line: rgba(255, 255, 255, .14); --hud-ink: #f3f6ff;
+  --edge: 16px; --act-b: 28px; --line-b: 100px; --hud-ease: cubic-bezier(.2, .8, .25, 1);
+}
+.hud { position: absolute; inset: 0; z-index: 20; pointer-events: none; color: var(--hud-ink); font-size: 15px; -webkit-tap-highlight-color: transparent; }
+.hud button { font: inherit; color: inherit; cursor: pointer; pointer-events: auto; min-height: 0; margin: 0; transform: none; }
+.hud .hi { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.hud button:focus-visible { outline: 2px solid #ffd27a; outline-offset: 3px; }
+.exposure-panel.pre-start .hud, .exposure-panel.pre-start .stage-wrap > .stage > .joystick { visibility: hidden; }
+.stage-wrap:has(> .stage.leaving) .hud { opacity: 0; transition: opacity .2s ease; }
+
+/* ---- the corners ---- */
+.hud-corner { position: absolute; top: calc(var(--edge) + env(safe-area-inset-top, 0px)); inset-inline-start: calc(var(--edge) + env(safe-area-inset-left, 0px)); display: flex; gap: 8px; animation: hudFade .9s .25s both; }
+.hud .hud-btn {
+  display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px 0 12px; border-radius: 999px;
+  background: var(--glass); border: 1px solid var(--glass-line); box-shadow: none; font-size: 14px; font-weight: 600; letter-spacing: 0;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  transition: background .2s ease, border-color .2s ease, opacity .3s ease, color .2s ease;
+}
+[dir="rtl"] .hud .hud-btn { padding: 0 12px 0 16px; }
+.hud .hud-btn .hi { width: 18px; height: 18px; }
+@media (hover: hover) { .hud .hud-btn:hover { background: rgba(8, 11, 22, .78); border-color: rgba(255, 255, 255, .32); } }
+.hud .hud-exit.ready-pulse { background: var(--go); border-color: transparent; color: var(--go-ink); animation: goPulse 2.4s ease-in-out 3; }
+.hud .hud-exit.ready-pulse .hi { display: none; }
+.hud .hud-exit.ready-pulse { padding: 0 20px; }
+/* (while the held card is up, its own Continue is the one gold button) */
+.hud-holding .hud .hud-exit.ready-pulse { background: var(--glass); border-color: var(--glass-line); color: var(--hud-ink); animation: none; }
+.hud .hud-lantern { position: absolute; top: calc(var(--edge) + env(safe-area-inset-top, 0px)); inset-inline-end: calc(var(--edge) + env(safe-area-inset-right, 0px)); width: 48px; height: 48px; padding: 0; justify-content: center; animation: hudFade .9s .25s both; }
+[dir="rtl"] .hud .hud-lantern { padding: 0; }
+.hud .hud-lantern .hi { width: 24px; height: 24px; stroke-width: 1.5; }
+.hi-flame { fill: #ffc76b; stroke: none; opacity: calc(.35 + var(--p, 0) * .65); transition: opacity .6s ease; }
+.hud-ring { position: absolute; inset: -1px; width: 48px; height: 48px; transform: rotate(-90deg); }
+.hud-ring circle { fill: none; stroke: transparent; stroke-width: 2.5; }
+.hud-ring .hr-on { stroke: #ffc76b; stroke-dasharray: var(--p, 0) 2; transition: stroke-dasharray .5s linear, stroke .3s ease; }
+.hud-lantern.paused .hr-on { stroke: rgba(255, 255, 255, .5); }
+.hud-lantern.lit { box-shadow: 0 0 26px rgba(255, 186, 92, .5) !important; }
+.hud-lantern.ping { animation: hudPing 1.5s ease-out 2; }
+.hud-pips { position: absolute; top: calc(100% + 5px); left: 0; right: 0; display: flex; justify-content: center; gap: 5px; }
+.hud-pips i { width: 5px; height: 5px; border-radius: 50%; background: rgba(255, 255, 255, .42); box-shadow: 0 0 3px rgba(0, 0, 0, .7); transition: background .4s ease, box-shadow .4s ease; }
+.hud-pips i.on { background: #ffcf70; box-shadow: 0 0 8px #ffb84d; }
+@keyframes hudFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hudPing { 0% { box-shadow: 0 0 0 0 rgba(255, 199, 107, .55); } 100% { box-shadow: 0 0 0 20px rgba(255, 199, 107, 0); } }
+
+/* ---- the one place at the bottom: a thing to do ---- */
+.hud-act { position: absolute; left: 0; right: 0; bottom: calc(var(--act-b) + env(safe-area-inset-bottom, 0px)); display: flex; justify-content: center; }
+.hud-act .scene-cmd-bar { display: contents; }
+.hud-act :is(.cmd-btn, .dc-read-offer) { display: none; }
+.hud-act :is(.cmd-btn, .dc-read-offer).up {
+  display: inline-flex; align-items: center; gap: 10px; height: 52px; max-width: calc(100vw - 32px); padding: 0 22px 0 16px; border-radius: 999px; pointer-events: none;
+  background: rgba(8, 11, 22, .66); border: 1px solid rgba(255, 205, 120, .55); box-shadow: 0 8px 28px rgba(0, 0, 0, .34); font-size: 15.5px; font-weight: 600; white-space: nowrap;
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); animation: hudUp .34s var(--hud-ease) both; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation;
+}
+[dir="rtl"] .hud-act :is(.cmd-btn, .dc-read-offer).up { padding: 0 16px 0 22px; }
+.hud-act .up.live { pointer-events: auto; }
+.hud-act .up.out { pointer-events: none; animation: hudDown .2s ease-in both; }
+.hud-act .up .cmd-icon { display: inline-flex; color: #ffd27a; }
+.hud-act .up .hi { width: 23px; height: 23px; }
+.hud-act .up.gold { border-color: #ffc45c; background: linear-gradient(135deg, rgba(74, 46, 12, .86), rgba(30, 20, 14, .8)); }
+.hud-act .up:active { background: rgba(255, 199, 107, .3); }
+.hud-act .up.ticked { background: rgba(255, 199, 107, .92); color: #24160a; }
+.hud-act .up.ticked .cmd-icon { color: inherit; }
+@media (hover: hover) { .hud-act .up.live:hover { border-color: #ffd27a; background: rgba(20, 22, 36, .84); } }
+.hud kbd { font: 600 11.5px/1 ui-sans-serif, system-ui, sans-serif; min-width: 20px; padding: 4px 6px; border-radius: 6px; text-align: center; color: rgba(255, 255, 255, .72); background: rgba(255, 255, 255, .1); border: 0; box-shadow: none; }
+@keyframes hudUp { from { opacity: 0; transform: translateY(16px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes hudDown { from { opacity: 1; } to { opacity: 0; transform: translateY(8px); } }
+
+/* ---- the one line of words, just above it ---- */
+.stage-wrap .stage :is(.captions, .ctx-prompt, .reach-hint, .dc-callout, .controls-hint, .pl-release) {
+  position: absolute; z-index: 7; top: auto; right: auto; left: 50%; bottom: calc(var(--line-b) + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 6px);
+  width: max-content; max-width: min(480px, calc(100% - 48px)); margin: 0; padding: 10px 18px; border: 0; border-radius: 16px;
+  background: rgba(8, 11, 22, .62); color: var(--hud-ink); box-shadow: 0 6px 24px rgba(0, 0, 0, .22);
+  font-size: 15.5px; font-weight: 500; line-height: 1.45; letter-spacing: 0; text-align: center; text-wrap: balance; white-space: normal; text-shadow: none;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); pointer-events: none; opacity: 0; transition: opacity .16s ease, transform .2s ease;
+}
+/* Quick to leave, a beat before arriving: two lines never cross in one place. */
+.stage-wrap .stage :is(.captions.show, .ctx-prompt.visible, .dc-callout.show, .pl-release.visible) { opacity: 1; transform: translate(-50%, 0); transition: opacity .32s ease .16s, transform .45s var(--hud-ease) .16s; }
+.stage-wrap .stage :is(.controls-hint, .reach-hint) { transform: translate(-50%, 0); }
+.stage-wrap .stage .captions.you { font-style: italic; color: #dbe7ff; }
+.stage-wrap .stage .sound-cap { bottom: calc(var(--line-b) + 58px); }
+.stage-wrap .stage .pl-release { bottom: auto; top: calc(var(--edge) + 4px); font-size: 13px; padding: 6px 12px; }
+.stage .dc-callout b, .stage .controls-hint b { color: #ffd894; font-weight: 700; }
+.stage .dc-callout .dc-star { color: #ffcf70; margin-inline-end: 2px; }
+.stage .controls-hint.nudge { animation: hintNudge 2s ease-in-out 4; }
+@keyframes hintNudge { 50% { background: rgba(40, 34, 28, .8); } }
+.stage.lane-busy .reach-hint { opacity: 0 !important; }
+.stage-wrap:is(.hud-resting, .hud-open, .hud-holding, .hud-asking) .stage :is(.captions, .ctx-prompt, .reach-hint, .dc-callout, .controls-hint, .sound-cap) { opacity: 0 !important; }
+
+/* ---- the lantern's panel ---- */
+.hud-sheet {
+  position: absolute; top: calc(var(--edge) + 58px + env(safe-area-inset-top, 0px)); inset-inline-end: calc(var(--edge) + env(safe-area-inset-right, 0px)); width: 348px; max-width: calc(100% - 2 * var(--edge));
+  max-height: calc(100% - var(--edge) * 2 - 62px); overflow-y: auto; overscroll-behavior: contain; pointer-events: auto; padding: 14px 16px 16px; border-radius: 22px;
+  background: rgba(10, 14, 28, .86); border: 1px solid var(--glass-line); box-shadow: 0 20px 60px rgba(0, 0, 0, .45); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  animation: hudSheet .3s var(--hud-ease) both; transform-origin: top right;
+}
+.hud-sheet[hidden] { display: none; }
+@keyframes hudSheet { from { opacity: 0; transform: translateY(-8px) scale(.98); } to { opacity: 1; transform: none; } }
+.hs-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.hs-head h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.hud .hs-x { width: 44px; height: 44px; margin: -10px -12px -10px 0; padding: 0; display: grid; place-items: center; background: none; border: 0; box-shadow: none; border-radius: 50%; opacity: .75; }
+[dir="rtl"] .hud .hs-x { margin: -10px 0 -10px -12px; }
+.hs-do h4 { margin: 16px 0 8px; font-size: 13px; font-weight: 600; color: rgba(243, 246, 255, .66); text-transform: none; letter-spacing: 0; }
+.hs-acts .scene-cmd-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hs-acts .cmd-btn { display: flex; align-items: center; gap: 9px; min-height: 48px !important; padding: 6px 10px; border-radius: 14px; background: rgba(255, 255, 255, .07); border: 1px solid transparent; box-shadow: none; font-size: 14px; font-weight: 550; text-align: start; line-height: 1.25; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.hs-acts .cmd-btn .cmd-icon { display: inline-flex; color: #ffd894; }
+.hs-acts .cmd-btn .cmd-label { flex: 1; min-width: 0; }
+.hs-acts .cmd-btn.cmd-goal { border-color: rgba(255, 199, 107, .6); background: rgba(255, 199, 107, .13); }
+.hs-acts .cmd-btn:disabled { opacity: .4; }
+@media (hover: hover) { .hs-acts .cmd-btn:hover, .hud-set .hs-set:hover { background: rgba(255, 255, 255, .14); } }
+.hud-set { display: flex; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, .1); }
+.hud-set .hs-set { position: static; flex: 1 1 0; min-width: 0; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px 4px; border-radius: 12px; background: none; border: 0; box-shadow: none; font-size: 12px; font-weight: 500; line-height: 1.2; color: rgba(243, 246, 255, .84); text-align: center; }
+.hud-set .hs-set[aria-pressed="true"]:not(#quickAudio) { color: #ffd894; }
+/* the trial's three stars */
+.dc-goals { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
+.dc-goals li { display: flex; gap: 10px; font-size: 14.5px; line-height: 1.4; color: rgba(243, 246, 255, .8); }
+.dc-goals .dc-gs { flex: none; width: 18px; text-align: center; color: rgba(255, 255, 255, .5); font-weight: 400; }
+.dc-goals .next { color: #fff; font-weight: 600; }
+.dc-goals .done { color: rgba(243, 246, 255, .62); }
+.dc-goals .done .dc-gs { color: #ffcf70; }
+.dc-goals .dc-n { color: #ffd894; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dc-goals .dc-dare { padding-top: 9px; border-top: 1px solid rgba(255, 255, 255, .1); }
+.dc-dare-l { display: block; font-size: 12.5px; color: #ffc45c; }
+/* the alarm line, for whoever wants to watch it */
+.dc-alarm { margin-top: 14px; }
+.dc-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: rgba(243, 246, 255, .66); }
+.dc-head .dc-word { color: #fff; font-weight: 600; }
+.dc-wave { display: block; width: 100%; height: 44px; margin: 4px 0 2px; }
+.dc-foot, .hs-hold .timer { display: none; }
+.hs-hold { display: grid; gap: 6px; margin-top: 4px; font-size: 13px; color: rgba(243, 246, 255, .8); }
+.hs-hold .hold-bar { height: 4px; border-radius: 3px; background: rgba(255, 255, 255, .13); overflow: hidden; }
+.hs-hold #holdBarFill { height: 100%; width: 0; background: linear-gradient(90deg, #ffb35c, #ffd27a); border-radius: 3px; }
+/* small experiments, folded */
+.hs-exp:empty { display: none; }
+.exp-panel { margin-top: 14px; }
+.exp-head { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: 0 12px; border-radius: 12px; background: rgba(255, 255, 255, .05); border: 0; box-shadow: none; font-size: 14px; font-weight: 600; text-align: start; }
+div.exp-head { background: none; padding: 0; min-height: 32px; }
+.exp-head .exp-n { font-size: 12.5px; font-weight: 500; color: rgba(243, 246, 255, .6); }
+.exp-list { display: grid; gap: 6px; margin-top: 6px; }
+.hud :is(.exp-item, .exp-chip) { min-height: 44px; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, .07); border: 0; box-shadow: none; font-size: 14px; text-align: start; line-height: 1.35; }
+.hud .exp-item.done { opacity: .6; }
+.exp-item .exp-check { color: #ffcf70; margin-inline-end: 6px; }
+.exp-pick { display: grid; gap: 6px; }
+.exp-q, .exp-how, .exp-out { margin: 2px 0 6px; font-size: 14px; line-height: 1.45; }
+.exp-vs { margin: 0; font-size: 13px; color: #ffd894; }
+.exp-bar { height: 4px; border-radius: 3px; background: rgba(255, 255, 255, .13); overflow: hidden; margin: 6px 0; }
+.exp-bar i { display: block; height: 100%; width: 0; background: #ffc76b; }
+.hud .exp-cancel { min-height: 44px; padding: 0 6px; background: none; border: 0; box-shadow: none; font-size: 13.5px; color: rgba(243, 246, 255, .7); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---- a question, and the held card: the same place, a little bigger ---- */
+.hud :is(.dc-read, .hud-held) {
+  position: absolute; left: 50%; bottom: calc(var(--act-b) + env(safe-area-inset-bottom, 0px)); width: min(460px, calc(100% - 24px)); transform: translate(-50%, 18px); padding: 16px; border-radius: 22px;
+  background: rgba(10, 14, 28, .8); border: 1px solid var(--glass-line); box-shadow: 0 18px 50px rgba(0, 0, 0, .4); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  visibility: hidden; opacity: 0; transition: opacity .22s ease, transform .34s var(--hud-ease), visibility 0s .3s;
+}
+.hud :is(.dc-read, .hud-held).show { visibility: visible; opacity: 1; transform: translate(-50%, 0); pointer-events: auto; transition: opacity .25s ease, transform .34s var(--hud-ease); }
+.dc-read-q { padding-inline-end: 34px; margin-bottom: 12px; font-size: 16px; line-height: 1.4; }
+.dc-read-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.hud .dc-opt { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 64px; padding: 8px 6px; border-radius: 14px; background: rgba(255, 255, 255, .08); border: 1px solid transparent; box-shadow: none; font-size: 14px; font-weight: 600; line-height: 1.2; text-align: center; position: relative; }
+.dc-opt .dc-dot { font-size: 17px; line-height: 1; }
+.dc-opt kbd { position: absolute; top: 5px; inset-inline-end: 5px; }
+@media (hover: hover) { .hud .dc-opt:hover { background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .25); } }
+.hud .dc-read-skip { position: absolute; top: 4px; inset-inline-end: 4px; width: 44px; height: 44px; padding: 0; background: none; border: 0; box-shadow: none; font-size: 14px; opacity: .65; }
+.dc-read-timer { position: absolute; left: 22px; right: 22px; bottom: 6px; height: 2px; border-radius: 2px; overflow: hidden; }
+.dc-read-timer i { display: block; height: 100%; width: 100%; background: rgba(255, 255, 255, .28); transform-origin: 0 50%; }
+.dc-read-res .dc-res-top { font-size: 15px; }
+.dc-read-res.ok .dc-res-top b { color: #ffd894; }
+.dc-res-means { margin-top: 5px; font-size: 15px; line-height: 1.45; color: rgba(243, 246, 255, .9); }
+.dc-new { display: none; }
+.hud .hud-held { text-align: center; padding: 18px 20px 20px; width: min(420px, calc(100% - 24px)); }
+.hh-stars { display: flex; justify-content: center; gap: 8px; margin-bottom: 6px; font-size: 30px; line-height: 1; }
+.hh-stars i { font-style: normal; color: rgba(255, 255, 255, .2); }
+.hh-stars i.on { color: #ffcf70; text-shadow: 0 0 18px rgba(255, 190, 90, .6); }
+.hud-held.show .hh-stars i.on { animation: hhStar .5s var(--hud-ease) both; }
+.hud-held.show .hh-stars i:nth-child(2) { animation-delay: .12s; }
+.hud-held.show .hh-stars i:nth-child(3) { animation-delay: .24s; }
+@keyframes hhStar { from { opacity: 0; transform: scale(.3); } 70% { transform: scale(1.18); } to { opacity: 1; transform: none; } }
+.hh-text { margin: 0 0 14px; color: var(--hud-ink); font-size: 16px; line-height: 1.45; text-wrap: balance; }
+.hh-go { display: grid; gap: 8px; }
+.hud .hh-next { min-height: 52px; border-radius: 999px; border: 0; background: var(--go); color: var(--go-ink); font-size: 16.5px; font-weight: 700; box-shadow: none; }
+.hud .hh-stay { min-height: 48px; padding: 6px 12px; border-radius: 16px; border: 0; background: none; box-shadow: none; font-size: 14.5px; font-weight: 600; line-height: 1.35; }
+.hh-stay small { display: block; font-size: 12.5px; font-weight: 500; color: #ffc45c; }
+
+/* ---- calm: the room softens, a breath, one way back ---- */
+.stage .stage-breath, .page-breath .stage-breath {
+  position: absolute; z-index: 9; left: 50%; top: 50%; transform: translate(-50%, -48%); width: min(420px, calc(100% - 32px)); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px;
+  text-align: center; color: #f3f6ff; background: none; border: 0; box-shadow: none; opacity: 0; transition: opacity .4s ease, transform .5s ease; pointer-events: auto;
+}
+.stage .stage-breath.show, .page-breath .stage-breath.show { opacity: 1; transform: translate(-50%, -50%); }
+.stage .stage-breath.gone, .page-breath .stage-breath.gone { opacity: 0; pointer-events: none; }
+.stage-breath .sb-ring { width: 156px; height: 156px; margin: 0 0 14px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid rgba(255, 216, 148, .4); }
+.stage-breath .sb-core { width: 62px; height: 62px; border-radius: 50%; background: radial-gradient(circle at 50% 40%, #ffe6b3, #ffb65e 60%, rgba(255, 166, 74, .7)); box-shadow: 0 0 44px rgba(255, 190, 100, .5); transition: transform var(--sb-s, 4s) ease-in-out; }
+.stage-breath .sb-ring.in .sb-core { transform: scale(2.2); }
+.stage-breath .sb-ring.out .sb-core { transform: scale(1); }
+.stage-breath .sb-text { min-height: 58px; margin-bottom: 8px; font-size: 19px; font-weight: 600; line-height: 1.45; text-wrap: balance; text-shadow: 0 1px 12px rgba(0, 0, 0, .7); }
+.stage-breath .sb-count { min-height: 20px; margin: 0 0 8px; font-size: 13.5px; color: rgba(243, 246, 255, .7); }
+.stage-breath .sb-close { min-height: 50px; padding: 0 26px; border-radius: 999px; font-size: 16px; }
+.stage-breath .sb-senses { min-height: 44px; padding: 0 14px; background: none; border: 0; box-shadow: none; color: rgba(243, 246, 255, .86); font-size: 14.5px; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgba(255, 255, 255, .35); }
+.stage-breath .sb-senses[hidden] { display: none; }
+.hud-resting :is(.hud-calm, .hud-lantern) { visibility: hidden; }
+.stage-wrap .stage .grounding-overlay.active { background: rgba(6, 9, 20, .5); }
+
+/* ---- walking, by thumb ---- */
+.stage-wrap:has(.joystick) .stage { touch-action: none; overscroll-behavior: contain; }
+.stage .joystick { position: absolute; z-index: 8; left: calc(18px + env(safe-area-inset-left, 0px)); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); width: 100px; height: 100px; border-radius: 50%; background: rgba(8, 11, 22, .26); border: 1.5px solid rgba(255, 255, 255, .34); touch-action: none; user-select: none; -webkit-user-select: none; opacity: .92; transition: opacity .5s ease; }
+.stage .joystick-thumb { position: absolute; left: 50%; top: 50%; width: 42px; height: 42px; margin: -21px 0 0 -21px; border-radius: 50%; background: rgba(255, 255, 255, .82); box-shadow: 0 2px 12px rgba(0, 0, 0, .3); pointer-events: none; }
+.stage .joystick.used { opacity: .42; }
+.stage .joystick.on { opacity: .95; }
+.stage-wrap:is(.hud-asking, .hud-open, .hud-resting, .hud-holding) .joystick { opacity: 0; pointer-events: none; }
+/* With a joystick under the left thumb, the thing to do sits under the right. */
+.stage-wrap:has(.joystick) .hud-act { left: auto; right: calc(16px + env(safe-area-inset-right, 0px)); justify-content: flex-end; max-width: calc(100% - 150px); bottom: calc(44px + env(safe-area-inset-bottom, 0px)); }
+.stage-wrap:has(.joystick) .hud-act .up { max-width: 100%; height: auto; min-height: 56px; white-space: normal; line-height: 1.25; text-align: start; }
+
+/* ---- phones ---- */
+@media (max-width: 600px) {
+  .stage-wrap { --edge: 12px; --act-b: 16px; --line-b: 92px; }
+  .stage-wrap:has(.joystick) { --line-b: 142px; }
+  .stage-wrap .stage :is(.captions, .ctx-prompt, .reach-hint, .dc-callout, .controls-hint) { max-width: min(330px, calc(100% - 28px)); font-size: 15px; padding: 9px 15px; }
+  /* the panel comes up from the thumb side, so the scene stays in view above it */
+  .hud-sheet { top: auto; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); width: auto; max-width: none; max-height: min(74%, 620px); transform-origin: bottom center; animation-name: hudUp; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .stage-wrap { --edge: 10px; --act-b: 12px; --line-b: 74px; }
+  .stage-wrap:has(.joystick) { --line-b: 16px; }
+  .stage-wrap:has(.joystick) .stage :is(.captions, .ctx-prompt, .reach-hint, .dc-callout, .controls-hint) { max-width: min(420px, calc(100% - 440px)); font-size: 14.5px; }
+  .stage-wrap:has(.joystick) .hud-act { max-width: 206px; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
+  /* wide and low: the stars beside the things to do, nothing to scroll */
+  .hud-sheet:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto auto 1fr; gap: 0 24px; align-items: start; top: 10px; width: min(660px, calc(100% - 20px)); max-height: calc(100% - 20px); }
+  .hs-head { grid-column: 1 / -1; }
+  .hs-coach, .hs-hold, .hs-exp { grid-column: 1; }
+  .hs-do, .hud-set { grid-column: 2; }
+  .hs-coach { grid-row: 2; } .hs-hold { grid-row: 3; } .hs-exp { grid-row: 4; }
+  .hs-do { grid-row: 2; } .hs-do h4 { margin-top: 0; } .hud-set { grid-row: 3 / span 2; }
+  .stage .joystick { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+  .stage .stage-breath { flex-flow: row wrap; justify-content: center; gap: 4px 20px; width: min(620px, calc(100% - 40px)); }
+  .stage-breath .sb-ring { width: 112px; height: 112px; margin: 0; }
+  .stage-breath .sb-core { width: 44px; height: 44px; }
+  .stage-breath .sb-text { flex: 1 1 260px; min-height: 0; align-self: center; }
+  .hud .hud-held { display: grid; grid-template-columns: auto 1fr; gap: 2px 16px; text-align: start; width: min(600px, calc(100% - 24px)); padding: 12px 16px; }
+  .hud-held .hh-stars { margin: 0; font-size: 22px; align-self: center; }
+  .hud-held .hh-text { margin: 0; }
+  .hud-held .hh-go { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; margin-top: 8px; }
+  .hud-held .hh-go > :only-child { grid-column: 1 / -1; }
+}
+
+/* Persian: words and corners mirror; the thumbs stay where thumbs are. */
+html[dir="rtl"] .hud, html[dir="rtl"] .stage :is(.captions, .ctx-prompt, .reach-hint, .dc-callout, .controls-hint, .pl-release, .stage-breath) { direction: rtl; }
+html[dir="rtl"] .hud-sheet { transform-origin: top left; }
+html[dir="rtl"] .dc-read-timer i { transform-origin: 100% 50%; }
+
+html.big-text .hud, html.big-text .stage :is(.captions, .ctx-prompt, .reach-hint, .dc-callout, .controls-hint, .stage-breath) { zoom: 1.15; }
+html.reduce-motion .hud *, html.reduce-motion .stage :is(.captions, .ctx-prompt, .dc-callout, .controls-hint) { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+@media (prefers-reduced-motion: reduce) { .hud *, .stage :is(.captions, .ctx-prompt, .dc-callout, .controls-hint) { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

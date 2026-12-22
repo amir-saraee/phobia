@@ -246,6 +246,15 @@ function ensureAmbient(view) {
   try { if (ambientPad.setGain) ambientPad.setGain(0.045); } catch {}
 }
 
+// Bring a part of the page into view, opening the fold it sits in.
+function showFold(q) {
+  const el = q && document.querySelector(q);
+  if (!el) return;
+  const box = el.closest("details");
+  if (box) box.open = true;
+  try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch { el.scrollIntoView(); }
+}
+
 // ---------- App side menu (slide-out from the left) ----------
 function openMenu() {
   if (document.querySelector(".menu-drawer")) { closeMenu(); return; }
@@ -255,57 +264,44 @@ function openMenu() {
   drawer.className = "menu-drawer";
   drawer.setAttribute("role", "navigation");
   drawer.setAttribute("aria-label", t("a11y.mainMenu", "Main menu"));
+  const fa = window.I18n && window.I18n.currentLanguage() === "fa";
+  const ic = (n) => (window.TrialHud ? window.TrialHud.icon(n) : "");
+  const row = (icon, label, attrs, extra = "") => `<li><button ${attrs}>${ic(icon)}<span>${label}</span>${extra}</button></li>`;
+  const sw = (icon, label, attrs) => `<button ${attrs}>${ic(icon)}<span>${label}</span></button>`;
+  const soundHTML = () => (PhobiaAudio.isMuted()
+    ? `${ic("mute")}<span>${t("hud.soundOff", "Sound off")}</span>` : `${ic("sound")}<span>${t("hud.soundOn", "Sound on")}</span>`);
+  const played = !!(ch && state.log.length);
   drawer.innerHTML = `
-    <button class="close-btn" id="closeMenu" aria-label="${t("a11y.closeMenu", "Close menu")}">✕</button>
+    <button class="close-btn" id="closeMenu" aria-label="${t("a11y.closeMenu", "Close menu")}">${ic("close")}</button>
     ${ch ? `
-      <div class="menu-character">
-        <div class="menu-avatar">${window.Character.avatarSVG(ch, 56)}</div>
-        <div class="menu-character-text">
+      <button class="menu-character" data-go="traveler" aria-label="${escapeHtml(travelerDisplayName(ch))}. ${t("menu.editTraveler", "Edit your traveler")}">
+        <span class="menu-avatar">${window.Character.avatarSVG(ch, 56)}</span>
+        <span class="menu-character-text">
           <strong>${escapeHtml(travelerDisplayName(ch))}</strong>
-          <span class="small">${(() => { const f = (ch.primaryPhobia ? 1 : 0) + (ch.additionalPhobias?.length || 0), s = state.log.length;
-            return tf("pr.counts", `{f} fear${f === 1 ? "" : "s"} · {s} session${s === 1 ? "" : "s"}`, { f, s }); })()}${getCourage() > 0 ? ` · ⚡ ${fnum(getCourage())}` : ""}</span>
-        </div>
-      </div>
-    ` : ""}
+          <span class="small">${t("menu.editTraveler", "Edit your traveler")}</span>
+        </span>
+      </button>` : ""}
     <ul class="menu-list">
-      <li><button data-go="welcome">${t("menu.home", "🏮 Home")}</button></li>
-      ${ch ? `<li><button data-go="ladder" data-phobia="${escapeHtml((() => { try { return currentRealmKey(); } catch { return ch.primaryPhobia || ""; } })())}">${t("menu.realm", "🧭 Trials & real-world steps")}</button></li>` : ""}
-      <li><button data-go="story">${t("menu.storyBook", "📖 The story — Mira's lanterns")}</button></li>
-      ${ch && state.log.length ? `<li><button data-go="insights">${t("menu.progress", "📈 Your progress")}</button></li>` : ""}
-      ${ch && state.log.length ? `<li><button data-go="report">${t("menu.report", "📄 Progress report — print / share")}</button></li>` : ""}
-      ${ch && getSparks().length ? `<li><button data-go="journal">${t("menu.sparks", "✦ Book of Sparks")} <span class="menu-count">${fnum(getSparks().length)}</span></button></li>` : ""}
-      ${allRealmsUnlocked() ? `<li><button data-go="custom">${t("menu.forge", "🛠 Forge a custom fear")}</button></li>` : ""}
+      ${row("home", t("db.home2", "Home"), 'data-go="welcome"')}
+      ${ch ? row("path", t("menu.trials2", "Trials"), `data-go="ladder" data-phobia="${escapeHtml((() => { try { return currentRealmKey(); } catch { return ch.primaryPhobia || ""; } })())}"`) : ""}
+      ${row("book", t("menu.story2", "The story"), 'data-go="story"')}
+      ${played ? row("chart", t("menu.progress2", "Your progress"), 'data-go="insights"') : ""}
+      ${ch && getSparks().length ? row("spark", t("menu.sparks2", "Book of Sparks"), 'data-go="journal"', `<span class="menu-count">${fnum(getSparks().length)}</span>`) : ""}
+      ${allChars.length > 1 ? row("people", t("menu.switch2", "Switch traveler"), 'data-go="profiles"') : ""}
+      ${allRealmsUnlocked() ? row("bulb", t("menu.forge2", "Forge a custom fear"), 'data-go="custom"') : ""}
     </ul>
-    <div class="menu-divider"></div>
-    <ul class="menu-list">
-      <li><button data-go="traveler">${t("menu.editCharacter", "✎ Edit your traveler")}</button></li>
-      ${allChars.length > 1 ? `<li><button data-go="profiles">${t("menu.switchCharacter", "⇄ Switch traveler")}</button></li>` : ""}
-      <li><button id="menuLang" lang="${(window.I18n && window.I18n.currentLanguage() === "fa") ? "en" : "fa"}">${(window.I18n && window.I18n.currentLanguage() === "fa") ? "🌐 English" : "🌐 فارسی"}</button></li>
-      <li><button id="menuSound">${PhobiaAudio.isMuted() ? t("menu.soundOff", "🔇 Sound: off") : t("menu.soundOn", "🔊 Sound: on")}</button></li>
-      <li><button id="menuOpenSettings">${t("menu.settings", "⚙ Settings")}</button></li>
-      <li><button data-go="about">${t("menu.about", "ℹ️ About Lanternwalk")}</button></li>
-      <li><button id="menuFeedback">${t("fb.menu", "💬 Send feedback")}</button></li>
-    </ul>
-    <div class="menu-divider"></div>
-    <p class="menu-footer">${t("menu.footer", "Lanternwalk · a practice game, not therapy.")}</p>
+    <div class="menu-sw">
+      ${sw("globe", fa ? "English" : "فارسی", `id="menuLang" lang="${fa ? "en" : "fa"}"`)}
+      <button id="menuSound">${soundHTML()}</button>
+      ${sw("gear", t("menu.settings2", "Settings"), 'id="menuOpenSettings"')}
+    </div>
+    <p class="menu-footer">
+      <button data-go="about">${t("menu.about2", "About")}</button>
+      ${played ? `<button data-go="report">${t("menu.report2", "Report to share")}</button>` : ""}
+      <button id="menuFeedback">${t("fb.menu2", "Feedback")}</button>
+      <span>${t("menu.footer2", "A practice game, not therapy.")}</span>
+    </p>
   `;
-  // One icon column. Each label carries its icon as its first character (in
-  // both languages); split it into its own fixed-width cell so the labels
-  // line up, and swap the four text glyphs (✦ ✎ ⇄ ⚙) for emoji — they drew
-  // smaller and in text colour, and pushed their labels out of line.
-  const GLYPH_EMOJI = { "✦": "✨", "✎": "✏️", "⇄": "👥", "⚙": "⚙️" };
-  const iconize = (b) => {
-    const tn = b.firstChild;
-    if (!tn || tn.nodeType !== 3) return;
-    const m = /^\s*(\p{Extended_Pictographic}\p{Variation_Selector}?|[✦✎⇄⚙ℹ]\p{Variation_Selector}?)\s*/u.exec(tn.nodeValue);
-    if (!m) return;
-    tn.nodeValue = tn.nodeValue.slice(m[0].length);
-    const ic = document.createElement("span");
-    ic.className = "mi-ic"; ic.setAttribute("aria-hidden", "true");
-    ic.textContent = GLYPH_EMOJI[m[1].replace(/\p{Variation_Selector}/gu, "")] || m[1];
-    b.insertBefore(ic, b.firstChild);
-  };
-  drawer.querySelectorAll(".menu-list button").forEach(iconize);
   const backdrop = document.createElement("div");
   backdrop.className = "menu-backdrop";
   document.body.appendChild(backdrop);
@@ -320,8 +316,7 @@ function openMenu() {
     PhobiaAudio.unlock();
     const next = !PhobiaAudio.isMuted();
     PhobiaAudio.setMuted(next);
-    e.currentTarget.textContent = next ? t("menu.soundOff", "🔇 Sound: off") : t("menu.soundOn", "🔊 Sound: on");
-    iconize(e.currentTarget);
+    e.currentTarget.innerHTML = soundHTML();
   };
   drawer.querySelector("#menuFeedback").onclick = () => { closeMenu(); openFeedback(location.hash); };
   drawer.querySelector("#menuLang").onclick = () => {
@@ -1022,8 +1017,7 @@ function handleAction(d, params) {
     case "open-primer": openPrimer(d.phobia || "dogs"); break;
     case "open-feedback": openFeedback(d.context || ""); break;
     case "scroll-to": {
-      const el = document.querySelector(d.target || "");
-      if (el) { try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch { el.scrollIntoView(); } }
+      showFold(d.target || "");
       break;
     }
     case "open-keep": openKeepPlan(d.phobia || "dogs"); break;
@@ -1060,10 +1054,8 @@ function handleAction(d, params) {
     case "submit-rate":     handleRateSubmit(d, params); break;
     case "do-breathe": {
       // Inside a trial, a breath is a pause IN the room, not a way out of it:
-      // it used to unmount the scene and route breathe → rate, so "pause"
-      // quietly ended the exposure (and the tour promised otherwise).
-      const st = document.getElementById("stage");
-      if (st && st.isConnected && st.closest(".exposure-panel")) { openStageBreath(st); break; }
+      // Calm softens the room and holds the trial still until you say so.
+      if (TrialHud.on) { TrialHud.calm(); break; }
       // Anywhere else (the rating, the results' check-in) it's the same
       // guided breath over the page — not a page of its own to come back from.
       openPageBreath();
@@ -1076,7 +1068,19 @@ function handleAction(d, params) {
       break;
     }
     case "next-level":      startTrial(d.phobia, parseInt(d.level, 10)); break;   // story page (if one is waiting) → predict → the trial
-    case "back-ladder":     go("ladder", { phobia: d.phobia }); break;
+    case "back-ladder": {
+      go("ladder", { phobia: d.phobia });
+      if (d.open) setTimeout(() => showFold(`.${d.open}`), 60);
+      break;
+    }
+    case "redo-peak": {
+      const s1 = document.getElementById("dbStep1"), s2 = document.getElementById("dbStep2");
+      if (s1) s1.hidden = false;
+      if (s2) s2.hidden = true;
+      const was = document.querySelector(".db-was"); if (was) was.hidden = true;
+      const echo = document.getElementById("predEcho"); if (echo) echo.hidden = true;
+      break;
+    }
     case "open-insights":   go("insights"); break;
     case "open-profiles":   go("profiles"); break;
     case "select-character": {
@@ -1190,10 +1194,10 @@ function downsampleWave(w, n) {
   }
   return out;
 }
-// A guided breath over the live scene: three slow cycles (in 4, out 6 — the
-// long exhale is the part that brakes the heart), then back to the room.
-// The scene keeps running underneath; the hold keeps counting if you're
-// still close. Nothing is faked: the alarm isn't reset, you just breathe.
+// A guided breath: slow cycles of in 4, out 6 — the long exhale is the part
+// that brakes the heart. Over a page it is three breaths and then it leaves.
+// In a trial it is Calm (src/app/hud.js): it stays until the player says
+// they're okay, and can turn into 5-4-3-2-1, naming what is around you.
 function openPageBreath() {
   if (document.querySelector(".page-breath")) return;
   const wrap = document.createElement("div");
@@ -1216,24 +1220,31 @@ function openStageBreath(stage, opts = {}) {
   box.setAttribute("aria-label", t("sbreath.aria", "Guided breath"));
   box.innerHTML = `
     <div class="sb-ring"><div class="sb-core"></div></div>
-    <div class="sb-text">${opts.stay || t("sbreath.ready", "Stay where you are. Breathe with the circle.")}</div>
-    <div class="sb-count"></div>
-    <button type="button" class="btn-ghost sb-close">${opts.closeLabel || t("sbreath.back", "Back to the room")}</button>`;
+    <div class="sb-text" aria-live="polite">${opts.stay || t("sbreath.ready", "Stay where you are. Breathe with the circle.")}</div>
+    ${opts.senses ? "" : `<div class="sb-count"></div>`}
+    <button type="button" class="${opts.senses ? "btn-primary" : "btn-ghost"} sb-close">${opts.closeLabel || t("sbreath.back", "Back to the room")}</button>
+    ${opts.senses ? `<button type="button" class="sb-senses">${t("hud.senses", "Name what's around me")}</button>` : ""}`;
   stage.appendChild(box);
   const ring = box.querySelector(".sb-ring"), text = box.querySelector(".sb-text"), count = box.querySelector(".sb-count");
   const phases = [
     { cls: "in", label: t("sbreath.in", "Breathe in…"), s: 4 },
     { cls: "out", label: t("sbreath.out", "…and out, slowly"), s: 6 },
   ];
-  let cycle = 0, pi = 0, timers = [];
-  // The room's quiz and Mira's lines step aside for the breath (the coach
+  let cycle = 0, pi = 0, timers = [], naming = false;
+  // The room's question and every line step aside for the breath (the coach
   // reads this class and holds an open question's clock too).
   stage.classList.add("breathing");
-  const close = () => { timers.forEach(clearTimeout); box.classList.add("gone"); stage.classList.remove("breathing"); setTimeout(() => box.remove(), 350); };
+  let closed = false;
+  const close = () => {
+    if (closed) return; closed = true;
+    timers.forEach(clearTimeout); box.classList.add("gone"); stage.classList.remove("breathing");
+    if (opts.onClose) opts.onClose();
+    setTimeout(() => box.remove(), 350);
+  };
   box.querySelector(".sb-close").addEventListener("click", (e) => { e.stopPropagation(); close(); });
   const step = () => {
-    if (!box.isConnected) return;
-    if (cycle >= 3) {
+    if (!box.isConnected || closed) return;
+    if (cycle >= 3 && !opts.senses) {
       text.textContent = opts.doneText || t("sbreath.done", "That's it. The room is still here — and so are you.");
       count.textContent = "";
       ring.className = "sb-ring";
@@ -1243,11 +1254,28 @@ function openStageBreath(stage, opts = {}) {
     const ph = phases[pi];
     ring.className = "sb-ring " + ph.cls;
     ring.style.setProperty("--sb-s", ph.s + "s");
-    text.textContent = ph.label;
-    count.textContent = tf("sbreath.of", "{n} of 3", { n: cycle + 1 });
+    if (!naming) text.textContent = ph.label;
+    if (count) count.textContent = tf("sbreath.of", "{n} of 3", { n: cycle + 1 });
     timers.push(setTimeout(() => { pi = (pi + 1) % 2; if (pi === 0) cycle++; step(); }, ph.s * 1000));
   };
+  // 5-4-3-2-1: one line at a time, slowly, while the circle keeps breathing.
+  const senses = box.querySelector(".sb-senses");
+  if (senses) senses.addEventListener("click", (e) => {
+    e.stopPropagation();
+    naming = true; senses.hidden = true; box.classList.add("naming");
+    const lines = [
+      t("grnd.s5", "Five things you can see. Look around. Name them in your head."),
+      t("grnd.s4", "Four things you can hear. Listen closely."),
+      t("grnd.s3", "Three things you can touch. Feel the texture."),
+      t("grnd.s2", "Two things you can smell."),
+      t("grnd.s1", "One thing you can taste."),
+      t("grnd.s0", "You are here. You are safe. Take a slow breath."),
+    ];
+    lines.forEach((l, i) => timers.push(setTimeout(() => { text.textContent = l; }, i * 8000)));
+    timers.push(setTimeout(() => { naming = false; senses.hidden = false; box.classList.remove("naming"); }, lines.length * 8000));
+  });
   requestAnimationFrame(() => box.classList.add("show"));
+  if (opts.senses) setTimeout(() => { try { box.querySelector(".sb-close").focus({ preventScroll: true }); } catch {} }, 60);
   timers.push(setTimeout(step, 700));
 }
 // ---------- How dog fear works: the one-minute primer ----------

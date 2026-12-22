@@ -40,6 +40,9 @@ class TouchJoystick {
     if (this.active || e.button !== 0) return;
     this.active = true;
     this.pid = e.pointerId;
+    // Once used, it no longer needs to announce itself: it rests faint and
+    // comes back under the thumb (.used / .on, styles.css).
+    this.dom.classList.add("used", "on");
     const r = this.dom.getBoundingClientRect();
     this.center.x = r.left + r.width / 2;
     this.center.y = r.top + r.height / 2;
@@ -69,6 +72,7 @@ class TouchJoystick {
     const pid = this.pid;
     this.active = false;
     this.pid = -1;
+    this.dom.classList.remove("on");
     if (pid !== -1 && this.dom.hasPointerCapture(pid)) this.dom.releasePointerCapture(pid);
     this.thumb.style.transform = "";
     this.controls.setMoveAxis(0, 0);

@@ -500,13 +500,10 @@ function viewArrival() {
     try { const rs = realmStatus(k); n = rs.trials; m = rs.totalTrials; } catch {}
     const cur = !!(tgt && !tgt.allWalked && tgt.key === k);
     const done = n >= m;
-    let st = 0;
-    if (!fresh && n > 0) { try { st = realmStars(k).stars; } catch {} }
     return `
       <button class="fear-tile${cur ? " cur" : ""}${done ? " done" : ""}" style="--k:${ti}" data-action="quick-start" data-phobia="${k}"
               aria-label="${escapeHtml(phLabel(k) + " — " + realmOf(k).realmName + (fresh ? "" : " · " + tf("home.tileAria", "{n} of {m} trials", { n, m })))}">
         <span class="ft-art" aria-hidden="true" style='${realmArt(k)}'></span>
-        ${!fresh && n > 0 ? `<span class="ft-stars" aria-hidden="true">★ ${fnum(st)}</span>` : ""}
         <span class="ft-text">
           <span class="ft-name">${escapeHtml(phLabel(k))}</span>
           <span class="ft-realm">${escapeHtml(realmOf(k).realmName)}</span>
@@ -552,23 +549,24 @@ function viewArrival() {
       <section class="home-next" aria-label="${t("home.nextAria", "Your next step")}">
         <span class="hn-art" aria-hidden="true" style='${realmArt(tgt.key, true)}'></span>
         <div class="hn-in">
-        ${litBefore ? `<span class="hn-lit">🏮 ${tf("home.litNext", "{realm}: lantern lit. The next one — or choose another below.", { realm: escapeHtml(realmOf(litBefore).realmName) })}</span>` : ""}
-        <span class="hn-kicker">${FEAR_ICON[tgt.key] || "🏮"} ${escapeHtml(chap ? S.chapterLabel(chap) : realm.realmName)}</span>
+        ${litBefore ? `<span class="hn-lit">${tf("home.litNext2", "{realm}: lantern lit. Next:", { realm: escapeHtml(realmOf(litBefore).realmName) })}</span>` : ""}
+        <span class="hn-kicker">${escapeHtml(chap ? S.chapterLabel(chap) : realm.realmName)}</span>
         <strong class="hn-title">${escapeHtml(lvTitle(tgt.key, tgt.level))}</strong>
         <span class="hn-meta">${escapeHtml(realm.realmName)} · ${tf("home.trialOf", "trial {n} of {m}", { n: tgt.level + 1, m: rs.totalTrials })} ${homePips(rs.trials, rs.totalTrials, tgt.key)}</span>
         <button class="home-btn-primary" data-action="story-continue">${t("home.continue", "Continue")} <span aria-hidden="true">${isRtl() ? "←" : "→"}</span></button>
-        <button class="home-link hn-all" data-action="select-phobia" data-phobia="${tgt.key}">${t("home.allTrials", "All trials and real-world steps")}</button>
+        <button class="home-link hn-all" data-action="select-phobia" data-phobia="${tgt.key}">${t("db.allTrials2", "All trials")}</button>
         </div>
       </section>`;
   // This journey lives only in this browser's storage — one cleanup deletes
   // months of it. Gentle, dismissable, and only once there's something to lose.
   const num = (k) => parseInt(prefGet(k) || "0", 10) || 0;
   const needBackup = (state.log || []).length >= 5 && Date.now() - num("fobia.lastExportAt") > 14 * 864e5 && Date.now() - num("fobia.backupSnooze") > 7 * 864e5;
-  const backup = needBackup ? `
+  // One quiet card under the fears at most: Mira's note, or this.
+  const backup = needBackup && !note ? `
       <div class="backup-nudge home-backup">
-        <span>💾 ${t("camp.backup", "Your whole journey lives only on this device. One browser cleanup could erase it — take a copy?")}</span>
+        <span>${t("camp.backup2", "Your journey is saved only on this device.")}</span>
         <span class="backup-nudge-btns">
-          <button class="btn-ghost" data-action="backup-now">${t("camp.backupNow", "Download backup")}</button>
+          <button class="btn-ghost" data-action="backup-now">${t("camp.backupNow2", "Save a copy")}</button>
           <button class="backup-later" data-action="backup-later">${t("camp.backupLater", "later")}</button>
         </span>
       </div>` : "";
@@ -992,7 +990,7 @@ function attachTravelerHandlers() {
         }
       }
       refreshTravelerFigure();
-      try { if (window.PhobiaAudio && window.PhobiaAudio.tick) window.PhobiaAudio.tick(); } catch {}
+      try { window.PhobiaAudio?.ui?.("tick"); } catch {}
     });
   });
 

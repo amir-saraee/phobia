@@ -154,20 +154,24 @@ async function firstRunAndTrial(browser, base) {
   check("card: a tapped number steps in", await stepIn(page, 6));
   check("trial 1: scene mounts", await waitFor(page, () => !!(window.__active && window.__active.scene && window.__dogCoach), 15000));
   check("card: stepping in turns the chapter's opening, keeps the guess", await page.evaluate(() => window.Story.isSeen("dogs.open") && pendingPrediction && pendingPrediction.predicted === 6));
-  // Quiet trial: the intro hint is the one orientation line — no tour card,
-  // no countdown, no Show/Hide toggle (the hotbar is simply open), and the
-  // chrome never auto-hides. A watcher counts how many transient messages
-  // are ever on screen at once for the rest of the trial.
+  // The room comes in almost bare: one opening line, Step out and Calm in one
+  // corner, the lantern in the other. No tour card, no countdown, and every
+  // action, goal and setting put away until it is useful (src/app/hud.js). A
+  // watcher counts how many transient messages are ever on screen at once
+  // for the rest of the trial.
   await sleep(2500);
-  check("trial 1: no orientation card, no countdown, hotbar open without a toggle", await page.evaluate(() =>
-    !document.querySelector(".tour-card") && !document.querySelector(".countdown") && !document.querySelector(".cmd-toggle")
-    && !!document.querySelector(".scene-cmd-bar:not(.collapsed)") && !!document.querySelector(".controls-hint")));
+  const bare = await page.evaluate(() => {
+    const hit = (q) => { const e = document.querySelector(q); if (!e) return false; const r = e.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && (h === e || e.contains(h)); };
+    const seen = [...document.querySelectorAll(".stage-wrap button")].filter((b) => { const r = b.getBoundingClientRect(); return r.width > 2 && r.height > 2 && b.checkVisibility({ opacityProperty: true, visibilityProperty: true }); }).map((b) => b.id || b.dataset.cmd || b.className);
+    return { extra: !!document.querySelector(".tour-card, .countdown, .cmd-toggle"), hint: !!document.querySelector(".controls-hint"), corners: ["#continueBtn", "#calmBtn", "#hudMore"].filter(hit).length, seen, tools: document.querySelectorAll(".scene-cmd-bar .cmd-btn").length };
+  });
+  check("trial 1: the room comes in bare — Step out, Calm and the lantern, every tool put away", !bare.extra && bare.hint && bare.corners === 3 && bare.seen.length === 3 && bare.tools > 0, JSON.stringify(bare));
   await page.evaluate(() => {
     window.__maxMsgs = 0;
     const vis = (e) => { if (!e) return false; const cs = getComputedStyle(e); return cs.display !== "none" && cs.visibility !== "hidden" && +cs.opacity > 0.1; };
     window.__msgWatch = setInterval(() => {
       const st = document.getElementById("stage"); if (!st) return;
-      const on = [".captions.show", ".ctx-prompt.visible", ".dc-callout.show", ".dc-read.show", ".reach-hint"].filter((q) => vis(st.querySelector(q)) && (q !== ".reach-hint" || (st.querySelector(q).textContent || "").trim()));
+      const on = [".captions.show", ".ctx-prompt.visible", ".dc-callout.show", ".dc-read.show", ".reach-hint", ".controls-hint", ".hud-held.show"].filter((q) => { const e = document.querySelector(".stage-wrap " + q); return vis(e) && !!(e.textContent || "").trim(); });
       if (on.length > window.__maxMsgs) { window.__maxMsgs = on.length; window.__overlap = on.join(" + "); }
       if (st.classList.contains("chrome-hidden")) window.__chromeHid = true;
     }, 120);

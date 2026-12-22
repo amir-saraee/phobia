@@ -143,9 +143,7 @@ function setupSpeaking(scene, camera, level, levelIdx, ctx) {
     sipPhase = 1;
     sipsTaken++;
     waterLevel = Math.max(0.10, waterLevel - 0.18);
-    if (window.PhobiaAudio && window.PhobiaAudio.indicatorClick) {
-      try { window.PhobiaAudio.indicatorClick(); } catch {}
-    }
+    try { window.PhobiaAudio?.propImpact?.("ceramic", 0.2, null); } catch {}
     if (window.PhobiaVoice && sipsTaken === 1) {
       window.PhobiaVoice.speak("A sip. The room can wait.");
     }

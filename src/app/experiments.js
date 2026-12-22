@@ -224,6 +224,8 @@ const PhobiaExperiments = (() => {
     // hand-offering the excited dog on the dogs' top rung).
     const deck = (DECKS[phobiaKey] || []).filter((x) => levelIdx >= x.minRung && (x.maxRung == null || levelIdx <= x.maxRung));
     if (!deck.length || !stage) return;
+    // It lives in the lantern panel (src/app/hud.js): optional, so it's there
+    // to be found and never in front of the scene.
     const panel = el("div", "exp-panel collapsed");
     panel.setAttribute("role", "group");
     panel.setAttribute("aria-label", t("exp.aria", "Optional experiments"));
@@ -245,9 +247,11 @@ const PhobiaExperiments = (() => {
     if (!S) return;
     const open = !S.panel.classList.contains("collapsed");
     S.panel.innerHTML = "";
-    const head = el("div", "exp-head",
-      `🧪 ${t("exp.head", "Experiments")} <span class="exp-n">${open ? t("exp.optional", "optional · pick one") : S.deck.length}</span>`);
-    head.addEventListener("click", () => { S.panel.classList.toggle("collapsed"); renderList(); });
+    const head = el("button", "exp-head",
+      `<span class="exp-t">${t("exp.head", "Experiments")}</span> <span class="exp-n">${open ? t("exp.optional", "optional · pick one") : S.deck.length}</span>`);
+    head.type = "button";
+    head.setAttribute("aria-expanded", open ? "true" : "false");
+    head.addEventListener("click", () => { S.panel.classList.toggle("collapsed"); renderList(); const h = S && S.panel.querySelector(".exp-head"); if (h) h.focus({ preventScroll: true }); });
     S.panel.appendChild(head);
     if (!open) return;
     const list = el("div", "exp-list");
@@ -265,7 +269,7 @@ const PhobiaExperiments = (() => {
     if (!S) return;
     S.panel.classList.remove("collapsed");
     S.panel.innerHTML = "";
-    const head = el("div", "exp-head", `🧪 ${escapeHtml(xt(S.phobiaKey, x, "title", x.title))}`);
+    const head = el("div", "exp-head", `<span class="exp-t">${escapeHtml(xt(S.phobiaKey, x, "title", x.title))}</span>`);
     S.panel.appendChild(head);
     const pick = el("div", "exp-pick",
       `<p class="exp-q">${t("exp.predict", "Before you try — what do you expect?")}</p>`);
@@ -284,7 +288,7 @@ const PhobiaExperiments = (() => {
     if (!S) return;
     S.run = { x, predIdx, st: {}, tick: x.make(), progress: 0 };
     S.panel.innerHTML = "";
-    S.panel.appendChild(el("div", "exp-head", `🧪 ${escapeHtml(xt(S.phobiaKey, x, "title", x.title))}`));
+    S.panel.appendChild(el("div", "exp-head", `<span class="exp-t">${escapeHtml(xt(S.phobiaKey, x, "title", x.title))}</span>`));
     const run = el("div", "exp-run",
       `<p class="exp-how">${escapeHtml(xt(S.phobiaKey, x, "how", x.how))}</p><div class="exp-bar"><i></i></div>`);
     const cancel = el("button", "exp-cancel", t("exp.cancel", "stop this experiment"));
@@ -292,7 +296,12 @@ const PhobiaExperiments = (() => {
     run.appendChild(cancel);
     S.panel.appendChild(run);
     S.barEl = S.panel.querySelector(".exp-bar i");
+    // Back to the room to try it, with what to do in the message line.
+    TrialHud.sheet(false);
+    say(xt(S.phobiaKey, x, "how", x.how), 6500);
   }
+
+  const say = (text, ms) => { try { window.PhobiaFX && window.PhobiaFX.contextPrompt && window.PhobiaFX.contextPrompt(text, ms, { urgent: true, ttl: 9000 }); } catch {} };
 
   function complete() {
     const { x, predIdx } = S.run;
@@ -314,11 +323,12 @@ const PhobiaExperiments = (() => {
     try { awardCourage(pts, "experiment"); } catch {}
     try { PhobiaAudio.ui("spark"); } catch {}
     S.panel.innerHTML = "";
-    S.panel.appendChild(el("div", "exp-head", `✅ ${escapeHtml(xt(S.phobiaKey, x, "title", x.title))}`));
+    S.panel.appendChild(el("div", "exp-head", `<span class="exp-t">✓ ${escapeHtml(xt(S.phobiaKey, x, "title", x.title))}</span>`));
     S.panel.appendChild(el("div", "exp-result",
       `<p class="exp-out">${escapeHtml(xt(S.phobiaKey, x, "out", x.out))}</p>
        <p class="exp-vs">${tf("exp.vs", "You expected: “{p}” · +{n} courage", { p: escapeHtml(xt(S.phobiaKey, x, "p" + predIdx, line.predicted)), n: pts })}</p>`));
-    setTimeout(() => { if (S && !S.run) renderList(); }, 6500);
+    if (!TrialHud.open) say(`✓ ${xt(S.phobiaKey, x, "out", x.out)}`, 6500);
+    setTimeout(() => { if (S && !S.run) renderList(); }, 9000);
   }
 
   // Resolve a stored evidence line into display text in the CURRENT language.
