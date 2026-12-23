@@ -9,6 +9,7 @@ import { BODY_TYPES_3D } from "./human-base.js";
 import { makeConcreteMaps, makeEarthMaps, makeGrassMaps, makePlankMaps, makePlasterMaps, makeRugMaps } from "./textures.js";
 import { buildDog } from "./dog-model.js";
 import { buildAvatarFigure, warmFigureCaches } from "./avatar.js";
+import { loadHeadBake } from "./human-head.js";
 
 // ---------- Shell 3D vignettes (camp + realm heroes) ----------
 // Small always-running Three dioramas for the GAME SHELL (valley map camp,
@@ -1477,9 +1478,8 @@ const ShellScenes = (() => {
 
   function unmountAll() { [...registry].forEach(disposeCtx); landingCtl = null; }
 
-  // ---- Portraits: the story's cast drawn by the game's own figure builder ----
-  // Story pages showed Mira and the residents as the flat header avatar — a
-  // different art style from the people you then meet in 3D. A head-and-
+  // ---- Portraits: the traveler (and, for scripts/render-cast.cjs, the cast) ----
+  // drawn by the game's own figure builder. A head-and-
   // shoulders render of the SAME figure the scenes use, baked once per look
   // on one small offscreen renderer (released after a quiet spell) and kept
   // as an image, so a page turn never touches WebGL.
@@ -1495,6 +1495,7 @@ const ShellScenes = (() => {
     return job;
   }
   async function bakePortrait(hexes, size) {
+    await loadHeadBake(hexes.bodyType, resolveQuality(false) === "low");
     if (!_pr) {
       let renderer;
       try {

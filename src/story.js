@@ -1508,45 +1508,12 @@
       ${body}
     </svg>`;
   }
-  // A portrait starts as the flat avatar (instant, no WebGL) and is swapped
-  // for a render of the cast member's 3D figure — the same builder the scenes
-  // use — once ShellScenes has baked it (upgradeFaces). Baked faces are kept
-  // for the session, so later pages get the picture straight away.
-  const _faceURL = {};
-  function lookOf(who) {
-    const c = CAST[who];
-    if (!c || !c.look || !window.Character) return null;
-    return Object.assign(window.Character.defaultCharacter(), c.look);
-  }
+  // The cast's portraits are pictures of their own 3D figures, the people met
+  // in the scenes (scripts/render-cast.cjs makes them from CAST's looks).
   function portrait(who, size = 52) {
     const c = CAST[who];
-    if (!c || !c.look || !window.Character || !window.Character.avatarSVG) {
-      return `<span class="st-lamp" style="width:${size}px;height:${size}px" aria-hidden="true">🏮</span>`;
-    }
-    if (_faceURL[who]) return `<img class="cast-face" src="${_faceURL[who]}" width="${size}" height="${size}" alt="">`;
-    try { return `<span class="cast-face" data-face="${who}" data-size="${size}">${window.Character.avatarSVG(lookOf(who), size)}</span>`; }
-    catch { return `<span class="st-lamp" aria-hidden="true">🏮</span>`; }
-  }
-  function upgradeFaces(root) {
-    const els = root ? [...root.querySelectorAll("span.cast-face[data-face]")] : [];
-    if (!els.length) return;
-    const run = () => els.forEach((el) => {
-      const who = el.dataset.face, look = lookOf(who);
-      if (!look || typeof window.charHexes !== "function" || !window.ShellScenes || !window.ShellScenes.portrait) return;
-      window.ShellScenes.portrait(window.charHexes(look), 160).then((url) => {
-        if (!url) return;
-        _faceURL[who] = url;
-        if (!el.isConnected) return;
-        const size = +el.dataset.size || 52;
-        const img = new Image(size, size);
-        img.className = "cast-face baked";
-        img.alt = "";
-        img.src = url;
-        el.replaceWith(img);
-      }).catch(() => {});
-    });
-    if (window.ShellScenes && window.ShellScenes.ready) run();
-    else window.addEventListener("scene3d-ready", run, { once: true });
+    if (!c || !c.look) return `<span class="st-lamp" style="width:${size}px;height:${size}px" aria-hidden="true">🏮</span>`;
+    return `<img class="cast-face" src="assets/art/cast/${who}.webp" width="${size}" height="${size}" alt="" decoding="async">`;
   }
 
   // ---------------------------------------------------------------------------
@@ -1679,7 +1646,6 @@
         nextBtn.textContent = opts.cta || T("st.continue", "Continue");
         try { if (window.PhobiaAudio) window.PhobiaAudio.ui("spark", 0.7); } catch {}
       }
-      upgradeFaces(body);
       body.classList.remove("in"); void body.offsetWidth; body.classList.add("in");
       body.scrollTop = 0;
       // A question takes the focus itself; Next waits for an answer.
@@ -2031,7 +1997,6 @@
   .st-portrait { width: 64px; height: 64px; box-shadow: 0 0 0 2px rgba(255, 214, 140, .35), 0 6px 18px rgba(0,0,0,.4); }
   .cast-face { display: block; width: 100%; height: 100%; }
   img.cast-face { object-fit: cover; background: radial-gradient(circle at 50% 30%, #4a4360 0%, #1a2036 70%); }
-  img.cast-face.baked { animation: castIn .35s ease; }
   @keyframes castIn { from { opacity: .2; } to { opacity: 1; } }
   .st-who b { display: block; font-size: 15px; }
   .st-who small { display: block; font-size: 12px; opacity: .65; }
@@ -2197,7 +2162,7 @@
     finaleNext, sideWaiting, choiceOf, totalFlames,
     beatTitle: (id) => (BEATS[id] ? L(BEATS[id].beat.title) : ""),
     beatAfterTrial, focusFor, focusHTML, cardHTML, gateHTML, lanternsHTML, recapLine, morningNoteHTML,
-    viewBook, mountBook, chapterOfRealm, chapterLabel, pagesRead, titleOf, sceneSVG, portrait, upgradeFaces,
+    viewBook, mountBook, chapterOfRealm, chapterLabel, pagesRead, titleOf, sceneSVG, portrait,
     get isOpen() { return !!_open; },
   };
 })();

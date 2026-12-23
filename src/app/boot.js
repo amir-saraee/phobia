@@ -51,7 +51,7 @@ function hasConsented() {
 }
 // Three short lines and a phone number (about 40 words — it was 95, and it
 // stands between the first tap and the first room): what this is (and
-// isn't), that nothing leaves the device, that every scene can be left. The
+// isn't), that progress stays on the device, that every scene can be left. The
 // long form lives on the About page ("Read more").
 function showConsent(rereading, onOk) {
   if (document.querySelector(".consent-overlay")) return;
@@ -63,7 +63,7 @@ function showConsent(rereading, onOk) {
       <h3 class="consent-h">${brandLamp()} ${t("consent.title", "Before you begin")}</h3>
       <ul class="consent-list">
         <li><span>🎮</span><span>${t("consent.game3", "A practice game about how fear works — not therapy, and no substitute for a professional.")}</span></li>
-        <li><span>🔒</span><span>${t("consent.privacy3", "Everything stays on this device.")} <a href="${PRIVACY_URL}" target="_blank" rel="noopener">${t("legal.privacy", "Privacy policy")}</a></span></li>
+        <li><span>🔒</span><span>${t("consent.privacy4", "Your progress stays on this device.")} <a href="${PRIVACY_URL}" target="_blank" rel="noopener">${t("legal.privacy", "Privacy policy")}</a></span></li>
         <li><span>🚪</span><span>${touch
           ? t("consent.control3m", "Leave any scene, any time. “Calm” gives you a breath.")
           : t("consent.control3d", "Leave any scene, any time — Esc grounds you.")}</span></li>
@@ -102,9 +102,17 @@ function gateTitleScreenOnConsent() {
     if (!btn || ["open-settings", "open-menu", "toggle-lang"].includes(btn.dataset.action)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    // Whoever taps a fear is on the way to it: its room starts loading while
+    // the notice is read.
+    fetchAhead(btn.dataset.phobia);
     showConsent(false, () => { v.removeEventListener("click", onTap, true); btn.click(); });
   };
   v.addEventListener("click", onTap, true);
+}
+
+function fetchAhead(k) {
+  if (!isPhobiaKey(k) || !realmOpen(k) || !window.Scene3D || !window.Scene3D.preload) return;
+  try { window.Scene3D.preload(k); window.Scene3D.prefetch({ realm: k, level: 0 }); } catch {}
 }
 
 // ---------- Boot ----------
@@ -124,11 +132,19 @@ function boot() {
   // for three.js — so it may land after boot; prefetch once it has.
   const warm = () => setTimeout(() => {
     let realm = null, level = 0;
+    // A link straight into a trial or a realm page loads that realm itself.
+    if (route.params && route.params.phobia) return;
     try { if (window.Character && window.Character.loadCharacter()) { const ct = continueTarget(); realm = ct.key; level = ct.level; } } catch {}
     try { window.Scene3D.prefetch({ realm, level }); } catch {}
   }, 1500);
   if (window.Scene3D && window.Scene3D.prefetch) warm();
   else window.addEventListener("scene3d-ready", warm, { once: true });
+  // Which link brought them (?ref=reddit): kept for the feedback note, if they
+  // write one; sent nowhere by itself.
+  try {
+    const ref = (new URLSearchParams(location.search).get("ref") || "").replace(/[^\w.-]/g, "").slice(0, 32);
+    if (ref && !prefGet("fobia.ref")) prefSet("fobia.ref", ref);
+  } catch {}
   // Honor the URL on first load so refreshes / shared links land correctly
   const route = location.hash ? parseRoute(location.hash) : { view: "welcome", params: {} };
   render(route.view, route.params);

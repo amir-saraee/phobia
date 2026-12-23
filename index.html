@@ -9,27 +9,27 @@
 <link rel="manifest" href="manifest.json" />
 <link rel="icon" type="image/svg+xml" href="icon.svg" />
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/icon-180.png" />
-<title>Lanternwalk — a cozy game about facing your fears</title>
-<meta name="description" content="Every fear is a path you stopped walking. Lanternwalk is a free, gentle 3D game about facing fears of dogs, spiders, snakes, heights, the dark and tight spaces — one small step at a time, built on real CBT exposure principles. فانوس‌به‌دست: بازی‌ای برای رو‌به‌رو شدن با ترس‌ها، قدم به قدم — به فارسی هم." />
+<title>Lanternwalk: face nine fears, one step at a time</title>
+<meta name="description" content="A free 3D game about dogs, spiders, snakes, heights, the dark, tight spaces, needles, flying and deep water. You decide how close you get, and you can leave at any moment." />
 <meta name="author" content="Amir Saraee" />
 <link rel="canonical" href="https://phobia-kappa.vercel.app/" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Lanternwalk" />
 <meta property="og:url" content="https://phobia-kappa.vercel.app/" />
-<meta property="og:title" content="Lanternwalk — light the paths fear closed" />
-<meta property="og:description" content="A cozy 3D game about facing your fears — dogs, spiders, snakes, heights, the dark and tight spaces — one small, safe step at a time. Free, in your browser, English + فارسی." />
-<meta property="og:image" content="https://phobia-kappa.vercel.app/og-lanternwalk.png" />
-<meta property="og:image:type" content="image/png" />
+<meta property="og:title" content="Lanternwalk: the places are frightening. You decide how close you get." />
+<meta property="og:description" content="A free 3D game about nine fears: dogs, spiders, snakes, heights, the dark, tight spaces, needles, flying and deep water. Plays in your browser, in English and Persian." />
+<meta property="og:image" content="https://phobia-kappa.vercel.app/og-lanternwalk.jpg" />
+<meta property="og:image:type" content="image/jpeg" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="Lanternwalk: a night valley where a winding path climbs past nine lanterns, two of them lit. Every fear is a path you stopped walking — light it again, one small step at a time." />
+<meta property="og:image:alt" content="A large dog with shining eyes stands in a dark yard under a lit lantern. Lanternwalk: the places are frightening. You decide how close you get." />
 <meta property="og:locale" content="en_US" />
 <meta property="og:locale:alternate" content="fa_IR" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="Lanternwalk — light the paths fear closed" />
-<meta name="twitter:description" content="A cozy 3D game about facing your fears, one small, safe step at a time. Every fear is a path you stopped walking." />
-<meta name="twitter:image" content="https://phobia-kappa.vercel.app/og-lanternwalk.png" />
-<meta name="twitter:image:alt" content="Lanternwalk: a night valley where a winding path climbs past nine lanterns, two of them lit." />
+<meta name="twitter:title" content="Lanternwalk: the places are frightening. You decide how close you get." />
+<meta name="twitter:description" content="A free 3D game about nine fears: dogs, spiders, snakes, heights, the dark, tight spaces, needles, flying and deep water. Plays in your browser, in English and Persian." />
+<meta name="twitter:image" content="https://phobia-kappa.vercel.app/og-lanternwalk.jpg" />
+<meta name="twitter:image:alt" content="A large dog with shining eyes stands in a dark yard under a lit lantern. Lanternwalk: the places are frightening. You decide how close you get." />
 <meta name="format-detection" content="telephone=no" />
 <script type="application/ld+json">
 {
@@ -38,12 +38,12 @@
   "name": "Lanternwalk",
   "alternateName": "فانوس‌به‌دست",
   "url": "https://phobia-kappa.vercel.app/",
-  "image": "https://phobia-kappa.vercel.app/og-lanternwalk.png",
-  "applicationCategory": "HealthApplication",
+  "image": "https://phobia-kappa.vercel.app/og-lanternwalk.jpg",
+  "applicationCategory": "GameApplication",
   "operatingSystem": "Web browser",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
   "inLanguage": ["en", "fa"],
-  "description": "A free browser game about facing fears of dogs, spiders, snakes, heights, the dark and tight spaces: gentle 3D exposure trials built on CBT principles, with real-world bridge steps, self-tracked outcomes and a printable progress report. A practice game, not therapy."
+  "description": "A free browser game about nine fears: dogs, spiders, snakes, heights, the dark, tight spaces, needles, flying and deep water. Short 3D trials built on graded-exposure principles; the player decides how close to get and can leave at any moment. A practice game, not therapy."
 }
 </script>
 <script>
@@ -66,7 +66,23 @@ if ("serviceWorker" in navigator) {
   }
 }
 </script>
-<link rel="stylesheet" href="src/styles.css" />
+<!-- The first thing on screen, before the stylesheet or any script lands.
+     src/styles.css is linked in the body, after the splash: a stylesheet in
+     the head holds back every pixel of the page until it has arrived. -->
+<link rel="preload" as="style" href="src/styles.css" />
+<style>
+body { margin: 0; background: #0b1020; }
+.splash { position: fixed; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: radial-gradient(90% 60% at 50% 46%, #1c2340 0%, #0b1020 70%); color: #f3ead9; font: 600 24px/1.3 ui-serif, Georgia, "Times New Roman", serif; }
+.splash svg { width: 60px; height: 80px; color: #e8cf9f; }
+.splash i { position: absolute; top: 50%; left: 50%; width: 300px; height: 300px; margin: -190px 0 0 -150px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 196, 110, .3), rgba(255, 180, 90, 0) 66%); animation: spGlow 2.4s ease-in-out infinite; }
+.splash b { font-weight: 600; position: relative; }
+.splash small { position: relative; font: 400 15px/1.5 system-ui, sans-serif; opacity: 0; animation: spIn .8s ease 5s forwards; }
+@keyframes spGlow { 0%, 100% { opacity: .65; } 45% { opacity: 1; } 70% { opacity: .8; } }
+@keyframes spIn { to { opacity: .75; } }
+@media (prefers-reduced-motion: reduce) { .splash i { animation: none; } }
+</style>
 <!-- Everything src/3d/main.js imports up front (three.js and its addons'
      own imports included), fetched in parallel rather than as an import
      waterfall. Performance only: a missing entry still loads, just later.
@@ -101,12 +117,27 @@ if ("serviceWorker" in navigator) {
   <div style="max-width:640px;margin:60px auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.6">
     <h1>Lanternwalk</h1>
     <p><em>Every fear is a path you stopped walking. Light it again — one small step at a time.</em></p>
-    <p>A tiny free browser game about big fears — dogs, spiders, snakes, heights, the dark and tight spaces: gentle 3D trials built on CBT graded-exposure principles, then take matching real-world steps and watch your fear scores fall.</p>
+    <p>A free 3D game about nine fears: dogs, spiders, snakes, heights, the dark, tight spaces, needles, flying and deep water. You decide how close you get, and you can leave at any moment.</p>
     <p>Lanternwalk needs JavaScript (and WebGL) to run — please enable JavaScript and reload. A practice game, not therapy.</p>
     <p lang="fa" dir="rtl">فانوس‌به‌دست یک بازی رایگان مرورگری برای رو‌به‌رو شدن تدریجی با ترس‌هاست. برای اجرا به جاوااسکریپت نیاز دارد.</p>
   </div>
 </noscript>
-<div class="app" id="app"></div>
+<div class="app" id="app"><div class="splash" id="splash" role="status"><i></i><svg viewBox="0 0 24 32" aria-hidden="true"><path d="M12 1.5v3.5M7 5h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M6.5 8h11l2 3v12l-2 3h-11l-2-3V11z" fill="rgba(255,200,110,.16)" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 12.2c3 3.3 3 6.3 0 8.8c-3-2.5-3-5.5 0-8.8z" fill="#ffc86b"/></svg><b>Lanternwalk</b><small>Lighting the lantern…</small></div></div>
+<script>
+// The splash speaks the language the game will (the same rule as src/i18n.js).
+(function () {
+  var l = null, q = "";
+  try { q = new URLSearchParams(location.search); } catch (e) { return; }
+  try { l = localStorage.getItem("fobia.lang"); } catch (e) {}
+  l = q.get("lang") || l || (/^fa\b/i.test((navigator.languages && navigator.languages[0]) || navigator.language || "") || q.get("source") === "twa" ? "fa" : "en");
+  var s = document.getElementById("splash");
+  if (l !== "fa" || !s) return;
+  s.dir = "rtl"; s.lang = "fa";
+  s.querySelector("b").textContent = "فانوس‌به‌دست";
+  s.querySelector("small").textContent = "فانوس روشن می‌شود…";
+})();
+</script>
+<link rel="stylesheet" href="src/styles.css" />
 
 <!-- The app shell: classic scripts that run in this order and share one
      global scope (a top-level name in one is visible to the next). -->

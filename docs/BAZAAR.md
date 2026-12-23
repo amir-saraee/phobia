@@ -24,8 +24,8 @@ developer account. The Haft Eqlim repository has the full Bubblewrap setup and s
 | Contact | Feedback was copy-only ("send it to the person who shared it"), and Google Forms are unreliable from Iran | «فرستادن با ایمیل» opens the mail app with the note written. The address shows in the feedback box, Settings and About (`SUPPORT_EMAIL` in `src/app/boot-guards.js`) |
 | Privacy policy | Only an in-app paragraph | `privacy.html`: static, Persian then English, no script, cached for offline. Linked from the first-run notice, Settings and About |
 | About | No version, contact, or content-ownership statement | Version and build date, contact, link to the full policy, the "our own work, these assets under free licences" line (Bazaar's copyright academy asks for it), Vazirmatn credit |
-| Landing page | None | `landing/`, a static Persian-first page with an English section (below) |
-| Store material | None | 8 Persian phone screenshots and a 512 px icon in `docs/store/` |
+| Landing page | None | `landing/fa/`, the Persian page (English is at `landing/`) |
+| Store material | None | 10 Persian phone screenshots (`docs/store/screenshots/fa/`) and a 512 px icon in `docs/store/` |
 
 ### Checked and fine
 
@@ -55,14 +55,14 @@ developer account. The Haft Eqlim repository has the full Bubblewrap setup and s
    filtered in Iran from time to time, and a Bazaar reviewer, and most players, open the app from inside Iran.
    The TWA can only show what that host serves. Recommended: serve it from the studio's Irancell server as
    `https://lanternwalk.go2game.ir` (a static nginx site next to `eqlim.go2game.ir`; see §5). The game is static
-   files with no build step, so a deploy is an `rsync` of the repository minus `.git`, `.claude`, `scripts`,
-   `docs` and `.smoke-shots`.
+   files: run `npm run build` and `rsync` the `dist/` folder. (`/api/feedback` is a Vercel function; on another
+   host the feedback box falls back to email and copy.)
 2. **Package id.** Suggested `ir.go2game.lanternwalk`. It can never change after the first upload.
 3. **Signing key.** A new keystore for this app (`~/keys/lanternwalk.keystore`), backed up twice. Losing it means
    the app can never be updated.
 4. **Support contact.** The game and the policy name `info@go2game.ir`, the studio's address on go2game.ir.
    If Lanternwalk should have its own address, change `SUPPORT_EMAIL` (`src/app/boot-guards.js`),
-   `privacy.html` and `landing/index.html` together. Bazaar's contract (6-11 ز) also counts an answering phone
+   `privacy.html`, `landing/index.html` and `landing/fa/index.html` together. Bazaar's contract (6-11 ز) also counts an answering phone
    number; add it to the listing (and, if you want, to `privacy.html`).
 5. **Where the landing page lives.** It works as-is at `<game host>/landing/`. To put it at
    `https://go2game.ir/lanternwalk/` instead (the studio site, and the registered website on Bazaar), copy
@@ -124,7 +124,7 @@ Copy the Persian exactly: the half-spaces (ZWNJ) matter.
 | Website | the landing page's address (decision 5) |
 | Privacy policy | `https://<host>/privacy.html` |
 | Icon | [`docs/store/bazaar-icon-512.png`](store/bazaar-icon-512.png): 512 × 512, full-bleed, no transparency (Bazaar rounds the corners) |
-| Screenshots | [`docs/store/screenshots/`](store/screenshots/), in this order: 01-title, 02-dog, 03-heights, 04-spider, 05-snake, 06-lift, 07-ladder, 08-report. 1080 × 1920 JPEG, each under 210 KB, Persian, as the app shows them (touch UI, no browser bar) |
+| Screenshots | [`docs/store/screenshots/fa/`](store/screenshots/fa/), in the order of their numbers. Ten, 1080 × 1920 JPEG, Persian, as the app shows them (touch UI, no browser bar) |
 | Age rating (ESRA) | Optional on Bazaar today (the Foundation plans to require it within a year). If you request it, answer the fear questions honestly: fear is the game's subject (a dog that bounds over at rung 5, total darkness, an MRI). Expect 12+ |
 
 Wording to avoid in the listing (Bazaar's deceptive-behaviour rule, and words that suggest a clinical service):
@@ -242,13 +242,8 @@ there have moved; they keep their data only on the old address (storage belongs 
 
 ## 6. Store screenshots and landing images
 
-Both come from the real game, in Persian, on a 360 × 640 @3x touch viewport with `?source=twa`, from a staged
-traveler with a little history (no player's data). The capture script lived in the session scratchpad; to
-retake them, the pattern is: serve the repo, set `fobia.lang=fa`, `fobia.consent.v1=1`,
-`fobia.quality=high`, save a `Character.defaultCharacter()` named «سارا», seed a few `recordCompletion` calls,
-then screenshot `#/`, `#/dogs/exposure/1`, `#/heights/exposure/3`, `#/spiders/exposure/2`,
-`#/snakes/exposure/1`, `#/enclosed/exposure/2`, `#/dogs` and `#/report` after ~10 s each. The landing page's
-`img/shot-*.jpg` are the same captures at 540 × 960 (`sips -Z 960 -s formatOptions 72`).
+Both come from the real game, from a staged traveler (no player's data): `node scripts/render-store.cjs` retakes
+them in English and Persian. How to use it is at the top of the file.
 
 ## 7. After approval
 

@@ -1,325 +1,180 @@
 <!doctype html>
-<html lang="fa" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <meta name="theme-color" content="#050816" />
 <meta name="color-scheme" content="dark" />
-<title>فانوس‌به‌دست — بازی‌ای آرام برای رو‌به‌رو شدن با ترس‌ها</title>
-<meta name="description" content="فانوس‌به‌دست بازی سه‌بعدیِ رایگان و آرامی است برای رو‌به‌رو شدنِ قدم‌به‌قدم با ترس از سگ، عنکبوت، مار، ارتفاع، تاریکی و جای تنگ؛ بر پایهٔ اصول مواجههٔ تدریجی، به فارسی و انگلیسی، بدون ثبت‌نام و بدون تبلیغ." />
+<title>Lanternwalk: face nine fears, one step at a time</title>
+<meta name="description" content="A free 3D game about dogs, spiders, snakes, heights, the dark, tight spaces, needles, flying and deep water. You decide how close you get, and you can leave at any moment." />
 <meta name="author" content="Amir Saraee" />
+<link rel="canonical" href="https://phobia-kappa.vercel.app/landing/" />
+<link rel="alternate" hreflang="en" href="https://phobia-kappa.vercel.app/landing/" />
+<link rel="alternate" hreflang="fa" href="https://phobia-kappa.vercel.app/landing/fa/" />
+<link rel="alternate" hreflang="x-default" href="https://phobia-kappa.vercel.app/landing/" />
 <link rel="icon" type="image/svg+xml" href="../icon.svg" />
 <link rel="apple-touch-icon" href="../assets/icons/icon-180.png" />
 <meta property="og:type" content="website" />
-<meta property="og:site_name" content="فانوس‌به‌دست · Lanternwalk" />
-<meta property="og:title" content="فانوس‌به‌دست — راه‌هایی را که ترس بست، دوباره روشن کن" />
-<meta property="og:description" content="بازی‌ای آرام دربارهٔ ترس‌های بزرگ: سگ، عنکبوت، مار، ارتفاع، تاریکی و جای تنگ — قدم‌به‌قدم، با سرعت خودت. رایگان، فارسی و انگلیسی." />
-<!-- og:url and og:image must be absolute URLs: update both with the game's
-     domain (docs/BAZAAR.md, decisions 1 and 5). The only 1200×630 card is
-     og-lanternwalk.png, English-led with the Persian name under it; a
-     Persian-led card would replace it here. -->
+<meta property="og:site_name" content="Lanternwalk" />
+<meta property="og:title" content="Lanternwalk: the places are frightening. You decide how close you get." />
+<meta property="og:description" content="A free 3D game about nine fears: dogs, spiders, snakes, heights, the dark, tight spaces, needles, flying and deep water. Plays in your browser, in English and Persian." />
 <meta property="og:url" content="https://phobia-kappa.vercel.app/landing/" />
-<meta property="og:image" content="https://phobia-kappa.vercel.app/og-lanternwalk.png" />
+<meta property="og:image" content="https://phobia-kappa.vercel.app/og-lanternwalk.jpg" />
+<meta property="og:image:type" content="image/jpeg" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:locale" content="fa_IR" />
-<meta property="og:locale:alternate" content="en_US" />
+<meta property="og:image:alt" content="A large dog with shining eyes stands in a dark yard under a lit lantern. Lanternwalk: the places are frightening. You decide how close you get." />
+<meta property="og:locale" content="en_US" />
+<meta property="og:locale:alternate" content="fa_IR" />
 <meta name="twitter:card" content="summary_large_image" />
-<link rel="preload" href="../assets/fonts/vazirmatn-arabic-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../landing/page.css" />
 <!--
-  The Lanternwalk landing page. Static on purpose: no script, nothing from
-  another server, so it loads anywhere a store reviewer or a slow phone opens
-  it. Every link to the game is relative ("../"): served from the game's own
-  host it needs no edits. To publish it elsewhere (go2game.ir/lanternwalk/),
-  point the "../" game links and the font/icon paths at the game's address,
-  and the "../landing/img/" screenshots at the new folder. (They go through
-  "../landing/" so they load at /landing as well as /landing/: some hosts
-  serve the folder's page without the trailing slash, and a bare "img/" then
-  asked for /img/.)
-  The hero is the title screen's valley (valleyHeroSVG in
-  src/app/views-journey.js, two lanterns lit); the screenshots are the
-  Persian store shots, scaled down (docs/BAZAAR.md says how they're made).
+  The public page. Static on purpose: no script, nothing from another server.
+  English is here, Persian in fa/, one shared stylesheet (page.css); change
+  both languages together. Links into the game are relative and carry
+  ref=page. Paths go through "../landing/" so they also work when the host
+  serves /landing without the trailing slash. The canonical, hreflang and og:
+  addresses must be absolute: change them with the game's domain.
+  Pictures: scripts/render-store.cjs, share cards: scripts/render-og.cjs.
 -->
-<style>
-  @font-face {
-    font-family: "Vazirmatn"; font-style: normal; font-display: swap; font-weight: 100 900;
-    src: url("../assets/fonts/vazirmatn-arabic-wght-normal.woff2") format("woff2");
-    unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
-  }
-  :root {
-    --night: #050816; --bg: #0b1124; --panel: #121a33; --panel-2: #172042; --line: #26315a;
-    --text: #e9eef8; --muted: #a3b1c9; --cream: #fbf1dc; --amber: #ffc56b;
-    --r: 18px;
-  }
-  * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }
-  body {
-    margin: 0; color: var(--text); background: var(--bg);
-    font: 16px/1.9 Vazirmatn, system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
-    overflow-x: hidden;
-  }
-  a { color: var(--amber); }
-  a:focus-visible, summary:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; border-radius: 6px; }
-  img { max-width: 100%; height: auto; display: block; }
-  .wrap { max-width: 1080px; margin: 0 auto; padding-inline: max(16px, env(safe-area-inset-left), env(safe-area-inset-right)); }
-  /* Hidden ABOVE the page, never off to the left: an RTL page scrolls sideways
-     to reach anything parked at left:-9999px. */
-  .skip { position: absolute; top: -60px; right: 12px; background: var(--amber); color: #1b1300; padding: 8px 14px; border-radius: 10px; z-index: 10; }
-  .skip:focus { top: 12px; }
-
-  /* ---- header ---- */
-  .top { position: absolute; inset: 0 0 auto 0; z-index: 3; }
-  .top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: max(10px, env(safe-area-inset-top)); }
-  .brand { display: inline-flex; align-items: center; gap: 8px; color: var(--cream); text-decoration: none; font-weight: 800; font-size: 18px; }
-  .brand .lamp { width: 20px; height: 27px; color: var(--amber); }
-  .top nav { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
-  .top nav a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 8px 10px; border-radius: 999px; min-height: 44px; display: inline-flex; align-items: center; }
-  .top nav a:hover { color: var(--cream); background: rgba(255,255,255,.06); }
-  @media (max-width: 560px) { .top nav .opt { display: none; } }
-
-  /* Hero and section layout */
-  .hero { position: relative; isolation: isolate; overflow: hidden; background: var(--night); }
-  .hero .sky { position: absolute; inset: 0; z-index: -2; }
-  .hero .sky svg { width: 100%; height: 100%; display: block; }
-  .hero::after {
-    content: ""; position: absolute; inset: 0; z-index: -1;
-    background: linear-gradient(180deg, transparent 45%, var(--bg)),
-                radial-gradient(ellipse at 65% 30%, #050816c9, transparent 80%);
-  }
-  .hero .wrap { padding-block: clamp(108px, 12vw, 156px) clamp(80px, 9vw, 112px); }
-  .mark {
-    margin: 0; color: var(--cream); font-size: clamp(40px, 8vw, 78px); font-weight: 900;
-    line-height: 1.25; text-shadow: 0 5px 36px #050816;
-  }
-  .tagline { margin: 10px 0 0; font-size: clamp(19px, 4vw, 28px); line-height: 1.6; color: var(--amber); font-weight: 650; }
-  .lead { margin: 14px 0 0; max-width: 36em; color: var(--text); text-shadow: 0 2px 10px var(--night); }
-  .cta { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; margin-top: 24px; }
-  .btn {
-    display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 9px 20px;
-    border-radius: 14px; text-decoration: none; font-weight: 750;
-  }
-  .btn-primary { color: #251700; background: var(--amber); box-shadow: 0 6px 24px #ffad4229; }
-  .btn-primary:hover { background: #ffd38f; }
-  .btn-ghost { color: var(--cream); border: 1px solid #fbf1dc54; background: #05081655; }
-  .btn-ghost:hover { background: #fbf1dc18; }
-  .facts { margin: 14px 0 0; color: #cbd5e6; font-size: 14px; }
-
-  section { padding-block: clamp(30px, 6vw, 64px); }
-  h2 { font-size: clamp(24px, 4.6vw, 36px); line-height: 1.4; margin: 0 0 10px; color: var(--cream); }
-  .intro { color: var(--muted); max-width: 45em; margin: 0 0 20px; }
-  .grid { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
-  @media (min-width: 560px) { .grid.two, .grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (min-width: 900px) { .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; }
-  .card h3 { margin: 0 0 4px; font-size: 18px; color: var(--cream); }
-  .card p { margin: 0; color: var(--muted); }
-  .realm-link {
-    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px;
-    padding: 14px; text-decoration: none;
-  }
-  .realm-link:hover { border-color: var(--amber); background: var(--panel-2); }
-  .realm-link strong { display: block; font-size: 16px; color: var(--cream); }
-  .realm-link small { display: block; font-size: 14px; color: var(--muted); }
-  .realm-link .ic { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: #ffc56b16; font-size: 22px; }
-  .steps { list-style: none; padding: 0; margin: 0; counter-reset: step; }
-  .steps .card { counter-increment: step; }
-  .steps h3::before { content: counter(step, persian); color: var(--amber); margin-inline-end: .65em; }
-  .features { margin: 18px 0 0; max-width: 46em; color: var(--muted); }
-
-  #screens { padding-block-start: 0; }
-  .shots {
-    display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 16px;
-    padding: 4px 16px 14px; margin-inline: -16px; scrollbar-width: thin; scrollbar-color: var(--line) var(--bg);
-  }
-  .shots:focus-visible { outline: 2px solid var(--amber); outline-offset: -2px; }
-  .shots figure { flex: 0 0 clamp(160px, 49vw, 240px); margin: 0; scroll-snap-align: start; }
-  .shots img { border-radius: 18px; border: 1px solid var(--line); width: 100%; background: var(--panel); }
-  .shots figcaption { color: var(--muted); font-size: 14px; margin-top: 6px; }
-
-  .story .wrap { display: grid; align-items: start; gap: 10px 28px; }
-  .story .intro { margin: 0; }
-  @media (min-width: 760px) { .story .wrap { grid-template-columns: 1fr 2fr; } }
-  .honest { border-inline-start: 3px solid var(--amber); }
-  .help { margin-top: 12px !important; }
-
-  details { border-block-end: 1px solid var(--line); }
-  details:first-of-type { border-block-start: 1px solid var(--line); }
-  summary {
-    cursor: pointer; list-style: none; min-height: 48px; display: flex; align-items: center;
-    justify-content: space-between; gap: 12px; padding: 10px 2px; font-weight: 700; color: var(--cream);
-  }
-  summary::-webkit-details-marker { display: none; }
-  summary::after { content: "+"; color: var(--amber); font-size: 20px; line-height: 1; }
-  details[open] summary::after { content: "−"; }
-  details p { margin: 0 0 14px; color: var(--muted); max-width: 48em; }
-
-  .en { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.65; border-top: 1px solid var(--line); }
-  .en p { color: var(--muted); max-width: 44em; }
-
-  footer { border-top: 1px solid var(--line); padding-block: 18px max(24px, env(safe-area-inset-bottom)); color: var(--muted); font-size: 14px; }
-  footer .wrap { display: flex; flex-wrap: wrap; gap: 0 18px; justify-content: space-between; align-items: center; }
-  footer ul { list-style: none; display: flex; flex-wrap: wrap; gap: 0 16px; padding: 0; margin: 0; }
-  footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--cream); }
-
-  @media (max-width: 560px) {
-    .hero .wrap { padding-block: 104px 72px; }
-    .hero .cta { gap: 8px; }
-    .hero .btn { flex: 1 1 auto; padding-inline: 12px; }
-  }
-
-  @media (orientation: landscape) and (max-height: 480px) {
-    .hero .wrap { padding-block: 64px 36px; }
-    .mark { font-size: clamp(36px, 6vw, 48px); }
-    .tagline { margin-top: 6px; font-size: 20px; }
-    .lead { margin-top: 8px; line-height: 1.55; }
-    .hero .cta { margin-top: 12px; }
-  }
-
-  /* the valley's own motion (as on the title screen) */
-  .vh-glass { fill: rgba(18,22,38,.85); }
-  .vh-flame { fill: #ffcf6e; opacity: 0; }
-  .vh-glow { opacity: 0; }
-  .vh-lantern.on .vh-glass { fill: rgba(255,214,140,.32); }
-  .vh-lantern.on .vh-flame { opacity: 1; }
-  .vh-lantern.on .vh-glow { opacity: .95; }
-  .vh-lantern.waiting .vh-glow { animation: vhWait 3.2s ease-in-out infinite; }
-  .vh-lantern.waiting .vh-flame { animation: vhWaitFlame 3.2s ease-in-out infinite; }
-  @keyframes vhWait { 0%, 100% { opacity: .08; } 50% { opacity: .5; } }
-  @keyframes vhWaitFlame { 0%, 100% { opacity: 0; } 50% { opacity: .75; } }
-  .vh-tw { animation: vhTwinkle var(--d, 3s) ease-in-out infinite; }
-  @keyframes vhTwinkle { 0%, 100% { opacity: .2; } 50% { opacity: .9; } }
-  .vh-fly { fill: #ffe7a3; opacity: 0; animation: vhFly var(--d, 7s) ease-in-out infinite; animation-delay: calc(var(--k) * -0.9s); }
-  @keyframes vhFly { 0% { opacity: 0; transform: translate(0, 0); } 30% { opacity: .85; } 60% { opacity: .3; transform: translate(14px, -22px); } 100% { opacity: 0; transform: translate(-8px, -40px); } }
-  /* The narrow-screen moon sits where the title is here: portrait screens
-     go without one. */
-  .vh-moon-n { display: none; }
-  @media (max-aspect-ratio: 1/1) { .vh-moon-w { display: none; } }
-</style>
 </head>
 <body>
-<a class="skip" href="#main">رفتن به محتوای اصلی</a>
+<a class="skip" href="#main">Skip to the main content</a>
 
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="../landing/" aria-label="فانوس‌به‌دست، صفحهٔ اصلی"><svg class="lamp" viewBox="0 0 24 32" aria-hidden="true" focusable="false"><path d="M12 1.5v3.5M7 5h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M6.5 8h11l2 3v12l-2 3h-11l-2-3V11z" fill="rgba(255,200,110,.16)" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 12.2c3 3.3 3 6.3 0 8.8c-3-2.5-3-5.5 0-8.8z" fill="#ffc86b"/></svg>فانوس‌به‌دست</a>
-    <nav aria-label="بخش‌ها">
-      <a class="opt" href="#realms">قلمروها</a>
-      <a class="opt" href="#how">چطور کار می‌کند</a>
-      <a class="opt" href="#faq">پرسش‌ها</a>
-      <a href="#en" lang="en" hreflang="en">English</a>
+    <a class="brand" href="../landing/" aria-label="Lanternwalk, home"><svg viewBox="0 0 24 32" aria-hidden="true" focusable="false"><path d="M12 1.5v3.5M7 5h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M6.5 8h11l2 3v12l-2 3h-11l-2-3V11z" fill="rgba(255,200,110,.16)" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 12.2c3 3.3 3 6.3 0 8.8c-3-2.5-3-5.5 0-8.8z" fill="#ffc86b"/></svg>Lanternwalk</a>
+    <nav aria-label="Sections">
+      <a class="opt" href="#places">The places</a>
+      <a class="opt" href="#how">How it works</a>
+      <a class="opt" href="#faq">Questions</a>
+      <a class="lang" href="../landing/fa/" lang="fa" dir="rtl" hreflang="fa">فارسی</a>
     </nav>
   </div>
 </header>
 
 <main id="main">
   <section class="hero" aria-labelledby="hero-title">
-    <div class="sky" aria-hidden="true"><svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false"><defs><linearGradient id="vhSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050816"/><stop offset=".55" stop-color="#141c44"/><stop offset="1" stop-color="#2a2550"/></linearGradient><radialGradient id="vhGlow"><stop offset="0" stop-color="#ffd98f" stop-opacity=".9"/><stop offset=".4" stop-color="#ffb24d" stop-opacity=".32"/><stop offset="1" stop-color="#ffb24d" stop-opacity="0"/></radialGradient><radialGradient id="vhDawn" cx=".5" cy="1" r=".75"><stop offset="0" stop-color="#ffb070" stop-opacity="0.22"/><stop offset="1" stop-color="#ffb070" stop-opacity="0"/></radialGradient><linearGradient id="vhPath" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#e9dcc0" stop-opacity=".16"/><stop offset="1" stop-color="#e9dcc0" stop-opacity=".04"/></linearGradient></defs><rect width="1600" height="1000" fill="url(#vhSky)"/><circle cx="0" cy="331" r="1.0" fill="#fff" opacity="0.37"/><circle cx="852" cy="119" r="1.7" fill="#fff" opacity="0.67"/><circle cx="1095" cy="229" r="1.8" fill="#fff" opacity="0.38"/><circle cx="1133" cy="251" r="0.6" fill="#fff" opacity="0.63"/><circle cx="1476" cy="291" r="0.7" fill="#fff" opacity="0.53"/><circle cx="1102" cy="232" r="1.4" fill="#fff" opacity="0.75"/><circle cx="596" cy="121" r="1.8" fill="#fff" opacity="0.43" class="vh-tw" style="--d:3.2s"/><circle cx="686" cy="106" r="2.0" fill="#fff" opacity="0.56"/><circle cx="1405" cy="21" r="0.9" fill="#fff" opacity="0.56"/><circle cx="674" cy="69" r="2.0" fill="#fff" opacity="0.28"/><circle cx="551" cy="239" r="2.0" fill="#fff" opacity="0.53" class="vh-tw" style="--d:3.6s"/><circle cx="454" cy="131" r="1.2" fill="#fff" opacity="0.43"/><circle cx="982" cy="84" r="2.0" fill="#fff" opacity="0.50"/><circle cx="1016" cy="228" r="1.3" fill="#fff" opacity="0.53"/><circle cx="1503" cy="143" r="1.6" fill="#fff" opacity="0.39"/><circle cx="561" cy="119" r="1.1" fill="#fff" opacity="0.69"/><circle cx="178" cy="295" r="0.6" fill="#fff" opacity="0.47" class="vh-tw" style="--d:2.3s"/><circle cx="1594" cy="79" r="1.5" fill="#fff" opacity="0.33"/><circle cx="949" cy="50" r="2.0" fill="#fff" opacity="0.74"/><circle cx="1416" cy="327" r="1.7" fill="#fff" opacity="0.40" class="vh-tw" style="--d:3.0s"/><circle cx="122" cy="1" r="1.5" fill="#fff" opacity="0.38"/><circle cx="783" cy="248" r="0.9" fill="#fff" opacity="0.74" class="vh-tw" style="--d:3.5s"/><circle cx="1431" cy="43" r="1.3" fill="#fff" opacity="0.25"/><circle cx="1019" cy="332" r="0.5" fill="#fff" opacity="0.75" class="vh-tw" style="--d:5.9s"/><circle cx="904" cy="245" r="0.9" fill="#fff" opacity="0.37" class="vh-tw" style="--d:4.3s"/><circle cx="84" cy="277" r="1.6" fill="#fff" opacity="0.64"/><circle cx="52" cy="40" r="2.0" fill="#fff" opacity="0.32"/><circle cx="1429" cy="13" r="1.9" fill="#fff" opacity="0.72"/><circle cx="1527" cy="275" r="1.2" fill="#fff" opacity="0.39"/><circle cx="1412" cy="143" r="0.9" fill="#fff" opacity="0.47"/><circle cx="894" cy="127" r="1.5" fill="#fff" opacity="0.65"/><circle cx="1160" cy="152" r="0.8" fill="#fff" opacity="0.42"/><circle cx="1591" cy="228" r="1.9" fill="#fff" opacity="0.76" class="vh-tw" style="--d:4.6s"/><circle cx="217" cy="179" r="1.4" fill="#fff" opacity="0.67"/><circle cx="771" cy="67" r="1.2" fill="#fff" opacity="0.34"/><circle cx="835" cy="202" r="1.3" fill="#fff" opacity="0.67"/><circle cx="1201" cy="9" r="1.0" fill="#fff" opacity="0.55" class="vh-tw" style="--d:4.9s"/><circle cx="465" cy="85" r="1.6" fill="#fff" opacity="0.49" class="vh-tw" style="--d:5.1s"/><circle cx="1317" cy="330" r="2.0" fill="#fff" opacity="0.62"/><circle cx="40" cy="274" r="1.5" fill="#fff" opacity="0.65"/><circle cx="59" cy="49" r="0.6" fill="#fff" opacity="0.31" class="vh-tw" style="--d:2.0s"/><circle cx="968" cy="340" r="0.8" fill="#fff" opacity="0.32" class="vh-tw" style="--d:4.7s"/><circle cx="389" cy="164" r="2.1" fill="#fff" opacity="0.48"/><circle cx="1239" cy="143" r="1.2" fill="#fff" opacity="0.28" class="vh-tw" style="--d:5.2s"/><circle cx="1559" cy="55" r="2.0" fill="#fff" opacity="0.53" class="vh-tw" style="--d:2.8s"/><circle cx="964" cy="61" r="0.6" fill="#fff" opacity="0.40"/><circle cx="890" cy="173" r="2.1" fill="#fff" opacity="0.29"/><circle cx="503" cy="1" r="0.5" fill="#fff" opacity="0.48" class="vh-tw" style="--d:2.9s"/><circle cx="1479" cy="280" r="1.7" fill="#fff" opacity="0.49"/><circle cx="1540" cy="288" r="1.6" fill="#fff" opacity="0.56"/><circle cx="651" cy="179" r="1.3" fill="#fff" opacity="0.56"/><circle cx="1064" cy="228" r="1.7" fill="#fff" opacity="0.74"/><circle cx="1581" cy="158" r="1.3" fill="#fff" opacity="0.78"/><circle cx="572" cy="29" r="1.0" fill="#fff" opacity="0.74"/><circle cx="1181" cy="344" r="1.8" fill="#fff" opacity="0.36" class="vh-tw" style="--d:5.2s"/><circle cx="167" cy="330" r="1.8" fill="#fff" opacity="0.60"/><circle cx="857" cy="159" r="1.9" fill="#fff" opacity="0.56"/><circle cx="433" cy="247" r="1.2" fill="#fff" opacity="0.47" class="vh-tw" style="--d:4.4s"/><circle cx="370" cy="324" r="1.8" fill="#fff" opacity="0.44"/><circle cx="1404" cy="42" r="1.0" fill="#fff" opacity="0.76" class="vh-tw" style="--d:2.5s"/><circle cx="636" cy="8" r="1.6" fill="#fff" opacity="0.74" class="vh-tw" style="--d:2.8s"/><circle cx="1516" cy="252" r="0.8" fill="#fff" opacity="0.31"/><circle cx="25" cy="292" r="1.4" fill="#fff" opacity="0.66" class="vh-tw" style="--d:3.3s"/><circle cx="1144" cy="344" r="1.4" fill="#fff" opacity="0.57"/><circle cx="1124" cy="264" r="1.5" fill="#fff" opacity="0.31" class="vh-tw" style="--d:4.5s"/><circle cx="360" cy="209" r="0.9" fill="#fff" opacity="0.37"/><circle cx="1007" cy="293" r="0.9" fill="#fff" opacity="0.75" class="vh-tw" style="--d:4.8s"/><circle cx="651" cy="285" r="1.6" fill="#fff" opacity="0.69" class="vh-tw" style="--d:5.7s"/><circle cx="801" cy="296" r="1.2" fill="#fff" opacity="0.73"/><circle cx="1163" cy="327" r="1.9" fill="#fff" opacity="0.35"/><circle cx="247" cy="45" r="2.0" fill="#fff" opacity="0.78" class="vh-tw" style="--d:2.3s"/><circle cx="419" cy="339" r="1.9" fill="#fff" opacity="0.78" class="vh-tw" style="--d:2.8s"/><circle cx="48" cy="169" r="1.4" fill="#fff" opacity="0.33"/><circle cx="770" cy="82" r="0.6" fill="#fff" opacity="0.27" class="vh-tw" style="--d:4.5s"/><circle cx="749" cy="291" r="1.7" fill="#fff" opacity="0.53"/><circle cx="621" cy="221" r="2.0" fill="#fff" opacity="0.67"/><circle cx="1138" cy="217" r="1.8" fill="#fff" opacity="0.34" class="vh-tw" style="--d:4.9s"/><circle cx="1035" cy="155" r="1.4" fill="#fff" opacity="0.46"/><circle cx="195" cy="24" r="0.6" fill="#fff" opacity="0.44"/><circle cx="320" cy="230" r="0.7" fill="#fff" opacity="0.28" class="vh-tw" style="--d:5.3s"/><circle cx="1391" cy="16" r="1.7" fill="#fff" opacity="0.43"/><circle cx="1453" cy="287" r="0.5" fill="#fff" opacity="0.80" class="vh-tw" style="--d:4.6s"/><circle cx="684" cy="12" r="0.8" fill="#fff" opacity="0.67"/><circle cx="399" cy="309" r="1.8" fill="#fff" opacity="0.42"/><circle cx="478" cy="91" r="1.9" fill="#fff" opacity="0.73"/><circle cx="798" cy="312" r="1.8" fill="#fff" opacity="0.70"/><circle cx="1553" cy="249" r="1.0" fill="#fff" opacity="0.64"/><circle cx="1382" cy="59" r="1.9" fill="#fff" opacity="0.61"/><circle cx="747" cy="286" r="1.8" fill="#fff" opacity="0.27" class="vh-tw" style="--d:2.8s"/><circle cx="37" cy="208" r="1.8" fill="#fff" opacity="0.59"/><g class="vh-moon-w"><circle cx="1250" cy="168" r="34" fill="#efe6cf" opacity=".9"/><circle cx="1264" cy="160" r="31" fill="#0b1029"/></g><g class="vh-moon-n"><circle cx="935" cy="300" r="26" fill="#efe6cf" opacity=".9"/><circle cx="946" cy="294" r="24" fill="#0f163a"/></g><ellipse cx="800" cy="430" rx="900" ry="210" fill="url(#vhDawn)"/><path d="M0 430 L120 392 L240 420 L380 360 L520 410 L640 372 L760 404 L860 366 L980 400 L1100 352 L1240 404 L1380 370 L1600 410 V1000 H0z" fill="#121935"/><path d="M0 520 C200 470, 380 500, 560 470 S900 440, 1100 466 S1450 500, 1600 476 V1000 H0z" fill="#0d1330"/><g fill="#0a1028"><path d="M120 430 L148.8 520 H91.2z"/><path d="M190 392 L228.4 512 H151.6z"/><path d="M260 426 L285.6 506 H234.4z"/><path d="M380 392 L412 492 H348z"/><path d="M450 416 L472.4 486 H427.6z"/><path d="M1150 390 L1175.6 470 H1124.4z"/><path d="M1230 358 L1268.4 478 H1191.6z"/><path d="M1310 396 L1338.8 486 H1281.2z"/><path d="M1420 382 L1455.2 492 H1384.8z"/><path d="M1500 412 L1524.32 488 H1475.68z"/></g><path d="M0 700 C260 640, 520 690, 760 640 S1240 620, 1600 660 V1000 H0z" fill="#0a0f24"/><path d="M676 1000 C740 860, 640 760, 758 660 S826 520, 806 436 L816 436 C840 520, 860 600, 836 680 S900 860, 940 1000z" fill="url(#vhPath)"/><g class="vh-lantern on" data-k="dogs" transform="translate(905 650) scale(1)"><circle class="vh-glow" cx="16" cy="-112" r="74" fill="url(#vhGlow)"/><path d="M0 0 V-150 M-4 -150 H22 M18 -150 V-140" stroke="#151826" stroke-width="5" fill="none" stroke-linecap="round"/><path class="vh-glass" d="M6 -138 h20 l4 7 v26 l-4 6 h-20 l-4 -6 v-26z" stroke="#262a3b" stroke-width="2.5"/><path class="vh-flame" d="M16 -128 q8 9 0 18 q-8 -9 0 -18z"/><ellipse cx="0" cy="2" rx="16" ry="4" fill="#05070f" opacity=".5"/></g><g class="vh-lantern on" data-k="spiders" transform="translate(700 592) scale(0.8)"><circle class="vh-glow" cx="16" cy="-112" r="74" fill="url(#vhGlow)"/><path d="M0 0 V-150 M-4 -150 H22 M18 -150 V-140" stroke="#151826" stroke-width="5" fill="none" stroke-linecap="round"/><path class="vh-glass" d="M6 -138 h20 l4 7 v26 l-4 6 h-20 l-4 -6 v-26z" stroke="#262a3b" stroke-width="2.5"/><path class="vh-flame" d="M16 -128 q8 9 0 18 q-8 -9 0 -18z"/><ellipse cx="0" cy="2" rx="16" ry="4" fill="#05070f" opacity=".5"/></g><g class="vh-lantern waiting" data-k="snakes" transform="translate(880 540) scale(0.64)"><circle class="vh-glow" cx="16" cy="-112" r="74" fill="url(#vhGlow)"/><path d="M0 0 V-150 M-4 -150 H22 M18 -150 V-140" stroke="#151826" stroke-width="5" fill="none" stroke-linecap="round"/><path class="vh-glass" d="M6 -138 h20 l4 7 v26 l-4 6 h-20 l-4 -6 v-26z" stroke="#262a3b" stroke-width="2.5"/><path class="vh-flame" d="M16 -128 q8 9 0 18 q-8 -9 0 -18z"/><ellipse cx="0" cy="2" rx="16" ry="4" fill="#05070f" opacity=".5"/></g><g class="vh-lantern" data-k="heights" transform="translate(742 500) scale(0.5)"><circle class="vh-glow" cx="16" cy="-112" r="74" fill="url(#vhGlow)"/><path d="M0 0 V-150 M-4 -150 H22 M18 -150 V-140" stroke="#151826" stroke-width="5" fill="none" stroke-linecap="round"/><path class="vh-glass" d="M6 -138 h20 l4 7 v26 l-4 6 h-20 l-4 -6 v-26z" stroke="#262a3b" stroke-width="2.5"/><path class="vh-flame" d="M16 -128 q8 9 0 18 q-8 -9 0 -18z"/><ellipse cx="0" cy="2" rx="16" ry="4" fill="#05070f" opacity=".5"/></g><g class="vh-lantern" data-k="dark" transform="translate(852 466) scale(0.4)"><circle class="vh-glow" cx="16" cy="-112" r="74" fill="url(#vhGlow)"/><path d="M0 0 V-150 M-4 -150 H22 M18 -150 V-140" stroke="#151826" stroke-width="5" fill="none" stroke-linecap="round"/><path class="vh-glass" d="M6 -138 h20 l4 7 v26 l-4 6 h-20 l-4 -6 v-26z" stroke="#262a3b" stroke-width="2.5"/><path class="vh-flame" d="M16 -128 q8 9 0 18 q-8 -9 0 -18z"/><ellipse cx="0" cy="2" rx="16" ry="4" fill="#05070f" opacity=".5"/></g><g class="vh-lantern" data-k="enclosed" transform="translate(784 441) scale(0.32)"><circle class="vh-glow" cx="16" cy="-112" r="74" fill="url(#vhGlow)"/><path d="M0 0 V-150 M-4 -150 H22 M18 -150 V-140" stroke="#151826" stroke-width="5" fill="none" stroke-linecap="round"/><path class="vh-glass" d="M6 -138 h20 l4 7 v26 l-4 6 h-20 l-4 -6 v-26z" stroke="#262a3b" stroke-width="2.5"/><path class="vh-flame" d="M16 -128 q8 9 0 18 q-8 -9 0 -18z"/><ellipse cx="0" cy="2" rx="16" ry="4" fill="#05070f" opacity=".5"/></g><circle class="vh-fly" cx="975.421576916902" cy="681.4900896192948" r="2.0" style="--d:8.4s;--k:0"/><circle class="vh-fly" cx="780.6619449987364" cy="570.3760299553983" r="2.6" style="--d:9.5s;--k:1"/><circle class="vh-fly" cx="808.4503018522869" cy="569.787583667686" r="2.5" style="--d:6.5s;--k:2"/><circle class="vh-fly" cx="897.5956682942788" cy="670.6317202191017" r="2.1" style="--d:6.5s;--k:3"/><circle class="vh-fly" cx="854.7215328247853" cy="613.4345175062467" r="3.3" style="--d:8.4s;--k:4"/><circle class="vh-fly" cx="711.8110385499015" cy="626.0676586050855" r="2.6" style="--d:8.8s;--k:5"/><circle class="vh-fly" cx="834.1189692700835" cy="511.98811624291733" r="2.0" style="--d:5.7s;--k:6"/><circle class="vh-fly" cx="720.0657046586581" cy="634.8281906195116" r="3.2" style="--d:8.9s;--k:7"/><circle class="vh-fly" cx="746.8463564789139" cy="560.3030597652788" r="2.3" style="--d:5.8s;--k:8"/></svg></div>
+    <picture>
+      <source media="(max-width: 700px)" srcset="../landing/img/hero-phone.webp" width="833" height="900" />
+      <img src="../landing/img/hero.webp" alt="" width="1920" height="1080" fetchpriority="high" />
+    </picture>
     <div class="wrap">
-      <h1 id="hero-title" class="mark">فانوس‌به‌دست</h1>
-      <p class="tagline">راه‌های تاریکِ دره را دوباره روشن کن</p>
-      <p class="lead">بازی سه‌بعدی دربارهٔ ترس‌های آشنا، از سگ و عنکبوت تا ارتفاع و تاریکی. از آزمون‌های ساده شروع کن، با سرعت خودت پیش برو و هر وقت خواستی بیرون بیا.</p>
+      <h1 id="hero-title">Lanternwalk</h1>
+      <p class="tagline"><span>The places are frightening.</span> <span>You decide how close you get.</span></p>
+      <p class="lead">A 3D game about nine fears. Walk up to a barking dog, stand on a rooftop edge, sit in the chair while a nurse fills the syringe. You can leave at any moment.</p>
       <div class="cta">
-        <a class="btn btn-primary" href="../?lang=fa">شروع بازی</a>
-        <a class="btn btn-ghost" href="#how">چطور کار می‌کند؟</a>
+        <a class="btn btn-primary" href="../?lang=en&amp;ref=page">Play now</a>
+        <a class="btn btn-ghost" href="#places">See the nine places</a>
       </div>
-      <p class="facts">رایگان، بدون تبلیغ و ثبت‌نام، به فارسی و انگلیسی</p>
+      <p class="facts">Free, with no account and no ads. It runs in the browser on a phone or a computer, in English and Persian.</p>
+    </div>
+  </section>
+
+  <section id="places" aria-labelledby="places-title">
+    <div class="wrap">
+      <h2 id="places-title">Nine places</h2>
+      <p class="intro">Each place has five trials, and each trial comes a little closer than the last. Pick a fear to go straight there.</p>
+      <div class="places">
+        <a class="place" href="../?lang=en&amp;ref=page#/dogs"><img src="../assets/art/dogs-s.webp" alt="" width="600" height="450" loading="lazy" decoding="async" /><span><strong>Dogs</strong><em>The Meadow Yard</em>From a small dog across the yard to a big one barking at you.</span></a>
+        <a class="place" href="../?lang=en&amp;ref=page#/spiders"><img src="../assets/art/spiders-s.webp" alt="" width="600" height="450" loading="lazy" decoding="async" /><span><strong>Spiders</strong><em>The Old Cellar</em>From a dot on the far floor to one on the wall beside you.</span></a>
+        <a class="place" href="../?lang=en&amp;ref=page#/snakes"><img src="../assets/art/snakes-s.webp" alt="" width="600" height="450" loading="lazy" decoding="async" /><span><strong>Snakes</strong><em>The Dry Trail</em>From one basking far off to one coiled at your feet.</span></a>
+        <a class="place" href="../?lang=en&amp;ref=page#/heights"><img src="../assets/art/heights-s.webp" alt="" width="600" height="450" loading="lazy" decoding="async" /><span><strong>Heights</strong><em>The Summit</em>From a low ledge to a glass walkway above the city.</span></a>
+        <a class="place" href="../?lang=en&amp;ref=page#/dark"><img src="../assets/art/dark-s.webp" alt="" width="600" height="450" loading="lazy" decoding="async" /><span><strong>The dark</strong><em>The House at Night</em>From a dim bedroom to no light at all.</span></a>
+        <a class="place" href="../?lang=en&amp;ref=page#/enclosed"><img src="../assets/art/enclosed-s.webp" alt="" width="600" height="450" loading="lazy" decoding="async" /><span><strong>Tight spaces</strong><em>The Narrow Passage</em>From a small room to the inside of an MRI scanner.</span></a>
+        <a class="place" href="../?lang=en&amp;ref=page#/needles"><img src="../assets/art/needles-s.webp" alt="" width="600" height="450" loading="lazy" decoding="async" /><span><strong>Needles</strong><em>The Late Clinic</em>From a tray across the room to the injection.</span></a>
+        <a class="place" href="../?lang=en&amp;ref=page#/flying"><img src="../assets/art/flying-s.webp" alt="" width="600" height="450" loading="lazy" decoding="async" /><span><strong>Flying</strong><em>The Evening Flight</em>From the gate window to rough air at night.</span></a>
+        <a class="place" href="../?lang=en&amp;ref=page#/water"><img src="../assets/art/water-s.webp" alt="" width="600" height="450" loading="lazy" decoding="async" /><span><strong>Deep water</strong><em>The Still Lake</em>From the shore to the middle of the lake.</span></a>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="control-title">
+    <div class="wrap pair">
+      <img src="../landing/img/wide-needles.webp" alt="A trial on a computer: a masked nurse waits behind a tray with a syringe. The line on screen says: You’re in the chair. Nothing happens until you say so." width="1280" height="720" loading="lazy" decoding="async" />
+      <div>
+        <h2 id="control-title">You are in control</h2>
+        <ul class="plain">
+          <li><b>Step out</b> stays on screen for the whole trial and ends it at once.</li>
+          <li><b>Calm</b> pauses the scene and gives you a breath to follow.</li>
+          <li>You choose when to move. You can stay where you are, back away, or pick an easier trial.</li>
+        </ul>
+      </div>
     </div>
   </section>
 
   <section id="screens" aria-labelledby="screens-title">
     <div class="wrap">
-      <h2 id="screens-title">نگاهی به بازی</h2>
-      <div class="shots" tabindex="0" aria-label="تصویرهای بازی">
-        <figure><img src="../landing/img/shot-title.jpg" alt="صفحهٔ آغاز با درهٔ شب و گزینه‌های انتخابِ قلمرو" width="540" height="960" loading="lazy" decoding="async" /><figcaption>درهٔ فانوس‌ها</figcaption></figure>
-        <figure><img src="../landing/img/shot-dog.jpg" alt="آزمونِ سگ: سگی کوچک در اتاق و پرسشِ «حالش چطور است؟»" width="540" height="960" loading="lazy" decoding="async" /><figcaption>حالِ سگ را بخوان</figcaption></figure>
-        <figure><img src="../landing/img/shot-heights.jpg" alt="آزمونِ ارتفاع: لبهٔ پشت‌بامی بالای شهر" width="540" height="960" loading="lazy" decoding="async" /><figcaption>قله</figcaption></figure>
-        <figure><img src="../landing/img/shot-spider.jpg" alt="آزمونِ عنکبوت در زیرزمینی قدیمی" width="540" height="960" loading="lazy" decoding="async" /><figcaption>زیرزمینِ قدیمی</figcaption></figure>
-        <figure><img src="../landing/img/shot-ladder.jpg" alt="صفحهٔ قلمروی سگ‌ها با سگِ سه‌بعدی و دکمهٔ شروع آزمون" width="540" height="960" loading="lazy" decoding="async" /><figcaption>هر قلمرو، پنج آزمون</figcaption></figure>
-        <figure><img src="../landing/img/shot-report.jpg" alt="گزارش تمرین مواجهه به فارسی" width="540" height="960" loading="lazy" decoding="async" /><figcaption>گزارشِ پیشرفت</figcaption></figure>
-      </div>
-    </div>
-  </section>
-
-  <section id="realms" aria-labelledby="realms-title">
-    <div class="wrap">
-      <h2 id="realms-title">نُه قلمرو برای کشف کردن</h2>
-      <p class="intro">هر قلمرو پنج آزمون دارد. یکی را انتخاب کن و از ساده‌ترین آزمون شروع کن.</p>
-      <div class="grid three">
-        <a class="card realm-link" href="../?lang=fa#/dogs"><span class="ic" aria-hidden="true">🐕</span><span><strong>ترس از سگ</strong><small>حیاطِ چمن‌زار</small></span><span aria-hidden="true">←</span></a>
-        <a class="card realm-link" href="../?lang=fa#/spiders"><span class="ic" aria-hidden="true">🕷</span><span><strong>ترس از عنکبوت</strong><small>زیرزمینِ قدیمی</small></span><span aria-hidden="true">←</span></a>
-        <a class="card realm-link" href="../?lang=fa#/snakes"><span class="ic" aria-hidden="true">🐍</span><span><strong>ترس از مار</strong><small>علفزارِ خشک</small></span><span aria-hidden="true">←</span></a>
-        <a class="card realm-link" href="../?lang=fa#/heights"><span class="ic" aria-hidden="true">🏙</span><span><strong>ترس از ارتفاع</strong><small>قله</small></span><span aria-hidden="true">←</span></a>
-        <a class="card realm-link" href="../?lang=fa#/dark"><span class="ic" aria-hidden="true">🌙</span><span><strong>ترس از تاریکی</strong><small>خانه در شب</small></span><span aria-hidden="true">←</span></a>
-        <a class="card realm-link" href="../?lang=fa#/enclosed"><span class="ic" aria-hidden="true">🚪</span><span><strong>ترس از فضای بسته</strong><small>گذرگاهِ تنگ</small></span><span aria-hidden="true">←</span></a>
-        <a class="card realm-link" href="../?lang=fa#/needles"><span class="ic" aria-hidden="true">💉</span><span><strong>ترس از سوزن</strong><small>درمانگاهِ دیروقت</small></span><span aria-hidden="true">←</span></a>
-        <a class="card realm-link" href="../?lang=fa#/flying"><span class="ic" aria-hidden="true">✈️</span><span><strong>ترس از پرواز</strong><small>پروازِ عصر</small></span><span aria-hidden="true">←</span></a>
-        <a class="card realm-link" href="../?lang=fa#/water"><span class="ic" aria-hidden="true">🌊</span><span><strong>ترس از آبِ عمیق</strong><small>دریاچهٔ آرام</small></span><span aria-hidden="true">←</span></a>
+      <h2 id="screens-title">What it looks like</h2>
+      <p class="intro">All of these are pictures of the game on a phone. They show a drop, a dog, a spider and a snake.</p>
+      <div class="shots" tabindex="0" role="group" aria-label="Pictures of the game">
+        <figure><img src="../landing/img/shot-heights.webp" alt="A rooftop walkway of open metal grating high above city streets" width="540" height="960" loading="lazy" decoding="async" /><figcaption>The rooftop edge</figcaption></figure>
+        <figure><img src="../landing/img/shot-dog.webp" alt="A large barking dog comes out of the dark" width="540" height="960" loading="lazy" decoding="async" /><figcaption>Trial five in the yard</figcaption></figure>
+        <figure><img src="../landing/img/shot-water.webp" alt="A wooden jetty with one lantern on a misty lake" width="540" height="960" loading="lazy" decoding="async" /><figcaption>The end of the jetty</figcaption></figure>
+        <figure><img src="../landing/img/shot-spider.webp" alt="A large spider on a stone floor, seen from above" width="540" height="960" loading="lazy" decoding="async" /><figcaption>On the cellar floor</figcaption></figure>
+        <figure><img src="../landing/img/shot-flying.webp" alt="The aisle of an airliner between rows of seats" width="540" height="960" loading="lazy" decoding="async" /><figcaption>Down the aisle</figcaption></figure>
+        <figure><img src="../landing/img/shot-snake.webp" alt="A coiled snake on a rock among dry grass" width="540" height="960" loading="lazy" decoding="async" /><figcaption>On the trail</figcaption></figure>
+        <figure><img src="../landing/img/shot-lift.webp" alt="An old lift with its doors open" width="540" height="960" loading="lazy" decoding="async" /><figcaption>The small lift</figcaption></figure>
+        <figure><img src="../landing/img/shot-dark.webp" alt="A dark bedroom with moonlight in the window" width="540" height="960" loading="lazy" decoding="async" /><figcaption>Lights off</figcaption></figure>
       </div>
     </div>
   </section>
 
   <section id="how" aria-labelledby="how-title">
     <div class="wrap">
-      <h2 id="how-title">چطور کار می‌کند؟</h2>
-      <p class="intro">بازی از ایدهٔ مواجههٔ تدریجی الهام گرفته است. در هر آزمون می‌توانی ترست را در قدم‌های کوچک بررسی کنی.</p>
-      <ol class="grid three steps">
-        <li class="card"><h3>پیش‌بینی کن</h3><p>اگر خواستی، قبل از ورود حدس بزن ترست تا کجا بالا می‌رود.</p></li>
-        <li class="card"><h3>صحنه را کشف کن</h3><p>صحنهٔ سه‌بعدی را با سرعت خودت تجربه کن. هر وقت خواستی می‌توانی مکث کنی یا بیرون بیایی.</p></li>
-        <li class="card"><h3>مرور کن</h3><p>بعد از بیرون آمدن، شدت ترس در آزمون و همین لحظه را ثبت کن. اگر حدس زده بودی، آن را با تجربه‌ات مقایسه کن.</p></li>
+      <h2 id="how-title">How a trial goes</h2>
+      <ol class="steps">
+        <li><h3>Guess</h3><p>Before you go in, say how scared you expect to be, from 0 to 10.</p></li>
+        <li><h3>Go in</h3><p>Look around, move closer when you want to, and stay as long as you like.</p></li>
+        <li><h3>Compare</h3><p>Afterwards, rate how bad it got and see it next to your guess.</p></li>
       </ol>
-      <p class="features">قدم‌های اختیاری در دنیای واقعی، خودسنجی کوتاه و گزارش قابل چاپ هم در بازی در دسترس‌اند.</p>
     </div>
   </section>
 
   <section class="story" aria-labelledby="story-title">
     <div class="wrap">
-      <h2 id="story-title">فانوس‌های دره</h2>
-      <p class="intro">یازده سال است که نُه فانوسِ دره خاموش‌اند و هیچ‌کس شبِ یلدا راهِ دریاچه را پیدا نمی‌کند. ساکنانِ دره هر کدام ترسی دارند و چیزی که به خاطرش باید از آن بگذرند. تو جلوتر می‌روی، آن‌ها پشتِ سرت می‌آیند، و فانوسِ آخر مالِ خودِ میراست.</p>
+      <h2 id="story-title">Nine lanterns went dark</h2>
+      <p>For eleven years nobody in the valley has found the way to the lake on the Long Night. Everyone who lives there is afraid of something, and each of them has a reason to go past it. You walk ahead and they follow. The last lantern belongs to Mira.</p>
     </div>
   </section>
 
-  <section aria-labelledby="honest-title">
+  <section class="new" aria-labelledby="new-title">
     <div class="wrap">
-      <div class="card honest">
-        <h2 id="honest-title">دربارهٔ بازی و حریم خصوصی</h2>
-        <p>فانوس‌به‌دست یک بازی آموزشی است. اگر ترسی زندگی روزمره‌ات را محدود کرده، می‌توانی با متخصص سلامت روان صحبت کنی.</p>
-        <p class="help">اگر همین حالا حالت خوب نیست، با یک انسان حرف بزن: اورژانس اجتماعی <b>۱۲۳</b> · صدای مشاور بهزیستی <b>۱۴۸۰</b></p>
-        <p>پیشرفت و پاسخ‌هایت در همین مرورگر ذخیره می‌شوند. <a href="../privacy.html">سیاست حریم خصوصی</a></p>
-      </div>
+      <h2 id="new-title">It’s new, and feedback is wanted</h2>
+      <p>Lanternwalk has just opened, so expect rough edges. If something breaks, confuses you or works well, open the menu in the game and choose <b>Feedback</b>. A short note is enough.</p>
+      <div class="cta"><a class="btn btn-primary" href="../?lang=en&amp;ref=page">Play now</a></div>
+    </div>
+  </section>
+
+  <section class="about" aria-labelledby="about-title">
+    <div class="wrap">
+      <h2 id="about-title">About the game</h2>
+      <p>Lanternwalk is a practice and learning game. It is not therapy or a medical device, and it can’t promise to cure a fear. If a fear is limiting your daily life, talk to a mental health professional.</p>
+      <p class="help">If you are in crisis right now, talk to someone: <a href="https://findahelpline.com" rel="noopener">findahelpline.com</a> lists free help lines in most countries.</p>
+      <p>Your progress stays on this device. <a href="../privacy.html">Privacy policy</a></p>
     </div>
   </section>
 
   <section id="faq" aria-labelledby="faq-title">
     <div class="wrap">
-      <h2 id="faq-title">پرسش‌های پرتکرار</h2>
-      <details><summary>رایگان است؟</summary><p>بله. کلِ بازی رایگان است و تبلیغ و خرید درون‌برنامه‌ای ندارد.</p></details>
-      <details><summary>به اینترنت نیاز دارد؟</summary><p>برای بار اول بله. بعد از اینکه مرورگر فایل‌های بازی را ذخیره کرد، می‌توانی آفلاین بازی کنی. بعضی صداها و فایل‌ها ممکن است در اولین استفاده به اینترنت نیاز داشته باشند.</p></details>
-      <details><summary>روی چه دستگاهی اجرا می‌شود؟</summary><p>روی گوشی، تبلت یا رایانه با مرورگر به‌روز و پشتیبانی از WebGL. سرعت اجرای صحنه‌های سه‌بعدی به دستگاه بستگی دارد.</p></details>
-      <details><summary>برای چه سنی مناسب است؟</summary><p>برای نوجوانان و بزرگسالان. بعضی صحنه‌ها ترسناک‌اند: صدای پارس، ارتفاع، تاریکی، آمپول یا آبِ عمیق. هر زمان خواستی می‌توانی آزمون را ترک کنی.</p></details>
-      <details><summary>اگر وسطِ آزمون خیلی ترسیدم چه کنم؟</summary><p>هر وقت خواستی بیرون بیا یا «آرامم کن» را بزن. بازی هرگز مجبورت نمی‌کند جلوتر بروی و هر وقت بخواهی می‌توانی به قدمِ آسان‌تر برگردی.</p></details>
-      <details><summary>داده‌هایم کجا ذخیره می‌شود؟</summary><p>فقط در حافظهٔ مرورگرِ همان دستگاه. از تنظیمات می‌توانی پشتیبان بگیری، آن را برگردانی یا همه‌چیز را پاک کنی.</p></details>
-      <details><summary>پیشنهاد یا اشکالی دارم.</summary><p>از منوی بازی «نظرت را بگو» را بزن، یا مستقیم به <a href="mailto:info@go2game.ir" dir="ltr" lang="en">info@go2game.ir</a> بنویس.</p></details>
-    </div>
-  </section>
-
-  <section id="en" class="en" lang="en" dir="ltr" aria-labelledby="en-title">
-    <div class="wrap">
-      <h2 id="en-title">Lanternwalk</h2>
-      <p>Explore nine 3D realms built around well-known fears: dogs, spiders, snakes, heights, the dark, tight spaces, needles, flying and deep water. Each realm has five trials. Start with the easiest, try it at your pace and step out whenever you want.</p>
-      <div class="cta"><a class="btn btn-primary" href="../?lang=en">Play in English</a></div>
-      <p>Before a trial, you can predict how scared you’ll feel. Afterwards, rate what you felt and compare it with your guess. A story runs through all nine: a valley whose lanterns went dark, and the people who need them lit again before the Long Night. There are also optional real-world steps and a printable progress report.</p>
-      <p>Free to play without an account or ads. Your progress is stored in this browser. <a href="../privacy.html#en">Privacy policy</a></p>
+      <h2 id="faq-title">Questions</h2>
+      <details><summary>Is it free?</summary><p>Yes. There are no ads and nothing to buy.</p></details>
+      <details><summary>What does it run on?</summary><p>A phone, tablet or computer with an up-to-date browser. The game picks simpler graphics on slower devices, and you can change that in Settings.</p></details>
+      <details><summary>Do I need to be online?</summary><p>For the first visit, yes. After that the browser keeps the game’s files, so you can play offline. A place you haven’t opened yet may need the internet the first time.</p></details>
+      <details><summary>Who is it for?</summary><p>Teenagers and adults. Some scenes are frightening: barking, heights, darkness, a needle, deep water. Younger children should play with an adult.</p></details>
+      <details><summary>What if it gets too much?</summary><p>Press <b>Step out</b> or <b>Calm</b>. You can come back to an easier trial, or not come back to that place at all.</p></details>
+      <details><summary>Where is my progress kept?</summary><p>In this browser, on this device. In Settings you can save a backup, restore it or erase everything. A feedback note is the one thing that leaves the device, and only when you send it.</p></details>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <span>فانوس‌به‌دست · <span lang="en">Lanternwalk</span> — ساختهٔ <bdi lang="en">Amir Saraee</bdi></span>
+    <span>Made by Amir Saraee</span>
     <ul>
-      <li><a href="../?lang=fa">بازی</a></li>
-      <li><a href="../privacy.html">حریم خصوصی</a></li>
+      <li><a href="../?lang=en&amp;ref=page">Play</a></li>
+      <li><a href="../privacy.html">Privacy</a></li>
+      <li><a href="../landing/fa/" lang="fa" hreflang="fa">فارسی</a></li>
       <li><a href="mailto:info@go2game.ir" dir="ltr" lang="en">info@go2game.ir</a></li>
     </ul>
   </div>

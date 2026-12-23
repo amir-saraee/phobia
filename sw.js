@@ -9,7 +9,7 @@
 //     round trip for each before a trial.
 //   - Cross-origin (CDN) requests: network-first with cache fallback.
 
-const VERSION = "lanternwalk-v40";
+const VERSION = "lanternwalk-v41";
 // Installed on the first visit, in the background — so it holds only what the
 // nine open realms need to boot and play offline: their code, plus the models
 // and textures of the creature realms (dogs, spiders, snakes; the place realms
@@ -95,6 +95,10 @@ const SHELL = [
   "./assets/art/dogs-s.webp", "./assets/art/spiders-s.webp", "./assets/art/snakes-s.webp",
   "./assets/art/heights-s.webp", "./assets/art/dark-s.webp", "./assets/art/enclosed-s.webp",
   "./assets/art/needles-s.webp", "./assets/art/flying-s.webp", "./assets/art/water-s.webp",
+  // The story's faces (3–4 KB each; an offline page shouldn't show broken pictures).
+  "./assets/art/cast/mira.webp", "./assets/art/cast/aram.webp", "./assets/art/cast/leyla.webp",
+  "./assets/art/cast/bahman.webp", "./assets/art/cast/sahar.webp", "./assets/art/cast/nima.webp",
+  "./assets/art/cast/shirin.webp", "./assets/art/cast/davud.webp", "./assets/art/cast/mahin.webp",
   // Self-hosted three.js (0.160.0). The addons it pulls are runtime-cached.
   "./assets/vendor/three/three.module.min.js",
   // Manifests only: the dog vocal bank and ambient beds list what to fetch.
@@ -131,6 +135,9 @@ self.addEventListener("fetch", (event) => {
 
   // Bypass everything else (chrome-extension://, blob://, etc.)
   if (!isSameOrigin && !isCDN) return;
+
+  // The feedback box's server: always live, never kept.
+  if (isSameOrigin && /\/api\//.test(url.pathname)) return;
 
   // Models, textures, sky and sounds under /assets/: answer from the cache at
   // once and refresh the copy in the background. Network-first re-checked

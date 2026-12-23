@@ -423,8 +423,63 @@ function makeHeadSurface(shape) {
     return v;
   }
   headPoint.sdf = sdf;
+  headPoint.shape = shape;
   return headPoint;
 }
+
+// ---- the sculpt, measured ahead of time ---------------------------------
+// Ray-casting the sculpt is ~600,000 distance-field calls: two seconds of a
+// frozen page on a fast laptop and five or more on a cheap phone, in every
+// player's first trial, for an answer that depends only on the head's shape
+// and the grid. scripts/bake-heads.cjs casts them once and writes the radii
+// (assets/models/heads/<shape>-<lo|hi>.bin); main.js fetches the player's file
+// beside the realm's code. Without the file, or with one that no longer
+// matches this sculpt, everything is cast here exactly as before.
+const HEAD_BAKE_R0 = 0.02, HEAD_BAKE_R1 = 0.20;      // metres, the uint16's range
+const _headBakes = new Map();                         // "<shape>|<grid>" → { r, ao }
+let _bakeRec = null;                                  // set by the bake script only
+const headBakeName = (bodyType) => (bodyType === "man" ? "man" : bodyType === "woman" ? "woman" : "other");
+const headShapeOf = (bodyType) => (bodyType === "man" ? 1.0 : bodyType === "woman" ? 0.25 : 0.5);
+const _gridKey = (NU, NV, warp, seam) => NU + "x" + NV + (warp ? "w" : "") + (seam ? "s" : "");
+function seedHeadBake(bodyType, buf) {
+  const shape = headShapeOf(bodyType), dv = new DataView(buf);
+  const hl = dv.getUint32(0, true);
+  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));
+  let at = 4 + hl;
+  const take = (n) => {
+    // Stored as differences, low bytes then high bytes: a smooth surface
+    // gzips to about half that way.
+    const out = new Uint16Array(n), lo = new Uint8Array(buf, at, n), hi = new Uint8Array(buf, at + n, n);
+    let v = 0;
+    for (let i = 0; i < n; i++) { v = (v + (lo[i] | (hi[i] << 8))) & 65535; out[i] = v; }
+    at += n * 2;
+    return out;
+  };
+  const hp = makeHeadSurface(shape), grids = [];
+  for (const g of head.grids) grids.push([g.key, { r: take(g.n), ao: g.ao ? take(g.n) : null }]);
+  // Does the file still describe this sculpt? A few rays say so.
+  for (const [th, ph, r] of head.probe) {
+    if (Math.abs(hp(th, ph).length() - r) > 2e-5) throw new Error("head bake is out of date: run scripts/bake-heads.cjs");
+  }
+  for (const [k, g] of grids) _headBakes.set(shape + "|" + k, g);
+  if (!_earSurfCache.has(shape)) _earSurfCache.set(shape, head.ear);
+}
+const _bakeLoads = new Map();
+// Never rejects (false: no usable file) and never holds a trial back for long:
+// the bake only saves time.
+function loadHeadBake(bodyType, lowDetail) {
+  const name = headBakeName(bodyType) + (lowDetail ? "-lo" : "-hi");
+  if (!_bakeLoads.has(name)) {
+    const got = fetch("./assets/models/heads/" + name + ".bin")
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .then((b) => { if (b) seedHeadBake(bodyType, b); return !!b; })
+      .catch((e) => { console.warn("head bake:", (e && e.message) || e); return false; });
+    _bakeLoads.set(name, Promise.race([got, new Promise((r) => setTimeout(() => r(false), 4000))]));
+  }
+  return _bakeLoads.get(name);
+}
+// For scripts/bake-heads.cjs: record every grid the figures built meanwhile ask for.
+function recordHeadBake(on) { const was = _bakeRec; _bakeRec = on ? new Map() : null; return was; }
 
 // ---- facial expression fields (FACS-lite morph targets) -----------------
 // Everything above sculpts ONE face. Until now that face never moved: the only
@@ -665,7 +720,7 @@ function buildHeadShell(headPoint, mat, opts = {}) {
     mesh.morphTargetInfluences = new Array(packed.pos.length).fill(0);
     mesh.morphTargetDictionary = packed.dict;
   };
-  const cached = opts.cacheKey ? _headGeoCache.get(opts.cacheKey) : null;
+  const cached = opts.cacheKey && !_bakeRec ? _headGeoCache.get(opts.cacheKey) : null;
   if (cached) {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(cached.pos.slice(), 3));
@@ -769,6 +824,13 @@ function buildHeadShell(headPoint, mat, opts = {}) {
     };
     seam.y = opts.seamY;
   }
+  const gridKey = headPoint.shape == null ? null : headPoint.shape + "|" + _gridKey(NU, NV, warp, !!seam);
+  const baked = gridKey && !_bakeRec ? _headBakes.get(gridKey) : null;
+  let rec = null;
+  if (_bakeRec && gridKey && !_bakeRec.has(gridKey)) {
+    rec = { r: new Float64Array((NU + 1) * (NV + 1)), ao: opts.ao ? new Float64Array((NU + 1) * (NV + 1)) : null };
+    _bakeRec.set(gridKey, rec);
+  }
   for (let j = 0; j <= NV; j++) {
     const phiRow = rowPhi(j);
     const row = [];
@@ -777,7 +839,12 @@ function buildHeadShell(headPoint, mat, opts = {}) {
       // down the middle of the face.
       const theta = (colTheta(i) + Math.PI * 2) % (Math.PI * 2);
       const phi = phiRow;
-      P.copy(headPoint(theta, Math.max(1e-3, Math.min(Math.PI - 1e-3, phi))));
+      const phiC = Math.max(1e-3, Math.min(Math.PI - 1e-3, phi)), gi = j * (NU + 1) + i;
+      if (baked) {
+        const r = HEAD_BAKE_R0 + (baked.r[gi] / 65535) * (HEAD_BAKE_R1 - HEAD_BAKE_R0), sp = Math.sin(phiC);
+        P.set(sp * Math.sin(theta) * r, Math.cos(phiC) * r, sp * Math.cos(theta) * r);
+      } else P.copy(headPoint(theta, phiC));
+      if (rec) rec.r[gi] = P.length();
       if (seam && seam.w[i] > 0 && j > seam.jA && j < seam.jB) {
         const up = j < seam.j0, jL = seam.j0 + 3;
         let yReg;
@@ -824,7 +891,8 @@ function buildHeadShell(headPoint, mat, opts = {}) {
         tintPts.push(P.x, P.y, P.z);
         if (tint) {
           const c = tint(P);
-          const ao = opts.ao ? opts.ao(P) : 1;
+          const ao = !opts.ao ? 1 : (baked && baked.ao) ? baked.ao[gi] / 65535 : opts.ao(P);
+          if (rec && rec.ao) rec.ao[gi] = ao;
           aoArr.push(ao);
           col.push(c[0] * ao, c[1] * ao, c[2] * ao);
         }
@@ -1088,7 +1156,7 @@ function buildTeeth(sdf, lower, mat) {
 
 function buildHead(o) {
   const grp = new THREE.Group();
-  const shape = (o.bodyType === "man") ? 1.0 : (o.bodyType === "woman" ? 0.25 : 0.5);
+  const shape = headShapeOf(o.bodyType);
   const headPoint = makeHeadSurface(shape);
   grp.userData.headPoint = headPoint;
 
@@ -1136,7 +1204,9 @@ function buildHead(o) {
   }
   const browTexture = new THREE.CanvasTexture(browAlpha);
   const browM = new THREE.MeshStandardMaterial({
-    color: hairCol.clone().lerp(skinCol, 0.09), roughness: 0.95,
+    // Grey and fair hair still has darker brows; at the hair's own colour they
+    // vanished into the skin and the face lost its expression.
+    color: hairCol.clone().lerp(skinCol, 0.09).multiplyScalar(1 - 0.62 * _sstep(0.10, 0.32, hairCol.r * 0.3 + hairCol.g * 0.6 + hairCol.b * 0.1)), roughness: 0.95,
     alphaMap: browTexture, transparent: true, depthWrite: false,
     side: THREE.DoubleSide,   // the ribbon winds the other way on the −X side
   });
@@ -1605,10 +1675,13 @@ function buildHead(o) {
       const a = th > Math.PI ? th - Math.PI * 2 : th;
       return partW * Math.exp(-(a / 0.075) * (a / 0.075)) * _sstep(0.95, 0.60, ph) * _sstep(0.10, 0.30, ph);
     };
+    // (Shallow and wide enough to be a line in the hair: at half the hair's
+    // depth it was a gash, and black on grey hair.)
+    const partShade = 0.34 - 0.16 * _sstep(0.10, 0.32, hairCol.r * 0.3 + hairCol.g * 0.6 + hairCol.b * 0.1);
     const cap = buildHeadShell(headPoint, hairShellM, {
       // Dense enough that the faded hairline does not step along grid lines.
       nu: o.lowDetail ? 72 : 120, nv: o.lowDetail ? 56 : 96, offset: thick, fade: true,
-      cacheKey: "hairF13|" + shape + "|" + style + "|" + thick + "|" + (hatKind || "-"),
+      cacheKey: "hairF14|" + shape + "|" + style + "|" + thick + "|" + (hatKind || "-"),
       mask: afro ? afroMask : (th, ph) => hairlineMask(th, ph),
       thickMul: (th, ph) => {
         const m = hairMul(th, ph);
@@ -1629,7 +1702,7 @@ function buildHead(o) {
         const k = _sstep(hatRim - 0.02, hatRim + 0.26, ph);
         return Math.min(m, room) * (1 - k) + m * k;
       },
-      shade: (th, ph) => style === "afro" ? 1 - 0.12 * (0.5 - 0.5 * afroBump(th, ph)) : 1 - 0.42 * partK(th, ph),
+      shade: (th, ph) => style === "afro" ? 1 - 0.12 * (0.5 - 0.5 * afroBump(th, ph)) : 1 - partShade * partK(th, ph),
     });
     function hairMul(th, ph) {
       {
@@ -1650,7 +1723,7 @@ function buildHead(o) {
         const sweep = Math.sin(th * 5 + 0.5 * Math.sin(ph * 3)) * 0.08
           + Math.sin(th * 12 + ph * 2) * 0.025;
         const flow = style === "long" || style === "short" ? sweep * Math.sin(ph) : 0;
-        return (0.80 + 0.32 * crown + flow) * (1 - 0.35 * ears) * (1 - 0.55 * partK(th, ph));
+        return (0.80 + 0.32 * crown + flow) * (1 - 0.35 * ears) * (1 - 0.30 * partK(th, ph));
       }
     }
     if (cap) hairGroup.add(cap);
@@ -2170,4 +2243,4 @@ function buildHead(o) {
   return weldParts(grp);
 }
 
-export { _hairReach, getHairStrandTex, HEAD_LIFT, buildHead };
+export { _hairReach, getHairStrandTex, HEAD_LIFT, buildHead, loadHeadBake, recordHeadBake, headShapeOf, makeHeadSurface, _earSurfCache as earSurfaces };

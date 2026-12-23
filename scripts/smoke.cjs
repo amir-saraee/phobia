@@ -48,6 +48,9 @@ const path = require("path");
 const puppeteer = require("puppeteer-core");
 
 const ROOT = path.join(__dirname, "..");
+// What the browser gets: the repo itself, or the published copy
+// (SMOKE_ROOT=dist after `npm run build`), which is what players run.
+const SERVED = path.resolve(ROOT, process.env.SMOKE_ROOT || ".");
 const CHROME = process.env.CHROME || (process.platform === "darwin"
   ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
   : ["/opt/pw-browsers/chromium", "/usr/bin/google-chrome", "/usr/bin/chromium"].find((p) => fs.existsSync(p)) || "google-chrome");
@@ -65,8 +68,8 @@ function serve() {
   const server = http.createServer((req, res) => {
     let p = decodeURIComponent(req.url.split("?")[0]);
     if (p.endsWith("/")) p += "index.html";
-    const file = path.normalize(path.join(ROOT, p));
-    if (!file.startsWith(ROOT) || /[\\/]\.(git|claude)[\\/]/.test(file)) { res.writeHead(403); return res.end(); }
+    const file = path.normalize(path.join(SERVED, p));
+    if (!file.startsWith(SERVED) || /[\\/]\.(git|claude)[\\/]/.test(file)) { res.writeHead(403); return res.end(); }
     fs.readFile(file, (err, buf) => {
       if (err) { res.writeHead(404); return res.end(); }
       res.writeHead(200, { "Content-Type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream", "Cache-Control": "no-cache" });
@@ -669,6 +672,19 @@ async function stickAndHeadset(browser, base) {
   await ctx.close();
 }
 
+// ---- the ready-made heads (scripts/bake-heads.cjs) still fit the sculpt ----
+async function heads(browser, base) {
+  const { ctx, page } = await newPage(browser);
+  await page.goto(base + "/", { waitUntil: "load" });
+  const bad = await page.evaluate(async () => {
+    const H = await import("./src/3d/human-head.js"), out = [];
+    for (const b of ["woman", "man", "other"]) for (const lo of [true, false]) if (!(await H.loadHeadBake(b, lo))) out.push(b + (lo ? "-lo" : "-hi"));
+    return out;
+  });
+  check("the ready-made heads match the sculpt", !bad.length, bad.length ? "run scripts/bake-heads.cjs: " + bad.join(", ") : "6 files");
+  await ctx.close();
+}
+
 // ---- 0. static checks: the hand-kept lists in sw.js and index.html ----
 function staticChecks() {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
@@ -733,7 +749,7 @@ function staticChecks() {
     // SMOKE_ONLY=creatures,story runs just those flows, so the suite can be
     // split across processes (each flow has its own browser context).
     const only = (process.env.SMOKE_ONLY || "").split(",").filter(Boolean);
-    const flows = [firstRunAndTrial, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, stickAndHeadset, story];
+    const flows = [firstRunAndTrial, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, stickAndHeadset, story, heads];
     const unknown = only.filter((n) => !flows.some((f) => f.name === n));
     if (unknown.length) check("SMOKE_ONLY names real flows", false, unknown.join(", "));
     for (const flow of only.length ? flows.filter((f) => only.includes(f.name)) : flows) {

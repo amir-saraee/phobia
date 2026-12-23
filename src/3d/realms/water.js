@@ -65,18 +65,19 @@ function undress(sk, { cut, vest }) {
   let vestM = null;
   if (vest) {
     const y0 = chest.y - 0.20 * K, y1 = chest.y + 0.185 * K, V = new Map(), out = [], S = T(SHIRT), armW = (i) => { let w = 0; for (let k = 0; k < 4; k++) if ([B.L_shoulder, B.R_shoulder, B.L_elbow, B.R_elbow].includes(SI[i * 4 + k])) w += SW[i * 4 + k]; return w; };
-    const vv = (i) => { if (!V.has(i)) { const y = P[i * 3 + 1], t = (y - y0) / (y1 - y0), a = armW(i), edge = Math.min(smooth(0, 0.05, t), 1 - smooth(0.94, 1, t)) * (1 - smooth(0.05, 0.25, a)), rib = 0.70 + 0.30 * Math.sqrt(Math.abs(Math.sin(t * Math.PI * 5))), o = 0.004 + 0.036 * edge * rib; V.set(i, dup(i, P[i * 3] + N[i * 3] * o, y + N[i * 3 + 1] * o, P[i * 3 + 2] + N[i * 3 + 2] * o, N[i * 3], N[i * 3 + 1] + 0.75 * Math.cos(t * Math.PI * 5) * Math.sign(Math.sin(t * Math.PI * 5)) * edge * 0.8, N[i * 3 + 2])); } return V.get(i); };
-    for (let i = 0; i < S.length; i += 3) { const t = [S[i], S[i + 1], S[i + 2]]; if (t.every((v) => P[v * 3 + 1] > y0 && P[v * 3 + 1] < y1 && armW(v) < 0.30)) out.push(...t.map(vv)); }
+    const vv = (i) => { if (!V.has(i)) { const y = P[i * 3 + 1], t = (y - y0) / (y1 - y0), a = armW(i), edge = Math.min(smooth(0, 0.05, t), 1 - smooth(0.94, 1, t)) * (1 - smooth(0.05, 0.25, a)), rib = 0.70 + 0.30 * Math.sqrt(Math.abs(Math.sin(t * Math.PI * 5))), o = 0.004 + 0.036 * edge * rib; V.set(i, dup(i, P[i * 3] + N[i * 3] * o, y + N[i * 3 + 1] * o, P[i * 3 + 2] + N[i * 3 + 2] * o, N[i * 3], N[i * 3 + 1] + 0.75 * Math.cos(t * Math.PI * 5) * Math.sign(Math.sin(t * Math.PI * 5)) * edge * 0.8, N[i * 3 + 2])); U[V.get(i) * 2] = t; U[V.get(i) * 2 + 1] = a; } return V.get(i); };   // (uv: where on the vest, for its cut edges)
+    for (let i = 0; i < S.length; i += 3) { const t = [S[i], S[i + 1], S[i + 2]]; if (t.some((v) => P[v * 3 + 1] > y0 && P[v * 3 + 1] < y1 && armW(v) < 0.30)) out.push(...t.map(vv)); }
     vestM = new THREE.MeshStandardMaterial({ color: 0xc9b48a, roughness: 0.86 });
     vestM.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vRest;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRest = position;");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRest;").replace("#include <color_fragment>", `#include <color_fragment>
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vRest; varying vec2 vCut;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRest = position; vCut = uv;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRest; varying vec2 vCut;").replace("#include <color_fragment>", `#include <color_fragment>
+if (vCut.x < 0. || vCut.x > 1. || vCut.y > .30) discard;
 { float y = vRest.y, f = vRest.z; float belt = smoothstep(.019, .016, abs(y - ${(chest.y - 0.115 * K).toFixed(3)})) + smoothstep(.019, .016, abs(y - ${(chest.y + 0.055 * K).toFixed(3)}));
   float seam = pow(abs(cos((y - ${y0.toFixed(3)}) / ${(y1 - y0).toFixed(3)} * 15.708)), 14.); diffuseColor.rgb *= 1. - .55 * seam;
   float zip = f > 0. ? smoothstep(.007, .005, abs(vRest.x)) : 0.; float grime = .82 + .18 * sin(vRest.x * 61. + y * 23.) * sin(y * 47. - vRest.x * 19.);
-  diffuseColor.rgb *= grime; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.030, .032, .036), clamp(belt + zip, 0., 1.)); }`);
+  diffuseColor.rgb *= grime; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.030, .032, .036), clamp(belt + zip + smoothstep(.235, .255, vCut.y) + smoothstep(.965, .975, vCut.x) + smoothstep(.03, .02, vCut.x), 0., 1.)); }`);   // bound edges
     };
-    vestM.customProgramCacheKey = () => "vest"; if (sk.material[0]._privRig) vestM._wantRig = sk.material[0]._privRig;
+    vestM.customProgramCacheKey = () => "vest2"; if (sk.material[0]._privRig) vestM._wantRig = sk.material[0]._privRig;
     tris.set(6, out);
   }
   for (const a of tris.values()) for (let i = 0; i < a.length; i += 3) {   // every face looks the way its normals do
@@ -110,6 +111,9 @@ function setupWater(scene, camera, level, levelIdx) {
   else if (rung !== 3 && !NIGHT) solid(JETTY.x - 0.84, JETTY.x + 0.9, -6.9, 3);
 
   // ---------- Mira, her lamp, and the boat ----------
+  // At night the hull stands between you and the lamp and fills half the view:
+  // a breath of sky on its planks, or it is a black hole in the picture.
+  if (NIGHT) for (const m of [lake.M.paint, lake.M.wood]) { m.emissive.setRGB(0.018, 0.025, 0.034); m.emissiveMap = m.map; m.needsUpdate = true; }
   let mira = null, lampL = null, flame = null, motes = null; const LAMP = new THREE.Vector3(), LANT = new THREE.Vector3(NIGHT ? 0 : POST.hookX, NIGHT ? 0 : POST.hookY - 0.28, NIGHT ? 0 : POST.z);
   const LAMP_LOCAL = new THREE.Vector3(0.05, 0.23, -0.13), HOOK_LOCAL = new THREE.Vector3(0, 1.36, 1.52), GRIP = 0.395;
   if (NIGHT) {
@@ -121,7 +125,7 @@ function setupWater(scene, camera, level, levelIdx) {
     const m = new THREE.Mesh(S.build(), lake.M.grime); m.userData.noCollide = m.userData.noPick = true; lake.boat.add(m);
     const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.046, 0.105, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0xffa850, transparent: true, opacity: 0.30, depthWrite: false, side: THREE.DoubleSide })); glass.position.set(0.05, 0.33, -0.13); glass.renderOrder = 5; glass.userData.noCollide = glass.userData.noPick = true; lake.boat.add(glass);
     flame = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 2.0, 0.85) })); flame.scale.set(1, 1.9, 1); flame.position.set(0.05, 0.322, -0.13); flame.userData.noCollide = flame.userData.noPick = true; lake.boat.add(flame);
-    lampL = new THREE.PointLight(0xffd0a0, 0.95, 9, 2); lampL._lowKept = true; lampL.position.set(0.05, 0.56, -0.13); lake.boat.add(lampL);
+    lampL = new THREE.PointLight(0xffe4c8, 0.95, 9, 2); lampL._lowKept = true; lampL.position.set(0.05, 0.56, -0.13); lake.boat.add(lampL);
     try {
       const C = window.Character, S0 = window.Story, look = (S0 && S0.CAST && S0.CAST.mira && S0.CAST.mira.look) || { bodyType: "woman", skinTone: "olive", hairColor: "grey", hairStyle: "pony", topColor: "amber", topStyle: "jacket", eyeColor: "green", glasses: "round", facialHair: "none", headwear: "none" };
       mira = buildAvatarFigure({ bodyType: look.bodyType, skinHex: C ? C.skinHex(look) : "#c79a72", hairHex: C ? C.hairHex(look) : "#8d8a86", shirtHex: "#6b4a26", eyeHex: C ? C.eyeHex(look) : "#5c7a4a", hairStyle: look.hairStyle, glasses: look.glasses, facialHair: "none", headwear: look.headwear, topStyle: look.topStyle }, "idle");
@@ -297,8 +301,13 @@ function setupWater(scene, camera, level, levelIdx) {
     rig.pelvis.rotation.set(-0.04, 0, 0); rig.spine.rotation.set(0.20, 0, 0.02 * Math.sin(t * 0.4)); rig.chest.rotation.set(0.14 + 0.012 * Math.sin(t * 1.2), 0, 0);
     for (const m of rig.arms) { m.root.rotation.set(-0.74, 0, m.side * 0.10); m.elbow.rotation.x = -0.52; if (m.hand.userData.setCurl) m.hand.userData.setCurl(0.35, 0); }
     // She watches you, and now and then looks out over the water.
-    const away = smooth(0.55, 0.8, Math.sin(t * 0.21 - 1.4)) * 0.9; rig.neck.rotation.set(0.10, -0.12 * (1 - away), 0); (rig.headBone || rig.head).rotation.set(0.10, mix(-0.55, 0.70, away), 0);
-    if (rig.face && rig.face.setBlink) rig.face.setBlink(Math.sin(t * 1.3) > 0.985 ? 1 : 0);
+    const away = smooth(0.55, 0.8, Math.sin(t * 0.21 - 1.4)) * 0.9; rig.neck.rotation.set(0.10, -0.12 * (1 - away), 0); (rig.headBone || rig.head).rotation.set(0.20, mix(-0.55, 0.70, away), 0);
+    // Her eyes on you down in the water, soft; lids at rest, not held open.
+    const F = rig.face; if (F && F.setBlink) {
+      if (F.setSoft) F.setSoft(0.8);
+      if (F.setRelief) F.setRelief(0.15);
+      F.setGaze(0, mix(0.16, 0, away), 0.01); F.setBlink(Math.sin(t * 1.3) > 0.985 ? 1 : 0.16);
+    }
   }
 
   // ---------- each frame ----------

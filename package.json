@@ -1,0 +1,15 @@
+{
+  "name": "lanternwalk",
+  "private": true,
+  "description": "Lanternwalk: the published copy (scripts/build.cjs) and the feedback function (api/). The game itself runs from the source files as they are.",
+  "scripts": {
+    "build": "node scripts/build.cjs"
+  },
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "@vercel/blob": "3.0.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

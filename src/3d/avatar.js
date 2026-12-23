@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { resolveQuality, getRoomEnvMap } from "./renderer.js";
 import { _GAIT, _track, _solePitch, _legIK, WRIST_REST_FOLD, BODY_TYPES_3D } from "./human-base.js";
 import { ANKLE_Y, KNEE_Y, HIP_Y, WAIST_Y, NECK_Y, CHEST_TOP_Y, SHOULDER_HALF, buildHumanRig } from "./human-rig.js";
+import { loadHeadBake } from "./human-head.js";
 import { makeGrassMaps } from "./textures.js";
 import { HUMAN_CLIPS, loadHumanMotion, RETARGET_LIMBS, applyRetarget } from "./human-motion.js";
 
@@ -246,8 +247,12 @@ function warmFigureCaches(character, alive) {
     id = 0;
     if (done || !alive() || !queue.length) return;
     if (document.hidden) { id = ric(step); return; }
-    try { dispose(buildAvatarFigure(queue.shift(), "idle")); } catch {}
-    if (queue.length) id = ric(step);
+    const next = queue.shift();
+    loadHeadBake(next.bodyType, resolveQuality(false) === "low").then(() => {
+      if (done || !alive()) return;
+      try { dispose(buildAvatarFigure(next, "idle")); } catch {}
+      if (queue.length) id = ric(step);
+    });
   };
   const timer = setTimeout(() => { if (!done && alive()) id = ric(step); }, 1800);
   return () => { done = true; clearTimeout(timer); if (id) { try { cic(id); } catch {} id = 0; } };

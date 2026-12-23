@@ -1016,7 +1016,7 @@ function handleAction(d, params) {
     case "select-phobia":   if (d.nudgeId) markNudgeDone(d.nudgeId); try { PhobiaAudio.ui("whoosh"); } catch {} go("ladder", { phobia: d.phobia }); break;
     case "start-level": startTrial(d.phobia, parseInt(d.level, 10)); break;
     case "open-primer": openPrimer(d.phobia || "dogs"); break;
-    case "open-feedback": openFeedback(d.context || ""); break;
+    case "open-feedback": openFeedback(d.context || "", +d.rate || 0); break;
     case "scroll-to": {
       showFold(d.target || "");
       break;
@@ -1286,13 +1286,29 @@ function openStageBreath(stage, opts = {}) {
 // the way out, as two loops, plus a tiny sim where the player chooses Leave
 // or Stay across three encounters and watches what each does to the alarm.
 // ---------- Feedback ----------
-// The one channel back from players. Nothing is sent automatically: the note
-// is composed here and the player copies it (or, once FEEDBACK_URL is set,
-// it's copied and the form opens in a new tab to paste it into).
-// FEEDBACK_URL: an optional form link (Google Forms and the like are often
-// unreachable from Iran, so the default channel is email: SUPPORT_EMAIL in
-// boot-guards.js). Set, it adds "Open the form" beside "Email it".
-const FEEDBACK_URL = "";
+// The one channel back from players. Nothing goes anywhere until the player
+// presses Send; then the note goes to the game's own server (api/feedback.mjs),
+// which keeps the rating, the words, the technical details if they left them
+// ticked, and the ?ref= of the link they came by. Where that server isn't
+// there (a local copy, no store connected, no connection) the box offers email
+// and copying instead. privacy.html says all this: change them together.
+const FEEDBACK_API = "api/feedback";
+let _fbUp = null;
+function feedbackUp() {
+  if (location.protocol !== "https:" && !window.__fbTest) return Promise.resolve(false);
+  if (!_fbUp) {
+    const ask = fetch(FEEDBACK_API, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => !!(j && j.on)).catch(() => false);
+    _fbUp = Promise.race([ask, new Promise((r) => setTimeout(() => r(false), 2500))]);
+    _fbUp.then((on) => { if (!on) _fbUp = null; });   // ask again next time
+  }
+  return _fbUp;
+}
+const FB_FACES = ["😣", "😕", "😐", "🙂", "🤩"];
+function fbFacesHTML(picked, action) {
+  const names = [t("fb.r1", "Bad"), t("fb.r2", "Not great"), t("fb.r3", "Okay"), t("fb.r4", "Good"), t("fb.r5", "Great")];
+  return `<div class="fb-faces" role="group" aria-label="${escapeHtml(t("fb.rate", "Your rating"))}">${FB_FACES.map((f, i) =>
+    `<button type="button" class="fb-face" ${action ? `data-action="open-feedback" data-context="${escapeHtml(action)}"` : ""} data-rate="${i + 1}" aria-pressed="${picked === i + 1}"><span aria-hidden="true">${f}</span><small>${names[i]}</small></button>`).join("")}</div>`;
+}
 function feedbackDiag() {
   const lines = [
     `build: ${APP_VERSION} (${APP_BUILD})`,
@@ -1308,30 +1324,35 @@ function feedbackDiag() {
   }
   return lines.join("\n");
 }
-function openFeedback(context = "") {
+async function openFeedback(context = "", rating = 0) {
+  if (document.querySelector(".fb-modal")) return;
+  let picked = rating | 0;
   const overlay = document.createElement("div");
   overlay.className = "goal-modal-overlay";
   overlay.innerHTML = `
-    <div class="goal-modal fb-modal" role="dialog" aria-label="${escapeHtml(t("fb.title", "What worked, what didn't?"))}">
-      <span class="bridge-invite-kicker">${t("fb.kicker", "💬 Your feedback")}</span>
-      <h3 style="margin:6px 0 4px">${t("fb.title", "What worked, what didn't?")}</h3>
-      <p class="small">${t("fb.p", "Lanternwalk is new, and what you tell us shapes it. Anything helps — a bug, a moment you got stuck, a moment it helped. Nothing is sent automatically: you copy the note, or send it yourself.")}</p>
-      <textarea id="fbText" rows="6" maxlength="4000" placeholder="${escapeHtml(t("fb.ph", "What happened? Where were you?"))}"></textarea>
+    <div class="goal-modal fb-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(t("fb.title2", "How is it so far?"))}">
+      <h3 style="margin:0 0 4px">${t("fb.title2", "How is it so far?")}</h3>
+      <p class="small">${t("fb.p2", "Lanternwalk is new, and what you tell us shapes it: a bug, a moment you got stuck, a moment it helped.")}</p>
+      ${fbFacesHTML(picked)}
+      <textarea id="fbText" rows="4" maxlength="4000" aria-label="${escapeHtml(t("fb.ph2", "What worked, and what didn't?"))}" placeholder="${escapeHtml(t("fb.ph2", "What worked, and what didn't?"))}"></textarea>
       <label class="fb-diag"><input type="checkbox" id="fbDiag" checked> <span>${t("fb.diag", "Include technical details (browser, device, recent errors — nothing personal)")}</span></label>
-      <p class="small fb-where">${tf("fb.whereMail", "Send it to {mail} — “Email it” opens your mail app with the note already written, or copy it and paste it anywhere.", { mail: `<a href="mailto:${SUPPORT_EMAIL}" dir="ltr" lang="en">${SUPPORT_EMAIL}</a>` })}</p>
-      <div class="actions" style="margin-top:12px">
-        <button class="btn-ghost" id="fbClose">${t("fb.close", "Close")}</button>
-        <button class="btn-ghost" id="fbCopy">${t("fb.copy", "📋 Copy note")}</button>
-        ${FEEDBACK_URL ? `<button class="btn-ghost" id="fbSend">${t("fb.send", "Open the form ↗")}</button>` : ""}
-        <button class="btn-primary" id="fbMail">${t("fb.mail", "✉️ Email it")}</button>
-      </div>
+      <p class="small fb-where" id="fbWhere" role="status"></p>
+      <div class="actions" id="fbActs" style="margin-top:12px"></div>
     </div>`;
   document.body.appendChild(overlay);
-  const ta = overlay.querySelector("#fbText");
+  const $ = (s) => overlay.querySelector(s), ta = $("#fbText"), where = $("#fbWhere"), acts = $("#fbActs");
+  overlay.querySelectorAll(".fb-face").forEach((b) => b.addEventListener("click", () => {
+    picked = +b.dataset.rate;
+    overlay.querySelectorAll(".fb-face").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    const send = $("#fbSend"); if (send) send.disabled = false;
+  }));
+  const ref = prefGet("fobia.ref") || "";
   const compose = () => {
     const parts = [ta.value.trim() || "(no note)"];
+    if (picked) parts.unshift(`rating: ${picked} of 5`);
     if (context) parts.push(`context: ${safeRoute(context)}`);
-    if (overlay.querySelector("#fbDiag").checked) parts.push("---", feedbackDiag());
+    if (ref) parts.push(`came from: ${ref}`);
+    if ($("#fbDiag").checked) parts.push("---", feedbackDiag());
     return parts.join("\n");
   };
   const copy = async (btn) => {
@@ -1343,21 +1364,47 @@ function openFeedback(context = "") {
     return ok;
   };
   const close = () => overlay.remove();
-  overlay.querySelector("#fbClose").onclick = close;
-  overlay.querySelector("#fbCopy").onclick = (e) => copy(e.currentTarget);
+  overlay.onclick = (e) => { if (e.target === overlay) close(); };
   // A mailto: link with the note as its body. Mail apps cap a link's length,
   // so a long note is cut (the full one is copied as well, to paste over it).
-  overlay.querySelector("#fbMail").onclick = async () => {
+  const mail = async () => {
     const text = compose();
     const body = text.length > 1800 ? text.slice(0, 1800) + "\n…" : text;
     if (text.length > 1800) await copy(null);
     const subject = `${t("brand.name", "Lanternwalk")} — ${t("fb.subject", "feedback")} (${APP_VERSION})`;
     location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   };
-  const send = overlay.querySelector("#fbSend");
-  if (send) send.onclick = async () => { await copy(null); try { window.open(FEEDBACK_URL, "_blank", "noopener"); } catch {} };
-  overlay.onclick = (e) => { if (e.target === overlay) close(); };
-  setTimeout(() => { try { ta.focus(); } catch {} }, 60);
+  const byHand = (failed) => {
+    where.innerHTML = (failed ? `<b>${t("fb.failed", "That didn't go through.")}</b> ` : "") + tf("fb.whereMail", "Send it to {mail} — “Email it” opens your mail app with the note already written, or copy it and paste it anywhere.", { mail: `<a href="mailto:${SUPPORT_EMAIL}" dir="ltr" lang="en">${SUPPORT_EMAIL}</a>` });
+    acts.innerHTML = `<button class="btn-ghost" id="fbClose">${t("fb.close", "Close")}</button><button class="btn-ghost" id="fbCopy">${t("fb.copy", "📋 Copy note")}</button><button class="btn-primary" id="fbMail">${t("fb.mail", "✉️ Email it")}</button>`;
+    $("#fbClose").onclick = close; $("#fbCopy").onclick = (e) => copy(e.currentTarget); $("#fbMail").onclick = mail;
+  };
+  const online = () => {
+    where.textContent = t("fb.whereSend", "What's sent: your rating, your words, which trial you were on, and which link brought you here.");
+    acts.innerHTML = `<button class="btn-ghost" id="fbClose">${t("fb.close", "Close")}</button><button class="btn-primary" id="fbSend"${picked ? "" : " disabled"}>${t("fb.send2", "Send")}</button>`;
+    $("#fbClose").onclick = close;
+    const send = $("#fbSend");
+    ta.addEventListener("input", () => { if (send.isConnected && !send.dataset.busy) send.disabled = !picked && !ta.value.trim(); });
+    send.onclick = async () => {
+      send.dataset.busy = "1"; send.disabled = true; send.textContent = t("fb.sending", "Sending…");
+      let ok = false;
+      try {
+        const r = await fetch(FEEDBACK_API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+          rating: picked || null, text: ta.value.trim(), context: context ? safeRoute(context) : "", ref,
+          lang: (window.I18n && window.I18n.currentLanguage()) || "en", diag: $("#fbDiag").checked ? feedbackDiag() : "" }) });
+        ok = r.ok;
+      } catch {}
+      if (!overlay.isConnected) return;
+      if (!ok) { byHand(true); return; }
+      prefSet("fobia.fbSent", String(Date.now()));
+      document.querySelectorAll(".fb-ask").forEach((n) => n.remove());
+      $(".fb-modal").innerHTML = `<h3 style="margin:0 0 4px">${t("fb.thanks", "Thank you.")}</h3><p class="small" role="status">${t("fb.thanksP", "Your note reached us, and a person will read it.")}</p><div class="actions" style="margin-top:12px"><button class="btn-primary" id="fbClose">${t("fb.close", "Close")}</button></div>`;
+      $("#fbClose").onclick = close; $("#fbClose").focus();
+    };
+  };
+  setTimeout(() => { try { if (picked || !isCoarsePointer()) ta.focus(); } catch {} }, 60);
+  if (await feedbackUp()) { if (overlay.isConnected) online(); }
+  else if (overlay.isConnected) byHand(false);
 }
 
 function primerSeen(key) { try { return !!((activeCharSlice().primer || {})[key]); } catch { return false; } }

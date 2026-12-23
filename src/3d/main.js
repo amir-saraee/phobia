@@ -7,7 +7,8 @@
 // the asset prefetch. The exposure engine (engine.js) and each realm's scene
 // code are fetched on demand — see mount() below.
 import { DOG_MODELS, CREATURE_MODELS } from "./assets.js";
-import { sceneQuality } from "./renderer.js";
+import { sceneQuality, resolveQuality } from "./renderer.js";
+import { loadHeadBake } from "./human-head.js";
 import { REALMS } from "./realms/index.js";
 import "./avatar.js";        // window.AvatarPreview
 import "./shell-scenes.js";  // window.ShellScenes
@@ -24,11 +25,30 @@ function loadEngine() {
 // Code a trial is waiting on. The model prefetch holds off until it lands: on
 // a slow phone link the multi-MB GLTFs would otherwise starve it.
 const codeInFlight = new Set();
+// The ready-made head shapes a realm's people need (human-head.js): the
+// player's own, and the woman's for the realms with someone else in them.
+const HAS_COMPANY = { water: 1, flying: 1, needles: 1, enclosed: 1 };
+const _headsHere = new Set();
+function loadHeads(phobiaKey) {
+  let body = "woman";
+  try { const c = window.Character && window.Character.loadCharacter(); if (c && c.bodyType) body = c.bodyType; } catch {}
+  const lo = resolveQuality(false) === "low";
+  const want = new Set([body]);
+  if (HAS_COMPANY[phobiaKey]) want.add("woman");
+  return Promise.all([...want].map((b) => loadHeadBake(b, lo).then(() => _headsHere.add(b + lo))));
+}
+function headsHere(phobiaKey) {
+  let body = "woman";
+  try { const c = window.Character && window.Character.loadCharacter(); if (c && c.bodyType) body = c.bodyType; } catch {}
+  const lo = resolveQuality(false) === "low";
+  return _headsHere.has(body + lo) && (!HAS_COMPANY[phobiaKey] || _headsHere.has("woman" + lo));
+}
+loadHeads(null);   // the traveler's own: every page with a figure on it draws from it
 function preload(phobiaKey) {
   // Start the realm's module now rather than after the engine: the two
   // download side by side, and loadRealm() then finds the realm already
   // in the browser's module map.
-  const p = Promise.all([loadEngine(), REALMS[phobiaKey]()]).then(([m]) => m.loadRealm(phobiaKey));
+  const p = Promise.all([loadEngine(), REALMS[phobiaKey](), loadHeads(phobiaKey)]).then(([m]) => m.loadRealm(phobiaKey));
   const settled = p.catch(() => {});
   codeInFlight.add(settled);
   settled.then(() => codeInFlight.delete(settled));
@@ -42,22 +62,19 @@ let mountSeq = 0;
 
 // Synchronous when the engine and the realm's code are already here — the
 // usual case, since render() preloads a realm from its ladder and predict
-// pages. A cold first entry (a deep link straight into a trial) shows the same
-// loading hint, mounts when the code arrives, and returns a promise that
+// pages. A cold first entry (a deep link straight into a trial) keeps the
+// realm's picture up, mounts when the code arrives, and returns a promise that
 // rejects if it can't, so the caller falls back to the 2D scene just as it
 // does for a synchronous throw.
 function mount(phobiaKey, container, level, levelIdx, opts) {
   if (!REALMS[phobiaKey]) throw new Error("Unknown phobia: " + phobiaKey);
   const seq = ++mountSeq;
-  if (engine && engine.realmReady(phobiaKey)) return engine.mount(phobiaKey, container, level, levelIdx, opts);
-  const loading = document.createElement("div");
-  loading.className = "loading";
-  loading.textContent = window.t("stage.loading", "Setting the scene…");
-  container.appendChild(loading);
+  if (engine && engine.realmReady(phobiaKey) && headsHere(phobiaKey)) return engine.mount(phobiaKey, container, level, levelIdx, opts);
+  const loading = window.stageLoadingEl(container, phobiaKey);
   const stale = () => seq !== mountSeq || !container.isConnected;
   return preload(phobiaKey).then(() => {
-    loading.remove();
-    if (!stale()) engine.mount(phobiaKey, container, level, levelIdx, opts);
+    if (!stale()) engine.mount(phobiaKey, container, level, levelIdx, opts);   // (it takes the picture down)
+    else loading.remove();
   }, (err) => {
     loading.remove();
     if (!stale()) throw err;
@@ -88,10 +105,12 @@ function prefetch(opts = {}) {
     const c = navigator.connection;
     if (c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || ""))) return;
   } catch {}
-  const realm = opts.realm || "dogs";
+  // No realm yet (a first visit: any of the nine tiles may be tapped): only
+  // what every realm needs. The tap itself fetches the rest (boot.js).
+  const realm = opts.realm || null;
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 300));
   idle(() => {
-    const code = REALMS[realm] ? preload(realm) : loadEngine();
+    const code = REALMS[realm] ? preload(realm) : Promise.all([loadEngine(), loadHeads(realm)]);
     const settled = code.catch(() => { /* silent — the trial that needs it shows the fallback */ });
     Promise.all([settled, ...codeInFlight]).then(() => {
       if (realm === "dogs") {

@@ -46,7 +46,7 @@ Lanternwalk is a game shell around genuine CBT graded-exposure mechanics:
 
 ## Tech
 
-Vanilla JS + Three.js (no build step), Rapier physics, procedural + recorded audio, rigged CC0 creature models (Quaternius), installable PWA, offline-capable, English/Persian with full RTL (Persian set in the self-hosted Vazirmatn, SIL OFL). Three.js and Rapier are self-hosted under `assets/vendor/` — no runtime CDN.
+Vanilla JS + Three.js (runs from source; publishing only minifies), Rapier physics, procedural + recorded audio, rigged CC0 creature models (Quaternius), installable PWA, offline-capable, English/Persian with full RTL (Persian set in the self-hosted Vazirmatn, SIL OFL). Three.js and Rapier are self-hosted under `assets/vendor/` — no runtime CDN.
 
 Where things live:
 
@@ -97,11 +97,15 @@ Trials can be played in a headset through the browser (WebXR), or on an Android 
 
 ## Feedback
 
-Players can write feedback from the menu, Settings, About, and after every trial. Nothing is sent automatically: "Email it" opens the player's mail app with the note (and, if they keep the box ticked, the technical details) addressed to `SUPPORT_EMAIL` in `src/app/boot-guards.js`, or they copy it. Setting `FEEDBACK_URL` in `src/app/handlers.js` adds an "Open the form" button too (forms on Google are often unreachable from Iran, so email stays the default).
+Players can write feedback from the menu, Settings, About and the results page (five faces after the 1st, 3rd, 6th and 10th trial, until they send one). Nothing is sent automatically. "Send" posts the rating, the words, the trial, the `?ref=` link they came from and (if the box stays ticked) technical details to `api/feedback.mjs`, a Vercel function that keeps each note as a private text file under `feedback/<day>/` in Vercel Blob.
+
+It works once a **private** Blob store is connected to the Vercel project (Storage → Create → Blob → Private → connect, then redeploy). Until then `GET /api/feedback` answers `{"on":false}` and the box offers "Email it" (to `SUPPORT_EMAIL` in `src/app/boot-guards.js`) and "Copy note" instead. Use links such as `/?ref=reddit` when sharing, so notes say where the player came from.
 
 ## Publishing
 
-- `landing/` — the landing page (static, Persian first with an English section, links to the game with `../`).
+- `npm run build` (root) — `scripts/build.cjs` copies what the site needs into `dist/`, minified file for file, and stamps the service worker with a fingerprint of the content. Vercel runs it on every push to `main` (`vercel.json`); the pre-push hook builds and tests the same copy.
+- `landing/` — the landing page (static; English at `/landing/`, Persian at `/landing/fa/`). Its pictures and the store screenshots come from `scripts/render-store.cjs`, the share cards from `scripts/render-og.cjs`.
+- `scripts/bake-heads.cjs` — the ready-made head shapes in `assets/models/heads/`. Re-run it after changing the head sculpt, its shading or its grid sizes in `src/3d/human-head.js`. `scripts/render-cast.cjs` redraws the story portraits.
 - `privacy.html` — the privacy policy (static, Persian and English, cached for offline; linked from the first-run notice, Settings and About).
 - `docs/BAZAAR.md` — Cafe Bazaar: the readiness review, the TWA values, the listing text ready to paste, the reviewer note, and the server block for hosting from Iran. Store screenshots and the icon are in `docs/store/`.
 - `?lang=fa` / `?lang=en` open the game in that language (and save it); `?source=twa`, the Android app's start URL, opens it in Persian unless the player chose English.

@@ -181,13 +181,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
 
   // Loading hint while textures/scene set up (the trial view paints its own
   // first; reuse it).
-  let loading = container.querySelector(".loading");
-  if (!loading) {
-    loading = document.createElement("div");
-    loading.className = "loading";
-    loading.textContent = window.t("stage.loading", "Setting the scene…");
-    container.appendChild(loading);
-  }
+  const loading = window.stageLoadingEl(container, phobiaKey);
 
   const renderer = makeRenderer(container);
   // A screen reader meets one labelled picture, not an anonymous canvas; the
@@ -1051,13 +1045,15 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     interactFn = result && result.interact;
     onClickFn = result && result.onClick;
   } catch (err) {
-    container.removeChild(loading);
+    loading.remove();
     throw err;
   }
   // Called once the programs are linked and the loop starts (see below): the
   // loading card holds the stage until then.
   function reveal() {
-    if (loading.parentNode) loading.parentNode.removeChild(loading);
+    // The picture lies over the canvas and dissolves into it.
+    loading.classList.add("done");
+    setTimeout(() => loading.remove(), 900);
     // Trigger the canvas fade-in on the next frame so the CSS transition
     // actually runs (browsers skip transitions on freshly added elements).
     requestAnimationFrame(() => {

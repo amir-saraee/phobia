@@ -984,7 +984,6 @@ function charHexes(ch) {
 // swaps when the bake lands; a device without WebGL keeps the flat one.
 function upgradeFaces(root) {
   if (!root) return;
-  try { if (window.Story && window.Story.upgradeFaces) window.Story.upgradeFaces(root); } catch {}
   const ch = window.Character && window.Character.loadCharacter();
   const els = [...root.querySelectorAll(".char-badge-avatar, .menu-avatar")];
   if (!ch || !els.length) return;

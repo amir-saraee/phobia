@@ -241,7 +241,8 @@ function mountExposure(phobiaKey, levelIdx) {
     if (!window.Scene3D || !window.Scene3D.ready) return false;
     try {
       // Preserve the heart overlay; only remove canvases/scene divs
-      [...stage.querySelectorAll("canvas, .scene, .vignette, .mode-badge, .loading, .controls-hint, .reach-hint")].forEach(el => el.remove());
+      // (The realm's picture stays: the scene dissolves out of it.)
+      [...stage.querySelectorAll("canvas, .scene, .vignette, .mode-badge, .controls-hint, .reach-hint")].forEach(el => el.remove());
       // If a character profile exists, propagate its full appearance (skin /
       // shirt / hair / eyes / glasses / facial hair) through to the first-person
       // hands and visible body so the user really sees themselves — both in

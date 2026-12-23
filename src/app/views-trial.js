@@ -962,11 +962,34 @@ function viewExposure(phobiaKey, levelIdx) {
     <div class="panel exposure-panel${intro ? " pre-start" : ""}">
       <h2 class="sr-only">${escapeHtml(t(`phobia.${phobiaKey}.label`, p.label))}: ${escapeHtml(lvTitle(phobiaKey, levelIdx))}</h2>
       <div class="stage-wrap">
-        <div class="stage ${p.sceneClass}${intro ? " pre-start" : ""}" id="stage" data-min-hold="${minHold}" data-level="${levelIdx}"><div class="loading">${t("stage.loading", "Setting the scene…")}</div>${intro}</div>
+        <div class="stage ${p.sceneClass}${intro ? " pre-start" : ""}" id="stage" data-min-hold="${minHold}" data-level="${levelIdx}">${stageLoadingHTML(phobiaKey)}${intro}</div>
         ${TrialHud.html(phobiaKey, levelIdx, cmdBar)}
       </div>
     </div>
   `;
+}
+
+// "How is it so far?", asked on a few early results pages until it's answered.
+function feedbackAskHTML(where) {
+  if (prefGet("fobia.fbSent") || ![1, 3, 6, 10].includes((state.log || []).length)) return "";
+  return `<div class="fb-ask"><p>${t("fb.ask", "Lanternwalk is new. How is it so far?")}</p>${fbFacesHTML(0, where)}</div>`;
+}
+
+// While the room is being built: the realm's own picture, out of focus, with a
+// lantern burning in front of it. Behind the opening card only the picture
+// shows; the lantern joins it when the player steps in before the room is
+// ready. engine.js (reveal) dissolves it into the first drawn frame.
+function stageLoadingHTML(phobiaKey) {
+  const art = VALLEY_KEYS.includes(phobiaKey)
+    ? `<span class="ld-art" style='background-image:url("assets/art/${phobiaKey}-s.webp")'></span>` : "";
+  return `<div class="loading" role="status">${art}<span class="ld-cue">${brandLamp()}<span>${t("stage.loading", "Setting the scene…")}</span><span class="ld-slow">${t("stage.loadingSlow", "The first visit takes the longest.")}</span></span></div>`;
+}
+// The one already on the stage, or a new one (Scene3D and engine.js use it).
+function stageLoadingEl(container, phobiaKey) {
+  const here = container.querySelector(".loading:not(.done)");
+  if (here) return here;
+  container.insertAdjacentHTML("beforeend", stageLoadingHTML(phobiaKey));
+  return container.lastElementChild;
 }
 
 // A 0–10 reading as eleven tappable numbers — one tap, no dragging a thumb
@@ -1511,6 +1534,7 @@ function viewComplete(phobiaKey, levelIdx, suds, predicted, peak) {
       ${bridgeInvite}
       ${firstNext}
       </div>
+      ${feedbackAskHTML(`${phobiaKey} trial ${levelIdx + 1}`)}
       <div class="db-foot">
         <button class="db-link" data-action="go-home">${t("db.home2", "Home")}</button>
         <button class="db-link" data-action="back-ladder" data-phobia="${phobiaKey}">${t("db.allTrials2", "All trials")}</button>
