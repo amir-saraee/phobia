@@ -96,6 +96,11 @@ function createVR(ctx) {
     fresh = true; frames = 0; dark = 1; tunnel = 0; lean.set(0, 0, 0); moved = 0; helpT = 0; readT = 0; cardK = 0;
     held.clear();
     build();
+    // Where your head will be isn't known before the first frame. Start from
+    // about there, not from the middle of the world: that frame is the slow
+    // one (it readies everything in view), and black.
+    next.yaw = controls.yaw; next.d.copy(controls.position); if (floor) next.d.y -= EYE;
+    shift();
     if (ctx.onStart) ctx.onStart();
   }
   function onEnd() {
@@ -278,6 +283,9 @@ function createVR(ctx) {
     next.d.y = controls.position.y - refY;
     v.copy(hp).applyAxisAngle(Y, next.yaw);
     next.d.x -= v.x; next.d.z -= v.z;
+    shift();
+  }
+  function shift() {
     now.yaw = next.yaw; now.d.copy(next.d);
     v.copy(next.d).negate().applyAxisAngle(Y, -next.yaw); q.setFromAxisAngle(Y, -next.yaw);
     xr.setReferenceSpace(base.getOffsetReferenceSpace(new XRRigidTransform({ x: v.x, y: v.y, z: v.z }, { x: q.x, y: q.y, z: q.z, w: q.w })));

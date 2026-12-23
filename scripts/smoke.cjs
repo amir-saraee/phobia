@@ -630,7 +630,9 @@ async function stickAndHeadset(browser, base) {
   const start = await page.evaluate(() => window.__active.controls.position.toArray());
   await stepIn(page, 6);
   check("VR: the guess steps you in, headset on", await waitFor(page, () => window.__active.renderer.xr.isPresenting && !!window.__active.vr.kit, 8000));
-  await sleep(900);
+  // The first frame readies every material, seconds of it on a busy machine,
+  // behind black. Look once the black has lifted, as a player would.
+  check("VR: the view clears", await waitFor(page, () => window.__active.vr.kit.shade.material.uniforms.all.value === 0, 20000));
   const where = () => page.evaluate(() => ({ body: window.__active.controls.position.toArray(), eye: window.__active.camera.position.toArray(), yaw: window.__active.controls.yaw }));
   const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
   const s0 = await where();
