@@ -109,6 +109,31 @@ const BRIDGES = {
     { t: "Ride an elevator three floors alone", how: "No phone in hand. Watch the numbers, breathe out slow." },
     { t: "Sit in a parked car, doors closed, windows up", how: "5 minutes. You hold the handle the whole time if you want." },
     { t: "Choose one tight space you usually avoid — and stay", how: "Crowded aisle, middle seat, small café corner. 5 minutes." }
+  ],
+  // Needles: nothing here asks anyone to handle a real needle alone; the last
+  // two steps are ordinary care, asked for in the open.
+  needles: [
+    { t: "Practise tensing, five rounds", how: "Sitting down: arms, legs and middle tight for 10–15 seconds, until your face feels warm. Ease off for 20–30. This is the skill for the real chair." },
+    { t: "Look at photos of injections for 5 minutes", how: "Don't scroll past. Stay on each one until it gets a little dull." },
+    { t: "Watch a video of a jab, start to finish", how: "Look at the needle, not the face. If you go light-headed, tense." },
+    { t: "Go to a clinic or pharmacy and ask one question", how: "“I'm nervous about needles. What can you do to help?” You don't have to have anything done." },
+    { t: "Book something that's really due", how: "A blood test, a vaccine. Tell them first, ask to lie down if you've ever fainted, and say when." }
+  ],
+  flying: [
+    { t: "Watch an hour of a live flight map", how: "Pick one plane and follow it until it lands. Then look at how many others there are." },
+    { t: "Listen to cabin sounds for 10 minutes", how: "Eyes open, hands loose. Name each one: air, engines, chime." },
+    { t: "Go to an airport and don't fly", how: "Have a tea by the windows. Watch ten of them leave." },
+    { t: "Sit with something bumpy", how: "The back of a bus, a train between carriages. Hold a cup of water and watch it, not your stomach." },
+    { t: "Book the shortest flight you can", how: "Tell the crew you're nervous. Go again within a few months, before the old story settles back in." }
+  ],
+  // Water: safety first, always in company, never deeper than you can stand
+  // unless someone qualified is with you.
+  water: [
+    { t: "Stand by open water for 10 minutes", how: "A river bank, a harbour, a lake path, with someone. Look at the middle, not the edge." },
+    { t: "Put your face in a basin of water", how: "Breathe out slowly through your nose. Three times. Let the first gasp come and go." },
+    { t: "Stand in a pool up to your waist", how: "Where there's a lifeguard, with someone you trust. Stay until the cold stops being news." },
+    { t: "Float, holding on", how: "Same pool, shallow end, someone beside you. Ears in the water. Loosen your legs." },
+    { t: "Take one real swimming lesson", how: "Tell the teacher what you're afraid of. Deep water waits until they say you're ready. Never alone." }
   ]
 };
 const BRIDGE_FALLBACK = [
@@ -273,7 +298,7 @@ function fearCheckDue(phobiaKey, levelIdx) {
 // saved fear like "constructor", "__proto__" or "toString" read the members
 // every object inherits, and drew a junk page or the recovery screen.
 function isPhobiaKey(k) { return typeof k === "string" && Object.prototype.hasOwnProperty.call(PHOBIAS, k); }
-// The realms shown on the journey map: the six featured fears, plus anything
+// The realms shown on the journey map: the nine featured fears, plus anything
 // the traveler already carries (legacy progress, a non-featured primary fear,
 // or a forged/custom ladder) so nothing they own ever disappears.
 function journeyKeys() {
@@ -949,7 +974,7 @@ function openWorldstepModal(phobiaKey, stepIdx) {
 // traveler starts with their history already begun.
 function viewQuiz() {
   // "Not sure which fear?" used to open with … a fear picker. It opens with
-  // six everyday moments instead; the loudest one names the realm to start
+  // nine everyday moments instead; the loudest one names the realm to start
   // in, and the five-question Mirror for it is one tap from there.
   const moments = {
     dogs: t("quiz.m.dogs", "A dog off its lead trots toward you on the pavement"),
@@ -958,6 +983,9 @@ function viewQuiz() {
     heights: t("quiz.m.heights", "You're on a glass-sided balcony, ten floors up"),
     dark: t("quiz.m.dark", "The power cuts out and the house goes pitch black"),
     enclosed: t("quiz.m.enclosed", "A crowded lift stops between floors"),
+    needles: t("quiz.m.needles", "A nurse says, “We'll just take a little blood”"),
+    flying: t("quiz.m.flying", "The plane drops, and the belt sign comes on"),
+    water: t("quiz.m.water", "You're swimming, and you can't see the bottom any more"),
   };
   const lv = [t("quiz.l0", "Fine"), t("quiz.l1", "Uneasy"), t("quiz.l2", "I'd avoid it"), t("quiz.l3", "I couldn't")];
   const rows = FEATURED.filter((k) => PHOBIAS[k] && moments[k]).map((k) => `
@@ -971,7 +999,7 @@ function viewQuiz() {
     <div class="panel quiz-panel">
       <span class="badge">${t("quiz.badge", "🪞 A 60-second self-check")}</span>
       <h2 style="margin-top:10px">${t("quiz.h2b", "How would each of these feel?")}</h2>
-      <p>${t("quiz.p2", "Six everyday moments. Tap the honest answer for each — the loudest one is where to start. A self-check, not a diagnosis.")}</p>
+      <p>${t("quiz.p3", "Nine everyday moments. Tap the honest answer for each — the loudest one is where to start. A self-check, not a diagnosis.")}</p>
       <div class="quiz-moments">${rows}</div>
       <div class="quiz-result" id="quizResult" hidden></div>
       <p class="small quiz-note">${t("quiz.note", "Private to this device — nothing is sent anywhere.")}</p>

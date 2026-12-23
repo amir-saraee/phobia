@@ -7,7 +7,7 @@
 //      precache exists (one 404 fails the whole install, so no offline play),
 //      and index.html's modulepreload links match src/3d/main.js's static
 //      import graph (a drift only costs load time, but it's free to catch)
-//   1. first run: home asks which fear (six tiles, no notice over them) →
+//   1. first run: home asks which fear (nine tiles, no notice over them) →
 //      tap Dogs → consent → straight into trial 1: its opening card stands
 //      over the room (holding still), tells the chapter's opening as one
 //      card, and a tapped number is the guess and the step in
@@ -17,8 +17,9 @@
 //      shown, and the creator offered for the traveler made on the way in
 //   3. the hardest dog trial mounts and runs; a spider and a snake trial run
 //      the same coach and complete; so do a heights, a dark and a tight-space
-//      trial (walk in — and close the door behind you)
-//   4. launch scope: six realms on the map; a legacy realm shows "coming
+//      trial (walk in — and close the door behind you), and a clinic, an
+//      airport and a lake trial
+//   4. launch scope: nine realms on the map; a legacy realm shows "coming
 //      soon"; ?all=1 opens it
 //   5. Persian: the realm page renders RTL with translated trial names, and a
 //      scene opens with a translated, right-to-left countdown (when turned
@@ -28,7 +29,9 @@
 //      the MRI's controls and never sends the scene fullscreen
 //   7. the story: the book renders every chapter; a returning traveler gets
 //      "Continue" and Mira's note on home; continuing lands in the next
-//      trial, its card offering the page that's waiting
+//      trial, its card offering the page that's waiting; a page at Mira's
+//      hut asks, waits for an answer and keeps it; the finale opens only
+//      when all nine lanterns burn
 // Without a GPU (software WebGL) the high tier crawls at a few fps — too slow
 // to walk anywhere in time — so off macOS the run uses the low graphics tier.
 // Override with SMOKE_QUALITY=auto|low|medium|high.
@@ -135,7 +138,7 @@ async function firstRunAndTrial(browser, base) {
   await page.goto(base + "/", { waitUntil: "load" });
   check("landing: home asks which fear, nothing over it", await waitFor(page, () =>
     /Lanternwalk/.test((document.querySelector(".home-mark") || {}).textContent || "") && !!document.querySelector(".valley-hero")
-    && document.querySelectorAll(".fear-tile[data-action='quick-start']").length === 6 && !document.querySelector(".consent-overlay"), 8000));
+    && document.querySelectorAll(".fear-tile[data-action='quick-start']").length === 9 && !document.querySelector(".consent-overlay"), 8000));
   await click(page, ".fear-tile[data-phobia='dogs']");
   check("landing: the first tap asks for consent", await waitFor(page, () => !!document.querySelector(".consent-overlay"), 3000));
   await click(page, "I understand");
@@ -276,13 +279,13 @@ async function hardestTrial(browser, base) {
   check("trial 5: renders frames", fps > 10, `${fps.toFixed(0)} fps (headless)`);
   await shot(page, "05-trial5");
   // Launch scope
-  await page.goto(base + "/#/water", { waitUntil: "load" }); await sleep(900);
+  await page.goto(base + "/#/storms", { waitUntil: "load" }); await sleep(900);
   check("legacy realm shows 'coming soon'", await page.evaluate(() => !!document.querySelector(".soon-panel")));
   await page.goto(base + "/#/heights", { waitUntil: "load" }); await sleep(900);
   check("heights is open", await page.evaluate(() => !document.querySelector(".soon-panel")));
   await page.goto(base + "/#/fears", { waitUntil: "load" }); await sleep(1500);
-  check("the old map address is home: six open realms", await page.evaluate(() => location.hash === "#/" && document.querySelectorAll(".fear-tile").length === 6));
-  await page.goto(base + "/?all=1#/water", { waitUntil: "load" }); await sleep(900);
+  check("the old map address is home: nine open realms", await page.evaluate(() => location.hash === "#/" && document.querySelectorAll(".fear-tile").length === 9));
+  await page.goto(base + "/?all=1#/storms", { waitUntil: "load" }); await sleep(900);
   check("?all=1 opens closed realms for QA", await page.evaluate(() => !document.querySelector(".soon-panel") && !!document.querySelector(".realm-view, .trial")));
   // Persian
   await page.evaluate(() => localStorage.setItem("fobia.lang", "fa"));
@@ -372,7 +375,10 @@ async function creatures(browser, base) {
 
 // Heights, the dark, tight spaces: no animal — walk in (and in tight spaces,
 // close the door behind you), name what you feel, stay until it settles.
-async function places(browser, base) {
+const places = (browser, base) => playPlaces(browser, base, [["heights", 1, 3000], ["dark", 0, 2200], ["enclosed", 0, 3000]], 9);
+// (the lake's first trial is a walk into the shallows)
+const newPlaces = (browser, base) => playPlaces(browser, base, [["needles", 0, 4000], ["flying", 0, 8200], ["water", 0, 4200]], 13);
+async function playPlaces(browser, base, list, no) {
   const { ctx, page } = await newPage(browser);
   await page.evaluateOnNewDocument(() => {
     if (localStorage.getItem("fobia.consent.v1")) return;
@@ -382,7 +388,7 @@ async function places(browser, base) {
     localStorage.setItem("fobia.consent.v1", "1");
     localStorage.setItem("fobia.tutorialSeen", "1");
   });
-  for (const [realm, rung, walk] of [["heights", 1, 3000], ["dark", 0, 2200], ["enclosed", 0, 3000]]) {
+  for (const [realm, rung, walk] of list) {
     await page.goto(`${base}/?r=${Date.now()}#/${realm}/exposure/${rung}`, { waitUntil: "load" }); await sleep(800);
     // A traveler's first trial ever asks one question: no "what will it do?"
     // chips on that card (and so no reality check after it). They join from
@@ -392,7 +398,7 @@ async function places(browser, base) {
     await stepIn(page, 6);
     check(`${realm}: scene + coach mount`, await waitFor(page, () => !!(window.__active && window.__active.scene && window.__coach && document.querySelector(".dog-coach")), 15000));
     await sleep(2500);
-    await page.keyboard.down("KeyW"); await sleep(walk); await page.keyboard.up("KeyW");
+    if (walk) { await page.keyboard.down("KeyW"); await sleep(walk); await page.keyboard.up("KeyW"); }
     if (realm === "dark") {
       await page.keyboard.down("KeyF");
       const paused = await waitFor(page, () =>
@@ -421,7 +427,7 @@ async function places(browser, base) {
       await sleep(1000);
     }
     check(`${realm}: staying completes the trial`, met, met ? "" : diag);
-    await shot(page, `09-${realm}`);
+    await shot(page, `${String(no).padStart(2, "0")}-${realm}`);
     await page.evaluate(() => document.getElementById("continueBtn").click());
     await sleep(1200);
     await page.evaluate(() => { document.querySelectorAll('input[type="range"]').forEach((r) => { r.value = "3"; r.dispatchEvent(new Event("input", { bubbles: true })); r.dispatchEvent(new Event("change", { bubbles: true })); }); const b = document.getElementById("rateSubmit"); b && b.click(); });
@@ -436,7 +442,7 @@ async function phone(browser, base) {
   const { ctx, page } = await newPage(browser, { mobile: true });
   await page.goto(base + "/", { waitUntil: "load" }); await sleep(1500);
   const land = await page.evaluate(() => { const ts = [...document.querySelectorAll(".fear-tile")]; return { n: ts.length, onScreen: ts.every((t) => { const r = t.getBoundingClientRect(); return r.bottom <= innerHeight && r.top >= 0; }), sideways: document.documentElement.scrollWidth - window.innerWidth }; });
-  check("phone: all six fears on the first screen, no sideways scroll", land.n === 6 && land.onScreen && land.sideways <= 1, JSON.stringify(land));
+  check("phone: all nine fears on the first screen, no sideways scroll", land.n === 9 && land.onScreen && land.sideways <= 1, JSON.stringify(land));
   await click(page, ".fear-tile[data-phobia='spiders']"); await sleep(400);
   await click(page, "I understand"); await sleep(1500);
   const g = await page.evaluate(() => { const ns = [...document.querySelectorAll('#trialIntro .suds-chips .sc')]; return { route: location.hash, numbersVisible: ns.length === 11 && ns.every((b) => { const r = b.getBoundingClientRect(); return r.bottom <= innerHeight + 1 && r.top >= 0; }), sideways: document.documentElement.scrollWidth - window.innerWidth }; });
@@ -531,6 +537,18 @@ async function story(browser, base) {
   check("story: today's practice on the card", await page.evaluate(() => !!document.querySelector("#trialIntro .ti-focus")));
   await click(page, '#trialIntro .story-card [data-action="story-play"]');
   check("story: the waiting page plays from the card", await storyPage(page, "heights.a1"));
+  // Mira's hut: a question that waits for its answer, and remembers it.
+  await page.goto(base + "/?r=3#/", { waitUntil: "load" }); await sleep(900);
+  await page.evaluate(() => Story.play("hut.1")); await sleep(700);
+  const ask = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    for (let i = 0; i < 12 && !document.querySelector(".story-ov .st-opt"); i++) { const n = document.querySelector(".story-ov .st-next"); if (!n || n.disabled) break; n.click(); await wait(300); }
+    const opts = [...document.querySelectorAll(".story-ov .st-opt")], held = (document.querySelector(".story-ov .st-next") || {}).disabled;
+    if (opts[1]) opts[1].click(); await wait(300);
+    return { opts: opts.length, held, free: !(document.querySelector(".story-ov .st-next") || { disabled: true }).disabled, reply: !!document.querySelector(".story-ov .st-reply:not([hidden])"), kept: !!Story.choiceOf("why") };
+  });
+  check("story: Mira's question waits for an answer and keeps it", ask.opts >= 2 && ask.held && ask.free && ask.reply && ask.kept, JSON.stringify(ask));
+  check("story: the finale stays shut until every lantern burns", await page.evaluate(() => !Story.finaleNext()));
   check("story: no page errors", page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
   await ctx.close();
 }
@@ -595,7 +613,7 @@ function staticChecks() {
     // SMOKE_ONLY=creatures,story runs just those flows, so the suite can be
     // split across processes (each flow has its own browser context).
     const only = (process.env.SMOKE_ONLY || "").split(",").filter(Boolean);
-    const flows = [firstRunAndTrial, hardestTrial, creatures, places, phone, phoneTouch, story];
+    const flows = [firstRunAndTrial, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, story];
     const unknown = only.filter((n) => !flows.some((f) => f.name === n));
     if (unknown.length) check("SMOKE_ONLY names real flows", false, unknown.join(", "));
     for (const flow of only.length ? flows.filter((f) => only.includes(f.name)) : flows) {

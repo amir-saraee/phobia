@@ -65,6 +65,10 @@ const TrialHud = (() => {
     people: '<circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M15.5 5.5a3 3 0 0 1 0 5.2M17 14.2a5.5 5.5 0 0 1 3.5 4.8"/>',
     globe: '<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c5 5 5 11 0 16M12 4c-5 5-5 11 0 16"/>',
     gear: '<path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9"/><circle cx="15" cy="7.5" r="2"/><circle cx="9" cy="16.5" r="2"/>',
+    fist: '<path d="M6 11.5V9a1.5 1.5 0 0 1 3 0M9 9V7.5a1.5 1.5 0 0 1 3 0V9M12 9V7.5a1.5 1.5 0 0 1 3 0V9M15 9.5V9a1.5 1.5 0 0 1 3 0v5c0 3.5-2.3 6-6 6s-6-2.5-6-6v-2.5c0-1.2 1-2 2.2-2H13"/>',
+    seat: '<path d="M7.5 4.5v9.5h8.5a2 2 0 0 1 2 2v3.5M7.5 14v5.5M11.5 14v-3.5H16"/>',
+    cup: '<path d="M6.5 5h11l-1.4 14.5H7.9zM7.1 11h9.8"/>',
+    wave: '<path d="M3 9.5c2.2-2.4 4.3-2.4 6.5 0s4.3 2.4 6.5 0 3.3-2 5-.8M3 15.5c2.2-2.4 4.3-2.4 6.5 0s4.3 2.4 6.5 0 3.3-2 5-.8"/>',
     drop: '<path d="M12 4c4 4.8 5.5 7.3 5.5 9.8a5.5 5.5 0 0 1-11 0C6.5 11.3 8 8.8 12 4z"/>',
   };
   // How long a tool picked from the lantern stays by your hand; how long the

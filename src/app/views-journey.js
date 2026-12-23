@@ -143,6 +143,72 @@ const PRIMERS = {
     pract: "💓 Telling your body's alarm from a real problem.<br>〰 Letting the alarm rise and fall with the door closed.<br>🧪 Testing what your fear predicts against what actually happens.",
     foot: "This is practice for curiosity and courage, not therapy — but it's the same method therapists use. If you have a scan coming up, tell the staff; they can help.",
   },
+  needles: {
+    ns: "primer.n",
+    aria: "How a fear of needles works",
+    kicker: "🧭 One minute before the clinic",
+    title: "How a fear of needles works, and how it unwinds",
+    lede: "Most of this fear happens before the needle does. It's also the one common fear that can really make you faint, and there is a simple skill for that.",
+    trap: [["💉", "t1", "A jab, a blood test, a scene in a film"], ["💭", "t2", "“It'll hurt. I'll faint. They won't stop.”"], ["💓", "t3", "The alarm fires: cold palms, queasy, sometimes grey at the edges"],
+      ["🏃", "t4", "You look away, cancel, tell the doctor you've had it"], ["😮‍💨", "t5", "Relief. The alarm switches off"],
+      ["🔁", "t6", "Your brain files it as “that was close”. The next appointment frightens you a week early."]],
+    out: [["💉", "o1", "A needle, somewhere you can see it"], ["🧪", "o2", "“I won't bear it?” A guess, and you test it"], ["💓", "o3", "The alarm fires, and you stay and look"],
+      ["💪", "o4", "Light-headed? You tense your muscles, and the grey clears"], ["📉", "o5", "The wave peaks, then falls on its own"],
+      ["🌱", "o6", "New memory: “two seconds, and I said when.” The next one hits softer."]],
+    simH: "Try it: three appointments in a row. What do you do when the alarm spikes?",
+    unit: ["visit 1", "visit 2", "visit 3"],
+    leaveNote: "Relief every time, and every next appointment hits <b>harder</b>. Cancelling works for a day and costs you the next one.",
+    stayNote: "Up, then down on its own, and every next appointment hits <b>softer</b>. Same alarm, learning. That's exposure.",
+    whereH: "Where it comes from",
+    where: "A bad blood test as a child, being held down for a jab, a faint nobody explained, or a parent who fainted too: the fainting kind often runs in families. It unlearns the same way however it began.",
+    practH: "What you'll practise here",
+    pract: "💪 Tensing your muscles to hold your blood pressure up.<br>👁 Looking at the thing itself, and saying when.<br>🧪 Testing what your fear predicts against what actually happens.",
+    foot: "This is practice for curiosity and courage, not therapy or medical advice. If you've fainted before, tell the staff first and ask to lie down.",
+  },
+  flying: {
+    ns: "primer.f",
+    aria: "How a fear of flying works",
+    kicker: "🧭 One minute before boarding",
+    title: "How a fear of flying works, and how it unwinds",
+    lede: "It's often several fears in one coat: the height, the closed door, the noises, and having nothing to do. Your body reads “I can't control this” as “this is dangerous”.",
+    trap: [["✈️", "t1", "A flight, or even booking one"], ["💭", "t2", "“What was that noise? We're falling.”"], ["💓", "t3", "The alarm fires: locked hands, a dropping stomach"],
+      ["🏃", "t4", "You don't go. Or you go, gripping the seat and listening to the engines"], ["😮‍💨", "t5", "Relief. The alarm switches off"],
+      ["🔁", "t6", "Your brain files it as “we got away with it”. The next trip frightens you a month early."]],
+    out: [["✈️", "o1", "A cabin, a closed door"], ["🧪", "o2", "“It'll fall?” A guess, and you test it"], ["💓", "o3", "The alarm fires, and you stay in your seat"],
+      ["🔔", "o4", "Each noise gets its real name: wheels, flaps, a chime"], ["📉", "o5", "You open your hands. The wave peaks, then falls"],
+      ["🌱", "o6", "New memory: “it bumped, and it flew.” The next flight hits softer."]],
+    simH: "Try it: three flights in a row. What do you do when the alarm spikes?",
+    unit: ["flight 1", "flight 2", "flight 3"],
+    leaveNote: "Relief every time, and every next flight hits <b>harder</b>. Staying home works for a day and costs you the next trip.",
+    stayNote: "Up, then down on its own, and every next flight hits <b>softer</b>. Same alarm, learning. That's exposure.",
+    whereH: "Where it comes from",
+    where: "A rough flight, a crash in the news, a panic that happened to start in a plane seat, or no clear start at all. It often arrives in adulthood, in people who used to fly happily. It unlearns the same way however it began.",
+    practH: "What you'll practise here",
+    pract: "🔔 Telling the plane's ordinary noises from your alarm.<br>👐 Letting go of the armrest, one breath at a time.<br>🧪 Testing what your fear predicts against what actually happens.",
+    foot: "This is practice for curiosity and courage, not therapy. Many airlines run fear-of-flying courses, and crews are glad to be told you're nervous.",
+  },
+  water: {
+    ns: "primer.w",
+    aria: "How a fear of deep water works",
+    kicker: "🧭 One minute before the lake",
+    title: "How a fear of deep water works, and how it unwinds",
+    lede: "Part of this fear is good sense, because water can be dangerous. The phobia is the rest of it: the alarm at a photo of the sea, at a calm lake, at not seeing the bottom.",
+    trap: [["🌊", "t1", "Dark water, and no bottom in sight"], ["💭", "t2", "“Something's down there. I'll go under.”"], ["💓", "t3", "The alarm fires: a gasp, a tight chest, heavy legs"],
+      ["🏃", "t4", "You stay on the shore, or never go at all"], ["😮‍💨", "t5", "Relief. The alarm switches off"],
+      ["🔁", "t6", "Your brain files it as “that was close”. Next time a photograph of the sea is enough."]],
+    out: [["🌊", "o1", "Cold water, and you choose how deep"], ["🧪", "o2", "“It'll pull me down?” A guess, and you test it"], ["💓", "o3", "The gasp comes, and you stand still through it"],
+      ["📉", "o4", "It fades in a minute or so, by itself"], ["🛟", "o5", "You loosen, and the water holds you up"],
+      ["🌱", "o6", "New memory: “deep, dark, and I floated.” The next water hits softer."]],
+    simH: "Try it: three swims in a row. What do you do when the alarm spikes?",
+    unit: ["swim 1", "swim 2", "swim 3"],
+    leaveNote: "Relief every time, and every next one hits <b>harder</b>. Staying on the shore works for a day and costs you the next lake.",
+    stayNote: "Up, then down on its own, and every next one hits <b>softer</b>. Same alarm, learning. That's exposure.",
+    whereH: "Where it comes from",
+    where: "A scare in the water as a child, a wave that rolled you over, being thrown in “to learn”, or never being taught to swim. It unlearns the same way however it began.",
+    practH: "What you'll practise here",
+    pract: "🥶 Letting the cold gasp pass before you decide anything.<br>👁 Looking down into water you can't see through.<br>🧪 Testing what your fear predicts against what actually happens.",
+    foot: "A game can't teach you to swim. In real life: never alone, stay where you can stand, wear a float, and learn with an instructor or where there's a lifeguard.",
+  },
 };
 function openDogPrimer(opts = {}) { return openPrimer("dogs", opts); }
 function openPrimer(key, opts = {}) {
@@ -252,6 +318,15 @@ const KEEP_PLANS = {
   snakes: { ns: "keep.sn", kicker: "🌿 Keep the path open",
     l1: "<b>Meet snakes on purpose, now and then.</b> A reptile house, a nature film with the sound on, a walk on a trail you used to avoid. New places teach the lesson more widely.",
     l2: "<b>Drop the last safety habits.</b> Scanning every step, refusing long grass, turning down trips — try each thing once without it. (Real-world respect stays: watch wild snakes, don't handle them.)" },
+  needles: { ns: "keep.n", kicker: "🌿 Keep the appointment",
+    l1: "<b>Book the next one while you feel good about this one.</b> A check-up, a vaccine that's due, blood donation if you're able to give. A date in the diary beats a promise.",
+    l2: "<b>Drop the last safety habits.</b> Looking away every time, numbing cream you don't need, always bringing someone along: try each thing once without it. Keep the tensing. That one is a skill." },
+  flying: { ns: "keep.f", kicker: "🌿 Keep your seat",
+    l1: "<b>Don't leave it a year.</b> A short flight soon beats a long one someday. Between trips, sit near an airport and watch a few leave, or listen to cabin sounds.",
+    l2: "<b>Drop the last safety habits.</b> Checking the forecast for days, a drink to get on board, watching the crew's faces: try each thing once without it." },
+  water: { ns: "keep.w", kicker: "🌿 Keep the lake",
+    l1: "<b>Be near water every week.</b> A pool with a lifeguard, a walk by a river, a swimming lesson. New water teaches the lesson more widely.",
+    l2: "<b>Drop the last safety habits that aren't about safety.</b> Never looking down, always touching the wall, taking the long way round the lake. Keep the real ones: never swim alone, know your depth, wear a float in open water." },
 };
 function openKeepPlan(key = "dogs") {
   const K = KEEP_PLANS[key] || KEEP_PLANS.dogs;
@@ -381,12 +456,12 @@ function starfieldHTML(n) {
 // The title screen's backdrop: the valley at night, drawn in SVG. It used to
 // be the creator's 3D room — empty, no dog in it, and a WebGL context booted
 // on every first visit just to show a window. This is the place the story is
-// about: six dark lanterns up one winding path, one per fear. A lantern burns
+// about: nine dark lanterns up one winding path, one per fear. A lantern burns
 // once its realm is walked, and the next one flickers, waiting.
 //
 // The composition is held to the middle ~460 units so a portrait phone
-// (which slices the 1600-wide view down to that) still sees all six.
-const VALLEY_KEYS = ["dogs", "spiders", "snakes", "heights", "dark", "enclosed"];
+// (which slices the 1600-wide view down to that) still sees all nine.
+const VALLEY_KEYS = ["dogs", "spiders", "snakes", "heights", "dark", "enclosed", "needles", "flying", "water"];
 function valleyHeroSVG({ lit = [], next = null, part = {} } = {}) {
   let seed = 7;
   const R = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -396,7 +471,7 @@ function valleyHeroSVG({ lit = [], next = null, part = {} } = {}) {
     return `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" opacity="${o}"${R() < 0.3 ? ` class="vh-tw" style="--d:${(2 + R() * 4).toFixed(1)}s"` : ""}/>`;
   }).join("");
   // Nearest first: the dog lantern is where the path begins.
-  const spots = [[905, 650, 1], [700, 592, .8], [880, 540, .64], [742, 500, .5], [852, 466, .4], [784, 441, .32]];
+  const spots = [[915, 672, 1], [690, 616, .84], [896, 570, .7], [726, 534, .58], [874, 506, .48], [752, 482, .4], [852, 463, .33], [778, 448, .27], [824, 437, .22]];
   const lanterns = spots.map(([x, y, s], i) => {
     const key = VALLEY_KEYS[i];
     const on = lit.includes(key);
@@ -411,7 +486,7 @@ function valleyHeroSVG({ lit = [], next = null, part = {} } = {}) {
       <ellipse cx="0" cy="2" rx="16" ry="4" fill="#05070f" opacity=".5"/>
     </g>`;
   }).join("");
-  const dawn = Math.min(1, lit.length / 6);
+  const dawn = Math.min(1, lit.length / VALLEY_KEYS.length);
   // Pines on the wide screen's flanks — outside the phone's slice, where a
   // desktop otherwise sees empty hills.
   const pine = (x, y, h) => `<path d="M${x} ${y - h} L${x + h * 0.32} ${y} H${x - h * 0.32}z"/>`;
@@ -431,8 +506,8 @@ function valleyHeroSVG({ lit = [], next = null, part = {} } = {}) {
     </defs>
     <rect width="1600" height="1000" fill="url(#vhSky)"/>
     ${stars}
-    <g class="vh-moon-w"><circle cx="1250" cy="168" r="34" fill="#efe6cf" opacity=".9"/><circle cx="1264" cy="160" r="31" fill="#0b1029"/></g>
-    <g class="vh-moon-n"><circle cx="935" cy="300" r="26" fill="#efe6cf" opacity=".9"/><circle cx="946" cy="294" r="24" fill="#0f163a"/></g>
+    <g class="vh-moon-w"><path d="M1277.6 187.9A34 34 0 1 1 1246.9 134.1A31 31 0 0 0 1277.6 187.9Z" fill="#efe6cf" opacity=".9"/></g>
+    <g class="vh-moon-n"><path d="M955.4 316.1A26 26 0 1 1 932.6 274.1A24 24 0 0 0 955.4 316.1Z" fill="#efe6cf" opacity=".9"/></g>
     <ellipse cx="800" cy="430" rx="900" ry="210" fill="url(#vhDawn)"/>
     <path d="M0 430 L120 392 L240 420 L380 360 L520 410 L640 372 L760 404 L860 366 L980 400 L1100 352 L1240 404 L1380 370 L1600 410 V1000 H0z" fill="#27305f"/>
     <path d="M0 520 C200 470, 380 500, 560 470 S900 440, 1100 466 S1450 500, 1600 476 V1000 H0z" fill="#1a2350"/>
@@ -453,7 +528,7 @@ function valleyHeroSVG({ lit = [], next = null, part = {} } = {}) {
 // trial: the fear you want, one tap. Returning, the next step of your story
 // sits on top, one tap. Everything else — the story book, progress, the real
 // steps, the traveler, settings — is in ☰, never in the way.
-const FEAR_ICON = { dogs: "🐕", spiders: "🕷", snakes: "🐍", heights: "🏔", dark: "🌙", enclosed: "🚪" };
+const FEAR_ICON = { dogs: "🐕", spiders: "🕷", snakes: "🐍", heights: "🏔", dark: "🌙", enclosed: "🚪", needles: "💉", flying: "✈️", water: "🌊" };
 // One dot per trial: lit once it's faced, gold where the player went one step
 // further than the trial asked.
 function homePips(n, m, key) {
@@ -516,7 +591,7 @@ function viewArrival() {
   <div class="home-main fresh">
     <header class="home-hero">
       <h1 class="home-title">${t("arrive.title2", "Light a path through the valley")}</h1>
-      <p class="home-sub">${t("home.story", "Explore a fear in 3D and help Mira light the valley’s paths.")}</p>
+      <p class="home-sub">${t("home.story2", "Nine lanterns went dark in this valley, one fear at a time. Walk a path, and light one again.")}</p>
     </header>
     <section class="home-sheet" aria-labelledby="homeQ">
       <h2 class="home-q" id="homeQ">${t("arrive.pickQ", "Choose a fear")}</h2>
@@ -526,7 +601,7 @@ function viewArrival() {
     </section>
   </div>`;
   }
-  // Returning: the next step of the story, one tap; the six fears below it.
+  // Returning: the next step of the story, one tap; the fears below it.
   const realm = realmOf(tgt.key);
   const chap = S && S.chapterOfRealm(tgt.key);
   const note = S ? S.morningNoteHTML() : "";
@@ -537,7 +612,19 @@ function viewArrival() {
   // a fear they never picked: say so instead of switching silently.
   let litBefore = null;
   try { const ck = currentRealmKey(); if (ck && ck !== tgt.key && !tgt.allWalked) litBefore = ck; } catch {}
-  const cont = tgt.allWalked ? `
+  // Nine lanterns lit and the last pages unread: the Long Night is the next step.
+  let fin = null;
+  try { fin = tgt.allWalked && S ? S.finaleNext() : null; } catch {}
+  const cont = fin ? `
+      <section class="home-next all" aria-label="${t("home.nextAria", "Your next step")}">
+        <span class="hn-art" aria-hidden="true" style='${realmArt("water", true)}'></span>
+        <div class="hn-in">
+        <span class="hn-kicker">${t("st.cardFin", "🔔 Nine lanterns are lit. Listen.")}</span>
+        <strong class="hn-title">${escapeHtml(S.beatTitle(fin))}</strong>
+        <p class="hn-body">${t("home.finP", "They're coming down the paths to the lake, for the first time in eleven years.")}</p>
+        <button class="home-btn-primary" data-action="story-play" data-beat="${fin}">${t("home.finGo", "Walk down to the lake")}</button>
+        </div>
+      </section>` : tgt.allWalked ? `
       <section class="home-next all" aria-label="${t("home.nextAria", "Your next step")}">
         <span class="hn-art" aria-hidden="true" style='${realmArt(tgt.key, true)}'></span>
         <div class="hn-in">
@@ -571,6 +658,9 @@ function viewArrival() {
           <button class="backup-later" data-action="backup-later">${t("camp.backupLater", "later")}</button>
         </span>
       </div>` : "";
+  // A page waiting outside the realms: a light on at Mira's, how it all began,
+  // or — once every lantern burns — the Long Night.
+  const side = (() => { try { const id = S && S.sideWaiting(); return id && id !== fin ? S.cardHTML(id) : ""; } catch { return ""; } })();
   return `${top}
   <div class="home-main">
     <header class="home-hero">
@@ -579,6 +669,7 @@ function viewArrival() {
     </header>
     <div class="home-sheet">
       ${cont}
+      ${side}
       <h2 class="home-q">${t("home.fearsQ2", "Or choose any fear")}</h2>
       <div class="fear-tiles">${tiles}</div>
       ${backup || note}
@@ -625,7 +716,7 @@ function viewTraveler() {
     const open = FEATURED.filter((k) => PHOBIAS[k] && realmOpen(k));
     if (open.length < 2) return "";
     const cur = open.includes(c.primaryPhobia) ? c.primaryPhobia : open[0];
-    const icon = { dogs: "🐕", spiders: "🕷", snakes: "🐍", heights: "🏔", dark: "🌙", enclosed: "🚪" };
+    const icon = FEAR_ICON;
     return row(t("tw.fear", "What brings you here?"), open.map((k) => `
       <button class="mob-chip" data-tw="primaryPhobia" data-val="${k}" aria-pressed="${k === cur}">${icon[k] || ""} ${escapeHtml(t(`phobia.${k}.label`, PHOBIAS[k].label))}</button>`).join(""));
   })();
@@ -842,7 +933,7 @@ function viewAbout() {
   return `
     <div class="panel about-view">
       <h2>${t("about.title", "Lanternwalk — a tiny game about big fears")}</h2>
-      <p>${t("about.intro4", "Lanternwalk is a free practice game about fear. Choose from six 3D realms: dogs, spiders, snakes, heights, darkness and enclosed spaces. Each realm also offers optional real-world steps.")}</p>
+      <p>${t("about.intro5", "Lanternwalk is a free practice game about fear. Choose from nine 3D realms: dogs, spiders, snakes, heights, darkness, enclosed spaces, needles, flying and deep water. Each realm also offers optional real-world steps.")}</p>
 
       <h3>${t("about.scienceH", "The science it leans on")}</h3>
       <p>${t("about.science1", "The game takes inspiration from graded exposure. Each trial gives you a chance to approach a fear in small steps and compare what you expected with what happened. You can pause or leave at any time.")}</p>

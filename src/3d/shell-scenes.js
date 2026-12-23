@@ -127,7 +127,7 @@ const ShellScenes = (() => {
       };
       // Low tier: the trial's two-accent-light budget (capAccents) for the
       // backdrops too. The title camp carried nine point lights — fire, moon
-      // glow, six realm markers, the figure's fill — and forward shading paid
+      // glow, nine realm markers, the figure's fill — and forward shading paid
       // for all nine on every lit pixel. The two strongest stay (in practice
       // the fire and the figure's fill); the rest go dark, their warmth folded
       // into the ambient a little.
@@ -1170,6 +1170,9 @@ const ShellScenes = (() => {
     heights:  { p: [-5.2, 0, -11],  c: 0x8aa4c8 },
     dark:     { p: [2.4, 0, -12.4], c: 0x3a4a78 },
     enclosed: { p: [-8.8, 0, -0.6], c: 0x7a5a48 },
+    needles:  { p: [-9.4, 0, -8.8], c: 0x5a8a86 },
+    flying:   { p: [9.6, 0, -9.6],  c: 0x9a6a78 },
+    water:    { p: [0.2, 0, -15.2], c: 0x2f5a7a },
   };
 
   function mountLanding(container, opts = {}) {

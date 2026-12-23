@@ -20,7 +20,7 @@ function viewRealmSoon(phobiaKey) {
       <h2 style="margin-top:10px">${escapeHtml(realm.realmName)}</h2>
       <p class="realm-epithet">${escapeHtml(realm.epithet)}</p>
       <p>${t("soon.p1b", "This realm is closed while it's rebuilt to the standard of the open ones: a scene that reads how you move, an alarm that rises and then falls while you stay, and trials that end when you've learned something — not when a timer runs out.")}</p>
-      <p>${t("soon.p2c", "It opens here when it's ready. Until then, the six open realms hold the whole method — and what you learn there about staying with an alarm works on every fear.")}</p>
+      <p>${t("soon.p2d", "It opens here when it's ready. Until then, the nine open realms hold the whole method — and what you learn there about staying with an alarm works on every fear.")}</p>
       <div class="actions">
         <button class="btn-primary" data-action="go-dogs">${t("soon.toDogs", "To the Meadow Yard →")}</button>
         <button class="btn-ghost" data-action="open-quiz">${t("soon.mirror", "🪞 Take the 60-second self-check")}</button>
@@ -344,6 +344,9 @@ function viewLadder(phobiaKey) {
             heights: "{n} of {m} moments named. Fear hears every sensation up high as \"you're about to fall\"; they're your body's alarm, and a high place being high.",
             dark: "{n} of {m} moments named. Fear fills the dark with someone; it's the house, and your mind filling in the gaps.",
             enclosed: "{n} of {m} moments named. Fear hears every sensation in a small space as \"trapped\"; they're your body's alarm, and a room being a room.",
+            needles: "{n} of {m} moments named. Fear hears every step in a clinic as \"the needle\"; most of it is the wait, and people being careful.",
+            flying: "{n} of {m} moments named. Fear hears every noise in a plane as \"we're falling\"; it's your body's alarm, and a machine doing its job.",
+            water: "{n} of {m} moments named. Fear turns every touch and every shadow into \"something down there\"; it's your body's alarm, and a lake being a lake.",
           })[phobiaKey] || "{n} of {m} signals read.", { n: seenIds.length, m: order.length }))
       : (phobiaKey === "dogs"
         ? t("fg.subEmpty", "In the trials, the dogs show real body language — and you'll be asked what it means. Everything you read lands here.")
@@ -931,11 +934,21 @@ function viewExposure(phobiaKey, levelIdx) {
     enclosed: () => levelIdx === 4 ? act("slide", "slide", t("cmd.e.slideIn", "Slide in"), "E")
       : levelIdx === 2 ? act("ride", "lift", t("cmd.e.ride", "Ride two floors"), "E") + act("open", "doors", t("cmd.e.openDoors", "Open the doors")) + act("touch", "hand", t("cmd.e.touch", "Touch the wall"))
         : act("door", "door", t("cmd.e.close", "Close the door"), "E") + act("light", "bulb", t("cmd.e.light", "Light switch")) + act("touch", "hand", t("cmd.e.touch", "Touch the wall")),
+    // Nothing happens to your arm until you say so, and it stops when you ask.
+    needles: () => (levelIdx === 1 ? act("pick", "hand", t("cmd.n.pick", "Pick it up"), "E") : levelIdx >= 2 ? act("ready", "still", t("cmd.n.ready", "Say go ahead"), "E") : "")
+      + (levelIdx >= 3 ? act("tense", "fist", t("cmd.n.tense", "Hold to tense"), "T", PRESS) : "")
+      + act("look", "look", t("cmd.n.look", "Hold to look at it"), "Z", PRESS)
+      + (levelIdx >= 2 ? act("wait", "back", t("cmd.n.wait", "Ask for a minute")) : ""),
+    flying: () => levelIdx === 0 ? act("watch", "look", t("cmd.f.watch", "Watch one leave"), "E")
+      : levelIdx === 1 ? act("sit", "seat", t("cmd.f.sit", "Take your seat"), "E")
+        : (levelIdx === 4 ? act("cup", "cup", t("cmd.f.cup", "Watch your cup"), "E") : act("name", "call", t("cmd.f.name", "Name that sound"), "E"))
+          + (levelIdx >= 3 ? act("loose", "hand", t("cmd.f.loose", "Hold to let go"), "T", PRESS) : "") + act("window", "look", t("cmd.f.window", "Look outside")),
+    water: () => levelIdx === 1 ? act("look", "down", t("cmd.w.look", "Look straight down"), "E")
+      : levelIdx <= 2 ? act("touch", "hand", levelIdx === 0 ? t("cmd.w.touch", "Hand in the water") : t("cmd.w.hands", "Hands on the water"), "E")
+        : (levelIdx === 4 ? act("under", "drop", t("cmd.w.under", "Hold: face under"), "E", PRESS) : "") + act("float", "wave", t("cmd.w.float", "Hold to lie back"), "T", PRESS)
+          + act("hold", "hand", levelIdx === 4 ? t("cmd.w.boat", "Hold the boat") : t("cmd.w.ladder", "Hold the ladder")),
     // Closed realms (?all=1): their actions are in the lantern panel.
-    water: () => act("splash", "drop", "Splash") + act("lookdown", "down", "Look down"),
-    flying: () => act("window", "look", "Look out") + act("grip", "hand", "Grip armrests") + act("tray", "doors", "Tray down/up") + act("breath", "still", "Steady breath"),
     speaking: () => act("speak", "call", "Hold to speak", "Space", PRESS) + act("pause", "still", "Pause & breathe") + act("sip", "drop", "Sip water") + act("notes", "look", "Glance at notes"),
-    needles: () => act("look-away", "back", "Look away") + act("look-back", "look", "Look back") + act("bandage", "hand", "Press bandage"),
     driving: () => act("mirror", "look", "Check mirror") + act("indicator", "back", "Indicator") + act("brake", "still", "Light brake"),
     storms: () => act("count", "look", "Count seconds") + act("step-in", "door", "Step inside") + act("candle", "match", "Light a candle"),
   };
@@ -1118,7 +1131,7 @@ function viewComplete(phobiaKey, levelIdx, suds, predicted, peak) {
     const KIT = CREATURE_KITS[phobiaKey] || CREATURE_KITS.dogs;
     const r = KIT.reality(X.fear, ev, ev.dog, early);
     const coped = { dogs: ["bark", "stare", "run"], spiders: ["run", "jump", "lose"], snakes: ["come", "strike", "rear"],
-      heights: ["pull", "dizzy"], dark: ["sound", "shape"], enclosed: [] }[phobiaKey] || [];
+      heights: ["pull", "dizzy"], dark: ["sound", "shape"], enclosed: [], needles: [], flying: ["noise"], water: ["thing", "floor"] }[phobiaKey] || [];
     const verdict = r.happened
       ? (coped.includes(X.fear)
           ? (phobiaKey === "dogs" ? t("rc.vCoped", "It happened — and nothing your fear attached to it did. Loud, close, looked at: and you were fine.")
@@ -1127,6 +1140,8 @@ function viewComplete(phobiaKey, levelIdx, suds, predicted, peak) {
               snakes: "It happened — and nothing your fear attached to it did. Close, big, a warning: and you were fine.",
               heights: "It happened — and nothing your fear attached to it did. You felt it, and you stayed standing where you chose.",
               dark: "It happened — and every time it was the room, not someone in it.",
+              flying: "It happened — and every one of those noises was the plane doing its job.",
+              water: "It happened — and nothing your fear attached to it did. You stayed on top of the water.",
             })[phobiaKey] || "It happened — and nothing your fear attached to it did."))
           : t("rc.vHappened", "That one happened. It's worth trying this trial again — each repeat is new evidence."))
       : "";   // what happened says it: it didn't
@@ -1170,6 +1185,9 @@ function viewComplete(phobiaKey, levelIdx, suds, predicted, peak) {
           heights: "Each • is a gust or a look straight down.",
           dark: "Each • is a sound in the dark.",
           enclosed: "Each • is a knock, a hum or the door clicking shut.",
+          needles: "Each • is the needle coming into view.",
+          flying: "Each • is a bump or a drop.",
+          water: "Each • is a swell lifting you and setting you down.",
         })[phobiaKey] || "Each • is a spike."));
     if (ev.escapes > 0) extras.push(tf("wave.escapes", "↩ marks when you backed off ({n} times).", { n: ev.escapes }));
     if (ev.reads > 0) extras.push(phobiaKey === "dogs" ? tf("wave.reads", "You read the dog {r} of {n} times right.", { r: ev.readsRight, n: ev.reads })
@@ -1425,7 +1443,10 @@ function viewComplete(phobiaKey, levelIdx, suds, predicted, peak) {
     if (!S || early) return "";
     const id = S.pendingAfter(phobiaKey, levelIdx);
     const out = id ? [S.cardHTML(id)] : [];
-    if (S.isUnlocked("epilogue") && !S.isSeen("epilogue")) out.push(S.cardHTML("epilogue", { kicker: t("st.cardEpi", "🌅 Every lantern is lit — the last page of the story") }));
+    // The last lantern opens the end of the book; otherwise a page at Mira's
+    // waits for the way home, so two pages never ask for the same tap.
+    const side = S.sideWaiting();
+    if (side && (!id || S.finaleNext())) out.push(S.cardHTML(side));
     return out.join("");
   })();
   // The fifth trial ends on the story, not on a list page: the chapter's

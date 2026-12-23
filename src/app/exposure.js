@@ -329,7 +329,7 @@ function mountExposure(phobiaKey, levelIdx) {
   // ---- First-time tutorial — only shown once per device ----
   // Three steps with animated arrows pointing at the relevant UI element.
   const seenTutorial = (() => { try { return localStorage.getItem("fobia.tutorialSeen") === "1"; } catch { return false; } })();
-  // Not in coach realms (all six open ones): the tour's one card said what
+  // Not in coach realms (all nine open ones): the tour's one card said what
   // the intro hint, the hold label and the coach card already say, in the
   // same second the room appeared. The intro hint is the one onboarding line.
   // Settings → "Replay onboarding tour" asks for it back, in any realm.

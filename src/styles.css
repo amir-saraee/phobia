@@ -3380,7 +3380,7 @@ body.light-mode .tf { background: #cbd3e0; }
 .quest-card.done .quest-body strong { color: #d9efe7; }
 .quest-body p { margin: 0 0 10px; font-size: 12.5px; color: #b9a98a; }
 .quest-card.done .quest-body p { color: #9dbfb4; }
-/* The camp's story card: the quest card, carrying the six lanterns. */
+/* The camp's story card: the quest card, carrying the nine lanterns. */
 .story-quest { max-width: 520px; }
 html[dir="rtl"] .quest-card { text-align: right; }
 .story-quest .lanterns { justify-content: flex-start; margin: 6px 0 10px; }
@@ -4233,13 +4233,19 @@ img.cast-face.baked { animation: castIn .35s ease; }
 .app:has(.fear-tile[data-phobia="snakes"]:is(:hover, :focus-visible)) .vh-lantern[data-k="snakes"] .vh-glow,
 .app:has(.fear-tile[data-phobia="heights"]:is(:hover, :focus-visible)) .vh-lantern[data-k="heights"] .vh-glow,
 .app:has(.fear-tile[data-phobia="dark"]:is(:hover, :focus-visible)) .vh-lantern[data-k="dark"] .vh-glow,
-.app:has(.fear-tile[data-phobia="enclosed"]:is(:hover, :focus-visible)) .vh-lantern[data-k="enclosed"] .vh-glow { opacity: .9; }
+.app:has(.fear-tile[data-phobia="enclosed"]:is(:hover, :focus-visible)) .vh-lantern[data-k="enclosed"] .vh-glow,
+.app:has(.fear-tile[data-phobia="needles"]:is(:hover, :focus-visible)) .vh-lantern[data-k="needles"] .vh-glow,
+.app:has(.fear-tile[data-phobia="flying"]:is(:hover, :focus-visible)) .vh-lantern[data-k="flying"] .vh-glow,
+.app:has(.fear-tile[data-phobia="water"]:is(:hover, :focus-visible)) .vh-lantern[data-k="water"] .vh-glow { opacity: .9; }
 .app:has(.fear-tile[data-phobia="dogs"]:is(:hover, :focus-visible)) .vh-lantern[data-k="dogs"] .vh-flame,
 .app:has(.fear-tile[data-phobia="spiders"]:is(:hover, :focus-visible)) .vh-lantern[data-k="spiders"] .vh-flame,
 .app:has(.fear-tile[data-phobia="snakes"]:is(:hover, :focus-visible)) .vh-lantern[data-k="snakes"] .vh-flame,
 .app:has(.fear-tile[data-phobia="heights"]:is(:hover, :focus-visible)) .vh-lantern[data-k="heights"] .vh-flame,
 .app:has(.fear-tile[data-phobia="dark"]:is(:hover, :focus-visible)) .vh-lantern[data-k="dark"] .vh-flame,
-.app:has(.fear-tile[data-phobia="enclosed"]:is(:hover, :focus-visible)) .vh-lantern[data-k="enclosed"] .vh-flame { opacity: 1; }
+.app:has(.fear-tile[data-phobia="enclosed"]:is(:hover, :focus-visible)) .vh-lantern[data-k="enclosed"] .vh-flame,
+.app:has(.fear-tile[data-phobia="needles"]:is(:hover, :focus-visible)) .vh-lantern[data-k="needles"] .vh-flame,
+.app:has(.fear-tile[data-phobia="flying"]:is(:hover, :focus-visible)) .vh-lantern[data-k="flying"] .vh-flame,
+.app:has(.fear-tile[data-phobia="water"]:is(:hover, :focus-visible)) .vh-lantern[data-k="water"] .vh-flame { opacity: 1; }
 
 /* ---- The gate (before a trial): the story card, the door, one number ---- */
 .gate-panel { max-width: 720px; margin-inline: auto; }
@@ -4407,16 +4413,19 @@ html[lang="fa"] .home-mark { font-family: inherit; }
   margin: 12px auto 0; max-width: 32em; font-size: clamp(15px, 2.2vw, 17px); line-height: 1.55; text-wrap: balance;
   color: #c9d2e3; text-shadow: 0 2px 16px rgba(0, 0, 0, .6);
 }
-/* The six realms are pictures of the places themselves, laid out along the
+/* The nine realms are pictures of the places themselves, laid out along the
    foot of the valley: what you tap is what you walk into. */
 .home-sheet { display: flex; flex-direction: column; gap: 14px; }
 .home-q { margin: 0; font-size: 18px; font-weight: 700; text-align: center; opacity: 1; color: #fbf1dc; letter-spacing: 0; text-shadow: 0 2px 14px rgba(0, 0, 0, .8); }
 .home-main:not(.fresh) .home-q { text-align: start; font-size: 16px; }
-.home-sheet .fear-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+/* Nine: five over four, the short row centred under the long one. */
+.home-sheet .fear-tiles { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 12px; }
+.home-sheet .fear-tile { grid-column: span 2; }
+@media (min-width: 861px) { .home-sheet .fear-tile:nth-child(6) { grid-column: 2 / span 2; } }
 .home-sheet .fear-tile {
   --ph: #2b2a3c;
   position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch;
-  min-height: 0; aspect-ratio: 4 / 5; padding: 0; border-radius: 18px; text-align: start;
+  min-height: 0; aspect-ratio: 4 / 3; padding: 0; border-radius: 18px; text-align: start;
   background: var(--ph); border: 1px solid rgba(255, 255, 255, .16);
   box-shadow: 0 14px 34px rgba(0, 0, 0, .45);
 }
@@ -4426,6 +4435,9 @@ html[lang="fa"] .home-mark { font-family: inherit; }
 .home-sheet .fear-tile[data-phobia="heights"] { --ph: #40536c; }
 .home-sheet .fear-tile[data-phobia="dark"] { --ph: #1a2038; }
 .home-sheet .fear-tile[data-phobia="enclosed"] { --ph: #38404a; }
+.home-sheet .fear-tile[data-phobia="needles"] { --ph: #2c4a4a; }
+.home-sheet .fear-tile[data-phobia="flying"] { --ph: #4a3a4c; }
+.home-sheet .fear-tile[data-phobia="water"] { --ph: #14283c; }
 .ft-art { position: absolute; inset: 0; background-size: cover; background-position: 50% 45%; transition: transform .5s var(--ease-out, ease); }
 .home-sheet .fear-tile::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
@@ -4477,18 +4489,23 @@ html[lang="fa"] .home-mark { font-family: inherit; }
 .home-btn-primary:active { transform: translateY(1px); }
 .hn-all { align-self: flex-start; padding-inline: 0; font-size: 14px; }
 .home-sheet .mira-note { margin: 0; }
+/* A page of the story waiting outside the realms (Mira's hut, the finale). */
+.home-sheet .story-card { margin: 0; border-radius: 20px; background: linear-gradient(135deg, rgba(58, 40, 24, .82), rgba(20, 24, 48, .82)); color: #eef2f9; }
+.home-sheet .story-card .sc-kicker { color: var(--lamp); }
+.home-sheet .story-card .sc-read { min-height: 44px; background: rgba(255, 207, 110, .16); color: #ffe3ac; border: 1px solid rgba(255, 207, 110, .5); box-shadow: none; }
+.home-sheet .story-card .sc-read:hover { background: rgba(255, 207, 110, .26); }
 @media (max-width: 860px) {
   .home-sheet .fear-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .home-sheet .fear-tile { aspect-ratio: 6 / 5; }
+  .home-sheet .fear-tile { grid-column: auto; aspect-ratio: 6 / 5; }
 }
 @media (max-width: 560px) {
   .home-main { gap: 16px; padding-block: 16px max(16px, env(safe-area-inset-bottom)); }
   .home-sheet { gap: 10px; }
-  .home-sheet .fear-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .home-sheet .fear-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .home-sheet .fear-tile { aspect-ratio: auto; height: clamp(84px, 14.2dvh, 128px); border-radius: 16px; }
-  .home-sheet .ft-text { padding: 8px 10px 9px; }
-  .home-sheet .ft-name { font-size: 15.5px; }
-  .home-sheet .ft-realm { font-size: 12px; }
+  .home-sheet .ft-text { padding: 8px 9px 9px; }
+  .home-sheet .ft-name { font-size: 14.5px; line-height: 1.2; }
+  .home-sheet .ft-realm { display: none; }
   .home-next { min-height: 0; flex-direction: column; border-radius: 20px; }
   .hn-art { position: relative; inset: auto; height: clamp(120px, 21dvh, 190px); }
   .home-next::after, [dir="rtl"] .home-next::after { bottom: auto; height: clamp(120px, 21dvh, 190px); background: linear-gradient(180deg, rgba(27, 34, 56, 0) 55%, #1b2238 100%); }
@@ -4515,8 +4532,10 @@ html[lang="fa"] .home-mark { font-family: inherit; }
   .home-hero .home-title, .home-main:not(.fresh) .home-title { font-size: 27px; margin: 0; }
   .home-sub { margin: 8px 0 0; font-size: 14px; }
   .home-sheet { flex: 1 1 0; min-width: 0; gap: 8px; }
-  .home-sheet .fear-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .home-sheet .fear-tile { aspect-ratio: auto; height: clamp(74px, 26dvh, 116px); }
+  .home-sheet .fear-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .home-sheet .fear-tile, .home-sheet .fear-tile:nth-child(6) { grid-column: auto; aspect-ratio: auto; height: clamp(74px, 28dvh, 116px); }
+  .home-sheet .ft-name { font-size: 13.5px; line-height: 1.2; }
+  .home-sheet .ft-realm { display: none; }
   .home-main.fresh .home-note { display: none; }
   .home-main.fresh .home-q { font-size: 16px; }
   .home-next { min-height: 0; }
@@ -5191,7 +5210,7 @@ body.light-mode .menu-drawer .menu-list .hi { color: #a86a00; }
   .debrief .story-card .sc-read { grid-column: auto; }
 }
 @media (max-width: 560px) {
-  /* coming back: the next step first, the six fears three across */
+  /* coming back: the next step first, the fears three across */
   .home-main:not(.fresh) .home-sheet .fear-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .home-main:not(.fresh) .home-sheet .fear-tile { height: clamp(88px, 13dvh, 112px); }
   .home-main:not(.fresh) .ft-realm { display: none; }

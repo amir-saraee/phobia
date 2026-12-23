@@ -10,9 +10,9 @@
 
 ## What's in it now
 
-**A story you walk, one trial at a time — *The Lanterns of the Valley*.** Every path nobody walks goes dark; Mira, the valley's lantern-keeper, walks beside you while you relight them. Each realm is a chapter with a resident whose fear began a *different* way — Aram was bitten at seven, Leyla learned it from her mother's face, Bahman from his grandmother's stories, Sahar from a body she misread, Nima from a lamp that never went off, Shirin from one stuck lift — so the causes of phobias arrive as people. Every finished trial turns a page, and every page carries one idea about how fears unwind (the ladder, the wave, testing the prediction, lowering shields, naming it, spacing, sensations, lapses…): 38 lessons across the valley, none repeated, collected in the Story Book under *What you've learned*. The trial before a page shows its idea as **today's practice** — something you do in the scene, then read about. Returning travelers get a note from Mira about last time (in their own numbers) and why coming back today is part of the method.
+**A story you walk, one trial at a time — *The Lanterns of the Valley*.** Every path nobody walks goes dark; Mira, the valley's lantern-keeper, walks beside you while you relight them. Nine lanterns once lit the paths down to the lake for the Long Night, and they've been dark for eleven years. Each realm is a chapter with a resident who needs something on the far side of their fear, and whose fear began a *different* way — Aram was bitten at seven, Leyla learned it from her mother's face, Bahman from his grandmother's stories, Sahar from a body she misread, Nima from a lamp that never went off, Shirin from one stuck lift, Davud the blacksmith from a faint, Mahin from a plane she couldn't steer, and Mira herself from the lake — so the causes of phobias arrive as people. Every finished trial turns a page, and every page carries one idea about how fears unwind (the ladder, the wave, testing the prediction, lowering shields, naming it, spacing, sensations, lapses…): 56 lessons across the valley, none repeated, collected in the Story Book under *What you've learned*. The trial before a page shows its idea as **today's practice** — something you do in the scene, then read about. Between the realms there are evenings at Mira's hut, where you're asked a few things and she remembers what you said, and when all nine lanterns burn there is the Long Night itself. Returning travelers get a note from Mira about last time (in their own numbers) and why coming back today is part of the method.
 
-Six realms, five 3D trials each. Three have animals that read how you move; three are places that don't move at all — which is the point:
+Nine realms, five 3D trials each. Three have animals that read how you move; the other six are places that never come after you — which is the point:
 
 | Realm | Fear | The ladder |
 |---|---|---|
@@ -22,6 +22,9 @@ Six realms, five 3D trials each. Three have animals that read how you move; thre
 | 🏙 The Summit | Heights (acrophobia) | a knee-high ledge over a square → a glass skywalk 165 m up at night |
 | 🌙 The House at Night | The dark (nyctophobia) | your bedroom with the lamp on → total dark, only the house's sounds (hold **F** for a flashlight — the coach counts what it does) |
 | 🚪 The Narrow Passage | Tight spaces (claustrophobia) | a small room, door closed behind you → a phone booth → a lift → a storage closet → lying in an MRI scanner |
+| 💉 The Late Clinic | Needles (trypanophobia) | a sealed syringe across the room → an injection that waits until you say so (you learn applied tension, the skill against fainting) |
+| ✈️ The Evening Flight | Flying (aviophobia) | watching planes leave from the gate → a night flight through rough air, a cup of water on the tray |
+| 🌊 The Still Lake | Deep water (aquaphobia) | lake water over your feet → the middle of the lake at night, beside Mira's boat |
 
 Every trial has **three stars** — its skill (let the dog come to you, stand on the glass…), reading the moment, and staying until the alarm settles — earned live in the scene and kept as your best on the map, so there's always a reason to go back (repetition is the part of exposure that does the work). Stars only ever reward approach and attention, never speed or a low rating. Face all of a dog's trials and it comes to rest by your campfire.
 
@@ -69,7 +72,7 @@ Then open http://localhost:3000.
 
 ```bash
 cd scripts && npm install      # once
-npm run smoke                  # ~3 min: the SW precache + modulepreload lists, then first run + dog trials + a spider, snake, heights, dark and tight-space trial, headless
+npm run smoke                  # ~4.5 min (2.5 in the pre-push hook, which runs two halves side by side): the SW precache + modulepreload lists, then first run + dog trials + one trial in each other realm, headless
 ```
 
 The same smoke test runs as a git `pre-push` hook (`git config core.hooksPath .githooks`, already set in this clone). Skip it once with `SKIP_SMOKE=1 git push`. `SMOKE_SHOTS=1` keeps screenshots in `.smoke-shots/`.

@@ -703,7 +703,15 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
         })(),
         spiders: TF("intro.spiders", "Walk closer with {move}, whenever you're ready.", { move }),
         snakes:  TF("intro.snakes", "Walk closer with {move}, whenever you're ready.", { move }),
-        water:   TF("intro.water", "Wade in with {move} when you're ready — at your own pace.", { move }),
+        water: rung === 1 ? TF("intro.w.jetty", "Walk out along the jetty with {move}, whenever you're ready.", { move })
+          : rung <= 2 ? TF("intro.water", "Walk down into the water with {move}, whenever you're ready.", { move })
+            : rung === 3 ? T("intro.w.ladder", "You're in the water, holding the ladder. Let go whenever you're ready.")
+              : T("intro.w.boat", "You're in the water, holding Mira's boat. Let go whenever you're ready."),
+        needles: rung <= 1 ? TF("intro.needles", "Walk up to the tray with {move}, whenever you're ready.", { move })
+          : T("intro.n.seat", "You're in the chair. Nothing happens until you say so."),
+        flying: rung === 0 ? TF("intro.f.gate", "Walk up to the glass with {move}, whenever you're ready.", { move })
+          : rung === 1 ? TF("intro.f.aisle", "Walk down the aisle with {move} to row 14, whenever you're ready.", { move })
+            : T("intro.f.seat", "Seat 14A, by the window. Look around. Nothing is asked of you yet."),
         dark:    TF("intro.dark", "Walk into the dark with {move}, whenever you're ready.", { move }),
         // Touch copy names the on-screen button by its (translated) label so
         // the hint and the button always read the same.
@@ -2166,6 +2174,8 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     ctxQueue.length = 0;
     if (ctxRetryT) { clearTimeout(ctxRetryT); ctxRetryT = null; }
     if (ctxPromptHideT) { clearTimeout(ctxPromptHideT); ctxPromptHideT = null; }
+    // (a waiting message holds its scene: up to half a minute of it, on a phone)
+    clearTimeout(lane.timer); lane.timer = lane.kind = lane.drop = null;
     // A realm that keeps a reference past unmount gets "not shown".
     if (window.PhobiaFX && window.PhobiaFX.contextPrompt === showContextPrompt) window.PhobiaFX.contextPrompt = () => false;
   };

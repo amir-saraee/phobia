@@ -243,7 +243,7 @@ function makeCreatureCoach(opts) {
       stars: goals.map((g) => g.done),
       text: everSettled ? t("hud.settled", "<b>It settled.</b> You stayed, and the alarm came down on its own.")
         : t("hud.stayed", "<b>You stayed.</b> That is the whole of it."),
-      moreLabel: star ? t("hud.starOpen", "Stay for the last star") : t("dc.dare", "One step further"),
+      moreLabel: star ? (goals.filter((g) => !g.done).length > 1 ? t("hud.starsOpen", "Stay for another star") : t("hud.starOpen", "Stay for the last star")) : t("dc.dare", "One step further"),
       more: more ? esc(more.text) : "",
       onClose: (chosen) => {
         const L2 = lane(); if (L2) L2.release("read");
@@ -434,6 +434,7 @@ function makeCreatureCoach(opts) {
   // ---------------- reading the dog ----------------
   let readOpen = null;       // { id, t0, until }
   let readOffer = null;      // { id, until }
+  let readWanted = false;    // tapped while a safety line was up: it opens when that clears
   // seconds before the first prompt may appear. A traveler's first trial
   // ever gets room to look around and take a step before the quiz starts.
   let readCooldown = (o.novice != null ? o.novice : window.__lwNovice) ? 16 : 6;
@@ -452,7 +453,7 @@ function makeCreatureCoach(opts) {
     return true;
   }
   function clearReadOffer() {
-    readOffer = null;
+    readOffer = null; readWanted = false;
     readButton.hidden = true;
     if (HUD) HUD.want("read", null);
   }
@@ -461,7 +462,8 @@ function makeCreatureCoach(opts) {
     if (!readOffer || readStarDone()) return;
     if (stage?.classList.contains("breathing") || window.PhobiaFear?.isGrounding?.()) return;
     const L = lane();
-    if (L && L.busy("safety")) return;
+    // (A tap is never lost: the question waits its turn behind a safety line.)
+    if (L && L.busy("safety")) { readWanted = true; readOffer.until = Math.max(readOffer.until, clock + 12); return; }
     const openFor = o.coarse ? 14 : 12;
     if (L && !L.claim("read", (openFor + 4) * 1000, null)) return;
     const { id } = readOffer;
@@ -659,6 +661,7 @@ function makeCreatureCoach(opts) {
     const d = Math.min(0.1, dt || 0.016);
     clock += d;
     if (readCooldown > 0) readCooldown -= d;
+    if (readWanted && readOffer) { const L = lane(); if (!L || !L.busy("safety")) openRead(); }
     if (readOffer && clock > readOffer.until) {
       clearReadOffer();
       readCooldown = 12;
@@ -972,6 +975,7 @@ function makeCreatureCoach(opts) {
     goalOpen: (id) => { const g = goals.find((x) => x.id === id); return !!g && !g.done; },
     target: () => alarm, holdPolicy, evidence, dispose,
     get engaged() { return engaged; }, get alarm() { return alarm; },
+    get reading() { return !!readOpen || readResultT > 0; },
     get readOpen() { return !!readOpen; }, get settled() { return settledLatched; },
     get readId() { return readOpen ? readOpen.id : null; },
     get stars() { return starsDone(); }, get starsTotal() { return goals.length; },

@@ -25,15 +25,15 @@ const PHOBIAS = {
   },
   water: {
     name: "Aquaphobia",
-    label: "Water",
+    label: "Deep water",
     icon: waterIcon(),
-    blurb: "Fear of water — depth, submersion, open water.",
+    blurb: "Fear of deep water — the cold, the dark below, no floor under you.",
     levels: [
-      { title: "Toes in the puddle",  desc: "Shallow water on tiles. Just your feet.", level: 0.10 },
-      { title: "Knee-deep wading",    desc: "Calm shallows. You can see the bottom.", level: 0.30 },
-      { title: "Waist-deep water",    desc: "Light current. Hands brush the surface.", level: 0.55 },
-      { title: "Chest-deep, no floor",desc: "Treading water. The bottom is gone.", level: 0.80 },
-      { title: "Open water, deep",    desc: "Surrounded by blue. Nothing visible below.", level: 1.00 }
+      { title: "The edge of the lake",   desc: "Black water on grey shingle. Stand where it runs over your feet.",       level: 0.10, minHold: 12 },
+      { title: "The end of the jetty",   desc: "Old planks over deep water. Walk to the last one and look down.",        level: 0.30, minHold: 15 },
+      { title: "Waist-deep",             desc: "Wade in from the shore. It gets cold, then it gets dark below your knees.", level: 0.55, minHold: 18 },
+      { title: "Out of your depth",      desc: "The bottom drops away. You float, one hand on the jetty ladder.",         level: 0.80, minHold: 22 },
+      { title: "The middle of the lake", desc: "Night. Mira's boat beside you, and nothing below that you can see.",      level: 1.00, minHold: 26 }
     ],
     sceneClass: "scene-water",
     render: renderWater
@@ -123,13 +123,13 @@ const PHOBIAS = {
     name: "Aviophobia",
     label: "Flying",
     icon: planeIcon(),
-    blurb: "Fear of flying — turbulence, altitude, being trapped in a plane.",
+    blurb: "Fear of flying — the doors closing, the noises, the drops.",
     levels: [
-      { title: "Airport gate",        desc: "Watching planes through the window.",   stage: 0.10 },
-      { title: "Boarding the cabin",  desc: "Walking down the aisle to your seat.",  stage: 0.30 },
-      { title: "Seated, doors closed",desc: "Engines on. Cabin lights dim.",         stage: 0.55 },
-      { title: "Takeoff",             desc: "Acceleration pushes you back.",         stage: 0.80 },
-      { title: "Mid-flight turbulence", desc: "Cabin shakes. The seat-belt sign chimes.", stage: 1.00 }
+      { title: "The gate window",  desc: "Dusk, rain on the glass. Planes push back and take off while you watch.",     stage: 0.10, minHold: 12 },
+      { title: "Down the aisle",   desc: "Through the aircraft door, into the long narrow cabin, to your seat.",        stage: 0.30, minHold: 15 },
+      { title: "Doors closed",     desc: "Belt on. The door thumps shut, the engines wind up, the plane starts to roll.", stage: 0.55, minHold: 18 },
+      { title: "Take-off",         desc: "Full power. It pushes you back, the nose lifts, and the ground drops away.",  stage: 0.80, minHold: 22 },
+      { title: "Rough air",        desc: "Night, inside cloud. The cabin drops and shakes, and the belt sign chimes.",  stage: 1.00, minHold: 26 }
     ],
     sceneClass: "scene-flying",
     render: renderFlying
@@ -138,13 +138,13 @@ const PHOBIAS = {
     name: "Trypanophobia",
     label: "Needles",
     icon: syringeIcon(),
-    blurb: "Fear of needles — injections, blood draws, medical procedures.",
+    blurb: "Fear of needles — injections, blood tests, the moment before.",
     levels: [
-      { title: "Syringe on a tray",   desc: "Across the room. Sealed in a wrapper.", proximity: 0.15 },
-      { title: "Nurse picks it up",   desc: "Removing the cap. Standard procedure.", proximity: 0.35 },
-      { title: "Drawing the dose",    desc: "Filling the barrel. You can look away.", proximity: 0.55 },
-      { title: "Approaching your arm",desc: "Antiseptic on the skin. A small pinch is coming.", proximity: 0.80 },
-      { title: "The injection",       desc: "Brief sting. You can breathe through it.", proximity: 1.00 }
+      { title: "A tray across the room", desc: "A small clinic room, late in the day. One syringe on a steel tray, still sealed.", proximity: 0.15, minHold: 12 },
+      { title: "In your own hand",       desc: "The same syringe, still in its wrapper. Pick it up and turn it over.",             proximity: 0.35, minHold: 15 },
+      { title: "The dose is drawn",      desc: "You take the chair. The nurse uncaps it and fills it from the vial.",              proximity: 0.55, minHold: 18 },
+      { title: "Strap and swab",         desc: "Sleeve up, strap tight, cold alcohol on the skin. No needle yet.",                 proximity: 0.80, minHold: 22 },
+      { title: "The injection",          desc: "The needle, your arm, two seconds. Nothing happens until you say so.",             proximity: 1.00, minHold: 26 }
     ],
     sceneClass: "scene-needles",
     render: renderNeedles
@@ -238,21 +238,23 @@ const PHOBIAS = {
 
 // ---------- The Journey: game-world data ----------
 // The whole app is framed as ONE game: your character travels the Valley of
-// Fears, where the six most famous phobias live as "realms" along a winding
+// Fears, where nine well-known phobias live as "realms" along a winding
 // path. A realm's ladder is its five "trials"; each finished trial shrinks
 // that realm's shadow guardian and earns a collectible Spark of Wisdom — the
 // psychoeducation, dripped one card at a time instead of dumped as a wall of
 // text. Non-featured phobias keep working via deep links / old progress, but
-// the journey map and pickers only surface these six (+ user-forged ladders).
-const FEATURED = ["dogs", "spiders", "snakes", "heights", "dark", "enclosed"];
+// the journey map and pickers only surface these nine (+ user-forged ladders).
+// Water comes last: it is Mira's own fear, and the story ends there.
+const FEATURED = ["dogs", "spiders", "snakes", "heights", "dark", "enclosed", "needles", "flying", "water"];
 
 // Launch scope. A realm opens once it has the full learning loop (an alarm
 // that falls while you stay, reading the moment, trials that end on learning,
 // not a timer) and the art pass to match: dogs, then spiders and snakes, then
-// heights, the dark and tight spaces. The legacy realms (water, flying…) still
+// heights, the dark and tight spaces, then needles, flying and deep water. The
+// legacy realms (speaking, driving, storms) still
 // run a bare hold timer, so a deep link to one shows "coming soon".
 // QA / dev: `?all=1` in the URL, or localStorage fobia.allRealms = "1".
-const LAUNCH_OPEN = ["dogs", "spiders", "snakes", "heights", "dark", "enclosed"];
+const LAUNCH_OPEN = ["dogs", "spiders", "snakes", "heights", "dark", "enclosed", "needles", "flying", "water"];
 function allRealmsUnlocked() {
   try { return /[?&]all=1\b/.test(location.search) || localStorage.getItem("fobia.allRealms") === "1"; } catch { return false; }
 }
@@ -345,10 +347,49 @@ const REALMS = {
       "Shoulder-width walls, full-size breaths. Prove it slowly, on purpose.",
       "Stillness in the narrowest place. You didn't need the room — you needed the calm."
     ]
+  },
+  needles: {
+    realmName: "The Late Clinic",
+    epithet: "where the small sharp things wait",
+    line: "Two seconds of sting, and I've lost years to it. Skipped the jab, skipped the blood test, lied about both.",
+    clearedLine: "The tray is a tray. You hold out your arm, and you say when.",
+    whispers: [
+      "It's sealed, it's across the room, and your body has already decided. Look at it anyway, until it's an object.",
+      "In your hand it weighs almost nothing. Fear had made it heavier.",
+      "Watching is the brave part. Looking away keeps the picture in your head, and the one in your head is worse.",
+      "Light-headed? Tense everything: arms, legs, middle. This is the one fear where clenching is the skill.",
+      "You said when. It was two seconds long. Now your body knows the real length of it."
+    ]
+  },
+  flying: {
+    realmName: "The Evening Flight",
+    epithet: "where the door closes behind you",
+    line: "Everyone I love lives one flight away. I've been sending parcels.",
+    clearedLine: "The plane bumps along the sky the way a car bumps along a road. You read your book.",
+    whispers: [
+      "Watch one leave. Then another. The thing you dread happens all evening, and nobody at the window looks up.",
+      "The aisle is long and the seat is small. You chose both. Keep walking.",
+      "Every noise has a name. Unnamed, it's a disaster. Named, it's a wheel or a pump.",
+      "It pushes you back because it's working. Open your hands; the armrest isn't holding the plane up.",
+      "Watch the water in the cup. Your stomach says you fell a mile. The water says a hand's width."
+    ]
+  },
+  water: {
+    realmName: "The Still Lake",
+    epithet: "where the floor goes away",
+    line: "It isn't the water I can see. It's the water under that.",
+    clearedLine: "The lake is as deep as it ever was. It holds you up all the same.",
+    whispers: [
+      "Cold over your feet, and nothing else. Let the lake be only as deep as it is where you're standing.",
+      "Look down, not away. Black water isn't hiding something. It's just deep.",
+      "The gasp is the cold, not the danger. It fades in about a minute if you let it.",
+      "Lie back. You don't hold yourself up in water. You stop pushing yourself down.",
+      "Nothing under you, and you're floating on it. Respect it, stay near the boat, and look."
+    ]
   }
 };
 // Fallback realm flavour for custom / legacy phobias so every ladder still
-// renders as a realm even if it isn't one of the six featured fears.
+// renders as a realm even if it isn't one of the nine featured fears.
 // Trial names/descriptions through the content layer (level.<key>.<i>.title /
 // .desc in the fa pack). English falls straight through to the data.
 function lvTitle(key, i) { const lv = PHOBIAS[key] && PHOBIAS[key].levels[i]; return lv ? t(`level.${key}.${i}.title`, lv.title) : ""; }
@@ -828,6 +869,198 @@ function enclosedRealityFor(fear, ev, name, early) {
   }
 }
 
+// Needles: the one common fear where fainting really happens (blood pressure
+// rises, then drops), so the skill taught here is applied tension.
+const NEEDLES_READ_CLASSES = {
+  body:   { dot: "💓", key: "1", label: "My body's alarm", tone: "calm" },
+  place:  { dot: "🩺", key: "2", label: "Just how it's done", tone: "alert" },
+  danger: { dot: "⚠️", key: "3", label: "Something's actually wrong", tone: "space" },
+};
+const NEEDLES_SIGNALS = {
+  faint:  { cls: "body",  icon: "🌫", name: "Going grey",            look: "you feel light-headed, and the edges of the room go grey",
+            means: "Your blood pressure is dipping. It happens to many people with this fear, and to very few with any other. Tense your arms, legs and middle: it lifts the pressure back up." },
+  queasy: { cls: "body",  icon: "🤢", name: "Stomach turning",       look: "your stomach turns over",
+            means: "Disgust and fear arrive together with needles and blood. It's an unpleasant wave, not a sign that something is wrong, and it fades if you stay." },
+  pull:   { cls: "body",  icon: "💪", name: "Arm pulling back",      look: "your arm wants to pull away on its own",
+            means: "A withdrawal reflex, firing early. Your arm is guarding itself from something that hasn't happened." },
+  palms:  { cls: "body",  icon: "💧", name: "Cold palms",            look: "your palms are cold and wet",
+            means: "Adrenaline moves blood away from the skin. Cold hands are the alarm, not an illness." },
+  snap:   { cls: "place", icon: "🧤", name: "The snap of gloves",    look: "a snap of rubber gloves",
+            means: "Clean gloves for every patient. The sound you dread is the sound of someone being careful." },
+  strap:  { cls: "place", icon: "🎗", name: "The strap tightens",    look: "the strap squeezes your upper arm",
+            means: "It fills the vein so it's easy to find. It comes off within a minute." },
+  swab:   { cls: "place", icon: "🧊", name: "Something cold",        look: "something cold and wet on your skin",
+            means: "Alcohol, drying. It feels colder than it is because it evaporates." },
+  bead:   { cls: "place", icon: "💉", name: "A bead at the tip",     look: "a bead of liquid at the tip of the needle",
+            means: "The nurse pushes the air out so only the dose goes in. One drop at the tip means it was done right." },
+};
+const NEEDLES_FEARS = [
+  { id: "pain",  text: "It'll hurt more than I can bear" },
+  { id: "faint", text: "I'll faint" },
+  { id: "slip",  text: "It'll slip, or go wrong" },
+  { id: "move",  text: "I'll jerk my arm away" },
+  { id: "rush",  text: "They won't stop if I ask" },
+  { id: "panic", text: "I'll panic and have to leave" },
+];
+function needlesRealityFor(fear, ev, name, early) {
+  const N = ev.notes || {};
+  switch (fear) {
+    case "pain":
+      return { happened: false, line: N.jab
+        ? t("rc.n.painJab", "The needle was in for about two seconds. A screen can't sting; the real one does, sharply and briefly. You stayed in the chair for the part that takes courage: the wait.")
+        : t("rc.n.painNo", "Nothing touched you this time, and your body still sounded the alarm. That's worth knowing: most of this fear happens before the needle.") };
+    case "faint":
+      return { happened: false, line: N.tense
+        ? tf("rc.n.faintTense", "You stayed awake, and you tensed {k} time(s). That's the real skill: it holds your blood pressure up. Use it in the real chair too.", { k: N.tense })
+        : t("rc.n.faintNo", "You stayed awake. If you ever do go grey, tense your arms, legs and middle until your face feels warm. It works because it lifts your blood pressure.") };
+    case "slip":
+      return { happened: false, line: N.jab
+        ? t("rc.n.slipJab", "It went in, it came out, and there was a small round plaster at the end of it. That's how it goes, thousands of times a day in every city.")
+        : t("rc.n.slipNo", "Nothing slipped. Every step was slow, clean and in the same order it always is.") };
+    case "move":
+      return { happened: false, line: N.jab
+        ? t("rc.n.moveJab", "Your arm wanted to pull back, and it stayed where you put it. Wanting to move and moving turned out to be two different things.")
+        : t("rc.n.moveNo", "Your hands did what you asked them to do, the whole time.") };
+    case "rush":
+      return { happened: false, line: (N.stop || 0) > 0
+        ? tf("rc.n.rushStop", "You asked the nurse to wait {k} time(s). The nurse stopped every time.", { k: N.stop })
+        : t("rc.n.rushNo", "Nothing moved until you said so. Asking for a minute works in a real clinic as well.") };
+    case "panic":
+      return early
+        ? { happened: true, line: tf("rc.panicYes", "You stepped out — always allowed. Your alarm had reached {p}; next time, see if you can stay one breath past the top.", { p: ev.peak }) }
+        : { happened: false, line: tf("rc.n.panicNo", "Your alarm peaked at {p} and came down to {e}, and you were still in the room when it did.", { p: ev.peak, e: ev.end }) };
+    default: return { happened: false, line: "" };
+  }
+}
+
+const FLYING_READ_CLASSES = {
+  body:   { dot: "💓", key: "1", label: "My body's alarm", tone: "calm" },
+  place:  { dot: "✈️", key: "2", label: "The plane doing its job", tone: "alert" },
+  danger: { dot: "⚠️", key: "3", label: "Something's actually wrong", tone: "space" },
+};
+const FLYING_SIGNALS = {
+  drop:   { cls: "body",  icon: "🎢", name: "Your stomach drops",    look: "your stomach drops, as if the floor fell away",
+            means: "Your inner ear notices changes in speed, and it exaggerates them. The plane moved about as much as a lift does when it starts down." },
+  press:  { cls: "body",  icon: "💺", name: "Pushed into the seat",  look: "a weight pushes you back into the seat",
+            means: "Acceleration. A car pulling away from the lights does the same thing, for less time." },
+  hands:  { cls: "body",  icon: "✊", name: "Locked hands",          look: "your hands have locked onto the armrests",
+            means: "Your body is bracing. The armrest isn't holding the plane up, so you can let it go." },
+  ears:   { cls: "body",  icon: "👂", name: "Full ears",             look: "your ears feel full, and then they pop",
+            means: "The cabin pressure changes slowly as you climb. Swallow, and your ears catch up." },
+  thump:  { cls: "place", icon: "🛞", name: "A thump underneath",    look: "a heavy thump and a grinding under the floor",
+            means: "The wheels folding away and their doors closing. You hear it on every flight, a few seconds after take-off." },
+  whine:  { cls: "place", icon: "🔩", name: "A long whine",          look: "a long mechanical whine from the wing",
+            means: "The flaps moving. The wing changes shape for take-off and landing, and motors do the work." },
+  quiet:  { cls: "place", icon: "🔉", name: "The engines go quieter", look: "the engines suddenly get quieter",
+            means: "Full power is for leaving the ground. Once it's climbing, the pilot turns the engines down on purpose." },
+  bump:   { cls: "place", icon: "☁️", name: "A run of bumps",        look: "the whole cabin shudders and rattles",
+            means: "Uneven air, like a rough road. Planes are tested far past anything the sky does, and the belt is for the bumps." },
+  wing:   { cls: "place", icon: "🪶", name: "The wing bends",        look: "the wing tip bends up and down",
+            means: "It's built to bend. A stiff wing would crack; a springy one rides the bumps." },
+  chime:  { cls: "place", icon: "🔔", name: "A chime",               look: "a chime, and the belt sign lights up",
+            means: "The crew asking everyone to sit down. It's housekeeping, not a warning about the plane." },
+};
+const FLYING_FEARS = [
+  { id: "crash",   text: "The plane will fall out of the sky" },
+  { id: "noise",   text: "I'll hear something break" },
+  { id: "trapped", text: "I'll be trapped and can't get out" },
+  { id: "shake",   text: "The shaking will tear it apart" },
+  { id: "scene",   text: "I'll lose control in front of everyone" },
+  { id: "panic",   text: "I'll panic and have to leave" },
+];
+function flyingRealityFor(fear, ev, name, early) {
+  const N = ev.notes || {}, bumps = N.bumps || 0, noises = N.noises || 0;
+  switch (fear) {
+    case "crash":
+      return { happened: false, line: N.air
+        ? tf("rc.f.crashAir", "It flew. For the {s}s you sat with it, the wings did the same quiet job they do on about a hundred thousand flights a day.", { s: ev.engagedSec || 0 })
+        : t("rc.f.crashGround", "Every plane you watched did the ordinary thing. That's about a hundred thousand times a day, everywhere.") };
+    case "noise":
+      return noises
+        ? { happened: true, line: tf("rc.f.noiseYes", "You heard {k} odd noise(s), and every one was the plane working: wheels, flaps, pumps, a chime.", { k: noises }) }
+        : { happened: false, line: t("rc.f.noiseNo", "Nothing broke. The hum you heard was the air supply.") };
+    case "trapped":
+      return { happened: false, line: N.air
+        ? t("rc.f.trappedAir", "True: you couldn't get off. And you noticed the wave rise and fall anyway, without a door. It never needed one.")
+        : t("rc.f.trappedNo", "You could have turned round at any moment, and you didn't. Staying was your choice.") };
+    case "shake":
+      return bumps
+        ? { happened: false, line: tf("rc.f.shakeYes", "It shook {k} time(s) and held together every time. The wings bend so that nothing breaks.", { k: bumps }) }
+        : { happened: false, line: t("rc.f.shakeNo", "It barely shook this time. Rough air waits in the last trial, and the plane is built for it.") };
+    case "scene":
+      return { happened: false, line: t("rc.f.scene", "Nobody turned round. From the outside, a person with a loud alarm looks like a person sitting down.") };
+    case "panic":
+      return early
+        ? { happened: true, line: tf("rc.panicYes", "You stepped out — always allowed. Your alarm had reached {p}; next time, see if you can stay one breath past the top.", { p: ev.peak }) }
+        : { happened: false, line: tf("rc.f.panicNo", "Your alarm peaked at {p} and came down to {e}, and you were still in your place when it did.", { p: ev.peak, e: ev.end }) };
+    default: return { happened: false, line: "" };
+  }
+}
+
+// Water: the one realm where some of the fear is right. Nothing here may teach
+// that deep water is safe alone or without swimming; respect stays.
+const WATER_READ_CLASSES = {
+  body:   { dot: "💓", key: "1", label: "My body's alarm", tone: "calm" },
+  place:  { dot: "🌊", key: "2", label: "The lake being a lake", tone: "alert" },
+  danger: { dot: "⚠️", key: "3", label: "Actually in trouble", tone: "space" },
+};
+const WATER_SIGNALS = {
+  gasp:   { cls: "body",  icon: "🥶", name: "The gasp",              look: "the cold makes you gasp",
+            means: "Cold water on skin forces a breath in. It's a reflex, it happens to swimmers too, and it eases within a minute or so. Stay still and let it." },
+  heavy:  { cls: "body",  icon: "🦵", name: "Heavy legs",            look: "your legs feel heavy, as if they were being drawn down",
+            means: "Tense muscles sink a little; loose ones float. Nothing is holding your legs. Let them go soft and they rise." },
+  chest:  { cls: "body",  icon: "🫁", name: "A tight chest",         look: "the water presses on your chest",
+            means: "Water does press, gently, from every side. Your lungs push back without any help. It feels strange and it's harmless." },
+  dark:   { cls: "place", icon: "⬛", name: "No bottom",             look: "below you it's black, and you can't see the bottom",
+            means: "Light fades fast in lake water. A few metres down looks the same as a hundred. Black is what deep looks like, not what's in it." },
+  weed:   { cls: "place", icon: "🌿", name: "Something on your leg", look: "something soft slides across your leg",
+            means: "Lake weed. It grows towards the light, moves with the water, and lets go when you do." },
+  ring:   { cls: "place", icon: "⭕", name: "A ring on the water",   look: "a ring opens on the water, with nothing in the middle",
+            means: "A fish, taking a fly. It's a hand long and it wants nothing to do with you." },
+  creak:  { cls: "place", icon: "🪵", name: "The jetty groans",      look: "the jetty groans and shifts under you",
+            means: "Wood on old posts, moving with the water. It gives a little so that it doesn't break." },
+  swell:  { cls: "place", icon: "🌊", name: "A lift and a drop",     look: "the water lifts you, then sets you down",
+            means: "A slow swell from wind on the far side. It passes under you. You go up, you come down, you're still on top." },
+};
+const WATER_FEARS = [
+  { id: "under",  text: "I'll go under and not come up" },
+  { id: "thing",  text: "Something is down there" },
+  { id: "pull",   text: "The water will pull me down" },
+  { id: "breath", text: "I won't be able to breathe" },
+  { id: "floor",  text: "There'll be nothing under my feet" },
+  { id: "panic",  text: "I'll panic and have to leave" },
+];
+function waterRealityFor(fear, ev, name, early) {
+  const N = ev.notes || {};
+  const seen = (N.weed || 0) + (N.ring || 0);
+  switch (fear) {
+    case "under":
+      return N.under
+        ? { happened: false, line: tf("rc.w.underYes", "You put your face under {k} time(s), on purpose, and came up each time you chose to.", { k: N.under }) }
+        : { happened: false, line: N.afloat ? t("rc.w.underFloat", "The water held you up the whole time. A resting body with air in its lungs floats.")
+          : t("rc.w.underNo", "You stayed above the water the whole time, on your own two feet.") };
+    case "thing":
+      return seen
+        ? { happened: true, line: tf("rc.w.thingYes", "There was something, {k} time(s): weed, or a fish about as long as your hand. That's what lives in a lake.", { k: seen }) }
+        : { happened: false, line: t("rc.w.thingNo", "Nothing came. The dark below you was only depth.") };
+    case "pull":
+      return { happened: false, line: N.afloat
+        ? t("rc.w.pullFloat", "Nothing pulled. Still water has no hands; it pushed you up the whole time.")
+        : t("rc.w.pullNo", "Nothing pulled. The lake stayed level and you stayed where you stood.") };
+    case "breath":
+      return { happened: false, line: t("rc.w.breath", "You breathed the whole time. The first cold breath was a gasp; the ones after it were just breaths.") };
+    case "floor":
+      return N.afloat
+        ? { happened: true, line: t("rc.w.floorYes", "It happened: nothing under your feet. And you floated on it. The floor was never what held you up.") }
+        : { happened: false, line: t("rc.w.floorNo", "You had something solid under you the whole time. Later trials take it away, slowly.") };
+    case "panic":
+      return early
+        ? { happened: true, line: tf("rc.panicYes", "You stepped out — always allowed. Your alarm had reached {p}; next time, see if you can stay one breath past the top.", { p: ev.peak }) }
+        : { happened: false, line: tf("rc.w.panicNo", "Your alarm peaked at {p} and came down to {e}, and you were still at the lake when it did.", { p: ev.peak, e: ev.end }) };
+    default: return { happened: false, line: "" };
+  }
+}
+
 // ---------- Creature kits ----------
 // One object per creature realm that the coach, the predict page, the field
 // guide and the reality check all read. Dogs keep their original keys
@@ -853,6 +1086,15 @@ const CREATURE_KITS = {
   enclosed:{ signals: ENCLOSED_SIGNALS, classes: ENCLOSED_READ_CLASSES, fears: ENCLOSED_FEARS, reality: enclosedRealityFor,
              sig: "esig", cls: "ecls", fear: "efear", guide: "enclosedReads", place: true,
              noun: "space", nounPl: "tight spaces", habKinds: ["noise"], lungeKinds: [] },
+  needles: { signals: NEEDLES_SIGNALS, classes: NEEDLES_READ_CLASSES, fears: NEEDLES_FEARS, reality: needlesRealityFor,
+             sig: "nsig", cls: "ncls", fear: "nfear", guide: "needlesReads", place: true,
+             noun: "needle", nounPl: "needles", habKinds: ["sight"], lungeKinds: [] },
+  flying:  { signals: FLYING_SIGNALS, classes: FLYING_READ_CLASSES, fears: FLYING_FEARS, reality: flyingRealityFor,
+             sig: "fsig", cls: "fcls", fear: "ffear", guide: "flyingReads", place: true,
+             noun: "flight", nounPl: "flights", habKinds: ["bump"], lungeKinds: [] },
+  water:   { signals: WATER_SIGNALS, classes: WATER_READ_CLASSES, fears: WATER_FEARS, reality: waterRealityFor,
+             sig: "wsig", cls: "wcls", fear: "wfear", guide: "waterReads", place: true,
+             noun: "water", nounPl: "deep water", habKinds: ["swell"], lungeKinds: [] },
 };
 function hasCreatureKit(key) { return !!CREATURE_KITS[key]; }
 function kitNoun(key, plural) {
@@ -931,6 +1173,25 @@ function creatureKit(key) {
       hab: () => t("dc.e.tHab", "Same knock, and each one lands a little softer. It is only noise."),
       newGround: () => t("dc.e.tNewGround", "Tighter means a fresh wave, smaller than the first. Up, then down again."),
     },
+    needles: {
+      firstRead: () => t("dc.n.tFirstRead", "A cold palm, a glove, a strap: fear calls all of it <b>the needle</b>. Most of it is only the wait."),
+      escape: () => t("dc.n.tEscape", "Turning away quiets the alarm fast, but it learns nothing. Look back when you're ready."),
+      hab: () => t("dc.n.tHab", "Same needle, and each look lands a little softer. It is getting smaller."),
+      rise: () => t("dc.n.tRise", "If you go light-headed, <b>tense</b> your arms, legs and middle. It lifts your blood pressure."),
+      newGround: () => t("dc.n.tNewGround", "Closer means a fresh wave, smaller than the first. Up, then down again."),
+    },
+    flying: {
+      firstRead: () => t("dc.f.tFirstRead", "A thump, a whine, a drop: fear calls all of it <b>falling</b>. It is a machine at work."),
+      escape: () => t("dc.f.tEscape", "Shutting it out quiets the alarm fast, but it learns nothing. Open up again when you're ready."),
+      hab: () => t("dc.f.tHab", "Same bump, and each one lands a little softer. It is only a rough road."),
+      newGround: () => t("dc.f.tNewGround", "Each stage is a fresh wave, smaller than the first. Up, then down again."),
+    },
+    water: {
+      firstRead: () => t("dc.w.tFirstRead", "Cold, dark, a touch on your leg: fear calls all of it <b>drowning</b>. It is a lake."),
+      escape: () => t("dc.w.tEscape", "Backing out quiets the alarm fast, but it learns nothing. Come back in when you're ready."),
+      hab: () => t("dc.w.tHab", "Same swell, and each one lands a little softer. It lifts you and sets you down."),
+      newGround: () => t("dc.w.tNewGround", "Deeper means a fresh wave, smaller than the first. Up, then down again."),
+    },
   }[k];
   return {
     key: k, place: !!K.place, signals: K.signals, classes: K.classes, habKinds: K.habKinds, lungeKinds: K.lungeKinds,
@@ -940,6 +1201,9 @@ function creatureKit(key) {
       heights: { begin: () => t("dc.h.hBegin", "Walk up to the railing to begin — at your pace"), back: () => t("dc.h.hBack", "Paused — come back to the railing to carry on") },
       dark: { begin: () => t("dc.d.hBegin", "Walk into the dark to begin — at your pace"), back: () => t("dc.d.hBack", "Paused — step back into the dark to carry on") },
       enclosed: { begin: () => t("dc.e.hBegin", "Step inside and close the door to begin — at your pace"), back: () => t("dc.e.hBack", "Paused — close the door again to carry on") },
+      needles: { begin: () => t("dc.n.hBegin", "Walk up to the tray to begin — at your pace"), back: () => t("dc.n.hBack", "Paused — look back at it to carry on") },
+      flying: { begin: () => t("dc.f.hBegin", "Walk up to the window to begin — at your pace"), back: () => t("dc.f.hBack", "Paused — come back to carry on") },
+      water: { begin: () => t("dc.w.hBegin", "Walk down to the water to begin — at your pace"), back: () => t("dc.w.hBack", "Paused — come back to the water to carry on") },
     })[k] || null,
     signalText: (id, field) => kitSignalText(k, id, field),
     classLabel: (cls) => kitClassLabel(k, cls),

@@ -475,6 +475,10 @@ const PhobiaAudio = (() => {
     lift_open: [1, 2.0], lift_close: [1, 2.0], lift_ding: [1, 1.6], lift_button: [1, 0.45],
     cord_switch: [2, 0.35], vent_swell: [1, 4.0], pipes: [4, 0.35], cabin_creak: [1, 1.3], far_door: [1, 0.9],
     block_wood: [2, 0.7], gasp: [1, 0.6], lantern_lit: [1, 1.6],
+    // The clinic, the flight and the lake: scripts/render-foley.cjs, which checks this table.
+    glove_snap: [2, 0.4], wrapper: [2, 0.9], cap_off: [2, 0.3], vial_tap: [3, 0.25], strap: [1, 0.9], swab: [2, 0.7], tray: [2, 0.7],
+    chime: [1, 1.8], cabin_door: [1, 2.2], belt_click: [2, 0.35], gear: [1, 5.0], flaps: [1, 4.0], cabin_rattle: [3, 1.0],
+    jetty: [2, 1.6], fish_rise: [2, 0.9], hand_water: [3, 0.9], boat_slosh: [2, 2.2],
   };
   const foleyBanks = new Map();
   const activeFoley = new Map();
@@ -551,6 +555,11 @@ const PhobiaAudio = (() => {
     gust_grass: [0.14, room], gust_tower: [0.15, room],
     pigeon: [0.06, room], wings: [0.13, room], gull: [0.10, street], car_horn: [0.09, street], siren: [0.07, street],
     eaves: [0.075, room], wall_clock: [0.07, near],
+    glove_snap: [0.16, room], wrapper: [0.09, near], cap_off: [0.09, room], vial_tap: [0.07, room], strap: [0.12, near], swab: [0.06, near], tray: [0.12, room],
+    chime: [0.13, { refDistance: 2, maxDistance: 24 }], cabin_door: [0.34, { refDistance: 3, maxDistance: 30 }], belt_click: [0.08, near],
+    gear: [0.36, { refDistance: 3, maxDistance: 30 }], flaps: [0.13, { refDistance: 3, maxDistance: 30 }], cabin_rattle: [0.26, { refDistance: 2, maxDistance: 24 }],
+    jetty: [0.13, room], fish_rise: [0.10, { refDistance: 2.5, maxDistance: 60, air: true }], hand_water: [0.12, near], boat_slosh: [0.13, room],
+    drip: [0.05, room], ceramic: [0.05, near],
   };
   function object(name, pos = null, k = 1, opts = {}) {
     if (!ensureCtx()) return false;
@@ -600,8 +609,8 @@ const PhobiaAudio = (() => {
     const steps = {
       dogs: ["grass"], spiders: ["hard"], snakes: ["grass"],
       heights: ["hard", "glass"], dark: ["wood", "soft"], enclosed: ["wood", "soft", "hard"],
-      water: ["soft", "splash"], needles: ["hard"], speaking: ["hard"],
-      flying: ["hard"], driving: ["hard"], storms: ["hard"],
+      water: ["hard", "wood", "splash"], needles: ["hard"], speaking: ["hard"],
+      flying: ["hard", "soft"], driving: ["hard"], storms: ["hard"],
     };
     const objects = {
       dogs: ["ceramic", "block_wood", "floor", "dog_whine", "dog_sniff", "dog_lap", "dog_chomp", "dog_collar",
@@ -613,7 +622,10 @@ const PhobiaAudio = (() => {
       dark: ["floor", "twig_glass", "switch", "wall_clock", "fridge", "match", "curtain", "coat", "eaves"],
       enclosed: ["door_open", "door_close", "booth_open", "booth_close", "lift_open", "lift_close", "lift_ding",
         "lift_button", "switch", "cord_switch", "vent_swell", "pipes", "cabin_creak", "far_door", "steps_above"],
-      water: ["splash", "gull"], driving: ["switch"], flying: ["switch"], speaking: ["ceramic"],
+      needles: ["glove_snap", "wrapper", "cap_off", "vial_tap", "strap", "swab", "tray", "far_door", "steps_above", "vent_swell", "gasp"],
+      flying: ["chime", "cabin_door", "belt_click", "gear", "flaps", "cabin_rattle", "ceramic", "gasp"],
+      water: ["jetty", "fish_rise", "hand_water", "boat_slosh", "splash", "gull", "owl", "gasp"],
+      driving: ["switch"], speaking: ["ceramic"],
       storms: ["thunder_near", "thunder_far", "match"],
     };
     for (const kind of ["lantern_lit", "coat"]) loadFoley(kind, true);   // the lantern and the sleeve are everywhere
@@ -3149,7 +3161,7 @@ const PhobiaAudio = (() => {
   // Recorded beds and synthesized fallbacks share a nominal RMS. The loop
   // crossfades adjacent copies so the seam and codec padding stay inaudible.
   const ENV_BASE = "assets/audio/env/";
-  const FIELD_LAYERS = new Set([
+  const FIELD_LAYERS = new Set(["jet_power", "taxi_roll",
     "insects_dusk", "rain_glass", "rain_leaves", "meadow_breeze", "wind_low", "wind_high",
     "house_night", "vent_small", "audience", "lake_shore", "driving", "cabin_jet", "fire",
     // scripts/render-sounds.mjs: the places, then the machines and the snake
@@ -3422,13 +3434,22 @@ const PhobiaAudio = (() => {
     return { stop: L.stop };
   }
 
-  // The shore (water): gulls over the lake, a fish jumping, wind over water.
+  // The lake (water): a gull while there's light, an owl once there isn't.
+  // Fish and swell are the scene's own: they have to match what you see.
   function startShoreLife(opts = {}) {
-    const c = ensureCtx(); if (!c) return { stop() {} };
-    const L = _life(), deep = !!opts.deep;
-    const plop = () => { try { splash(0.25, { x: (Math.random() - 0.5) * 20, y: 0, z: -6 - Math.random() * 14 }); } catch {} };
-    L.every(() => object("gull", { x: _rnd(-25, 25), y: _rnd(5, 18), z: -15 - Math.random() * 30 }), 15000, 40000, 6000);
-    if (!deep) L.every(plop, 25000, 70000, 15000);
+    if (!ensureCtx()) return { stop() {} };
+    const L = _life();
+    if (opts.night) L.every(() => object("owl", { x: _rnd(-30, 30), y: 6, z: 30 + Math.random() * 20 }, 0.8), 40000, 100000, 16000);
+    else L.every(() => object("gull", { x: _rnd(-25, 25), y: _rnd(5, 18), z: -15 - Math.random() * 30 }), 18000, 46000, 7000);
+    return { stop: L.stop };
+  }
+
+  // The clinic after hours: a door down the corridor, someone's shoes, the vent.
+  function startClinicLife() {
+    if (!ensureCtx()) return { stop() {} };
+    const L = _life(), side = () => (Math.random() < 0.5 ? -1 : 1);
+    L.every(() => object("far_door", { x: side() * _rnd(5, 9), y: 1, z: _rnd(2, 7) }), 30000, 80000, 12000);
+    L.every(() => object("vent_swell", { x: 0, y: 2.4, z: 0 }, 0.6), 34000, 80000, 20000);
     return { stop: L.stop };
   }
 
@@ -3496,10 +3517,13 @@ const PhobiaAudio = (() => {
         break;
       }
       case "water": {
-        const deep = levelIdx >= 4;
-        bed("lake_shore", deep ? 0.10 : 0.30, deep ? { lowpass: 500 } : null);
-        if (any || !deep) bed("wind_low", 0.10 + (overcast ? 0.08 : 0));
-        if (any || rain) bed("rain_leaves", deep ? 0.08 : 0.24);
+        // Close in, the water talks on the stones. Far out there is almost
+        // nothing: wind, and your own small splashes.
+        const r = levelIdx | 0, night = hour === "night";
+        bed("lake_shore", [0.30, 0.22, 0.24, 0.16, 0.07][r] ?? 0.2);
+        bed("wind_low", 0.08 + r * 0.02 + (overcast ? 0.05 : 0));
+        if (any || ((dusk || night) && r < 4)) bed("insects_dusk", 0.06);
+        if (any || rain) bed("rain_leaves", 0.12);
         break;
       }
       case "flying": {
@@ -3508,7 +3532,7 @@ const PhobiaAudio = (() => {
         if (any || r >= 1) bed("cabin_jet", r === 1 ? 0.08 : r === 2 ? 0.14 : 0.20 + (r - 3) * 0.04);
         break;
       }
-      case "needles": bed("vent_small", 0.20); break;
+      case "needles": bed("vent_small", 0.22); bed("light_hum", 0.045); break;
       case "speaking": {
         const r = levelIdx | 0;
         if (any || r === 0) bed("vent_small", 0.18);
@@ -3543,7 +3567,7 @@ const PhobiaAudio = (() => {
     const c = ensureCtx(); if (!c) return [];
     preloadFoley(realm);
     // The scanner, the lift and the snake run on loops of their own.
-    const loops = { snakes: ["slither"], enclosed: levelIdx === 2 ? ["lift_ride"] : levelIdx === 4 ? ["mri_knock", "mri_buzz", "mri_table"] : ["light_hum"] }[realm] || [];
+    const loops = { snakes: ["slither"], flying: levelIdx >= 2 ? ["jet_power", "taxi_roll"] : ["jet_power"], enclosed: levelIdx === 2 ? ["lift_ride"] : levelIdx === 4 ? ["mri_knock", "mri_buzz", "mri_table"] : ["light_hum"] }[realm] || [];
     Promise.all(loops.map(loadEnvironmentBed)).then((b) => { if (levelIdx === 4) _scanReady = b.every(Boolean); });
     const H = [];
     const low = _lowTier();
@@ -3580,14 +3604,11 @@ const PhobiaAudio = (() => {
       case "enclosed":
         H.push(startEnclosedLife(levelIdx | 0));
         break;
-      case "water": {
-        const deep = levelIdx >= 4;
-        if (deep) { H.push(startUnderwater()); H.push(startBreathing(0.3)); }   // your own breath, under water: diegetic
-        H.push(startShoreLife({ deep }));
+      case "water":
+        H.push(startShoreLife({ rung: levelIdx | 0, night: hour === "night" }));
         break;
-      }
       case "needles":
-        if (startMonitorBeep) H.push(startMonitorBeep(72));
+        H.push(startClinicLife());
         break;
       case "storms":
         // thunder is the scene's own (it has to match the flash)

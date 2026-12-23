@@ -4,7 +4,7 @@
 // the game's own scenes — so what a player taps is what they walk into. Run it
 // again whenever a realm's look changes.
 //
-// Usage:  node scripts/render-art.cjs [realm …]      (default: all six)
+// Usage:  node scripts/render-art.cjs [realm …]      (default: all nine)
 //         node scripts/render-art.cjs dogs --shot='{"at":[0,0,1]}'
 // Needs Google Chrome (override with CHROME=/path/to/chrome), `npm install`
 // in scripts/ (puppeteer-core), and cwebp (brew install webp).
@@ -32,6 +32,10 @@ const SHOTS = {
   heights:  { rung: 3, eye: true, at: [0.30, 0.10, 0.55], look: [-0.15, -0.65, -3.0], fov: 56, wait: 2500 },
   dark:     { rung: 0, at: [0.25, 0.55, 0.2],  look: [0.15, 0.0, -3.4],   fov: 60, wait: 2500 },
   enclosed: { rung: 1, at: [0.4, 0.6, 1.8],  look: [0, 0.1, -2.6],   fov: 60, wait: 2500 },
+  needles:  { rung: 0, at: [-0.55, 0.50, 1.35], look: [0.20, -0.15, -1.6], fov: 58, wait: 2500 },
+  flying:   { rung: 1, at: [0, 0.72, 11.2], look: [0, 0.42, 0], fov: 58, wait: 2500 },
+  // (the lake's own measure: its water lies at y = 0.)
+  water:    { rung: 2, at: [0.10, 1.15, -1.2], look: [1.0, 0.75, -8.0], fov: 54, wait: 2500 },
 };
 // Try a framing without editing the table: --shot='{"at":[…]}' (one realm).
 const TRY = (process.argv.find((a) => a.startsWith("--shot=")) || "").slice(7);

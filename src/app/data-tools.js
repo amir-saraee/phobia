@@ -556,17 +556,21 @@ function runTutorialTour(stage, phobiaKey) {
     heights: t("tour.i.heights.m", "Walk to the edge with the joystick and look down when you're ready. Tap things in the world to interact."),
     spiders: t("tour.i.spiders.m", "Walk a little closer at your own pace. Tap the spider to lower a glass jar over it."),
     snakes: t("tour.i.snakes.m", "Walk toward the snake slowly. When there's something to try, its button comes up at the bottom."),
-    water: t("tour.i.water", "Wade in step by step. Look down and splash when you feel ready."),
     dark: t("tour.i.dark.m", "Walk into the dark with the joystick. A flashlight and matches are in your lantern — the coach will count what they do."),
     enclosed: t("tour.i.enclosed.m", "Walk in with the joystick, then use the button at the bottom to close the door, ride the lift, or slide into the scanner. The door always opens."),
+    needles: t("tour.i.needles.m", "Walk up to the tray, or take the chair. The button at the bottom does the next step, and nothing happens until you press it."),
+    flying: t("tour.i.flying.m", "Walk to the window or down the aisle with the joystick. In your seat, the button at the bottom loosens your hands or names a noise."),
+    water: t("tour.i.water.m", "Walk down to the water with the joystick, as far as you like. The button at the bottom touches the water, lets you float, or takes you back."),
   } : {
     dogs: t("tour.i.dogs.d", "Walk up to the dog, then click it to pet. Click the floor to throw a ball (shift-click for a treat)."),
     heights: t("tour.i.heights.d", "Walk to the edge and look down when you're ready. Click things in the world to interact."),
     spiders: t("tour.i.spiders.d", "Walk a little closer at your own pace. Click the spider to lower a glass jar over it."),
     snakes: t("tour.i.snakes.d", "Walk toward the snake slowly. Hold still and it stays calm."),
-    water: t("tour.i.water", "Wade in step by step. Look down and splash when you feel ready."),
     dark: t("tour.i.dark.d", "Walk into the dark at your pace. Hold F for a flashlight — the coach will count what it does."),
     enclosed: t("tour.i.enclosed.d", "Walk in, then click the door (or press E) to close it. In the lift, E rides; in the scanner, E slides you in or out. The door always opens."),
+    needles: t("tour.i.needles.d", "Walk up to the tray, or take the chair. E does the next step, and nothing happens until you press it."),
+    flying: t("tour.i.flying.d", "Walk to the window or down the aisle. In your seat, E loosens your hands or names a noise."),
+    water: t("tour.i.water.d", "Walk down to the water, as far as you like. E touches the water, lets you float, or takes you back."),
   };
   const sceneAction = interactCopy[phobiaKey]
     || (isTouch
@@ -600,7 +604,7 @@ function runTutorialTour(stage, phobiaKey) {
       arrow: "down",
     },
   ];
-  // The six open realms teach their own loop as it becomes relevant, so the
+  // The nine open realms teach their own loop as it becomes relevant, so the
   // orientation there is two cards on the two things that never move: the
   // corner that lets you stop, and the lantern that holds the rest. It
   // doesn't stop the game — no dimmed screen, input goes straight through,

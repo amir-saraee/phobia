@@ -854,11 +854,12 @@ function continueJourney() {
   if (!ch) { handleAction({ action: "make-traveler" }, {}); return; }
   const tgt = continueTarget();
   if (tgt.allWalked) {
-    // Every lantern lit: the epilogue once, then the current realm's trials
+    // Every lantern lit: the Long Night once, then the current realm's trials
     // to pick a booster walk from (home again was a button that did nothing).
     const S = window.Story;
     const toRealm = () => go("ladder", { phobia: tgt.key });
-    if (S && S.isUnlocked("epilogue") && !S.isSeen("epilogue")) { S.play("epilogue", { onDone: toRealm }); return; }
+    const fin = S && S.finaleNext();
+    if (fin) { S.play(fin, { onDone: toRealm }); return; }
     toRealm();
     return;
   }

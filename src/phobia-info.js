@@ -32,19 +32,19 @@ const PhobiaInfo = {
   },
 
   water: {
-    summary: "Aquaphobia is fear of bodies of water — particularly anything you can't see the bottom of. It often traces to a single early-life event but lives now in the body's automatic alarm system.",
-    prevalence: "Around 2–3% of adults experience aquaphobia at clinical intensity.",
-    physical: ["Feeling like you can't catch breath", "Jaw clenching", "Tingling limbs", "Sense of dread before stepping in"],
-    cognitive: ["\"Something is below me.\"", "\"I'll be pulled under.\"", "\"My body will freeze.\""],
-    behaviour: ["Avoiding pools, lakes, ferries; refusing baths above ankle depth"],
-    science: "Each successful encounter — staying with the water without drowning — files away a new prediction in your brain: \"this is survivable.\" Inhibitory learning means the old fear isn't erased; it's overlaid by a stronger \"safe\" memory.",
+    summary: "Aquaphobia is a fear of water, most often of water you can't stand up in or see through. It can start with one bad moment as a child, or with never having been taught to swim.",
+    prevalence: "Around 2–3 in 100 people have it strongly enough to change what they do.",
+    physical: ["A gasp, and breath that won't settle", "Tight chest and jaw", "Heavy or tingling legs", "Dread before you even reach the shore"],
+    cognitive: ["\"Something is below me.\"", "\"I'll be pulled under.\"", "\"I'll freeze and go down.\""],
+    behaviour: ["Staying off boats, beaches and bridges", "Never going deeper than the knees", "Not saying why"],
+    science: "Some of this fear is good sense, and that part stays. The rest fades the way other fears do: by being near water, safely and in steps, long enough for the thing you dread not to happen.",
     tips: [
-      "Stand still and feel how you don't sink. Your body floats; gravity does the work.",
-      "Splash water on your hands. Cold + skin contact engages the parasympathetic nervous system.",
-      "If your chest tightens, hum on the exhale. Vibration in the throat lengthens the breath.",
-      "Name the temperature, the colour, the sound. Naming pulls you out of catastrophic loops."
+      "Let the cold gasp pass before you decide anything. It usually takes a minute or two.",
+      "Tense legs sink and loose legs float. Try it in the shallow end, holding on.",
+      "Look at the water you're afraid of. Not looking keeps the picture in your head.",
+      "Learn to swim with a teacher who knows you're frightened. Skill and exposure work well together."
     ],
-    warning: "If you can't bathe or shower, or if water-related dreams disrupt sleep, please reach out to a trauma-aware therapist."
+    warning: "Never practise alone, and never go deeper than you can stand unless someone qualified is with you. If you find it hard to wash or bathe, please talk to a doctor or therapist."
   },
 
   dogs: {
@@ -103,35 +103,35 @@ const PhobiaInfo = {
   },
 
   flying: {
-    summary: "Aviophobia is the fear of flying. The combination of altitude, no escape, and unusual body sensations triggers a cocktail of anxieties — often layered with claustrophobia.",
-    prevalence: "About 1 in 6 adults report some flight anxiety; 2–3% won't fly at all.",
-    physical: ["Pre-flight insomnia", "Death-grip on the armrest", "Stomach churning at every bump", "Hyper-tuned to engine sounds"],
-    cognitive: ["\"What if there's turbulence I can't handle?\"", "\"What if the engine fails?\"", "\"I won't survive a panic attack at 35,000 ft.\""],
-    behaviour: ["Avoiding holidays that need flights", "Drinking heavily pre-flight", "Booking aisle seats compulsively"],
-    science: "Commercial aviation is statistically the safest mode of travel. Repeated exposure — each calm flight — slowly teaches the brain what your statistics already know. The seat belt sign chiming has to stop being the gunshot in your nervous system.",
+    summary: "Aviophobia is a fear of flying. It's often several fears in one: the height, the closed door, the odd noises, and having no control over any of it.",
+    prevalence: "Many people feel uneasy about flying; a few in every hundred avoid it altogether.",
+    physical: ["Poor sleep for days before", "Hands locked on the armrest", "A stomach that drops at every bump", "Listening hard to the engines"],
+    cognitive: ["\"What was that noise?\"", "\"We're falling.\"", "\"If I panic up here, I can't get out.\""],
+    behaviour: ["Driving for two days instead", "A drink to get on board", "Watching the crew's faces"],
+    science: "Flying is among the safest ways to travel, and knowing that rarely helps on its own. What helps is learning what the sounds and movements are, and then staying with them until your body believes it.",
     tips: [
-      "Turbulence is air, not falling. Compare it to a car on a bumpy road — uncomfortable, not dangerous.",
-      "Watch the cabin crew. Their calm is real data: if it were serious they'd be moving fast.",
-      "Slow paced breathing — 4 in, 6 out — through the whole takeoff.",
-      "Reframe: \"This is my body practising for a safe future flight.\""
+      "Rough air is like a rough road: uncomfortable, and something planes are built for.",
+      "Watch the water in a cup. It shows how little the plane really moved.",
+      "Open your hands. Holding on tells your brain there's something to hold on for.",
+      "Tell the crew you're nervous. They hear it on most flights."
     ],
-    warning: "If you've had a panic attack mid-flight, consider Fear of Flying programmes (often run by airlines) before working alone with this app."
+    warning: "If you've had panic attacks on a plane, a fear-of-flying course or a therapist who works with exposure is a good place to start."
   },
 
   needles: {
-    summary: "Trypanophobia is the fear of injections, blood draws, or any sharp medical instrument. Around 10% of cases involve a unique fainting reflex (vasovagal syncope) — your blood pressure drops as a primitive response.",
-    prevalence: "Roughly 1 in 10 adults; among the most common reasons people skip vaccines and check-ups.",
-    physical: ["Lightheadedness", "Tunnel vision", "Cold sweat", "(Sometimes) actual fainting"],
-    cognitive: ["\"It's going to hurt for ever.\"", "\"I'll faint and embarrass myself.\"", "\"What if it goes wrong?\""],
-    behaviour: ["Avoiding blood tests, vaccines, dentist visits"],
-    science: "Needle pain lasts under a second. Anticipatory anxiety lasts hours and is the larger problem. \"Applied tension\" — squeezing your muscles to keep blood pressure up — prevents the faint at the moment of contact and is taught in clinics.",
+    summary: "Trypanophobia is a fear of injections and blood tests. It's the one common phobia where people really do faint: the heart speeds up, then blood pressure drops.",
+    prevalence: "Up to 1 in 4 adults say needles frighten them, and it's a common reason for putting off vaccines and tests.",
+    physical: ["Cold, wet palms", "Feeling sick", "Grey or narrow vision", "Sometimes, fainting"],
+    cognitive: ["\"It'll hurt more than I can bear.\"", "\"I'll faint in front of everyone.\"", "\"They won't stop if I ask.\""],
+    behaviour: ["Cancelling at the last minute", "Saying it's been done when it hasn't", "Avoiding dentists and check-ups"],
+    science: "The jab takes a couple of seconds; the dread can take weeks. Looking at it in steps shrinks the dread. For fainting there's a separate skill, applied tension: tightening your muscles keeps your blood pressure up.",
     tips: [
-      "Look away during the insert; look back after. Clinically validated to reduce reported pain.",
-      "Practise applied tension: tighten arms/legs/torso for 15 seconds, release for 30. Repeat 5 times.",
-      "Tell the nurse you're nervous. Most have done thousands; they slow down for you.",
-      "Reward yourself afterwards — pairing positive recovery weakens the fear circuit."
+      "Tense your arms, legs and middle for 10–15 seconds, until your face feels warm. Ease off for 20–30. Repeat about five times.",
+      "Say it first: \"I'm nervous about needles.\" Ask them to tell you each step and to wait until you're ready.",
+      "If you've ever fainted, ask to lie down.",
+      "Book the next one while you're still pleased about this one."
     ],
-    warning: "If avoidance has caused you to skip essential medical care, ask your clinic about a needle-phobia protocol — many run them quietly."
+    warning: "If this fear has made you miss care you need, tell your doctor. It's common, and it usually responds quickly to treatment."
   },
 
   snakes: {

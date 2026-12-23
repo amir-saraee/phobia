@@ -186,18 +186,19 @@ class Hands {
     const armMat = this._forearmMat;
     // Slim at the wrist, a belly of muscle toward the elbow.
     const fore = lathe([[0.000, 0.0], [0.000, 0.0180], [0.025, 0.0190], [0.070, 0.0222], [0.130, 0.0268],
-      [0.185, 0.0290], [0.225, 0.0284], [ARM_FORE, 0.0270]], armMat);
-    fore.scale.z = 0.86;
-    const upper = lathe([[0.000, 0.0270], [0.060, 0.0290], [0.150, 0.0325], [0.230, 0.0340],
+      [0.185, 0.0290], [0.225, 0.0288], [ARM_FORE, 0.0286]], armMat);
+    fore.scale.z = 0.88;
+    const upper = lathe([[0.000, 0.0286], [0.060, 0.0292], [0.150, 0.0325], [0.230, 0.0340],
       [0.275, 0.0325], [0.288, 0.0210], [ARM_UPPER, 0.0]], armMat);
-    upper.scale.z = 0.92;
+    upper.scale.z = 0.89;
     // Short sleeve over the top of the upper arm (a tee); a long sleeve has
     // the whole arm in cloth already.
     if (armMat !== sleeve) {
       const cuff = lathe([[0.125, 0.0], [0.125, 0.0365], [0.180, 0.0375], [0.275, 0.0362], [0.292, 0.0230], [0.296, 0.0]], sleeve);
       upper.add(cuff);
     }
-    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.0272, 14, 10), armMat);
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.0284, 18, 12), armMat);
+    elbow.scale.z = 0.88;
     const wrist = new THREE.Mesh(new THREE.SphereGeometry(0.0176, 14, 10), skin);
     wrist.scale.set(1, 1, 0.86);
     for (const m of [fore, upper, elbow, wrist]) { m.userData.noPick = true; this.group.add(m); }
@@ -209,7 +210,8 @@ class Hands {
     const a = hand.userData.arm; if (!a) return;
     const side = hand.userData.side;
     const W = _aW.copy(hand.position);
-    const S = _aS.set(_ARM_SHOULDER[0] * side, _ARM_SHOULDER[1], _ARM_SHOULDER[2]);
+    // (afloat the shoulders ride just under the chin: the scene says how much)
+    const S = _aS.set(_ARM_SHOULDER[0] * side, _ARM_SHOULDER[1] + (this.shoulderLift || 0), _ARM_SHOULDER[2]);
     const dir = _aD.copy(W).sub(S);               // shoulder → wrist
     let d = Math.max(1e-4, dir.length());
     dir.multiplyScalar(1 / d);

@@ -1,904 +1,450 @@
-// Water — a legacy realm, behind LAUNCH_OPEN (?all=1 to play).
+// The Still Lake: deep water (aquaphobia). One mountain lake, five hours of it:
+// ankle-deep on the shingle, the last plank of the jetty, waist-deep, out of
+// your depth beside the ladder, and the middle of it at night beside a boat.
+// The place itself is built in ../lake.js; this file is what happens there.
 
 import * as THREE from "three";
+import { IS_COARSE_POINTER, sceneQuality } from "../renderer.js";
+import { makeCreatureCoach } from "../coach.js";
+import { buildAvatarFigure } from "../avatar.js";
 import { active } from "../live.js";
+import { buildLake, bed, shoreZ, outAt, smooth, mix, sat, seeded, JETTY, LADDER, POST, BOAT, Soup, IRON, IRON_DARK } from "../lake.js";
 
-// ---------- Water ----------
-function setupWater(scene, camera, level) {
-  const fill = level.level; // 0..1
+// ---------- Your own body, undressed for the water ----------
+// The traveler's trousers are cut off at `cut` metres and the leg inside them
+// shown, the shoes come off, and on the deep rungs a pale buoyancy vest goes
+// on. All of it is written into the one skinned mesh the body already is, so
+// it bends with the knees and costs at most one more draw call.
+const SKIN = 0, SHIRT = 1, PANTS = 2, SHOE = 3, SOLE = 5;
+const figures = (scene) => { const all = []; scene.traverse((o) => { if (o.isSkinnedMesh && Array.isArray(o.material) && o.material.length === 6 && o.skeleton && o.skeleton.bones.some((b) => b.name === "L_ankle")) all.push(o); }); return all; };
+function undress(sk, { cut, vest }) {
+  const laces = [];
+  const B = {}, bind = (n) => { const i = sk.skeleton.bones.findIndex((b) => b.name === n); B[n] = i; return new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(sk.skeleton.boneInverses[i]).invert()); };
+  const hip = bind("R_hip"), knee = bind("R_knee"), ank = bind("R_ankle"), chest = bind("chest"), K = hip.y / 0.878; ["L_ankle", "R_ankle", "L_knee", "L_shoulder", "R_shoulder", "L_elbow", "R_elbow", "neck"].forEach(bind);
+  if (cut) for (const n of ["L_ankle", "R_ankle"]) sk.skeleton.bones[B[n]].children.forEach((c) => { if (c.isMesh && !c.isSkinnedMesh) laces.push(c); });
+  laces.forEach((m) => { m.visible = false; });
+  const g = sk.geometry, P = Array.from(g.attributes.position.array), N = Array.from(g.attributes.normal.array), U = Array.from(g.attributes.uv.array), SI = Array.from(g.attributes.skinIndex.array), SW = Array.from(g.attributes.skinWeight.array), idx = g.index.array;
+  const tris = new Map(); for (const G of g.groups) { const a = tris.get(G.materialIndex) || []; for (let i = G.start; i < G.start + G.count; i++) a.push(idx[i]); tris.set(G.materialIndex, a); }
+  const T = (m) => { if (!tris.has(m)) tris.set(m, []); return tris.get(m); };
+  const dup = (i, x, y, z, nx, ny, nz) => { P.push(x, y, z); N.push(nx, ny, nz); U.push(U[i * 2], U[i * 2 + 1]); for (let k = 0; k < 4; k++) { SI.push(SI[i * 4 + k]); SW.push(SW[i * 4 + k]); } return P.length / 3 - 1; };
+  // --- legs ---
+  if (cut) {
+  const cutY = cut * K, axis = (y) => y > knee.y ? hip.z + (knee.z - hip.z) * (hip.y - y) / (hip.y - knee.y) : knee.z, slim = (y) => { const k = y / K; return k > 0.47 ? mix(0.88, 0.93, sat((k - 0.47) / 0.3)) : k > 0.30 ? mix(0.80, 0.88, (k - 0.30) / 0.17) : k > 0.12 ? mix(0.86, 0.80, (k - 0.12) / 0.18) : 0.88; };
+  const keep = [], bare = [], leg = new Map(), hem = new Map(), src = T(PANTS);
+  const legV = (i) => { if (!leg.has(i)) { const y = P[i * 3 + 1], cx = Math.sign(P[i * 3] || 1) * Math.abs(hip.x), cz = axis(y), s = slim(y); leg.set(i, dup(i, cx + (P[i * 3] - cx) * s, y, cz + (P[i * 3 + 2] - cz) * s, N[i * 3], N[i * 3 + 1], N[i * 3 + 2])); } return leg.get(i); };
+  for (let i = 0; i < src.length; i += 3) {
+    const t = [src[i], src[i + 1], src[i + 2]], ys = t.map((v) => P[v * 3 + 1]), lo = Math.min(...ys), hi = Math.max(...ys);
+    if (hi <= cutY + 1e-4) bare.push(...t.map(legV)); else keep.push(...t);
+    if (lo < cutY + 0.10 * K && hi > cutY) bare.push(...t.map(legV));      // the leg goes on up inside the cloth
+    if (lo <= cutY + 0.05 * K) for (const v of t) if (P[v * 3 + 1] <= cutY + 0.05 * K) hem.set(v, 1);
+  }
+  for (const v of hem.keys()) { const y = P[v * 3 + 1], cx = Math.sign(P[v * 3] || 1) * Math.abs(hip.x), cz = axis(y); P[v * 3] = cx + (P[v * 3] - cx) * 1.055; P[v * 3 + 2] = cz + (P[v * 3 + 2] - cz) * 1.055; }   // a turned-up hem
+  tris.set(PANTS, keep); T(SKIN).push(...bare); tris.set(SHOE, []); tris.set(SOLE, []);
+  // The joint itself, so a pointed foot never parts from its shin.
+  for (const s of [-1, 1]) {
+    const an = B[s > 0 ? "R_ankle" : "L_ankle"], kn = B[s > 0 ? "R_knee" : "L_knee"], at = P.length / 3, out = T(SKIN); const g0 = new THREE.SphereGeometry(1, 12, 8), gp = g0.attributes.position;
+    for (let i = 0; i < gp.count; i++) { const x = gp.getX(i), y = gp.getY(i), z = gp.getZ(i); P.push(s * Math.abs(ank.x) + x * 0.0335 * K, ank.y + y * 0.050 * K, ank.z + (z * 0.041 - 0.004) * K); N.push(x, y, z); U.push(x * 0.1, y * 0.1); SI.push(an, kn, 0, 0); SW.push(0.5, 0.5, 0, 0); }
+    for (const v of g0.index.array) out.push(at + v); g0.dispose();
+  }
+  // --- bare feet: heel, arch, ball, five toes ---
+  for (const s of [-1, 1]) {
+    const bi = B[s > 0 ? "R_ankle" : "L_ankle"], yaw = s * 0.10, cy = Math.cos(yaw), sy = Math.sin(yaw), ax = s * Math.abs(ank.x), out = T(SKIN), F = [];
+    const V = (x, y, z, nx, ny, nz) => { P.push(ax + (x * cy + z * sy) * K, y * K, ank.z + (-x * sy + z * cy) * K); N.push(nx * cy + nz * sy, ny, -nx * sy + nz * cy); U.push(x * 4, z * 4); SI.push(bi, 0, 0, 0); SW.push(1, 0, 0, 0); return P.length / 3 - 1; };
+    // [z, half width, height of the top, lift of the sole, sideways]
+    const st = [[-0.066, 0.004, 0.034, 0.022, 0], [-0.060, 0.021, 0.052, 0.006, 0], [-0.042, 0.030, 0.074, 0.001, 0], [-0.012, 0.0325, 0.092, 0.002, 0], [0.020, 0.033, 0.088, 0.006, 0.001 * s], [0.055, 0.036, 0.070, 0.008, 0], [0.092, 0.042, 0.050, 0.004, -0.002 * s], [0.122, 0.0455, 0.036, 0.001, -0.002 * s], [0.146, 0.044, 0.027, 0.002, -0.001 * s], [0.158, 0.038, 0.020, 0.005, 0]], M = 16;
+    st.forEach(([z, w, top, lift, sx], i) => { F[i] = []; const h = (top - lift) / 2; for (let j = 0; j <= M; j++) { const a = j / M * 6.2832, c = Math.cos(a), d = Math.sin(a), x = sx + w * Math.sign(c) * Math.pow(Math.abs(c), 0.86), y = lift + h + h * Math.sign(d) * Math.pow(Math.abs(d), d < 0 ? 0.55 : 1.05); F[i].push(V(x, y, z, c, d * w / Math.max(h, 0.008) * 0.9, i < 2 ? -0.9 : i > 7 ? 0.5 : 0.25)); } });
+    for (let i = 0; i < st.length - 1; i++) for (let j = 0; j < M; j++) { const p = F[i][j], q = F[i + 1][j], p1 = F[i][j + 1], q1 = F[i + 1][j + 1]; out.push(p, q, p1, p1, q, q1); }
+    // toes, big one inboard
+    [[-0.0300, 0.0122, 0.040, 0.150], [-0.0085, 0.0086, 0.037, 0.152], [0.0085, 0.0080, 0.031, 0.148], [0.0235, 0.0076, 0.026, 0.141], [0.0370, 0.0072, 0.020, 0.131]].forEach(([tx, r, L, tz]) => {
+      const A = 8, R0 = []; for (let i = 0; i <= 5; i++) { const t = i / 5, rr = r * (t < 0.72 ? 1 - 0.10 * Math.sin(t * 4.2) : Math.sqrt(Math.max(0.03, 1 - Math.pow((t - 0.72) / 0.29, 2)))), y = r * 0.98 + 0.006 * (1 - t); R0[i] = []; for (let j = 0; j <= A; j++) { const a = j / A * 6.2832, c = Math.cos(a), d = Math.sin(a); R0[i].push(V(s * tx + rr * c, y + rr * 0.92 * d, tz + L * (t - 0.30), c, d, t > 0.8 ? 1.2 * (t - 0.6) * 2 : 0)); } }
+      for (let i = 0; i < 5; i++) for (let j = 0; j < A; j++) { const p = R0[i][j], q = R0[i + 1][j]; out.push(p, q, R0[i][j + 1], R0[i][j + 1], q, R0[i + 1][j + 1]); }
+    });
+  }
+  }
+  // --- the vest: the shirt's own surface, stood off it in padded ribs ---
+  let vestM = null;
+  if (vest) {
+    const y0 = chest.y - 0.20 * K, y1 = chest.y + 0.185 * K, V = new Map(), out = [], S = T(SHIRT), armW = (i) => { let w = 0; for (let k = 0; k < 4; k++) if ([B.L_shoulder, B.R_shoulder, B.L_elbow, B.R_elbow].includes(SI[i * 4 + k])) w += SW[i * 4 + k]; return w; };
+    const vv = (i) => { if (!V.has(i)) { const y = P[i * 3 + 1], t = (y - y0) / (y1 - y0), a = armW(i), edge = Math.min(smooth(0, 0.05, t), 1 - smooth(0.94, 1, t)) * (1 - smooth(0.05, 0.25, a)), rib = 0.70 + 0.30 * Math.sqrt(Math.abs(Math.sin(t * Math.PI * 5))), o = 0.004 + 0.036 * edge * rib; V.set(i, dup(i, P[i * 3] + N[i * 3] * o, y + N[i * 3 + 1] * o, P[i * 3 + 2] + N[i * 3 + 2] * o, N[i * 3], N[i * 3 + 1] + 0.75 * Math.cos(t * Math.PI * 5) * Math.sign(Math.sin(t * Math.PI * 5)) * edge * 0.8, N[i * 3 + 2])); } return V.get(i); };
+    for (let i = 0; i < S.length; i += 3) { const t = [S[i], S[i + 1], S[i + 2]]; if (t.every((v) => P[v * 3 + 1] > y0 && P[v * 3 + 1] < y1 && armW(v) < 0.30)) out.push(...t.map(vv)); }
+    vestM = new THREE.MeshStandardMaterial({ color: 0xc9b48a, roughness: 0.86 });
+    vestM.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vRest;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRest = position;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRest;").replace("#include <color_fragment>", `#include <color_fragment>
+{ float y = vRest.y, f = vRest.z; float belt = smoothstep(.019, .016, abs(y - ${(chest.y - 0.115 * K).toFixed(3)})) + smoothstep(.019, .016, abs(y - ${(chest.y + 0.055 * K).toFixed(3)}));
+  float seam = pow(abs(cos((y - ${y0.toFixed(3)}) / ${(y1 - y0).toFixed(3)} * 15.708)), 14.); diffuseColor.rgb *= 1. - .55 * seam;
+  float zip = f > 0. ? smoothstep(.007, .005, abs(vRest.x)) : 0.; float grime = .82 + .18 * sin(vRest.x * 61. + y * 23.) * sin(y * 47. - vRest.x * 19.);
+  diffuseColor.rgb *= grime; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.030, .032, .036), clamp(belt + zip, 0., 1.)); }`);
+    };
+    vestM.customProgramCacheKey = () => "vest"; if (sk.material[0]._privRig) vestM._wantRig = sk.material[0]._privRig;
+    tris.set(6, out);
+  }
+  for (const a of tris.values()) for (let i = 0; i < a.length; i += 3) {   // every face looks the way its normals do
+    const A = a[i] * 3, B0 = a[i + 1] * 3, C = a[i + 2] * 3, ux = P[B0] - P[A], uy = P[B0 + 1] - P[A + 1], uz = P[B0 + 2] - P[A + 2], vx = P[C] - P[A], vy = P[C + 1] - P[A + 1], vz = P[C + 2] - P[A + 2];
+    if ((uy * vz - uz * vy) * (N[A] + N[B0] + N[C]) + (uz * vx - ux * vz) * (N[A + 1] + N[B0 + 1] + N[C + 1]) + (ux * vy - uy * vx) * (N[A + 2] + N[B0 + 2] + N[C + 2]) < 0) { const t = a[i + 1]; a[i + 1] = a[i + 2]; a[i + 2] = t; }
+  }
+  const ng = new THREE.BufferGeometry();
+  ng.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); ng.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); ng.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); ng.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(SI, 4)); ng.setAttribute("skinWeight", new THREE.Float32BufferAttribute(SW, 4));
+  const all = []; for (const [m, a] of [...tris].sort((a, b) => a[0] - b[0])) { if (!a.length) continue; ng.addGroup(all.length, a.length, m); for (const v of a) all.push(v); }
+  ng.setIndex(all); { const nn = ng.attributes.normal; for (let i = 0; i < nn.count; i++) { const l = Math.hypot(nn.getX(i), nn.getY(i), nn.getZ(i)) || 1; nn.setXYZ(i, nn.getX(i) / l, nn.getY(i) / l, nn.getZ(i) / l); } }
+  g.dispose(); sk.geometry = ng; if (vestM) sk.material = [...sk.material, vestM];
+  return sk;
+}
 
-  // Sky dome (gradient)
-  const skyMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    uniforms: {
-      top:    { value: new THREE.Color(0x4a8fbf) },
-      bottom: { value: new THREE.Color(0xd0e8f5) },
-    },
-    vertexShader: `varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
-    fragmentShader: `uniform vec3 top; uniform vec3 bottom; varying vec3 vPos;
-      void main(){ float t=clamp(normalize(vPos).y, 0.0, 1.0); gl_FragColor=vec4(mix(bottom, top, t),1.0);} `,
+function setupWater(scene, camera, level, levelIdx) {
+  const rung = Math.max(0, Math.min(4, levelIdx | 0)), low = sceneQuality() === "low", STILL = rung >= 3, NIGHT = rung === 4;
+  const calm = (() => { try { return localStorage.getItem("fobia.reducedMotion") === "1" || matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } })();
+  const still = calm ? 0.33 : 1;                                   // how much of the water's movement you are given
+  const r = scene.userData.renderer, rnd = seeded(rung * 77 + 5);
+  const SPAWN = [[-0.9, 2.9], [JETTY.x, 3.7], [-0.9, 1.9], [0.99, -7.46], [0.18, -45.27]][rung];
+  const BOAT_AT = [0.98, -46.25, Math.PI + 0.36];
+  const lake = buildLake(scene, { rung, focus: rung === 1 ? [JETTY.x, -7] : rung === 0 ? [-0.9, -0.6] : rung === 2 ? [-0.9, -3] : SPAWN, boat: NIGHT ? BOAT_AT : null });
+  if (r) r.toneMappingExposure = 1.15 * lake.H.exp * (low ? 1 : [1.10, 1.16, 1.40, 1.85, 1.80][rung]);
+  lake.idle([0, 0.004, 0.004, 0.016, 0.020][rung] * still);
+
+  // ---------- where your feet are ----------
+  const floorAt = (x, z) => { const b = bed(x, z); return rung === 1 && Math.abs(x - JETTY.x) < 0.9 ? Math.max(b, mix(b, JETTY.deck, 1 - smooth(2.30, 3.05, z))) : b; };
+  const EDGE = JETTY.end + 0.16;                                   // toes over, heels on
+  const solid = (x0, x1, z0, z1) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 1.4, z1 - z0), new THREE.MeshBasicMaterial()); m.position.set((x0 + x1) / 2, (rung === 1 ? JETTY.deck : bed(x0, z0)) + 0.6, (z0 + z1) / 2); m.visible = false; m.userData.noPick = true; scene.add(m); };
+  if (rung === 1) { solid(POST.x - 0.05, POST.x + 0.05, POST.z - 0.05, POST.z + 0.05); solid(LADDER.x, LADDER.x + 0.29, LADDER.z0 - 0.03, LADDER.z1 + 0.03); }
+  else if (rung !== 3 && !NIGHT) solid(JETTY.x - 0.84, JETTY.x + 0.9, -6.9, 3);
+
+  // ---------- Mira, her lamp, and the boat ----------
+  let mira = null, lampL = null, flame = null, motes = null; const LAMP = new THREE.Vector3(), LANT = new THREE.Vector3(NIGHT ? 0 : POST.hookX, NIGHT ? 0 : POST.hookY - 0.28, NIGHT ? 0 : POST.z);
+  const LAMP_LOCAL = new THREE.Vector3(0.05, 0.23, -0.13), HOOK_LOCAL = new THREE.Vector3(0, 1.36, 1.52), GRIP = 0.395;
+  if (NIGHT) {
+    const S = new Soup(), I = IRON_DARK;                            // a storm lamp, and the crook the trial's lantern hangs from
+    S.put(new THREE.CylinderGeometry(0.058, 0.068, 0.045, 14), I, 0.05, 0.252, -0.13); S.put(new THREE.CylinderGeometry(0.030, 0.052, 0.030, 14), I, 0.05, 0.400, -0.13); S.put(new THREE.CylinderGeometry(0.020, 0.028, 0.026, 12), I, 0.05, 0.426, -0.13);
+    for (const s of [-1, 1]) S.tube([[0.05 + s * 0.058, 0.262, -0.13], [0.05 + s * 0.073, 0.32, -0.13], [0.05 + s * 0.066, 0.39, -0.13], [0.05 + s * 0.03, 0.418, -0.13]], 0.0036, 5, { tint: I });
+    S.tube([[-0.018, 0.40, -0.13], [-0.010, 0.47, -0.125], [0.05, 0.51, -0.12], [0.11, 0.47, -0.125], [0.118, 0.40, -0.13]], 0.0022, 4, { tint: I });
+    S.tube([[0, 0.45, 1.66], [0, 1.20, 1.66], [0, 1.42, 1.645], [0, 1.47, 1.60], [0, 1.44, 1.545], [0, 1.375, 1.52]], 0.0095, 7, { tint: IRON }); S.put(new THREE.TorusGeometry(0.012, 0.003, 5, 10), I, 0, 1.365, 1.52);
+    const m = new THREE.Mesh(S.build(), lake.M.grime); m.userData.noCollide = m.userData.noPick = true; lake.boat.add(m);
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.046, 0.105, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0xffa850, transparent: true, opacity: 0.30, depthWrite: false, side: THREE.DoubleSide })); glass.position.set(0.05, 0.33, -0.13); glass.renderOrder = 5; glass.userData.noCollide = glass.userData.noPick = true; lake.boat.add(glass);
+    flame = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 2.0, 0.85) })); flame.scale.set(1, 1.9, 1); flame.position.set(0.05, 0.322, -0.13); flame.userData.noCollide = flame.userData.noPick = true; lake.boat.add(flame);
+    lampL = new THREE.PointLight(0xffd0a0, 0.95, 9, 2); lampL._lowKept = true; lampL.position.set(0.05, 0.56, -0.13); lake.boat.add(lampL);
+    try {
+      const C = window.Character, S0 = window.Story, look = (S0 && S0.CAST && S0.CAST.mira && S0.CAST.mira.look) || { bodyType: "woman", skinTone: "olive", hairColor: "grey", hairStyle: "pony", topColor: "amber", topStyle: "jacket", eyeColor: "green", glasses: "round", facialHair: "none", headwear: "none" };
+      mira = buildAvatarFigure({ bodyType: look.bodyType, skinHex: C ? C.skinHex(look) : "#c79a72", hairHex: C ? C.hairHex(look) : "#8d8a86", shirtHex: "#6b4a26", eyeHex: C ? C.eyeHex(look) : "#5c7a4a", hairStyle: look.hairStyle, glasses: look.glasses, facialHair: "none", headwear: look.headwear, topStyle: look.topStyle }, "idle");
+      mira.traverse((x) => { if (x.isMesh) { x.userData.noCollide = x.userData.noPick = true; x.castShadow = false; if (x.geometry && x.geometry.type === "CircleGeometry") x.visible = false; for (const k of [].concat(x.material || [])) { if (k.color && !k._dim) { k._dim = true; k.color.multiplyScalar(0.8); if (k.envMapIntensity) k.envMapIntensity = 0; } } } });
+      lake.boat.add(mira);
+    } catch (e) { console.warn("water: mira", e); mira = null; }
+    // What hangs in the water: a few pale specks, only when your face is in it.
+    const N = low ? 130 : 260, p = new Float32Array(N * 3); for (let i = 0; i < N; i++) { const a = rnd() * 6.283, d = 0.35 + rnd() * 1.9; p[i * 3] = SPAWN[0] + Math.cos(a) * d; p[i * 3 + 1] = -0.1 - rnd() * 2.3; p[i * 3 + 2] = SPAWN[1] - 0.4 + Math.sin(a) * d; }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(p, 3));
+    motes = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, uniforms: { uLT: lake.U.uLT, uLampP: lake.U.uLampP, uPx: { value: 500 } },
+      vertexShader: "uniform float uLT, uPx; uniform vec4 uLampP[2]; varying float vA; void main() { vec3 p = position; float s = p.x * 13. + p.z * 7.; p.x += .05 * sin(uLT * .23 + s); p.y += .05 * sin(uLT * .17 + s * 1.7); p.z += .05 * sin(uLT * .19 + s * 2.3); float d = distance(p, uLampP[0].xyz); vec4 m = viewMatrix * vec4(p, 1.); vA = (.22 + 1.6 * exp(-d * .8)) * exp(m.z * .55) * smoothstep(.12, .35, -m.z); gl_Position = projectionMatrix * m; gl_PointSize = clamp(uPx * (.0022 + .0030 * fract(s)) / -m.z, 1., 7.); }",
+      fragmentShader: "varying float vA; void main() { vec2 q = gl_PointCoord - .5; float a = smoothstep(.5, .1, length(q)); gl_FragColor = vec4(vec3(.62, .58, .42) * a * vA, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }));
+    motes.frustumCulled = false; motes.visible = false; motes.renderOrder = 6; motes.userData.noCollide = motes.userData.noPick = true; scene.add(motes);
+  }
+
+  // ---------- the coach ----------
+  const W = window, T = (k, s) => W.t(k, s), COACH = [{ sizeMul: 0.40, tau: 11, hFloor: 0.30 }, { sizeMul: 0.52, tau: 12, hFloor: 0.32 }, { sizeMul: 0.64, tau: 14, hFloor: 0.34 }, { sizeMul: 0.76, tau: 16, hFloor: 0.36 }, { sizeMul: 0.88, tau: 18, hFloor: 0.38 }][rung];
+  let depth = 0, atEnd = false, disposed = false, clock = 0, moved = 0, prevX = null, prevZ = null, lastDist = 9;
+  const skill = [
+    { id: "wTouch", icon: "✋", verb: "touch", when: () => depth > 0.035, text: T("dc.w.gTouch", "Crouch and put your hand in the water") },
+    { id: "wLook", icon: "👀", verb: "look", need: 6, when: () => atEnd, text: T("dc.w.gLook", "Look straight down off the last plank") },
+    { id: "wHands", icon: "✋", verb: "touch", need: 6, when: () => depth > 0.78, text: T("dc.w.gHands", "Lay your hands flat on the water") },
+    { id: "wFloat", icon: "🌊", verb: "float", need: 8, when: () => true, text: T("dc.w.gFloat", "Let go of the ladder and lie back") },
+    { id: "wUnder", icon: "🌊", verb: "under", need: 2, when: () => true, text: T("dc.w.gUnder", "Put your face in and look down, twice") },
+  ][rung];
+  const dare = [
+    { id: "wStand", icon: "🦶", need: 10, text: T("dare.w.stand", "Stand in it with both feet for ten breaths, looking out") },
+    { id: "wToes", icon: "🦶", text: T("dare.w.toes", "Stand with your toes over the edge") },
+    { id: "wDeeper", icon: "🌊", text: T("dare.w.deeper", "One step deeper, to your ribs") },
+    { id: "wDrift", icon: "🌊", verb: "float", when: () => true, text: T("dare.w.drift", "Drift a body's length from the ladder") },
+    { id: "wDark", icon: "🌙", verb: "float", need: 8, when: () => true, text: T("dare.w.dark", "Let go of the boat and lie back in the dark") },
+  ][rung];
+  const coach = makeCreatureCoach({
+    dare, kit: W.creatureKit ? W.creatureKit("water") : creatureKit("water"), stage: document.getElementById("stage"),
+    levelIdx: rung, intensity: rung >= 4 ? "apex" : rung >= 2 ? "alert" : "calm",
+    dogName: T("coach.w.name", "the water"), title: T(`level.water.${rung}.title`, level.title),
+    inZoneDist: [0.62, 1.05, 1.15, 1, 1][rung], nearD: 0.12, farSpan: [3.4, 7, 5, 2.6, 2.6][rung], ...COACH,
+    minHold: level.minHold || 12, coarse: IS_COARSE_POINTER,
+    holdText: rung === 1 ? { begin: () => T("dc.w.hBeginJetty", "Walk out to the last plank to begin, at your pace"), back: () => T("dc.w.hBackJetty", "Paused. Come back to the last plank to carry on") }
+      : STILL ? { begin: () => T("dc.w.hBeginFloat", "You're in. Stay with it, at your pace"), back: () => T("dc.w.hBackFloat", "Paused. Stay with the water to carry on") } : null,
+    expect: (() => { const e = W.__pendingExpect; return (e && e.phobia === "water" && e.level === levelIdx) ? e : null; })(),
+    goals: [skill, { id: "read", icon: "👁", need: 2, text: T("dc.w.gRead2", "Name what you feel and hear for what it is") }, { id: "settle", icon: "〰", required: true, text: T("dc.gSettle", "Stay until your alarm settles") }],
   });
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 16), skyMat));
-  scene.background = new THREE.Color(0x9bc6e0);
+  coach.setFoot(T(`dc.w.foot.${rung}`, ["ankle deep", "end of the jetty", "waist deep", "by the ladder", "by the boat"][rung]));
+  W.__coach = coach;
+  if (W.PhobiaFear && W.PhobiaFear.setDirect) W.PhobiaFear.setDirect(() => coach.target(), (st) => coach.pulse(st, "event", lastDist));
+  const holdPolicy = coach.holdPolicy; W.__holdPolicy = holdPolicy;
+  const sig = (id) => { if (disposed || document.hidden || !coach.engaged || document.querySelector(".tour-overlay:not(.dismiss), .countdown")) return false; return coach.signal(id, { dist: lastDist }); };
+  const snd = (name, pos, k = 1) => { try { W.PhobiaAudio?.object?.(name, pos, k); } catch {} };
+  const splash = (k, pos) => { try { W.PhobiaAudio?.splash?.(k, pos); } catch {} };
+  const gaspS = (k) => { try { W.PhobiaAudio?.breathCatch?.(k); } catch {} };
+  const say = (s, ms = 3200) => { try { W.PhobiaFX?.contextPrompt?.(s, ms, { reply: true }); } catch {} };
+  const queue = []; const later = (s, f) => queue.push([clock + s, f]);
 
-  // Lighting — lifted so the water reads as luminous open water, not a flat
-  // dark void (the surface is most of the scene).
-  const sun = new THREE.DirectionalLight(0xfff5e0, 2.5);
-  sun.position.set(80, 120, 60);
-  scene.add(sun);
-  scene.add(new THREE.HemisphereLight(0xb8dcf2, 0x2a5070, 0.85));
+  // ---------- what you do ----------
+  const tall = camera.aspect < 0.9;                                // a phone held upright sees a narrower slice: turn it to what your hand holds
+  const S = { touch: false, touchT: 0, look: false, float: false, under: false, held: STILL, aim: null, aimT: 0 };
+  let handSecs = 0, lookSecs = 0, floatSecs = 0, underSecs = 0, underN = 0, fk = 0, uk = 0, drift = 0, wet = false, wetSnd = null, floatSaid = 0, dareSecs = 0, floatYaw = 0, letGo = false, afloat = false, stir = 0.02, wasIn = false, touched = false, atToes = 0, sink = 0, sinkT = 0, eyeDrop = 0, lean = 0;
+  const steer = (pitch, secs = 1.4) => { S.aim = pitch; S.aimT = secs; };
+  function act(cmd) {
+    if (disposed) return;
+    if (cmd === "touch") {
+      if (S.touch) { S.touch = false; return; }
+      if (depth <= (rung === 0 ? 0.035 : 0.70)) { say(rung === 0 ? T("dc.w.walkIn", "Step in a little further first.") : T("dc.w.wadeIn", "Wade in a little deeper first.")); return; }
+      S.touch = true; S.touchT = 0; touched = false; steer(rung === 0 ? -0.86 : -0.62);
+    } else if (cmd === "look") {
+      if (S.look) { S.look = false; steer(-0.25, 1.2); return; }
+      if (!atEnd) { say(T("dc.w.toEnd", "Go out to the last plank first.")); return; }
+      S.look = true; steer(-1.34, 1.8);
+    } else if (cmd === "hold") {
+      if (!STILL) return;
+      S.float = S.under = false; if (!S.held) { S.held = true; snd(NIGHT ? "boat_slosh" : "hand_water", handAt, 0.8); lake.ring(handAt.x, handAt.z, 0.5); }
+      coach.safety("hold"); coach.note("hold");
+    }
+  }
+  function press(cmd, on) {
+    if (disposed || !STILL || S[cmd] === on) return;
+    if (cmd === "under" && !NIGHT) return;
+    if (cmd === "float") {
+      if (on) { S.under = false; S.held = false; floatYaw = lastYaw; coach.note("float"); steer(0.30, 2.2); snd("hand_water", eyePos, 1); lake.ring(eyePos.x, eyePos.z - 0.3, 0.7); }
+      else { steer(-0.10, 1.4); snd("hand_water", eyePos, 0.7); if (drift < 0.5) S.held = true; }
+    }
+    if (cmd === "under") { if (on) { S.float = false; S.held = true; underSecs = 0; steer(-1.02, 1.6); } else steer(-0.12, 1.3); }
+    S[cmd] = on;
+  }
+  const letAll = () => { press("float", false); press("under", false); document.querySelectorAll('.scene-cmd-bar[data-scene="water"] .pressed').forEach((b) => b.classList.remove("pressed")); };
+  const KEYS = { KeyE: rung === 1 ? "look" : NIGHT ? "under" : rung === 3 ? null : "touch", KeyT: STILL ? "float" : null };
+  const onKey = (e) => {
+    const cmd = KEYS[e.code]; if (!cmd || e.repeat || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return;
+    if (cmd === "float" || cmd === "under") press(cmd, e.type === "keydown"); else if (e.type === "keydown") act(cmd);
+  };
+  addEventListener("keydown", onKey); addEventListener("keyup", onKey); addEventListener("blur", letAll); document.addEventListener("visibilitychange", letAll);
+  const barEl = () => document.querySelector('.scene-cmd-bar[data-scene="water"]');
+  function wireCmds() {
+    const bar = barEl(); if (!bar || bar.dataset.wired === "1") return; bar.dataset.wired = "1";
+    bar.querySelectorAll("[data-cmd]").forEach((b) => {
+      const cmd = b.dataset.cmd;
+      if (cmd === "float" || cmd === "under") {
+        const up = () => { press(cmd, false); b.classList.remove("pressed"); };
+        b.addEventListener("pointerdown", (e) => { e.stopPropagation(); press(cmd, true); b.classList.add("pressed"); }); for (const n of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(n, up);
+      } else b.onclick = (e) => { e.stopPropagation(); act(cmd); };
+    });
+  }
+  const timers = [setTimeout(wireCmds, 0), setTimeout(wireCmds, 400)];
 
-  // Distant horizon strip — suggests an island for shallow levels
-  if (fill < 0.7) {
-    const island = new THREE.Mesh(
-      new THREE.BoxGeometry(400, 8, 8),
-      new THREE.MeshStandardMaterial({ color: 0x3d5a3a, roughness: 1.0 })
-    );
-    island.position.set(0, -1, -300);
-    scene.add(island);
+  // ---------- what the lake does ----------
+  const ORDER = [["gasp", "ring", "dark"], ["creak", "dark", "ring", "heavy"], ["weed", "gasp", "ring", "heavy"], ["swell", "dark", "chest", "swell", "heavy"], ["swell", "dark", "ring", "swell", "chest"]][rung];
+  let nextAt = null, turn = 0, sway = 0, downT = 0, eyesAdapt = 0, weedT = -1, breathT = -1, swellSaid = true, lastYaw = 0, firstCold = false, darkAt = -99;
+  const eyePos = new THREE.Vector3(SPAWN[0], 0, SPAWN[1]), handAt = new THREE.Vector3();
+  function happen(id, px, pz, yaw) {
+    if (id === "gasp") {
+      lake.lap(rung === 0 ? 0.050 : 0.055); splash(0.32, { x: px, y: 0, z: pz - 0.4 });
+      later(1.1, () => { gaspS(0.75); active?.controls?.kickShake?.(0.012 * still); coach.pulse(0.24, "cold", lastDist); coach.note("gasp"); sig("gasp"); });
+    } else if (id === "ring") {
+      const at = pickRing(px, pz, yaw); snd("fish_rise", { x: at[0], y: 0, z: at[1] }, 1.15); lake.ring(at[0], at[1], 1.25); later(0.28, () => lake.ring(at[0] + 0.03, at[1], 0.8));
+      coach.pulse(0.20, "ring", lastDist); coach.note("ring"); later(1.2, () => sig("ring"));
+    } else if (id === "dark") { coach.pulse(0.18, "dark", lastDist); coach.note("dark"); sig("dark"); darkAt = clock; downT = -6; }
+    else if (id === "creak") {
+      sway = 1; snd("jetty", { x: JETTY.x - 0.5, y: 0.3, z: pz - 0.5 }, 1.15); for (const s of [-0.75, 0.75]) lake.ring(JETTY.x + s, -8.2, 0.5);
+      coach.pulse(0.26, "sound", lastDist); coach.note("creak"); later(0.9, () => sig("creak"));
+    } else if (id === "heavy") { sinkT = 3.4; if (rung === 1) snd("jetty", { x: JETTY.x, y: 0.3, z: pz }, 0.45); else snd("hand_water", { x: px, y: -0.2, z: pz }, 0.5); coach.pulse(0.18, "body", lastDist); coach.note("heavy"); later(1.0, () => sig("heavy")); }
+    else if (id === "weed") { weedT = 0; later(1.0, () => { snd("hand_water", { x: px - 0.1, y: -0.4, z: pz - 0.15 }, 0.55); try { W.PhobiaFX?.haptic?.([14, 40, 22]); } catch {} coach.pulse(0.34, "touch", lastDist); coach.note("weed"); sig("weed"); }); }
+    else if (id === "chest") { breathT = 0; sinkT = 2.6; gaspS(0.42); coach.pulse(0.20, "body", lastDist); coach.note("chest"); later(1.2, () => sig("chest")); }
+    else if (id === "swell") { if (lake.swell((NIGHT ? 0.155 : 0.125) * still, px, pz)) swellSaid = false; }
+  }
+  function pickRing(px, pz, yaw) {
+    for (let k = 0; k < 14; k++) { const a = yaw + (Math.random() - 0.5) * 0.7, d = 2.3 + Math.random() * 3.2, x = px - Math.sin(a) * d, z = pz - Math.cos(a) * d; if (bed(x, z) < -0.35 && !(Math.abs(x - JETTY.x) < 0.95 && z > JETTY.end - 0.2) && !(NIGHT && Math.hypot(x - BOAT_AT[0], z - BOAT_AT[1]) < 1.7)) return [x, z]; }
+    return NIGHT ? [px - 1.9, pz - 2.6] : [px - 1.3, Math.min(pz, 0) - 3.4];
+  }
+  const can = (id) => id !== "dark" ? (id !== "weed" || depth > 0.6) && (id !== "swell" || !lake.swelling) : downT > 1.1;
+
+  // ---------- hands, and the body in the water ----------
+  const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _f = new THREE.Vector3(), _u = new THREE.Vector3(), _x = new THREE.Vector3(), _mm = new THREE.Matrix4();
+  const TONE = [0.86, 0.74, 0.66, 0.52, 0.48][rung]; let bodyYaw = null, dressed = false;
+  function reach(hh, px, pz, yaw) {
+    if (!hh || !hh.setReachTarget) return;
+    if (STILL) hh.shoulderLift = 0.14;
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), wl = lake.surf.position.y;
+    if (S.touch && rung === 0) {
+      const w = 0.03 * Math.sin(clock * 1.7) * smooth(0.6, 1.2, S.touchT); handAt.set(px + fx * 0.58 - fz * 0.20 + w, wl - 0.004, pz + fz * 0.58 + fx * 0.20);
+      hh.setReachTarget(handAt, { hand: "right", grip: "flat", normal: _n.set(0, 1, 0), palm: true, fingers: _f.set(fx, -0.1, fz), maxReach: 0.92, curl: 0.12 });
+    } else if (S.touch) {
+      handAt.set(px + fx * 0.47, wl + 0.004, pz + fz * 0.47);
+      hh.setReachTarget(handAt, { hand: "both", grip: "flat", normal: _n.set(0, 1, 0), palm: true, fingers: _f.set(fx, 0, fz), spread: (tall ? 0.125 : 0.17) + 0.02 * Math.sin(clock * 0.9), spreadAxis: _x.set(-fz, 0, fx), maxReach: 0.86, curl: 0.10 });
+    } else if (STILL && S.held && fk < 0.4) {
+      if (NIGHT) { const [gx, gy, gz] = BOAT.line(GRIP); lake.boat.updateMatrixWorld(); lake.boat.localToWorld(handAt.set(gx, gy, gz)); _n.set(px - handAt.x, 0.10, pz - handAt.z).normalize(); hh.setReachTarget(handAt, { hand: "right", grip: "wrap", normal: _n, palm: true, offset: 0.010, fingers: _f.set(-_n.x * 0.25, 0.95, -_n.z * 0.25).normalize(), maxReach: 0.72, curl: 1.15 }); }
+      else { handAt.set(LADDER.x - 0.015, 0.13, LADDER.z0 + 0.012); hh.setReachTarget(handAt, { hand: "right", grip: "wrap", normal: _n.set(-0.80, 0.05, 0.60).normalize(), palm: true, offset: 0.004, fingers: _f.set(0.62, 0.05, -0.78).normalize(), maxReach: 0.80, curl: 1.05 }); }
+    } else hh.clearReachTarget();
+  }
+  // Afloat, the engine's standing pose is only a starting point: the whole
+  // figure hangs from the head, and lies back about it.
+  function float(b) {
+    if (bodyYaw == null) bodyYaw = b.group.rotation.y;
+    const eng = b.group.rotation.y; bodyYaw = eng;
+    const h = fk > 0.02 ? floatYaw + Math.PI : eng, F = _f.set(Math.sin(h), 0, Math.cos(h)), a = mix(0.07 + 0.36 * uk, 1.40, fk) + 0.03 * Math.sin(clock * 0.7) * still;
+    const up = _u.set(0, 1, 0).multiplyScalar(Math.cos(a)).addScaledVector(F, -Math.sin(a)), nr = _n.copy(F).multiplyScalar(Math.cos(a)); nr.y += Math.sin(a);
+    b.group.position.set(eyePos.x, camera.position.y, eyePos.z).addScaledVector(up, -b.opts.headY - 0.015).addScaledVector(nr, mix(-0.17 - 0.15 * uk, -0.215, fk));
+    b.group.quaternion.setFromRotationMatrix(_mm.makeBasis(_x.crossVectors(up, nr), up, nr));
+    if (b.shadow) b.shadow.visible = false; if (b._privRig) { b._privRig.uniforms.uPrivNear.value = 0.15; b._privRig.uniforms.uPrivTone.value = mix(TONE, NIGHT ? 1.7 : 1, uk); }
+    for (const l of b.legs) {
+      const p = clock * 1.25 + (l.side > 0 ? Math.PI : 0), s = Math.sin(p), c = Math.cos(p);
+      l.hip.rotation.set(mix(-0.42 - 0.22 * uk + 0.30 * s, -0.09 + 0.055 * s, fk), 0, l.side * mix(0.11 + 0.03 * c, 0.09, fk)); l.knee.rotation.x = mix(0.62 + 0.34 * c, 0.13 + 0.07 * c, fk); l.foot.rotation.x = mix(0.48 + 0.14 * s, 0.42, fk);
+    }
+    for (const m of b.arms) {
+      const p = clock * 1.5 + m.side; m.root.rotation.set(mix(-0.42 + 0.10 * Math.sin(p), 0.05, fk), 0, m.side * mix(0.62 + 0.10 * Math.cos(p), 1.05 + 0.07 * Math.sin(p * 0.7), fk)); m.elbow.rotation.x = -mix(0.62 + 0.14 * Math.sin(p), 0.22, fk);
+    }
+    if (b.spine) b.spine.rotation.x = mix(0.05, -0.03, fk) + 0.16 * uk; b.group.updateMatrixWorld(true);
+  }
+  function seatMira(t) {
+    if (!mira) return; const rig = mira.userData.rig; try { mira.userData.animate(t); } catch {}
+    const H = rig.dims.H || 1; mira.position.set(0, 0.325 - 0.878 * H, 0.86); mira.rotation.y = Math.PI; if (rig.group !== mira) rig.group.position.y = 0;
+    for (const l of rig.legs) { l.hip.rotation.set(-1.66, 0, l.side * 0.13); l.knee.rotation.x = 0.86; l.foot.rotation.x = 0.55; }
+    rig.pelvis.rotation.set(-0.04, 0, 0); rig.spine.rotation.set(0.20, 0, 0.02 * Math.sin(t * 0.4)); rig.chest.rotation.set(0.14 + 0.012 * Math.sin(t * 1.2), 0, 0);
+    for (const m of rig.arms) { m.root.rotation.set(-0.74, 0, m.side * 0.10); m.elbow.rotation.x = -0.52; if (m.hand.userData.setCurl) m.hand.userData.setCurl(0.35, 0); }
+    // She watches you, and now and then looks out over the water.
+    const away = smooth(0.55, 0.8, Math.sin(t * 0.21 - 1.4)) * 0.9; rig.neck.rotation.set(0.10, -0.12 * (1 - away), 0); (rig.headBone || rig.head).rotation.set(0.10, mix(-0.55, 0.70, away), 0);
+    if (rig.face && rig.face.setBlink) rig.face.setBlink(Math.sin(t * 1.3) > 0.985 ? 1 : 0);
   }
 
-  // Custom water shader — Gerstner-ish waves with sky reflection + sun spec
-  const waterGeo = new THREE.PlaneGeometry(1600, 1600, 220, 220);
-  const waterMat = new THREE.ShaderMaterial({
-    uniforms: {
-      time:        { value: 0 },
-      sunDir:      { value: sun.position.clone().normalize() },
-      deepColor:   { value: new THREE.Color(0x0c577f) },
-      shallowColor:{ value: new THREE.Color(0x5fb4dc) },
-      skyTop:      { value: new THREE.Color(0x4a8fbf) },
-      skyBot:      { value: new THREE.Color(0xd0e8f5) },
-      waveAmp:     { value: 0.25 + fill * 0.5 },
+  // ---------- each frame ----------
+  function stepDare(d, px, pz, pitch) {
+    if (rung === 0) { if (depth > 0.035 && pitch > -0.42 && !S.touch) { dareSecs += d; coach.dareCount(Math.min(10, Math.floor(dareSecs / 2.6))); } }
+    else if (rung === 1) { atToes = pz < EDGE + 0.045 ? atToes + d : 0; if (atToes > 3) coach.dareDone(); }
+    else if (rung === 2) { dareSecs = depth > 1.13 ? dareSecs + d : 0; if (dareSecs > 1.6) coach.dareDone(); }
+    else if (rung === 3) { if (drift > 1.68) coach.dareDone(); }
+    else if (fk > 0.75) { dareSecs += d; coach.dareCount(Math.min(8, Math.floor(dareSecs))); }
+  }
+  let ground = floorAt(...SPAWN), hS = 0, armed = false;
+  const minZ = (x) => rung === 1 ? EDGE + (armed ? 0 : 0.20) : rung === 0 ? shoreZ(x) - outAt(0.145) : shoreZ(x) - outAt(armed ? 1.20 : 1.0);
+  const bounds = STILL ? { minX: SPAWN[0], maxX: SPAWN[0], minZ: SPAWN[1], maxZ: SPAWN[1] } : rung === 1 ? { minX: JETTY.x - 0.44, maxX: JETTY.x + 0.44, minZ: EDGE + 0.20, maxZ: 4.6 } : { minX: -4.6, maxX: 0.85, minZ: minZ(SPAWN[0]), maxZ: 4.8 };
+
+  const result = {
+    controls: Object.assign({ mode: "walkable", initialPos: [SPAWN[0], 0, SPAWN[1]], initialYaw: [-0.16, 0, -0.10, tall ? -0.62 : -0.34, tall ? -0.40 : -0.27][rung], initialPitch: [-0.16, -0.13, -0.17, -0.10, -0.08][rung], bounds, lookSpeed: STILL ? 0.003 : 0.0035 },
+      STILL ? { speed: 0, neck: false, cameraModeLocked: "fp", pitchMin: -1.45, pitchMax: 1.35 } : { speed: 1.1, runSpeed: rung === 2 ? 1.3 : 1.85, preferredCameraMode: "fp" }),
+    still: STILL, hands: { skinColor: 0xd4a07a, sleeveColor: 0x2d3a42 }, travelerTone: TONE, environment: false, ssao: false, cameraFar: 420,
+    bloom: { strength: NIGHT ? 0.42 : 0.22, threshold: 0.88 }, surface: "hard", vary: { daylight: 0 }, windExposure: 0.12,
+    groundY: ground, eyeY: STILL ? 0.22 : ground + 1.62, conditions: { hour: ["afternoon", "dusk", "dusk", "dusk", "night"][rung], weather: "overcast" },
+    lantern: NIGHT ? { x: 0, y: 1.3, z: -47.6, mount: "hook", ry: 0.5, scale: 0.82, maxI: 0.55 } : { x: POST.hookX, y: POST.hookY, z: POST.z, mount: "hook", ry: 0.35, scale: 1, maxI: [0.8, 0.8, 0.75, 0.6][rung] },
+    // The engine reads this once the body, the hands and the lantern exist and
+    // before any shader is compiled: the moment to dress for the water.
+    get interact() {
+      if (!dressed) { dressed = true; try { for (const f of figures(scene)) { const you = !!f.material[0]._privRig; if (you && rung === 1) continue; undress(f, { cut: !you ? 0 : rung === 0 ? 0.40 : 0.585, vest: STILL }); const v = f.material[6]; if (v && v._wantRig) rigVest(v, v._wantRig); } lake.soak(scene); } catch (e) { console.warn("water: dress", e); } }
+      return (controls, hands) => { if (active && active.hands) reach(hands, controls.position.x, controls.position.z, controls.yaw); return { gesture: "rest" }; };
     },
-    vertexShader: `
-      uniform float time;
-      uniform float waveAmp;
-      varying vec3 vNormal;
-      varying vec3 vWorldPos;
-      vec3 wave(vec2 p){
-        float h = sin(p.x*0.10 + time*1.0) * 0.30
-                + sin(p.y*0.13 + time*0.85) * 0.40
-                + sin((p.x+p.y)*0.07 + time*0.6) * 0.50
-                + sin(p.x*0.32 + time*1.7) * 0.10;
-        return vec3(p.x, h*waveAmp, p.y);
-      }
-      void main(){
-        vec2 p = position.xy;
-        vec3 ps = wave(p);
-        vec3 dx = wave(p + vec2(0.5,0.0)) - ps;
-        vec3 dz = wave(p + vec2(0.0,0.5)) - ps;
-        vNormal = normalize(cross(dz, dx));
-        vec4 wp = modelMatrix * vec4(ps, 1.0);
-        vWorldPos = wp.xyz;
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 sunDir;
-      uniform vec3 deepColor;
-      uniform vec3 shallowColor;
-      uniform vec3 skyTop;
-      uniform vec3 skyBot;
-      uniform float opacity;
-      varying vec3 vNormal;
-      varying vec3 vWorldPos;
-      void main(){
-        vec3 V = normalize(cameraPosition - vWorldPos);
-        float fres = pow(1.0 - max(dot(V, vNormal), 0.0), 3.0);
-        vec3 R = reflect(-sunDir, vNormal);
-        float spec = pow(max(dot(R, V), 0.0), 64.0);
-        vec3 base = mix(deepColor, shallowColor, fres * 0.6);
-        vec3 sky = mix(skyBot, skyTop, max(vNormal.y, 0.0));
-        vec3 col = mix(base, sky, fres * 0.65);
-        col += vec3(1.0, 0.95, 0.8) * spec * 1.6;
-        // Water gets more transparent at glancing angles (so we see the bottom)
-        // and more opaque looking straight down (so deep rungs feel deep).
-        float a = mix(opacity, 1.0, fres);
-        gl_FragColor = vec4(col, a);
-      }
-    `,
-    transparent: true,
-  });
-  // Per-rung opacity: shallow water is clear-ish (you can see toes), deep
-  // water gets opaque so the bottom hides in the murk.
-  waterMat.uniforms.opacity = { value: fill < 0.4 ? 0.55 : fill < 0.7 ? 0.78 : 0.92 };
-  const water = new THREE.Mesh(waterGeo, waterMat);
-  water.rotation.x = -Math.PI / 2;
-  // Camera at eye level (y=0). For "toes in puddle" the water sits far below;
-  // for "open water deep" the water surface rises to the chin.
-  // Cap the surface just below the shore eye line so the deep rung (fill=1.0,
-  // which mapped to +0.8, i.e. 0.8 m ABOVE the eye) no longer spawns you fully
-  // submerged on dry shore. You descend below it by WADING (camera.y = -depth).
-  const waterY = Math.min(-0.05, -3.4 + fill * 4.2);
-  water.position.y = waterY;
-  scene.add(water);
+    afterPose(t, controls, d) { const b = active && active.body; if (b && STILL) float(b); },
 
-  // Sandy bottom + scattered pebbles — visible through clear water at the
-  // shallow rungs ("toes in the puddle, you can see the bottom"). At deeper
-  // rungs the water is opaque enough to hide it, and underwater fog hides
-  // it at chest-deep+ rungs.
-  const bottomDepth = waterY - 1.4;
-  const sand = new THREE.Mesh(
-    new THREE.PlaneGeometry(60, 60),
-    new THREE.MeshStandardMaterial({ color: 0xd5b67a, roughness: 1.0 })
-  );
-  sand.rotation.x = -Math.PI / 2;
-  sand.position.y = bottomDepth;
-  scene.add(sand);
-  // Pebbles scattered on the sand
-  for (let i = 0; i < 24; i++) {
-    const stone = new THREE.Mesh(
-      new THREE.SphereGeometry(0.06 + Math.random() * 0.08, 8, 6),
-      new THREE.MeshStandardMaterial({
-        color: new THREE.Color().setHSL(0.08 + Math.random() * 0.06, 0.20, 0.40 + Math.random() * 0.15),
-        roughness: 0.95,
-      })
-    );
-    stone.position.set(
-      (Math.random() - 0.5) * 20,
-      bottomDepth + 0.04,
-      -2 - Math.random() * 14
-    );
-    stone.scale.y = 0.4;
-    scene.add(stone);
-  }
-  // Seaweed at deeper levels — green strands that sway with the waves
-  let seaweed = [];
-  if (fill > 0.45) {
-    const seaweedCount = 8 + Math.floor(fill * 12);
-    for (let i = 0; i < seaweedCount; i++) {
-      const strandH = 0.6 + Math.random() * 0.4;
-      const w = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.10, strandH),
-        new THREE.MeshStandardMaterial({
-          color: 0x3a7a4a, roughness: 1.0, side: THREE.DoubleSide,
-          transparent: true, opacity: 0.85,
-        })
-      );
-      // Pivot at the BASE: the sway rotation below tilts the tip while the
-      // root stays planted (a centre pivot swung the whole strip and lifted
-      // the root off the sand every half-cycle).
-      w.geometry.translate(0, strandH / 2, 0);
-      w.position.set(
-        (Math.random() - 0.5) * 18,
-        bottomDepth - 0.05,
-        -2 - Math.random() * 12
-      );
-      w.rotation.y = Math.random() * Math.PI;
-      w.userData = { phase: Math.random() * Math.PI * 2 };
-      scene.add(w);
-      seaweed.push(w);
-    }
-  }
-
-  // Murky underwater fog is now applied DYNAMICALLY (only once the camera is
-  // actually below the surface) — see the submersion block in the update loop.
-  // Deep rungs still build the god-ray beams. The scene always SPAWNS clear so
-  // standing on the shore isn't drowned in blue fog.
-  const underwater = fill > 0.82;         // deep rung → build god rays
-  const clearFog = new THREE.Fog(0xc6dde9, 80 + (1 - fill) * 200, 800);
-  const murkyFog = new THREE.FogExp2(0x09435f, 0.06 + Math.max(0, fill - 0.85) * 0.4);
-  const skyBg = scene.background;
-  scene.fog = clearFog;
-
-  // Light beams underwater (god rays effect via tilted planes)
-  let beams = [];
-  if (underwater) {
-    const beamMat = new THREE.MeshBasicMaterial({
-      color: 0xbfe3ff, transparent: true, opacity: 0.06,
-      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-    });
-    for (let i = 0; i < 8; i++) {
-      const beam = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 30), beamMat.clone());
-      beam.position.set((Math.random() - 0.5) * 30, -5, -8 - Math.random() * 25);
-      beam.rotation.z = (Math.random() - 0.5) * 0.4;
-      beam.rotation.x = 0.2;
-      scene.add(beam);
-      beams.push(beam);
-    }
-  }
-
-  // Bubbles
-  const bubbleCount = underwater ? 200 : (fill > 0.5 ? 80 : 0);
-  let bubbles = null;
-  if (bubbleCount > 0) {
-    const positions = new Float32Array(bubbleCount * 3);
-    for (let i = 0; i < bubbleCount; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 30;
-      positions[i * 3 + 1] = -5 - Math.random() * 15;
-      positions[i * 3 + 2] = -Math.random() * 40 - 1;
-    }
-    const bg = new THREE.BufferGeometry();
-    bg.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    bubbles = new THREE.Points(
-      bg,
-      new THREE.PointsMaterial({
-        color: 0xffffff, size: 0.16, transparent: true, opacity: 0.7,
-        depthWrite: false,
-      })
-    );
-    scene.add(bubbles);
-  }
-
-  // Camera
-  camera.fov = 62;
-  camera.updateProjectionMatrix();
-
-  // Fish that swim past — click them to make them dart away
-  const fish = [];
-  if (fill > 0.2) {
-    const fishCount = Math.min(10, Math.floor(2 + fill * 10));
-    const fishMat = new THREE.MeshStandardMaterial({ color: 0x5a7a8a, roughness: 0.55, metalness: 0.05 });   // matte, not shiny-plastic
-    for (let i = 0; i < fishCount; i++) {
-      const f = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), fishMat);
-      f.scale.set(1.6, 0.35, 0.5);   // long axis along X = the swim direction (was sideways)
-      f.position.set(
-        (Math.random() - 0.5) * 25,
-        (waterY != null ? waterY : -1) - 0.2 - Math.random() * 1.2,
-        -4 - Math.random() * 14
-      );
-      f.userData = { vx: 0.5 + Math.random() * 1.2, dir: Math.random() < 0.5 ? -1 : 1, scared: 0, turnT: 0 };
-      scene.add(f);
-      fish.push(f);
-    }
-  }
-
-  // Splash ripple sources triggered by clicking the water surface
-  const splashes = []; // { mesh, t0 } — t0 stamped in scene-time (see waterT)
-  let waterT = 0;      // latest scene-time from update(); lets onClick (no `t` in scope) stamp splashes in the same clock
-  // The body displaces water: a persistent bow-wave ring rides with the player
-  // while they're in it, and each ~0.4 s of wading pushes out a fresh ring +
-  // per-step splash (see update()). Without these the body ghosted through the
-  // plane — 2.2 m deep and the surface never once reacted.
-  let wadeRing = null;
-  let wadeStepT = 0;
-  // Surfacing leaves water on the lens for a couple of seconds (droplet decay)
-  let prevSubmersion = 0, dripT = 0;
-  let waterControls = null;
-  function wireWaterCmds() {
-    const bar = document.querySelector('.scene-cmd-bar[data-scene="water"]');
-    if (!bar || bar.dataset.wired === "1") return;
-    bar.dataset.wired = "1";
-    bar.querySelectorAll("[data-cmd]").forEach(btn => {
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        const c = waterControls;
-        if (!c) return;
-        if (btn.dataset.cmd === "splash") {
-          // Trigger via onClick — already wired below
-          if (resultObj.onClick) resultObj.onClick(c);
-        } else if (btn.dataset.cmd === "lookdown") {
-          const from = c.pitch, to = -0.55;
-          let k = 0;
-          const id = setInterval(() => {
-            k += 0.06;
-            if (k >= 1) { c.pitch = to; clearInterval(id); return; }
-            c.pitch = from + (to - from) * k;
-          }, 16);
-        }
-      };
-    });
-  }
-  // We need a reference to the returned config inside wireWaterCmds, set below
-  let resultObj = null;
-  const splashGeo = new THREE.RingGeometry(0.05, 0.08, 32);
-  const splashMat = new THREE.MeshBasicMaterial({
-    color: 0xffffff, transparent: true, opacity: 0.7, side: THREE.DoubleSide,
-  });
-
-  // ----- Wading mechanic -----
-  // The user spawns at the shore (positive z) and can walk forward into the
-  // water (negative z). As they move forward the camera y *descends* along
-  // an underwater slope — so the water visibly rises up their face. When
-  // their eye line crosses the water surface, the underwater fog kicks in.
-  // shoreZ → maxZ (positive), deepZ → minZ (negative).
-  const shoreZ = 1.5;
-  const deepZ = -2.5;
-  // Maximum depth the camera descends to at deepZ for this rung. The user
-  // can always step BACK to the shore — full agency.
-  const maxDepth = fill * 2.2;       // 0.22 m at fill=0.10, 2.2 m at fill=1.0
-  // ---- Submersion (the drowning beat) ----
-  // When you wade deep enough that your HEAD goes under, the screen floods
-  // blue-murky and a breath meter drains — surface (walk back) to breathe. This
-  // is the half of aquaphobia the scene was missing: it never actually put you
-  // under. Only reachable on the deep rungs (maxDepth must exceed head height).
-  const HEAD_DEPTH = 1.5;            // depth at which the eye-line goes under
-  let submersion = 0, breath = 1, breathWarned = false, breathReliefShown = false, uwOverlay = null, breathHud2 = null;
-  let _prevSub = 0, _dripT = 0;      // residual lens-water timer after surfacing
-  function buildSubmersionUI() {
-    const stage = document.getElementById("stage");
-    if (!stage) return;
-    uwOverlay = document.createElement("div");
-    uwOverlay.style.cssText = "position:absolute;inset:0;pointer-events:none;z-index:5;opacity:0;transition:opacity .2s;" +
-      "background:radial-gradient(ellipse at center, rgba(12,90,120,.32) 0%, rgba(5,46,70,.78) 70%, rgba(2,24,42,.93) 100%);" +
-      "backdrop-filter:blur(1.6px);-webkit-backdrop-filter:blur(1.6px);";
-    stage.appendChild(uwOverlay);
-    breathHud2 = document.createElement("div");
-    // Distinct class + nudged down: the wade-depth HUD builder grabs the first
-    // bare ".trust-hud" it finds — without the marker class it adopted THIS
-    // element (both spawn on the same 80 ms timer), so the depth readout wrote
-    // into the breath HUD and stayed invisible at the surface (opacity 0).
-    breathHud2.className = "trust-hud breath-hud";
-    breathHud2.style.top = "128px";
-    breathHud2.style.opacity = "0";
-    breathHud2.innerHTML = '<div class="trust-row"><span class="trust-name">Breath</span>' +
-      '<span class="trust-pct"></span></div><div class="trust-bar"><div class="trust-bar-fill" style="background:#5fd0e8"></div></div>';
-    stage.appendChild(breathHud2);
-  }
-  setTimeout(buildSubmersionUI, 80);
-  let lastWaterEntryZ = null;        // track when we cross from dry to wet for splash
-  let wadeDepthHud = null;
-  function depthLabel(d) {
-    if (d <= 0.05) return "On shore";
-    if (d <= 0.45) return "Toes / ankles";
-    if (d <= 0.85) return "Knee-deep";
-    if (d <= 1.30) return "Waist-deep";
-    if (d <= 1.75) return "Chest-deep";
-    return "Underwater";
-  }
-  setTimeout(() => {
-    const stage = document.getElementById("stage");
-    if (!stage) return;
-    let hud = stage.querySelector(".trust-hud:not(.breath-hud)");
-    if (!hud) {
-      hud = document.createElement("div");
-      hud.className = "trust-hud";
-      hud.innerHTML = `
-        <div class="trust-row">
-          <div class="trust-name">On shore</div>
-          <div class="trust-pct">0.0 m</div>
-        </div>
-        <div class="trust-bar"><div class="trust-bar-fill"></div></div>
-        <div class="trust-hint">Walk forward to wade · pick up a pebble · click water to skip</div>
-      `;
-      stage.appendChild(hud);
-    }
-    wadeDepthHud = hud;
-  }, 80);
-
-  // ----- Pebbles on the sand (pick up + throw) -----
-  // Real human action: grab a stone, throw it into the water, watch the
-  // splash + ripple. Even on the lowest rungs ("toes in puddle") the user
-  // can do this, which gives them an empowering reason to step closer.
-  const pebbles = [];
-  let heldPebble = null;
-  let pebbleActionAt = -1;   // timestamp of the last pebble pickup/throw (suppresses the generic tap-splash)
-  let heldPebbleMesh = null;
-  // The pebble stays on the shore while the player bends and reaches.
-  let pickupPhase = 0, pickupT = 0;
-  let pebbleThrow = null;
-  const pebbleUp = new THREE.Vector3(0, 1, 0);
-  const pebbleDown = new THREE.Vector3(0, -1, 0);
-  const pebblePalm = new THREE.Vector3();
-  const pickupPt = new THREE.Vector3();
-  function buildPebble(rxBase, ryBase, rzBase) {
-    const geo = new THREE.SphereGeometry(0.06 + Math.random() * 0.05, 10, 8);
-    const mat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color().setHSL(0.07 + Math.random() * 0.05, 0.18, 0.30 + Math.random() * 0.18),
-      roughness: 0.95, metalness: 0.0,
-    });
-    const p = new THREE.Mesh(geo, mat);
-    p.scale.set(1, 0.55, 1.1);
-    p.position.set(rxBase, ryBase, rzBase);
-    p.rotation.set(Math.random(), Math.random(), Math.random());
-    p.castShadow = true;
-    p.userData.pickable = true;
-    return p;
-  }
-  // Scatter 6 pebbles on the dry shore in front of the user (z > shoreZ).
-  // Sandy floor is at y = -1, pebble half-height ≈ 0.04 (after y-scale 0.55).
-  for (let i = 0; i < 6; i++) {
-    const px = (Math.random() - 0.5) * 5.5;
-    const pz = shoreZ + 0.3 + Math.random() * 1.6;   // dry sand
-    const pebble = buildPebble(px, -0.96, pz);
-    scene.add(pebble);
-    pebbles.push(pebble);
-  }
-  // Beach / near-shore ground (y = -1) that the pickup pebbles above rest on
-  // and the user stands on at the shallow rungs. Without it the pebbles floated
-  // in mid-air over the deep sand bottom (metres further down). At deep rungs it
-  // sits below the risen waterline, hidden by opacity + underwater fog.
-  const beach = new THREE.Mesh(
-    new THREE.PlaneGeometry(16, 8),
-    new THREE.MeshStandardMaterial({ color: 0xcdb185, roughness: 1.0 })
-  );
-  beach.rotation.x = -Math.PI / 2;
-  beach.position.set(0, -1, shoreZ + 1.8);
-  beach.receiveShadow = true;
-  scene.add(beach);
-
-  // Build the visible held-pebble mesh once, reused per pickup.
-  function showHeldPebble(sourcePebble) {
-    if (heldPebbleMesh) {
-      if (heldPebbleMesh.parent) heldPebbleMesh.parent.remove(heldPebbleMesh);
-      heldPebbleMesh = null;
-    }
-    // Clone the source pebble's material color so the held one matches
-    const heldGeo = new THREE.SphereGeometry(0.07, 12, 10);
-    const heldMat = new THREE.MeshStandardMaterial({
-      color: sourcePebble.material.color.getHex(),
-      roughness: 0.95,
-    });
-    heldPebbleMesh = new THREE.Mesh(heldGeo, heldMat);
-    heldPebbleMesh.scale.set(1, 0.55, 1.1);
-    heldPebbleMesh.position.copy(sourcePebble.position);
-    heldPebbleMesh.userData.noPick = true;
-    scene.add(heldPebbleMesh);
-  }
-  function hideHeldPebble() {
-    if (heldPebbleMesh) {
-      if (heldPebbleMesh.parent) heldPebbleMesh.parent.remove(heldPebbleMesh);
-      heldPebbleMesh.geometry.dispose();
-      heldPebbleMesh.material.dispose();
-      heldPebbleMesh = null;
-    }
-  }
-
-  // Active flying pebble (the one the user just threw)
-  let flyingPebble = null;     // { mesh, vel: Vector3 }
-
-  // Raycaster for picking up pebbles
-  const wRaycaster = new THREE.Raycaster();
-  const wMouse = new THREE.Vector2();
-  let wCanvas = null;
-  let wDownX = 0, wDownY = 0, wDownT = 0, wPid = -1;
-  function bindWaterClicks() {
-    wCanvas = document.querySelector("#stage canvas");
-    if (!wCanvas) return;
-    wCanvas.addEventListener("pointerdown", (e) => {
-      wDownX = e.clientX; wDownY = e.clientY;
-      wDownT = performance.now(); wPid = e.pointerId;
-    });
-    wCanvas.addEventListener("pointerup", (e) => {
-      if (e.pointerId !== wPid) return;
-      const dx = e.clientX - wDownX, dy = e.clientY - wDownY;
-      if (Math.hypot(dx, dy) > 6 || performance.now() - wDownT > 350) return;
-      const rect = wCanvas.getBoundingClientRect();
-      wMouse.x = ((e.clientX - rect.left) / rect.width)  * 2 - 1;
-      wMouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-      wRaycaster.setFromCamera(wMouse, camera);
-      // First check: did we click an unheld pebble?
-      const pebbleHits = wRaycaster.intersectObjects(pebbles, false);
-      if (pebbleHits.length > 0 && !heldPebble && !flyingPebble) {
-        const target = pebbleHits[0].object;
-        const pos = waterControls?.position;
-        if (!target.visible || !pos || Math.hypot(pos.x - target.position.x, pos.z - target.position.z) > 0.65) return;
-        // Reach-down beat (run by update()): the body dips and the FP hand
-        // extends to the stone on the sand — the stone only appears in the
-        // hand once the fingers get there, instead of teleporting a metre up
-        // to a floating camera offset. heldPebble is claimed up front so a
-        // second tap can't double-grab mid-reach.
-        heldPebble = target;
-        pebbleActionAt = performance.now();
-        // Start the crouch-and-reach sequence (runs in update()) — the stone
-        // stays on the sand until the hand actually gets there.
-        pickupPhase = 1; pickupT = 0;
-        pickupPt.copy(pebbleHits[0].point);
-        if (window.PhobiaFX && window.PhobiaFX.firePulse) window.PhobiaFX.firePulse();
-        return;
-      }
-      // Second check: if holding a pebble + clicked anywhere on the water
-      // surface, throw it. Default click already spawns a splash ring; the
-      // pebble adds a real arcing throw with a heavier splash on landing.
-      // (heldPebbleMesh exists only once the pickup reach has closed the
-      // fingers around the stone — no throwing mid-crouch.)
-      if (heldPebbleMesh && !pebbleThrow) {
-        pebbleActionAt = performance.now();
-        const ray = wRaycaster.ray;
-        const distance = (waterY - ray.origin.y) / ray.direction.y;
-        if (ray.direction.y >= -0.05 || distance <= 0) return;
-        const target = ray.at(distance, new THREE.Vector3());
-        pebbleThrow = { target, time: 0 };
-        active?.body?.playThrow({ release: 0.5, target });
-        active?.hands?.playToss(0.5);
-        if (window.PhobiaFX && window.PhobiaFX.firePulse) window.PhobiaFX.firePulse();
-      }
-    });
-  }
-  setTimeout(bindWaterClicks, 60);
-
-  resultObj = {
-    controls: {
-      mode: "walkable",
-      // Spawn back from the shoreline so the user has to walk forward to
-      // wade in — the approach itself is the exposure for water phobia.
-      initialPos: [0, 0, shoreZ + 1.8],
-      initialYaw: 0,
-      initialPitch: -0.10,            // looking forward toward the water
-      bounds: { minX: -3, maxX: 3, minZ: deepZ, maxZ: shoreZ + 2.2 },
-      runSpeed: 1.85,
-      speed: 0.9,                     // wading is slower than walking
-      lookSpeed: 0.004,
-      // First-person by default so the water rises up YOUR view as you wade in,
-      // instead of watching a doll wade. 3rd-person toggle still available.
-      preferredCameraMode: "fp",
-      // Over-the-shoulder framing (used only if the user toggles to 3rd person).
-      tpShoulder: 0.5, tpDistance: 2.5, tpHeight: 0.12,
-    },
-    hands: { skinColor: 0xd4a07a, sleeveColor: 0x4a5d8a },
-    bloom: { strength: 0.3, threshold: 0.95 },
-    ssao: false,                   // water surface + sky look worse with AO
-    // Spawn is on dry sand — update() flips this to "splash" only once the
-    // water is genuinely around the ankles (a static "splash" made the user
-    // audibly wade while still on the beach).
-    surface: "soft",
-    groundY: -1,
-    eyeY: 0,
-    interact(controls, hands) {
-      if (pickupPhase === 1) {
-        hands.setReachTarget(pickupPt, { grip: "wrap", normal: pebbleUp,
-          palm: true, curl: 0.45, maxReach: 0.88 });
-        return { gesture: "rest" };
-      }
-      if (heldPebbleMesh && !pebbleThrow) {
-        const yaw = controls.yaw;
-        pebblePalm.set(controls.position.x + Math.cos(yaw) * 0.22 - Math.sin(yaw) * 0.34,
-          controls.position.y - 0.46, controls.position.z - Math.sin(yaw) * 0.22 - Math.cos(yaw) * 0.34);
-        hands.setReachTarget(pebblePalm, { grip: "wrap", normal: pebbleDown,
-          palm: true, curl: 1.12, contact: false, maxReach: 0.78 });
-        return { gesture: "rest" };
-      }
-      hands.clearReachTarget();
-      if (pebbleThrow) return { gesture: "rest" };
-      const z = controls ? controls.position.z : shoreZ;
-      const k = Math.max(0, Math.min(1, (shoreZ - z) / (shoreZ - deepZ)));
-      const depth = k * maxDepth;
-      // Same visible-waterline coupling as update(): the hint must agree with
-      // where the surface actually laps the body, not just the wade slope.
-      const visDepth = Math.max(0, waterY - ((controls ? controls.position.y : 0) - 1.0));
-      const effDepth = Math.max(depth, visDepth);
-      if (effDepth > 0.05) {
-        return { gesture: "paddle", hint: `${depthLabel(effDepth)} · click to splash · walk back any time` };
-      }
-      return { gesture: "rest", hint: "walk forward to wade in · click to splash" };
-    },
-    onClick() {
-      // Suppress the generic tap-splash when this same tap was consumed by a
-      // pebble pickup/throw (the water canvas handler fires on the same event),
-      // otherwise lifting a stone off the dry beach also splashed the water.
-      if (performance.now() - pebbleActionAt < 250) return;
-      // Spawn a ripple in front of the camera at water level
-      const ahead = 1.5;
-      const yaw = (active && active.controls) ? active.controls.yaw : 0;
-      const cx = (active && active.controls) ? active.controls.position.x : 0;
-      const cz = (active && active.controls) ? active.controls.position.z : 0;
-      const x = cx - Math.sin(yaw) * ahead + (Math.random() - 0.5) * 0.6;
-      const z = cz - Math.cos(yaw) * ahead + (Math.random() - 0.5) * 0.6;
-      const ring = new THREE.Mesh(splashGeo, splashMat.clone());
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.set(x, waterY + 0.01, z);
-      scene.add(ring);
-      splashes.push({ mesh: ring, t0: waterT });
-      if (window.PhobiaAudio && window.PhobiaAudio.splash) {
-        try { window.PhobiaAudio.splash(0.9, { x, y: waterY + 0.05, z }); } catch {}
-      }
-      for (const f of fish) {
-        const dx = f.position.x - x;
-        const dz = f.position.z - z;
-        if (Math.hypot(dx, dz) < 4) f.userData.scared = 1.0;
-      }
-    },
     update(t, controls, dt) {
-      if (controls) { waterControls = controls; wireWaterCmds(); }
-      waterMat.uniforms.time.value = t;
-      waterT = t;   // so onClick (no `t` in scope) can stamp splash rings in scene-time
-      // ---- Wading depth ----
-      // Camera y descends linearly with z from shore to deepest point.
-      // We override controls.position.y so the body / hands also follow.
-      const z = controls ? controls.position.z : shoreZ;
-      const k = Math.max(0, Math.min(1, (shoreZ - z) / (shoreZ - deepZ)));
-      const depth = k * maxDepth;
-      if (controls) controls.position.y = -depth;
-      if (active?.body) active.body.opts.groundY = -1 - depth;
-      const dW = dt || 0.016;
-      // Depth the EYE actually sees. The water plane sits at waterY while the
-      // feet stand 1 m below the eye (beach at y=-1, spawn eye at 0) — on the
-      // deep rungs the surface visibly laps the chest at the shoreline while
-      // the slope-derived depth still reads 0. Label, entry splash, footstep
-      // surface, fear and posture all follow whichever of the two is wetter,
-      // so the HUD never says "On shore" with water at your chin.
-      const visDepth = Math.max(0, waterY - ((controls ? controls.position.y : 0) - 1.0));
-      const effDepth = Math.max(depth, visDepth);
-      // Footsteps match the ground: splashy only once you're actually in the
-      // water — the dry sand at spawn crunches soft instead of wading audibly.
-      if (controls) controls.opts.surface = effDepth > 0.05 ? "splash" : "soft";
-      // First time the user actually steps into the water → splash + voice cue
-      if (lastWaterEntryZ === null && controls && effDepth > 0.05) {
-        lastWaterEntryZ = z;
-        if (window.PhobiaAudio && window.PhobiaAudio.splash) {
-          try { window.PhobiaAudio.splash(0.5, { x: controls.position.x, y: waterY, z }); } catch {}
-        }
-        if (window.PhobiaVoice) window.PhobiaVoice.speak("First step. The water meets your skin. Notice that you can step back any time.");
-      } else if (lastWaterEntryZ !== null && effDepth <= 0.02) {
-        lastWaterEntryZ = null;
-      }
+      const d = Math.min(0.1, dt || 0.016); clock += d; if (!controls) return;
+      for (let i = queue.length - 1; i >= 0; i--) if (clock >= queue[i][0]) { const f = queue[i][1]; queue.splice(i, 1); f(); }
+      const P = controls.position, b = active && active.body, hh = active && active.hands, tp = (controls.tpBlend || 0) > 0.5; let px = P.x, pz = P.z; const yaw = controls.yaw; lastYaw = yaw;
+      // The view is eased to what you asked to do, and let go the moment you look for yourself.
+      if (S.aim != null) { S.aimT -= d; if (S.aimT <= 0 || controls.dragging) S.aim = null; else { const p = controls.pitch + (S.aim - controls.pitch) * Math.min(1, d * 3.2); controls.pitch = p; if (controls._pitchT != null) controls._pitchT = p; } }
+      const pitch = controls.pitch, looking = pitch < -0.55, engaged = coach.engaged;
 
-      // ---- The body displaces water ----
-      // A pulsing bow-wave ring rides at the waterline around the body, and
-      // while there's movement input a fresh expanding ring + a small step
-      // splash fire every ~0.4 s. The surface finally reacts to being waded
-      // through instead of letting the body pass like a ghost.
-      if (controls && effDepth > 0.08) {
-        if (!wadeRing) {
-          wadeRing = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.34, 32), splashMat.clone());
-          wadeRing.rotation.x = -Math.PI / 2;
-          scene.add(wadeRing);
+      if (!STILL) {
+        // ---- on your feet ----
+        const f = floorAt(px, pz); ground += (f - ground) * Math.min(1, d * 11); P.y = ground + 1.62; controls.opts.bounds.minZ = minZ(px); depth = Math.max(0, lake.surf.position.y - f);
+        if (b) { b.opts.groundY = ground; const on = rung === 1 && pz < 2.75; b.opts.surface = depth > 0.02 ? "splash" : on ? "wood" : "hard"; if (b.shadow) b.shadow.visible = depth < 0.02; }
+        const drag = smooth(0.10, 1.0, depth); controls.opts.speed = 1.1 * (1 - 0.74 * drag) * (sinkT > 0 && rung === 2 ? 0.6 : 1); controls.opts.runSpeed = (rung === 2 ? 1.3 : 1.85) * (1 - 0.70 * drag);
+        const step = prevX == null ? 0 : Math.hypot(px - prevX, pz - prevZ); moved += step; stir += ((step / Math.max(d, 1e-3) > 0.05 && depth > 0.02 ? 0.20 : 0.018) - stir) * Math.min(1, d * 2.5);
+        if (depth > 0.03) { S.walk = (S.walk || 0) + step; if (S.walk > 0.42) { S.walk = 0; lake.ring(px - Math.sin(yaw) * 0.12, pz - Math.cos(yaw) * 0.12, 0.42 + 0.4 * drag); if (depth > 0.55) snd("hand_water", { x: px, y: 0, z: pz }, 0.45); } if (!wasIn) { wasIn = true; splash(0.35, { x: px, y: 0, z: pz }); later(0.5, () => { gaspS(0.6); coach.pulse(0.2, "cold", lastDist); }); } }
+        if (rung === 2 && depth > 0.80 && !firstCold) { firstCold = true; gaspS(1); controls.kickShake?.(0.018 * still); coach.pulse(0.32, "cold", lastDist); coach.note("gasp"); later(0.5, () => sig("gasp")); nextAt = clock + 7; }
+        atEnd = rung === 1 && pz < JETTY.end + 0.62; if (S.look && !atEnd) S.look = false;
+        // Hands and knees.
+        if (S.touch) {
+          S.touchT += d; const on = hh && hh.cameraMode === "tp" ? S.touchT > 0.9 : (hh?.contactK || 0) > 0.45 || S.touchT > 1.6;
+          if (on && !touched) { touched = true; snd("hand_water", handAt, 1.1); lake.ring(handAt.x, handAt.z, 0.8); if (rung === 0) { gaspS(0.35); later(0.5, () => coach.goalDone("wTouch")); } }
+          if (on) { S.rip = (S.rip || 0) + d; if (S.rip > (rung === 0 ? 0.9 : 1.7)) { S.rip = 0; lake.ring(handAt.x, handAt.z, 0.42); if (rung === 0) snd("hand_water", handAt, 0.45); } if (rung === 2) { handSecs += d; coach.goalCount("wHands", Math.min(6, Math.floor(handSecs))); } }
+          if (step > 0.02 && S.touchT > 0.7 || S.touchT > (rung === 0 ? 5.5 : 26)) { S.touch = false; if (rung === 0) steer(-0.2, 1.1); }
         }
-        wadeRing.visible = true;
-        wadeRing.position.set(controls.position.x, waterY + 0.015, controls.position.z);
-        wadeRing.scale.setScalar(1 + Math.sin(t * 2) * 0.12 + Math.min(0.8, effDepth * 0.3));
-        wadeRing.material.opacity = 0.22 + Math.sin(t * 2) * 0.06;
-        wadeStepT -= dW;
-        if (wadeStepT <= 0 && controls.hasMoveInput && controls.hasMoveInput()) {
-          wadeStepT = 0.4;
-          const ring = new THREE.Mesh(splashGeo, splashMat.clone());
-          ring.rotation.x = -Math.PI / 2;
-          ring.position.set(controls.position.x, waterY + 0.01, controls.position.z);
-          scene.add(ring);
-          splashes.push({ mesh: ring, t0: t });
-          if (window.PhobiaAudio && window.PhobiaAudio.splash) {
-            try { window.PhobiaAudio.splash(0.15 + effDepth * 0.2, { x: controls.position.x, y: waterY, z: controls.position.z }); } catch {}
-          }
-        }
-      } else if (wadeRing) {
-        wadeRing.visible = false;
-      }
-
-      if (controls) {
-        controls.opts.runSpeed = effDepth < 0.05 ? 1.85 : 0;
-        controls.opts.speed = 0.9 - Math.min(0.36, effDepth * 0.18);
-        controls.setEyeDrop(pickupPhase === 1 ? 0.52 : 0);
-      }
-
-      // ---- Feed fear state from water depth + walking forward ----
-      // Without this, the in-zone hold timer would count wall-clock for the
-      // water scene since fear stays at zero. Depth maps directly to fear:
-      // ankle-deep = mild, waist+ = high.
-      if (controls && window.PhobiaFear) {
-        const fearProx = Math.max(0, Math.min(1, effDepth / 1.6));   // 0..1.6 m
-        window.PhobiaFear.setInput("proximity", fearProx * 0.85);
-        // Gaze toward the water (slightly down) adds to fear input
-        const lookDownAmt = Math.max(0, Math.min(1, -controls.pitch / 0.6));
-        window.PhobiaFear.setInput("gaze", lookDownAmt * 0.5 * fearProx);
-        const isAway = effDepth < 0.05;
-        window.PhobiaFear.bumpAvoidance(dt || 0.016, isAway);
-      }
-
-      // ---- Submersion + breath (the drowning beat) ----
-      submersion = Math.max(0, Math.min(1, (depth - HEAD_DEPTH) / 0.5));
-      // Surfacing leaves water on the lens: when the head comes up, droplets
-      // and blur linger for ~2 s and drain away, instead of the overlay
-      // snapping bone-dry in one 0.2 s transition.
-      if (prevSubmersion >= 0.05 && submersion < 0.05) dripT = 2.0;
-      prevSubmersion = submersion;
-      if (uwOverlay) {
-        if (submersion >= 0.05) {
-          uwOverlay.style.opacity = String(submersion * 0.95);
-          uwOverlay.style.backdropFilter = uwOverlay.style.webkitBackdropFilter = "blur(1.6px)";
-        } else if (dripT > 0) {
-          dripT = Math.max(0, dripT - dW);
-          uwOverlay.style.opacity = String(dripT * 0.15);
-          const bl = "blur(" + (dripT * 1.2).toFixed(2) + "px)";
-          uwOverlay.style.backdropFilter = uwOverlay.style.webkitBackdropFilter = bl;
-        } else {
-          uwOverlay.style.opacity = "0";
-        }
-      }
-      // Murky underwater fog only while the head is actually under — the shore
-      // stays clear (the old static murky fog drowned the whole scene at spawn).
-      const wantMurky = submersion > 0.05;
-      if (wantMurky && scene.fog !== murkyFog) { scene.fog = murkyFog; scene.background = new THREE.Color(0x09435f); }
-      else if (!wantMurky && scene.fog !== clearFog) { scene.fog = clearFog; scene.background = skyBg; }
-      if (submersion > 0.05) {
-        breath = Math.max(0, breath - dW * 0.10);                 // ~10 s of air
-        if (window.PhobiaFear) window.PhobiaFear.setInput("proximity", Math.min(1, 0.85 + (1 - breath) * 0.15));
-        if (breath < 0.35 && !breathWarned) {
-          breathWarned = true;
-          if (window.PhobiaVoice) window.PhobiaVoice.speak("You're under. Your chest tightens for air. Rise back up — the surface is right there.", { urgent: true, audible: true });
-        }
-        // Out of air: gently draw the player back toward shallower water so the
-        // state resolves ("time to come up") instead of parking at a stuck 0%.
-        if (breath <= 0.001) {
-          if (controls) controls.position.z += dW * 1.1;          // drift toward shore
-          if (!breathReliefShown) {
-            breathReliefShown = true;
-            if (window.PhobiaVoice) window.PhobiaVoice.speak("Let yourself rise. Head above water. You can breathe.", { urgent: true, audible: true });
-          }
-        }
-        camera.position.y += Math.sin(t * 0.8) * 0.04;            // buoyant lift
+        eyeDrop += ((S.touch && rung === 0 ? 0.66 : sinkT > 0 && rung === 1 ? 0.06 : 0) - eyeDrop) * Math.min(1, d * 3.4); controls.setEyeDrop(eyeDrop);
+        lean += ((S.look ? 1 : 0) - lean) * Math.min(1, d * 2.6);
+        if (b && b.setPosture) b.setPosture({ crouch: S.touch && rung === 0 ? 0.9 : 0, lean: S.look ? 0.35 : 0, hinge: S.look ? 0.55 : 0, armSpread: rung === 2 && !S.touch ? 0.55 * smooth(0.55, 0.95, depth) : 0 });
+        if (!tp && lean > 0.01) { camera.position.x -= Math.sin(yaw) * 0.20 * lean; camera.position.z -= Math.cos(yaw) * 0.20 * lean; camera.position.y -= 0.05 * lean; }
+        if (tp && camera.position.y < 0.16 && rung !== 1) camera.position.y = 0.16;
+        if (rung === 1 && atEnd && pitch < -1.0 && !tp || rung === 1 && S.look && tp) { lookSecs += d; coach.goalCount("wLook", Math.min(6, Math.floor(lookSecs))); }
+        lastDist = rung === 0 ? Math.max(0, pz - shoreZ(px) + outAt(0.06)) : rung === 1 ? Math.max(0, pz - EDGE - 0.20) : Math.max(0, pz - shoreZ(px) + outAt(0.95)); lake.you(px, pz, depth > 0.02 ? stir : 0, tp ? 1.62 + ground : 0);
+        eyePos.set(px, P.y, pz);
       } else {
-        if (breath < 1) breath = Math.min(1, breath + dW * 0.5);  // recover fast at the surface
-        breathWarned = false;
-        breathReliefShown = false;
+        // ---- afloat ----
+        if (!afloat) { afloat = true; coach.note("afloat"); }
+        if (S.under && underSecs > 9.5) { letAll(); say(T("dc.w.breathe", "Come up and breathe. Go again when you like.")); }
+        fk += ((S.float ? 1 : 0) - fk) * Math.min(1, d * (S.float ? 1.15 : 1.5)); uk += ((S.under ? 1 : 0) - uk) * Math.min(1, d * 2.6);
+        const far = coach.dareOpen && rung === 3 ? 1.95 : NIGHT ? 0.55 : 0.42; drift += ((S.held ? 0 : S.float ? far : drift) - drift) * Math.min(1, d * (S.held ? 0.9 : 0.24)); if (drift < 0.004) drift = 0;
+        const bx = SPAWN[0] - drift * 0.86, bz = SPAWN[1] + drift * (NIGHT ? 0.35 : -0.50), h = lake.heightAt(bx, bz); hS += (h - hS) * Math.min(1, d * 4.5);
+        sink += ((sinkT > 0 ? 1 : 0) - sink) * Math.min(1, d * 1.6); if (breathT >= 0) { breathT += d; if (breathT > 4) breathT = -1; }
+        const breath = 0.010 * Math.sin(clock * (breathT >= 0 ? 3.1 : 1.45)), y = hS + mix(mix(0.205, 0.165, fk), -0.27, smooth(0.05, 0.95, uk)) + breath * (1 - uk) - 0.075 * sink * (1 - uk) * (1 - fk);
+        px = bx; pz = bz; bounds.minX = bounds.maxX = bx; bounds.minZ = bounds.maxZ = bz; P.set(bx, y, bz); camera.position.copy(P); eyePos.copy(P);
+        camera.rotation.z += (0.012 * Math.sin(clock * 0.53) + 0.10 * (lake.heightAt(bx + 0.4, bz) - lake.heightAt(bx - 0.4, bz))) * still * (1 - 0.6 * fk);
+        if (b && bodyYaw != null) b.group.rotation.set(0, bodyYaw, 0);
+        lake.you(px, pz, S.float || uk > 0.2 ? 0.03 : 0.055, 0); depth = 9;
+        if (S.float && fk > 0.72) { floatSecs += d; if (rung === 3) coach.goalCount("wFloat", Math.min(8, Math.floor(floatSecs))); if (floatSecs - floatSaid >= 5) { floatSaid += 5; try { W.PhobiaExperiments?.signal?.("water.float"); } catch {} } }
+        if (S.under) underSecs += d;
+        if (fk > 0.3 || uk > 0.3) { const L = W.PhobiaFX && W.PhobiaFX.lane; if (L && L.kind === "intro") L.claim("callout", 600); }   // you have let go: the line that says you may is done
+        if (!S.held && !S.float && drift > 0.5) W.TrialHud?.want?.("spot", "hold"); else if (letGo) W.TrialHud?.want?.("spot", null); letGo = !S.held && !S.float && drift > 0.5;
+        lastDist = S.held ? 0.55 : 0.25; if (uk > 0.5) lastDist = 0.12;
       }
-      if (breathHud2) {
-        breathHud2.style.opacity = submersion > 0.05 ? "1" : "0";
-        const bp = Math.round(breath * 100);
-        breathHud2.querySelector(".trust-pct").textContent = bp + "%";
-        const bf = breathHud2.querySelector(".trust-bar-fill");
-        bf.style.width = bp + "%";
-        bf.style.background = breath < 0.3 ? "#e85a5a" : "#5fd0e8";
-      }
+      if (sinkT > 0) sinkT -= d;
+      if (sway > 0) { sway = Math.max(0, sway - d * 0.42); if (!tp) { camera.rotation.z += 0.016 * sway * sway * Math.sin(clock * 5.2) * still; camera.position.y -= 0.018 * sway * sway * Math.abs(Math.sin(clock * 2.6)) * still; } }
 
-      // ---- Body posture by water depth ----
-      // Real wading body language:
-      //   ankle-deep: arms slightly out for balance, normal stance
-      //   knee-deep: arms wider, slight forward lean
-      //   waist-deep: arms held high (out of water), squat begins
-      //   chest-deep: full crouch (water hides legs anyway)
-      //   over-head: swimming pose — full forward, arms paddling (not modelled here)
-      // Slow the walk cycle in deep water to read as "fighting current".
-      if (active && active.body && active.body.setPosture && controls) {
-        const armSpread = Math.min(1.0, effDepth * 0.5);            // 0..1
-        const lean = Math.min(0.45, effDepth * 0.18);                // mild forward lean
-        const crouch = pickupPhase === 1 ? 0.94 : Math.min(0.4, Math.max(0, effDepth - 0.6) * 0.35);
-        const reach = 0;                                            // no railing to grab
-        active.body.setPosture({ armSpread, lean, crouch, reach, hinge: pickupPhase === 1 ? 1 : 0 });
+      // ---- the water itself ----
+      const under = lake.update(d, camera.position, STILL ? hS : 0);
+      if (under !== wet) {
+        wet = under; lake.ring(px, pz, 0.9);
+        if (under) { splash(0.45, eyePos); try { wetSnd = W.PhobiaAudio?.startUnderwater?.() || null; } catch {} coach.pulse(0.30, "under", 0.1); }
+        else { try { wetSnd?.stop?.(); } catch {} wetSnd = null; splash(0.4, eyePos); gaspS(0.8); if (underSecs > 1.4) { underN++; coach.note("under"); coach.goalCount("wUnder", Math.min(2, underN)); try { W.PhobiaExperiments?.signal?.("water.under"); } catch {} } }
       }
-      // Update HUD — visible-waterline depth, so the label agrees with the eye
-      if (wadeDepthHud) {
-        wadeDepthHud.querySelector(".trust-name").textContent = depthLabel(effDepth);
-        wadeDepthHud.querySelector(".trust-pct").textContent = effDepth.toFixed(2) + " m";
-        wadeDepthHud.querySelector(".trust-bar-fill").style.width =
-          Math.round((effDepth / 2.0) * 100) + "%";
+      if (motes) { motes.visible = under; if (r) { r.getDrawingBufferSize(_buf); motes.material.uniforms.uPx.value = _buf.y / (2 * Math.tan(camera.fov * Math.PI / 360)); } }
+      // Your eyes get used to the dark below, if you keep looking into it.
+      eyesAdapt += ((looking && atEnd || under ? 1 : 0) - eyesAdapt) * Math.min(1, d * (looking || under ? 0.35 : 1.2)); { const k = 1 - (NIGHT ? 0.62 : 0.46) * eyesAdapt; lake.U.uAbs.value.set(1.62 * k, 1.50 * k, 2.05 * k); }
+      const hold = W.__rungHoldComplete ? 1 : sat(W.__holdProgress || 0);
+      if (NIGHT) {
+        const c = BOAT_AT, h0 = lake.heightAt(c[0], c[1]), hx = lake.heightAt(c[0] + 0.5, c[1]) - lake.heightAt(c[0] - 0.5, c[1]), hz = lake.heightAt(c[0], c[1] - 1.4) - lake.heightAt(c[0], c[1] + 1.4);
+        lake.boat.position.y += (h0 - lake.boat.position.y) * Math.min(1, d * 3); lake.boat.rotation.set(Math.atan(hz / 2.8) * 0.8, c[2], Math.atan(-hx) * 0.7 + 0.010 * Math.sin(clock * 0.9) * still - 0.012 * (S.held ? 1 : 0), "YXZ"); lake.boat.updateMatrixWorld(true);
+        lake.boat.localToWorld(LAMP.copy(LAMP_LOCAL)); LAMP.y += 0.10; const fl = 1 + (calm ? 0.3 : 1) * (0.05 * Math.sin(t * 3.7) + 0.03 * Math.sin(t * 8.1 + 1)); lampL.intensity = 0.95 * fl; lake.lamp(0, LAMP.x, LAMP.y, LAMP.z, 0.85 * fl); flame.scale.y = 1.9 * fl; seatMira(t);
+        const L = scene.getObjectByName("trial-lantern"); if (L) { if (L.parent !== lake.boat) { lake.boat.add(L); L.position.copy(HOOK_LOCAL); } lake.boat.localToWorld(LANT.copy(HOOK_LOCAL)); LANT.y -= 0.26; }
       }
-      // Gentle bob — stronger at deep levels (additive on top of user look).
-      // Apply AFTER setting controls.position.y so bob is a small add-on.
-      camera.position.y += Math.sin(t * 0.9) * 0.05 * fill;
-      camera.position.x += Math.sin(t * 0.6) * 0.04 * fill;
-      camera.rotation.z += Math.sin(t * 0.7) * 0.008 * fill;
-      // Animate fish — swim back and forth, dart when scared
-      const dtFish = dt || 0.016;
-      // 60 fps-tuned per-frame amounts (fish wiggle, bubble rise/sway below)
-      // scale by dt so a 120 Hz display doesn't run the water twice as fast.
-      const fpsAdj = dtFish * 60;
-      for (const f of fish) {
-        const speedMult = 1 + f.userData.scared * 4;
-        if (f.position.x > 14 && f.userData.dir !== -1) { f.userData.dir = -1; f.userData.turnT = 0.4; }
-        if (f.position.x < -14 && f.userData.dir !== 1) { f.userData.dir = 1; f.userData.turnT = 0.4; }
-        // Ease the flip over ~0.4 s: the body sweeps edge-on through the turn
-        // (and forward speed dips with it) instead of popping 180° in a frame.
-        const faceSx = f.userData.dir > 0 ? 1.6 : -1.6;
-        if (f.userData.turnT > 0) {
-          f.userData.turnT = Math.max(0, f.userData.turnT - dtFish);
-          f.scale.x = faceSx * (1 - (f.userData.turnT / 0.4) * 2);
-        } else {
-          f.scale.x = faceSx;   // mirror along the (now long) X axis to face the swim direction
-        }
-        const swimEase = Math.min(1, Math.abs(f.scale.x) / 1.6 + 0.1);
-        f.position.x += f.userData.vx * f.userData.dir * speedMult * swimEase * dtFish;
-        // Wiggle a touch
-        f.position.y += Math.sin(t * 4 + f.position.x * 0.3) * 0.002 * fpsAdj;
-        // Decay scared state
-        f.userData.scared = Math.max(0, f.userData.scared - dtFish * 1.5);
-      }
-      // Animate splash rings — expand and fade
-      for (let i = splashes.length - 1; i >= 0; i--) {
-        const s = splashes[i];
-        const age = t - s.t0;
-        if (age > 2.0) {
-          scene.remove(s.mesh);
-          s.mesh.material.dispose();
-          if (s.mesh.geometry !== splashGeo) s.mesh.geometry.dispose();  // thrown-pebble rings own their geometry
-          splashes.splice(i, 1);
-        } else {
-          const k = age / 2.0;
-          s.mesh.scale.setScalar(1 + k * 12);
-          s.mesh.material.opacity = 0.6 * (1 - k);
-        }
-      }
+      lake.lamp(1, LANT.x, LANT.y, LANT.z, hold > 0.03 ? hold * (NIGHT ? 0.5 : 0.8) : 0);
+      // The strand that finds your leg.
+      if (weedT >= 0 && lake.strand) { weedT += d; const k = weedT / 3.0; if (k > 1) { weedT = -1; lake.strand(null); } else { const q = smooth(0, 1, k); lake.strand(px - Math.sin(yaw) * mix(0.36, -0.10, q) + Math.cos(yaw) * mix(-0.34, 0.26, q), pz - Math.cos(yaw) * mix(0.36, -0.10, q) - Math.sin(yaw) * mix(-0.34, 0.26, q), depth, Math.sin(k * Math.PI)); } }
 
-      if (bubbles) {
-        const pos = bubbles.geometry.attributes.position;
-        for (let i = 0; i < pos.count; i++) {
-          pos.array[i * 3 + 1] += 0.04 * fpsAdj;
-          pos.array[i * 3] += Math.sin(t + i) * 0.005 * fpsAdj;
-          if (pos.array[i * 3 + 1] > waterY + 0.5) {
-            pos.array[i * 3 + 1] = waterY - 12;
-          }
-        }
-        pos.needsUpdate = true;
+      // ---- the coach, and what happens next ----
+      if (coach.dareOpen) { armed = true; stepDare(d, px, pz, pitch); }
+      const ahead = STILL ? 1 : Math.cos(yaw) > 0.2 ? 1 : 0.4;
+      coach.update(d, { dist: lastDist, gaze: looking ? 1 : ahead, dogToward: 0, px: STILL ? null : px, pz: STILL ? null : pz, dogX: STILL ? null : px, dogZ: STILL ? null : Math.min(pz, 0) - 3, onScreen: true, dogGazing: false, trust: null, exposureBlocked: false });
+      prevX = px; prevZ = pz;
+      const seesDark = rung === 0 ? depth > 0.02 && Math.cos(yaw) > 0.5 && pitch > -0.75 && pitch < 0.12 : rung === 1 ? atEnd && pitch < -0.6 : (pitch < -0.42 || under) && !S.float; downT = seesDark ? downT + d : Math.min(downT, 0) + (downT < 0 ? d : 0);
+      if (engaged && nextAt == null) nextAt = clock + 4.5;
+      if (!swellSaid && lake.swellGap() < 1.0) { swellSaid = true; coach.note("swell"); coach.pulse(NIGHT ? 0.46 : 0.40, "swell", lastDist); snd("boat_slosh", NIGHT ? LAMP : { x: LADDER.x, y: 0, z: LADDER.z0 }, 0.9); later(0.9, () => sig("swell")); }
+      // The dark is there whenever you look into it: it does not wait its turn.
+      if (engaged && nextAt != null && rung && downT > 2 && clock - darkAt > 26 && !coach.readOpen && coach.goalOpen("read")) { happen("dark", px, pz, yaw); nextAt = Math.max(nextAt, clock + 6); }
+      if (engaged && nextAt != null && clock > nextAt && !coach.readOpen && uk < 0.3) {
+        const open = !W.__rungHoldComplete || coach.goalOpen("read"); let id = null;
+        for (let k = 0; k < ORDER.length; k++) { const c = ORDER[(turn + k) % ORDER.length]; if (can(c)) { id = c; turn = turn + k + 1; break; } }
+        if (open && id) { happen(id, px, pz, yaw); nextAt = clock + (id === "swell" ? 12 : 8) + Math.random() * 4; } else { if (!open) { if (STILL) lake.swell(0.05 * still, px, pz); else if (Math.random() < 0.5) { const at = pickRing(px, pz, yaw); lake.ring(at[0], at[1], 0.8); snd("fish_rise", { x: at[0], y: 0, z: at[1] }, 0.6); } nextAt = clock + 14 + Math.random() * 8; } else nextAt = clock + 1; }
       }
-      for (let i = 0; i < beams.length; i++) {
-        beams[i].material.opacity = 0.04 + Math.sin(t * 0.7 + i) * 0.025;
-      }
-      // Seaweed sway — bottom anchored, top tilts with the wave
-      for (const w of seaweed) {
-        w.rotation.z = Math.sin(t * 0.8 + w.userData.phase) * 0.15;
-      }
-      // ---- Flying pebble physics ----
-      // Gravity-driven arc; on contact with water surface, spawn a bigger
-      // splash ring + spatial splash sound + scare nearby fish, then sink
-      // and remove after 1 s.
-      if (flyingPebble) {
-        const fp = flyingPebble;
-        fp.vel.y -= 9.8 * dtFish;
-        fp.mesh.position.x += fp.vel.x * dtFish;
-        fp.mesh.position.y += fp.vel.y * dtFish;
-        fp.mesh.position.z += fp.vel.z * dtFish;
-        fp.mesh.rotation.x += dtFish * 8;
-        fp.mesh.rotation.z += dtFish * 6;
-        if (fp.mesh.position.y <= waterY + 0.02) {
-          // Splash — spawn a larger ring than a normal click, plus a smaller
-          // secondary ring for that "kerplunk" double-ripple look.
-          const sx = fp.mesh.position.x, sz = fp.mesh.position.z;
-          for (const radius of [0.10, 0.06]) {
-            const ring = new THREE.Mesh(
-              new THREE.RingGeometry(radius, radius * 1.4, 32),
-              splashMat.clone()
-            );
-            ring.rotation.x = -Math.PI / 2;
-            ring.position.set(sx, waterY + 0.012, sz);
-            scene.add(ring);
-            splashes.push({ mesh: ring, t0: t });
-          }
-          if (window.PhobiaAudio && window.PhobiaAudio.splash) {
-            try { window.PhobiaAudio.splash(1.3, { x: sx, y: waterY + 0.05, z: sz }); } catch {}
-          }
-          // Scare nearby fish with a wider radius than a normal click
-          for (const f of fish) {
-            const dxf = f.position.x - sx;
-            const dzf = f.position.z - sz;
-            if (Math.hypot(dxf, dzf) < 6) f.userData.scared = 1.0;
-          }
-          scene.remove(fp.mesh);
-          fp.mesh.geometry.dispose();
-          fp.mesh.material.dispose();
-          flyingPebble = null;
-        }
-      }
+      if (W.__rungHoldComplete && coach.everSettled) coach.goalDone("settle");
     },
-    afterPose(_t, controls, dt) {
-      const rig = controls.cameraMode === "tp" ? active?.body : active?.hands;
-      if (!rig) return;
-      if (pickupPhase === 1) {
-        pickupT += dt;
-        if (rig.palmPoint(pebblePalm).distanceTo(pickupPt) < 0.115 && active.hands._reachStrength > 0.65) {
-          pickupPhase = 0;
-          heldPebble.visible = false;
-          showHeldPebble(heldPebble);
-          if (window.PhobiaVoice && Math.random() < 0.4) {
-            window.PhobiaVoice.speak("A small stone in your hand. Notice the weight.");
-          }
-        } else if (pickupT > 1.75) {
-          pickupPhase = 0;
-          heldPebble = null;
-        }
-      }
-      if (!heldPebbleMesh) return;
-      rig.palmPoint(heldPebbleMesh.position, 0.036);
-      if (!pebbleThrow) return;
-      pebbleThrow.time += dt;
-      if (pebbleThrow.time < 0.5) return;
-      const { target } = pebbleThrow;
-      const delta = target.clone().sub(heldPebbleMesh.position);
-      const flight = Math.max(0.45, Math.min(1.3, Math.hypot(delta.x, delta.z) * 0.2));
-      delta.multiplyScalar(1 / flight);
-      delta.y += 4.9 * flight;
-      flyingPebble = { mesh: heldPebbleMesh, vel: delta };
-      heldPebbleMesh = pebbleThrow = null;
-      pebbles.splice(pebbles.indexOf(heldPebble), 1);
-      scene.remove(heldPebble);
-      heldPebble.geometry.dispose();
-      heldPebble.material.dispose();
-      heldPebble = null;
-    },
+
     dispose() {
-      const stage = document.getElementById("stage");
-      if (stage) {
-        stage.querySelectorAll(".trust-hud").forEach(h => h.remove());
-      }
-      if (uwOverlay && uwOverlay.parentNode) uwOverlay.parentNode.removeChild(uwOverlay);
-      if (wadeRing) {
-        scene.remove(wadeRing);
-        wadeRing.geometry.dispose();
-        wadeRing.material.dispose();
-        wadeRing = null;
-      }
-      hideHeldPebble();
+      disposed = true; timers.forEach(clearTimeout); queue.length = 0;
+      removeEventListener("keydown", onKey); removeEventListener("keyup", onKey); removeEventListener("blur", letAll); document.removeEventListener("visibilitychange", letAll);
+      try { wetSnd?.stop?.(); } catch {} try { active?.hands?.clearReachTarget?.(); } catch {}
+      try { const ev = coach.evidence(); ev.notes.moved = +moved.toFixed(1); W.__lastTrialEvidence = Object.assign(ev, { phobia: "water", level: levelIdx, ts: Date.now() }); } catch {}
+      try { coach.dispose(); } catch {} try { W.PhobiaFear?.setDirect?.(null); } catch {}
+      if (W.__holdPolicy === holdPolicy) W.__holdPolicy = null; if (W.__coach === coach) W.__coach = null;
+      const bar = barEl(); if (bar) bar.dataset.wired = "";
+      lake.dispose();
     },
   };
-  return resultObj;
+  return result;
+}
+const _buf = new THREE.Vector2();
+// The vest is added after the engine lit the body, so it is handed the same
+// private rig: the near clip, the tone, the traveler's own lamps.
+function rigVest(m, rig) {
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey;
+  m._privRig = rig;
+  m.onBeforeCompile = function (sh, r) {
+    prev.call(this, sh, r); Object.assign(sh.uniforms, rig.uniforms);
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uPrivNear, uPrivTone;").replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nif (uPrivNear > 0.0 && dot(vViewPosition, vViewPosition) < uPrivNear * uPrivNear) discard;").replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= uPrivTone;");
+  };
+  m.customProgramCacheKey = function () { return key.call(this) + "|vestrig"; }; m.needsUpdate = true;
 }
 
 export { setupWater };

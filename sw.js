@@ -9,9 +9,9 @@
 //     round trip for each before a trial.
 //   - Cross-origin (CDN) requests: network-first with cache fallback.
 
-const VERSION = "lanternwalk-v37";
+const VERSION = "lanternwalk-v38";
 // Installed on the first visit, in the background — so it holds only what the
-// six open realms need to boot and play offline: their code, plus the models
+// nine open realms need to boot and play offline: their code, plus the models
 // and textures of the creature realms (dogs, spiders, snakes; the place realms
 // are procedural). Everything else (other creature models, anim clips, voice,
 // the three.js addons) is cached at runtime the first time it is fetched.
@@ -28,7 +28,7 @@ const SHELL = [
   "./src/i18n.js",
   "./src/story.js",
   // The game's code: the stylesheet, the app shell (classic scripts, in load
-  // order) and the 3D modules — the engine and the six open realms. Legacy
+  // order) and the 3D modules — the engine and the nine open realms. Legacy
   // realms (?all=1) are cached the first time they are played.
   "./src/styles.css",
   "./src/app/boot-guards.js",
@@ -63,9 +63,12 @@ const SHELL = [
   "./src/3d/human-motion.js",
   "./src/3d/human-rig.js",
   "./src/3d/lantern.js",
+  "./src/3d/cabin.js",
   "./src/3d/cellar.js",
+  "./src/3d/clinic.js",
   "./src/3d/yard.js",
   "./src/3d/city.js",
+  "./src/3d/lake.js",
   "./src/3d/live.js",
   "./src/3d/physics.js",
   "./src/3d/postfx.js",
@@ -77,14 +80,18 @@ const SHELL = [
   "./src/3d/realms/dark.js",
   "./src/3d/realms/dogs.js",
   "./src/3d/realms/enclosed.js",
+  "./src/3d/realms/flying.js",
   "./src/3d/realms/heights.js",
   "./src/3d/realms/index.js",
+  "./src/3d/realms/needles.js",
   "./src/3d/realms/snakes.js",
   "./src/3d/realms/spiders.js",
+  "./src/3d/realms/water.js",
   // The realms' pictures on Home, small size: Home is the first thing an
   // offline start shows.
   "./assets/art/dogs-s.webp", "./assets/art/spiders-s.webp", "./assets/art/snakes-s.webp",
   "./assets/art/heights-s.webp", "./assets/art/dark-s.webp", "./assets/art/enclosed-s.webp",
+  "./assets/art/needles-s.webp", "./assets/art/flying-s.webp", "./assets/art/water-s.webp",
   // Self-hosted three.js (0.160.0). The addons it pulls are runtime-cached.
   "./assets/vendor/three/three.module.min.js",
   // Manifests only: the dog vocal bank and ambient beds list what to fetch.

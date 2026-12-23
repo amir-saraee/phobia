@@ -92,7 +92,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
     <p class="tagline">Every fear is a path<br>you stopped walking.</p>
     <p class="sub">Light it again — one small step at a time.</p>
   </div>
-  <p class="foot">dogs · spiders · snakes · heights · the dark · tight spaces</p>
+  <p class="foot">dogs · spiders · snakes · heights · the dark · tight spaces · needles · flying · deep water</p>
 </div></body></html>`;
 
 (async () => {
