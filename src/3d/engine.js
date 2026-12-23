@@ -14,13 +14,6 @@ import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
 // ShaderPass hosts the in-render fear grade (desaturate/contrast/black-crush/
 // vignette in one full-screen pass), on for every scene unless result.fearGradePass is false.
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
-// WebXR — lets the user enter immersive VR on a Quest / Vision Pro / any
-// WebXR-capable headset. The button only appears if the browser supports
-// the WebXR Device API (we hide it gracefully otherwise).
-import { VRButton } from "three/addons/webxr/VRButton.js";
-// XRControllerModelFactory provides the visible controller mesh that
-// matches the user's actual hardware (Quest Touch, Vision Pro, Index, etc.).
-import { XRControllerModelFactory } from "three/addons/webxr/XRControllerModelFactory.js";
 import { _audVec1, _audVec2, _audVec3, compileAhead } from "./assets.js";
 import { disposeObject, IS_COARSE_POINTER, demoteAutoTier, QUALITY, IS_LOW_POWER, makeRenderer, halfFloatTargetsOK, getRoomEnvMap, tierPixelRatio, rebakeEnvMap } from "./renderer.js";
 import { TouchJoystick, FPControls } from "./controls.js";
@@ -58,10 +51,8 @@ function unmount() {
   cancelAnimationFrame(active.raf);
   if (active.renderer) {
     try { active.renderer.setAnimationLoop(null); } catch {}
-    // End any active VR session so the headset returns to the home view
-    if (active.renderer.xr && active.renderer.xr.isPresenting) {
-      try { active.renderer.xr.getSession()?.end(); } catch {}
-    }
+    // Leaving the trial leaves VR too: what comes next is a page to read.
+    if (active.vr) { try { active.vr.dispose(); } catch {} }
   }
   window.removeEventListener("resize", active.onResize);
   if (active.resizeObs) { try { active.resizeObs.disconnect(); } catch {} }
@@ -410,6 +401,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   let body = null;
   let gyroCleanup = null;
   let joystick = null;
+  let vr = null, vrIntro = null;      // a headset's side of this mount (vr.js), once one is found
   let interactFn = null;     // optional: returns {gesture, hint, action, target} per frame
   let reachRing = null;      // in-world "this is reachable" ground ring (lazy)
   let _cursorPointer = false;
@@ -576,6 +568,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
           mlToggle.type = "button";
           mlToggle.className = "ml-toggle";
           mlToggle.innerHTML = window.TrialHud.settingHTML("mouse", window.t("hud.mouseLook", "Mouse look"));
+          mlToggle.setAttribute("aria-pressed", "false");
           mlToggle.title = window.t("stage.mouseLookTip", "Capture the mouse for smooth FPS look — press Esc to release");
           mlToggle.addEventListener("click", (e) => {
             e.stopPropagation();
@@ -593,6 +586,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
             const locked = ev.detail.locked;
             plDot.style.display = locked ? "block" : "none";
             plRelease.classList.toggle("visible", locked);
+            mlToggle.setAttribute("aria-pressed", locked ? "true" : "false");
           });
         }
       }
@@ -681,9 +675,9 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
       // joystick, so it should be told to use the keys.
       // ONE calm line, the first thing on a clean screen: how to begin, at
       // your own pace. It leaves with your first step.
-      const move = IS_COARSE_POINTER ? T("intro.move.m", "<b>the joystick</b>") : T("intro.move.d", "<b>W or ↑</b>");
+      const move = IS_COARSE_POINTER ? T("intro.move.m", "<b>the joystick</b>") : T("intro.move.d2", "<kbd>W</kbd> or <kbd>↑</kbd>");
       const rung = typeof levelIdx === "number" ? levelIdx : 0;
-      const sceneIntros = {
+      const introsFor = (move, touch) => ({
         heights: TF("intro.heights", "Walk to the railing with {move}, whenever you're ready.", { move }),
         dogs: (() => {
           // Rung-aware: never claim "the dog is calm" on the barking climax.
@@ -716,17 +710,20 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
         // Touch copy names the on-screen button by its (translated) label so
         // the hint and the button always read the same.
         enclosed: (rung === 4
-          ? (IS_COARSE_POINTER
+          ? (touch
             ? TF("intro.e.mri.m", "You're on the scanner table. Tap <b>{btn}</b> whenever you're ready.", { btn: T("cmd.e.slideIn", "Slide in") })
             : T("intro.e.mri.d", "You're on the scanner table. Press <b>E</b> whenever you're ready."))
           : rung === 2
-            ? (IS_COARSE_POINTER
+            ? (touch
               ? TF("intro.e.lift.m", "Step into the lift with {move}, whenever you're ready.", { move, btn: T("cmd.e.ride", "Ride two floors") })
               : TF("intro.e.lift.d", "Step into the lift with {move}, whenever you're ready.", { move }))
-            : (IS_COARSE_POINTER
+            : (touch
               ? TF("intro.e.door.m", "Step inside with {move}, whenever you're ready.", { move })
               : TF("intro.e.door.d", "Step inside with {move}, whenever you're ready.", { move }))),
-      };
+      });
+      const sceneIntros = introsFor(move, IS_COARSE_POINTER);
+      // In a headset there is no joystick and no W.
+      vrIntro = (sticks) => { if (hint.isConnected && sceneIntros[phobiaKey]) hint.innerHTML = introsFor(sticks ? T("intro.move.vr", "<b>the left stick</b>") : T("intro.move.vrHold", "<b>a long press</b>"), true)[phobiaKey]; };
       const rungReplay = (() => { try { return getProgress(phobiaKey).highestCompleted >= levelIdx; } catch { return false; } })();
       const intro = sceneIntros[phobiaKey];
       hint.innerHTML = intro || (IS_COARSE_POINTER
@@ -742,8 +739,33 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
       // It holds the message lane while it is up, so nothing else speaks.
       const lane = () => window.PhobiaFX && window.PhobiaFX.lane;
       let hintUp = false;
-      const showHint = (ms) => { const L = lane(); hintUp = !L || L.claim("intro", ms, () => { hintUp = false; hint.style.opacity = "0"; }); hint.style.opacity = hintUp ? "1" : "0"; };
-      const hideHint = () => { hint.style.opacity = "0"; hint.classList.remove("nudge"); if (hintUp) { hintUp = false; const L = lane(); if (L) L.release("intro"); } };
+      // The very first trials show the thumbs what to do, without another line
+      // to read: the stick leans forward, and a finger slides across the right.
+      const lesson = (k) => { try { return !localStorage.getItem(k); } catch { return false; } };
+      let lookCue = null;
+      const endLookCue = (learned) => {
+        if (learned) { try { localStorage.setItem("fobia.swipeUsed", "1"); } catch {} }
+        if (joystick) joystick.dom.classList.remove("teach");
+        if (!lookCue) return;
+        const c = lookCue; lookCue = null; c.classList.remove("on"); setTimeout(() => c.remove(), 500);
+        renderer.domElement.removeEventListener("pointermove", watchLook);
+      };
+      let yaw0 = 0;
+      const watchLook = () => { if (controls && controls.dragging && Math.abs(controls.yaw - yaw0) > 0.2) endLookCue(true); };
+      const teachThumbs = () => {
+        if (!IS_COARSE_POINTER) return;
+        if (joystick && lesson("fobia.stickUsed")) joystick.dom.classList.add("teach");
+        if (lookCue || !lesson("fobia.swipeUsed")) return;
+        yaw0 = controls ? controls.yaw : 0;
+        lookCue = document.createElement("div");
+        lookCue.className = "look-cue"; lookCue.setAttribute("aria-hidden", "true");
+        lookCue.innerHTML = '<svg viewBox="0 0 120 40"><path d="M16 20h88M24 12l-9 8 9 8M96 12l9 8-9 8"/></svg><i></i>';
+        container.appendChild(lookCue);
+        renderer.domElement.addEventListener("pointermove", watchLook);
+        requestAnimationFrame(() => lookCue && lookCue.classList.add("on"));
+      };
+      const showHint = (ms) => { const L = lane(); hintUp = !L || L.claim("intro", ms, () => { hintUp = false; hint.style.opacity = "0"; endLookCue(false); }); hint.style.opacity = hintUp ? "1" : "0"; if (hintUp) teachThumbs(); };
+      const hideHint = () => { endLookCue(false); hint.style.opacity = "0"; hint.classList.remove("nudge"); if (hintUp) { hintUp = false; const L = lane(); if (L) L.release("intro"); } };
       hint.style.opacity = "0";
       // The hint's clocks start when the player steps in: under the trial's
       // opening card (.pre-start, see exposure.js) a 16 s hint ran out unseen.
@@ -1117,6 +1139,14 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     // the fear model and the coach's clock ran on behind another tab.
     // (__tickNow calls tick() directly, so the QA drivers still step it.)
     if (document.hidden && !renderer.xr.isPresenting) return;
+    // The headset is off your head, or its own menu is up: the picture still
+    // follows your eyes, but nothing in the room moves on without you.
+    if (vr && vr.paused) {
+      const now = performance.now();
+      t0 += now - lastTime; lastTime = now;
+      try { renderer.render(scene, camera); } catch {}
+      return;
+    }
     // ---- Before the player steps in ----
     // The trial's opening card (exposure.js) stands over the room while the
     // player makes their guess, and the stage carries .pre-start meanwhile.
@@ -1168,7 +1198,16 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     // seconds after one, so a single stutter can't shed effects (and demote
     // the next scenes too).
     if (document.hidden || (rawDt > 0.25 && _frameEMA < 0.05)) _govQuietT = t + 2;
-    if (rawDt < 1.5 && t > 2.0 && t > _govQuietT) {
+    // In a headset three owns the picture's size, and a late frame is felt in
+    // the stomach: over budget there goes straight to shedding effects.
+    if (renderer.xr.isPresenting) {
+      const s = renderer.xr.getSession(), late = 1.3 / ((s && s.frameRate) || 60);
+      if (rawDt < 1.5 && t > _govQuietT) {
+        _frameEMA += (Math.min(rawDt, 0.1) - _frameEMA) * 0.05;
+        _prSlowT = _frameEMA > late ? _prSlowT + rawDt : 0;
+        if (_prSlowT > 1.5) { _prSlowT = 0; if (shedEffect(true)) _frameEMA = late * 0.9; }
+      }
+    } else if (rawDt < 1.5 && t > 2.0 && t > _govQuietT) {
       _frameEMA += (Math.min(rawDt, 0.1) - _frameEMA) * 0.05;
       _ivl[_ivlI] = rawDt; _ivlI = (_ivlI + 1) & 63; if (_ivlN < 64) _ivlN++;
       if (t >= _capCheckT && _ivlN >= 48) {
@@ -1251,60 +1290,15 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     // whole render loop. Errors are silently swallowed in production; they
     // surface in the console so devs can find them. Without this, a single
     // throw in (say) the dog audio scheduler would freeze the entire scene.
+    let inVR = false;
+    try { inVR = !!(vr && vr.on && vr.before(dt)); } catch (e) { console.warn("vr:", e); }
     try { if (controls) controls.update(dt); }
     catch (e) { console.warn("controls.update:", e); }
+    if (inVR) vr.look();
     // Tick the unified Fear state every frame so it can ramp / decay smoothly.
     // Scenes feed inputs in their own update() callbacks (proximity, gaze).
     try { if (window.PhobiaFear) window.PhobiaFear.update(dt); }
     catch (e) { console.warn("PhobiaFear.update:", e); }
-
-    // ---- VR thumbstick locomotion + snap-turn ----
-    // When in an immersive session, read the controllers' thumbstick axes:
-    //   Left stick: smooth locomotion (strafe + forward), aligned to the
-    //               headset's facing direction.
-    //   Right stick: snap-turn 30° in the direction of a flick > 0.7.
-    // Snap-turn (vs smooth-turn) is the comfort default — smooth rotation
-    // is the #1 cause of VR motion sickness.
-    if (renderer.xr.isPresenting) {
-      const session = renderer.xr.getSession();
-      if (session && session.inputSources) {
-        for (const src of session.inputSources) {
-          if (!src.gamepad || !src.gamepad.axes || src.gamepad.axes.length < 4) continue;
-          const ax = src.gamepad.axes;
-          // Trackpad axes are sometimes 0,1; thumbstick is 2,3 — both check
-          const stickX = ax[2] !== undefined ? ax[2] : ax[0];
-          const stickY = ax[3] !== undefined ? ax[3] : ax[1];
-          if (src.handedness === "left") {
-            if (Math.abs(stickX) > 0.15 || Math.abs(stickY) > 0.15) {
-              // Forward = headset's horizontal facing direction
-              const xrCam = renderer.xr.getCamera();
-              const dir = _audVec1.set(0, 0, -1).applyQuaternion(xrCam.quaternion);
-              dir.y = 0;
-              if (dir.lengthSq() > 0.0001) dir.normalize();
-              const right = _audVec2.set(dir.z, 0, -dir.x);
-              const speed = 1.6 * dt;
-              camera.position.addScaledVector(dir, -stickY * speed);
-              camera.position.addScaledVector(right, stickX * speed);
-              // Respect walkable scene bounds when present
-              if (controls && controls.opts && controls.opts.bounds) {
-                const b = controls.opts.bounds;
-                camera.position.x = Math.max(b.minX, Math.min(b.maxX, camera.position.x));
-                camera.position.z = Math.max(b.minZ, Math.min(b.maxZ, camera.position.z));
-              }
-            }
-          } else if (src.handedness === "right") {
-            // Snap-turn — only triggers once per flick (waits for the stick
-            // to return to centre before another turn)
-            if (Math.abs(stickX) > 0.7 && !active._lastSnapTurn) {
-              camera.rotation.y -= Math.sign(stickX) * (Math.PI / 6);
-              active._lastSnapTurn = true;
-            } else if (Math.abs(stickX) < 0.3) {
-              active._lastSnapTurn = false;
-            }
-          }
-        }
-      }
-    }
 
     try { if (lantern) lantern.update(t, dt, window.__holdProgress || 0, !!window.__rungHoldComplete); }
     catch (e) { console.warn("lantern.update:", e); lantern = null; }
@@ -1401,6 +1395,12 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
         body.update(t, w.phase, w.amount, controls, hands);
       }
     } catch (e) { console.warn("body.update:", e); }
+    // In a headset your own body is under you already, and a drawn one never
+    // sits where it is. The game's hand shows only while it reaches out.
+    if (inVR) {
+      if (body) body.group.visible = false;
+      if (hands) hands.group.visible = hands.group.visible && hands._reachStrength > 0.05;
+    }
     try { result?.afterPose?.(t, controls, dt); }
     catch (e) { console.warn("scene after pose:", e); }
     // ---- Event beats ----
@@ -1481,6 +1481,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
         });
       }
       if (!_shadowsOff && (++_cubeFrame & 1) === 0) for (const l of _cubeShadows) l.shadow.needsUpdate = true;
+      if (inVR) { try { vr.commit(dt); } catch (e) { console.warn("vr:", e); } }
       if (renderer.xr.isPresenting || !composer) {
         renderer.render(scene, camera);
       } else {
@@ -1558,7 +1559,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     // Last resort: below 1:1 resolution.
     { id: "res", cpu: false, run: () => {
       const pr = renderer.getPixelRatio();
-      if (pr > 1.0 + 1e-3 || pr <= _prFloor + 1e-3) return false;
+      if (pr > 1.0 + 1e-3 || pr <= _prFloor + 1e-3 || renderer.xr.isPresenting) return false;
       renderer.setPixelRatio(Math.max(_prFloor, pr - 0.25));
       sizePost(container.clientWidth, container.clientHeight);
       _prFailed = Infinity;   // allow the climb back once things are fast
@@ -2193,7 +2194,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   function refreshCameraLabel() {
     if (!controls) return;
     const inTP = controls.cameraMode === "tp";
-    cameraToggle.innerHTML = window.TrialHud.settingHTML("view", inTP ? window.t("hud.viewTP", "Seeing yourself") : window.t("hud.viewFP", "Your own eyes"));
+    cameraToggle.innerHTML = window.TrialHud.settingHTML("view", window.t("hud.view", "View"), [window.t("hud.viewFP", "Your own eyes"), window.t("hud.viewTP2", "See yourself")], inTP ? 1 : 0);
     const action = inTP ? window.t("stage.camEyes", "Switch to the traveler’s eyes")
       : window.t("stage.camTraveler", "Show your traveler");
     cameraToggle.title = action;
@@ -2293,7 +2294,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   // Positive haptic — until now the ONLY thing a phone let you FEEL was the fear
   // heartbeat. Give bravery/affection/completion their own gentle taps (short +
   // distinct from the fear pulse) so success is physiological, not just text.
-  window.PhobiaFX.haptic = (pattern) => { try { if (fxCanVibrate && fxHapticsOn()) navigator.vibrate(pattern); } catch {} };
+  window.PhobiaFX.haptic = (pattern) => { if (vr && vr.on) { vr.pulse(pattern); return; } try { if (fxCanVibrate && fxHapticsOn()) navigator.vibrate(pattern); } catch {} };
   // Warm completion bloom — the "you faced it and you're safe" payoff. The fear
   // side gets a full-screen vignette + shake + heartbeat; this gives the
   // resolution equal physical weight (opacity-only, so it's reduce-motion safe).
@@ -2415,109 +2416,55 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     }, false);
   }
 
-  // ----- VR button -----
-  // Only ADD the button when the device actually supports immersive-vr —
-  // otherwise it shows "VR NOT SUPPORTED" which is intrusive noise for
-  // users on regular desktops/phones. The async check means VR-capable
-  // devices still get the button, just a moment later.
-  if (navigator.xr && typeof navigator.xr.isSessionSupported === "function") {
-    navigator.xr.isSessionSupported("immersive-vr").then(supported => {
-      if (!supported || !active) return;
-      try {
-        const vrButton = VRButton.createButton(renderer);
-        if (vrButton) {
-          vrButton.style.position = "absolute";
-          vrButton.style.bottom = "16px";
-          vrButton.style.left = "50%";
-          vrButton.style.transform = "translateX(-50%)";
-          vrButton.style.zIndex = "9";
-          container.appendChild(vrButton);
-          if (active.overlays) active.overlays.push(vrButton);
-        }
-      } catch {}
-    }).catch(() => { /* silent — no VR */ });
-  }
-
-  // ----- Suppress mouse-look while in VR -----
-  // When XR is presenting, FPControls' yaw/pitch must NOT be applied — the
-  // headset's pose is already driving camera orientation. We add a session
-  // listener to flip a flag on the controls.
-  renderer.xr.addEventListener("sessionstart", () => {
-    if (controls) controls.enabled = false;
-  });
-  renderer.xr.addEventListener("sessionend", () => {
-    if (controls) controls.enabled = true;
-  });
-
-  // ----- VR controllers (Quest Touch / Vision Pro / etc.) -----
-  // Each controller is a tracked Object3D the headset positions in world
-  // space. We attach a visible controller mesh + a laser pointer ray so the
-  // user can physically aim at things in the scene. Trigger ("select")
-  // fires a virtual click at whatever the laser is pointing at — this maps
-  // controller input to the same onClick + onPointerUpInteract handlers
-  // that already drive every interactive object in the app.
-  const controllerModelFactory = new XRControllerModelFactory();
-  const xrControllers = [];
-  const xrLasers = [];
-  for (let i = 0; i < 2; i++) {
-    const controller = renderer.xr.getController(i);
-    scene.add(controller);
-    xrControllers.push(controller);
-    // Visible controller model (matches actual hardware via the factory)
-    const grip = renderer.xr.getControllerGrip(i);
-    grip.add(controllerModelFactory.createControllerModel(grip));
-    scene.add(grip);
-    // Laser pointer — a thin line from the controller forward, ~2m long.
-    // Fades to transparent at the tip so it doesn't dominate the view.
-    const laserGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(0, 0, -2),
-    ]);
-    const laser = new THREE.Line(
-      laserGeo,
-      new THREE.LineBasicMaterial({ color: 0x7cd1c5, transparent: true, opacity: 0.65 })
-    );
-    laser.scale.z = 1;
-    controller.add(laser);
-    xrLasers.push(laser);
-    // Reticle dot at the laser tip — small ring that grows when hovering
-    // an interactive object (helps the user aim).
-    const reticle = new THREE.Mesh(
-      new THREE.RingGeometry(0.025, 0.035, 16),
-      new THREE.MeshBasicMaterial({ color: 0x7cd1c5, transparent: true, opacity: 0.8, side: THREE.DoubleSide })
-    );
-    reticle.position.z = -2;
-    controller.add(reticle);
-
-    // ----- Trigger handling -----
-    // On `selectstart` we cast a ray from the controller forward and hand
-    // the hit to whatever the renderer would have called for a normal
-    // canvas click — the scene's onClick fn or the universal hands pulse.
-    const ctrlRay = new THREE.Raycaster();
-    const tempMat = new THREE.Matrix4();
-    controller.addEventListener("selectstart", () => {
-      // Build a ray from the controller's world position forward
-      tempMat.identity().extractRotation(controller.matrixWorld);
-      ctrlRay.ray.origin.setFromMatrixPosition(controller.matrixWorld);
-      ctrlRay.ray.direction.set(0, 0, -1).applyMatrix4(tempMat);
-      // Universal pulse so the hand (or controller-tip) acknowledges the click
-      if (hands) hands.fireAction();
-      // Forward to the scene's onClick handler with controls + scene as
-      // arguments, mirroring what onCanvasClick does. The scene can use
-      // the renderer.xr.lastControllerRay if it wants the actual ray.
-      if (onClickFn) {
-        try { onClickFn(controls, hands, scene); } catch (err) { console.warn(err); }
-      }
-      // Stash the ray so scene-specific raycaster handlers can pick it up
-      // (added a getter on PhobiaFX so scenes don't need to know about XR).
-      window.PhobiaFX = window.PhobiaFX || {};
-      window.PhobiaFX.lastControllerRay = {
-        origin: ctrlRay.ray.origin.clone(),
-        direction: ctrlRay.ray.direction.clone(),
-      };
-      window.PhobiaFX.lastControllerRayT = performance.now();
+  // ----- VR -----
+  // For a headset, or a phone in a cardboard viewer. Everything about it
+  // lives in vr.js and vr-board.js, fetched only where it can be used. There
+  // is no button over the scene: a phone's browser says it can do VR even
+  // with no viewer anywhere near, and a faint "ENTER VR" used to lie across
+  // the joystick. It's a row in the lantern; with a real headset the opening
+  // card offers it as well.
+  if (navigator.xr) import("./vr.js").then(async (VR) => {
+    if (!await VR.canVR() || active !== mountedActive || !container.isConnected) return;
+    const T = window.t, phone = VR.isViewer();
+    vr = VR.createVR({
+      renderer, scene, camera, controls, hands, container,
+      still: !!(result && result.still) || !controls || controls.opts.mode !== "walkable",
+      // Over a railing, or up to a cabin window, you may lean as far as you can.
+      reach: phobiaKey === "heights" || (result && result.still) ? 0.55 : 0,
+      onStart: () => { if (vrIntro) vrIntro(vr.sticks); },
+      onEnd: () => {
+        if (body) body.group.visible = true;
+        _frameEMA = 0.0167; _prSlowT = _prFastT = 0; _govQuietT = (performance.now() - t0) / 1000 + 2;
+        onResize();
+      },
+      // (The hold and the room's sound go by this mark: see markDrawn.)
+      onPause: (on) => { try { if (on) delete container.dataset.sceneReady; else container.dataset.sceneReady = "1"; } catch {} },
     });
-  }
+    active.vr = vr;
+    const row = document.createElement("button");
+    row.type = "button"; row.className = "vr-row";
+    row.innerHTML = window.TrialHud.settingHTML("vr", phone ? T("vr.rowPhone", "VR viewer <small>for a phone in a headset case</small>") : T("vr.row", "Play in your headset"), [T("vr.start", "Start")], -1);
+    row.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      window.TrialHud.sheet(false);
+      if (!await vr.enter()) window.PhobiaFX?.contextPrompt?.(phone ? T("vr.noPhone", "VR didn't start on this phone. You can go on without it.") : T("vr.no", "VR didn't start. Check that your headset is connected, then try again."), 6000, { urgent: true });
+    });
+    window.TrialHud.addSetting(row);
+    // On the opening card: a switch, not a second way in — the guess is still
+    // what starts the trial, and with the switch on it starts in the headset.
+    const card = !phone && container.classList.contains("pre-start") && document.querySelector("#trialIntro .ti-card");
+    if (!card) return;
+    let want = false;
+    try { want = localStorage.getItem("fobia.vrOn") === "1"; } catch {}
+    const sw = document.createElement("button");
+    sw.type = "button"; sw.className = "ti-vr";
+    const paint = () => sw.setAttribute("aria-pressed", want ? "true" : "false");
+    sw.innerHTML = window.TrialHud.settingHTML("vr", T("vr.card", "Step in with your headset"));
+    sw.addEventListener("click", (e) => { e.stopPropagation(); want = !want; try { localStorage.setItem("fobia.vrOn", want ? "1" : "0"); } catch {} paint(); });
+    paint();
+    card.insertBefore(sw, card.querySelector(".ti-skip"));
+    window.addEventListener("trial-begin", () => { if (want && active === mountedActive) vr.enter(); }, { once: true });
+  }).catch((e) => console.warn("VR:", e));
 }
 
 export { lastSceneCtx, unmount, loadRealm, realmReady, mount };

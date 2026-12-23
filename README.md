@@ -85,11 +85,15 @@ Character modeling check: `node scripts/face-diagnostic.cjs` writes full-body an
 
 The dogs ship as binary `.glb`. To swap in a re-exported `.gltf` (one embedded base64 buffer), `node scripts/pack-glb.cjs path/to/Model.gltf` writes the `.glb` beside it — same JSON and bytes, ~40% smaller, round trip checked.
 
-Realm ambience uses crossfaded recordings from `assets/audio/field/`, mixed by weather, time of day and location in `PhobiaAudio.envBeds`. Synthesized beds in `assets/audio/env/` cover additional sounds and serve as fallbacks. Run `node scripts/render-ambience.cjs` with ffmpeg to rebuild those synthesized beds. Pass layer names to render only those layers. The clips in `assets/audio/foley/` contain isolated takes at the offsets described by the `FOLEY` table in `src/app/audio.js`. [Recording credits](assets/audio/RECORDING-CREDITS.md).
+Realm ambience uses crossfaded recordings from `assets/audio/field/`, mixed by weather, time of day and location in `PhobiaAudio.envBeds`. Synthesized beds in `assets/audio/env/` cover additional sounds and serve as fallbacks. Run `node scripts/render-ambience.cjs` with ffmpeg to rebuild those synthesized beds. Pass layer names to render only those layers. `src/app/acoustics.js` describes each place (size, materials, echoes) and builds its reverberation from that; `PhobiaAudio.place("lift")` switches between them, `wall(k)` muffles what is beyond a closed door, and beds are played from several fixed directions so they stay put when the player turns. The clips in `assets/audio/foley/` contain isolated takes at the offsets described by the `FOLEY` table in `src/app/audio.js`. [Recording credits](assets/audio/RECORDING-CREDITS.md).
 
 The traveler's arms are driven by one clip from the CC0 animation library. `node scripts/strip-anim.cjs [Clip_Name …]` writes `assets/anim/human-walk.gltf` (61 KB, the clips you name) from the 4 MB source; re-run it if `HUMAN_CLIPS` starts using another clip.
 
 On Linux the smoke test finds Chromium itself (Playwright's, or `CHROME=/path`), adds `--no-sandbox` when running as root, and — since software WebGL crawls at the high tier — plays on the low graphics tier (`SMOKE_QUALITY=high` to override).
+
+## VR
+
+Trials can be played in a headset through the browser (WebXR), or on an Android phone in a cardboard viewer. There is no button over the scene: "Play in your headset" is a row in the trial's lantern, and with a real headset the opening card has a switch too. `src/3d/vr.js` joins the headset to the ordinary player controls (left stick walks, right stick turns in steps, the trigger presses; without controllers, a short press picks what you look at and a long one walks), and `src/3d/vr-board.js` paints the trial's own buttons and messages on a panel inside the scene. Both load only on a device that reports VR. `scripts/fake-headset.js` is a pretend headset, so the smoke test can play a trial in VR.
 
 ## Feedback
 

@@ -32,6 +32,10 @@
 //      trial, its card offering the page that's waiting; a page at Mira's
 //      hut asks, waits for an answer and keeps it; the finale opens only
 //      when all nine lanterns burn
+//   8. the phone's walking stick follows the thumb with nothing lying over
+//      it; a trial in VR (a pretend headset, scripts/fake-headset.js): in
+//      from the opening card, standing where the trial starts, walking,
+//      turning, Calm, and out again
 // Without a GPU (software WebGL) the high tier crawls at a few fps — too slow
 // to walk anywhere in time — so off macOS the run uses the low graphics tier.
 // Override with SMOKE_QUALITY=auto|low|medium|high.
@@ -332,6 +336,7 @@ async function creatures(browser, base) {
     await stepIn(page, 6);
     check(`${realm}: scene + coach mount`, await waitFor(page, () => !!(window.__active && window.__active.scene && window.__coach && document.querySelector(".dog-coach")), 15000));
     await sleep(2500);
+    await soundsLikeThePlace(page, realm);
     await page.keyboard.down("KeyW");
     const t0 = Date.now(); let dist = 99;
     while (Date.now() - t0 < 14000) {
@@ -373,6 +378,12 @@ async function creatures(browser, base) {
   await ctx.close();
 }
 
+// Every realm is heard through its own place (src/app/acoustics.js).
+async function soundsLikeThePlace(page, realm) {
+  const at = await page.evaluate(() => ({ where: PhobiaAudio.where, known: !!PhobiaAcoustics.PLACES[PhobiaAudio.where] }));
+  check(`${realm}: its sounds are heard in its own place`, at.known, String(at.where));
+}
+
 // Heights, the dark, tight spaces: no animal — walk in (and in tight spaces,
 // close the door behind you), name what you feel, stay until it settles.
 const places = (browser, base) => playPlaces(browser, base, [["heights", 1, 3000], ["dark", 0, 2200], ["enclosed", 0, 3000]], 9);
@@ -398,6 +409,7 @@ async function playPlaces(browser, base, list, no) {
     await stepIn(page, 6);
     check(`${realm}: scene + coach mount`, await waitFor(page, () => !!(window.__active && window.__active.scene && window.__coach && document.querySelector(".dog-coach")), 15000));
     await sleep(2500);
+    await soundsLikeThePlace(page, realm);
     if (walk) { await page.keyboard.down("KeyW"); await sleep(walk); await page.keyboard.up("KeyW"); }
     if (realm === "dark") {
       await page.keyboard.down("KeyF");
@@ -500,6 +512,21 @@ async function phoneTouch(browser, base) {
   const cv = await page.evaluate(() => { const r = document.querySelector("#stage canvas").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 3 }; });
   await page.touchscreen.tap(cv.x, cv.y); await sleep(600);
   check("phone: touching the scene doesn't go fullscreen", await page.evaluate(() => !document.fullscreenElement && !document.webkitFullscreenElement));
+  // The hand: everything else you can do here, one tap away and big enough.
+  const middle = (q) => page.evaluate((q) => { const e = document.querySelector(q); if (!e || !e.checkVisibility()) return null; const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, h = document.elementFromPoint(x, y); return { x, y, clear: !!h && (h === e || e.contains(h)) }; }, q);
+  await waitFor(page, () => { const b = document.getElementById("hudDo"); return !!b && !b.hidden; }, 10000);
+  const handAt = await middle("#hudDo");
+  if (handAt) await page.touchscreen.tap(handAt.x, handAt.y);
+  await sleep(500);
+  const tray = await page.evaluate(() => {
+    const t = document.getElementById("hudTray"), all = [...t.querySelectorAll(".cmd-btn")].filter((b) => b.checkVisibility());
+    return { open: !t.hidden, n: all.length, small: all.filter((b) => { const r = b.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).length, nameless: all.filter((b) => !b.textContent.trim()).length };
+  });
+  check("phone: the hand opens everything you can do here, each a full-size named button", !!handAt && handAt.clear && tray.open && tray.n > 0 && !tray.small && !tray.nameless, JSON.stringify({ handAt, ...tray }));
+  const againAt = await middle("#hudDo");
+  if (againAt) await page.touchscreen.tap(againAt.x, againAt.y);
+  await sleep(400);
+  check("phone: the hand puts it away again", await page.evaluate(() => document.getElementById("hudTray").hidden));
   await shot(page, "07b-phone-mri");
   check("phone touch: no page errors", page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
   await ctx.close();
@@ -553,6 +580,93 @@ async function story(browser, base) {
   await ctx.close();
 }
 
+// The phone's walking stick, then a trial in VR (a pretend headset, see
+// scripts/fake-headset.js): nobody notices VR breaking on a screen.
+const TRAVELER = () => {
+  if (localStorage.getItem("fobia.consent.v1")) return;
+  const c = { id: "c-smoke6", name: "Smoke", bodyType: "woman", skinTone: "fair", hairColor: "brown", hairStyle: "long", topColor: "teal", topStyle: "tee", eyeColor: "hazel", glasses: "none", facialHair: "none", headwear: "none", primaryPhobia: "heights", additionalPhobias: [], createdAt: Date.now() };
+  localStorage.setItem("fobia.characters.v2", JSON.stringify([c]));
+  localStorage.setItem("fobia.activeCharacter.v1", c.id);
+  localStorage.setItem("fobia.consent.v1", "1");
+};
+const HEADSET = fs.readFileSync(path.join(__dirname, "fake-headset.js"), "utf8");
+const inTrial = () => !!(window.__active && window.__active.scene && document.getElementById("stage").dataset.sceneReady === "1");
+async function stickAndHeadset(browser, base) {
+  // ---- a phone that says it can do VR (most Android phones do) ----
+  {
+    const { ctx, page } = await newPage(browser, { mobile: true });
+    await page.setUserAgent("Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36");
+    await page.evaluateOnNewDocument(TRAVELER);
+    await page.evaluateOnNewDocument('window.__XRKIND = "cardboard";\n' + HEADSET);
+    await page.goto(base + "/#/enclosed/exposure/0", { waitUntil: "load" }); await sleep(900);
+    await stepIn(page, 6);
+    await waitFor(page, inTrial, 15000);
+    check("phone: VR is a row in the lantern, not a button over the room", await waitFor(page, () => !!document.querySelector("#hudSheet .vr-row") && !document.getElementById("VRButton"), 6000));
+    const at = await page.evaluate(() => {
+      const r = document.querySelector(".stage .joystick").getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      return { x, y, clear: [[0, 0], [-r.width / 3, 0], [r.width / 3, 0], [0, r.height / 3]].every(([a, b]) => { const e = document.elementFromPoint(x + a, y + b); return !!e && !e.closest("button"); }) };
+    });
+    check("phone: nothing lies over the walking stick", at.clear, JSON.stringify(at));
+    const cdp = await page.createCDPSession(), touch = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+    const z = () => page.evaluate(() => window.__active.controls.position.z);
+    const z0 = await z();
+    await touch("touchStart", at.x + 40, at.y - 50); await sleep(120);
+    for (let i = 1; i <= 6; i++) { await touch("touchMove", at.x + 40, at.y - 50 - i * 8); await sleep(30); }
+    await sleep(700);
+    const z1 = await z();
+    await touch("touchEnd"); await sleep(500);
+    const z2 = await z(); await sleep(300);
+    check("phone: the stick starts wherever the thumb lands, and stops when it lifts", z0 - z1 > 0.3 && Math.abs(await z() - z2) < 0.02, JSON.stringify({ walked: +(z0 - z1).toFixed(2) }));
+    check("phone stick: no page errors", page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
+    await ctx.close();
+  }
+  // ---- a headset with two controllers, up on a roof ----
+  const { ctx, page } = await newPage(browser);
+  await page.evaluateOnNewDocument(TRAVELER);
+  await page.evaluateOnNewDocument(HEADSET);
+  await page.goto(base + "/#/heights/exposure/2", { waitUntil: "load" });
+  check("VR: the opening card offers the headset", await waitFor(page, () => !!document.querySelector("#trialIntro .ti-vr"), 15000));
+  await page.evaluate(() => document.querySelector("#trialIntro .ti-vr").click());
+  const start = await page.evaluate(() => window.__active.controls.position.toArray());
+  await stepIn(page, 6);
+  check("VR: the guess steps you in, headset on", await waitFor(page, () => window.__active.renderer.xr.isPresenting && !!window.__active.vr.kit, 8000));
+  await sleep(900);
+  const where = () => page.evaluate(() => ({ body: window.__active.controls.position.toArray(), eye: window.__active.camera.position.toArray(), yaw: window.__active.controls.yaw }));
+  const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+  const s0 = await where();
+  check("VR: you stand where the trial starts, at its own height", flat(s0.eye, start) < 0.2 && Math.abs(s0.eye[1] - start[1]) < 0.15, JSON.stringify({ start, eye: s0.eye }));
+  await page.evaluate(() => { window.__XR.axes.left = [0, 0, 0, -1]; }); await sleep(700);
+  await page.evaluate(() => { window.__XR.axes.left = [0, 0, 0, 0]; window.__XR.axes.right = [0, 0, 1, 0]; }); await sleep(300);
+  await page.evaluate(() => { window.__XR.axes.right = [0, 0, 0, 0]; }); await sleep(200);
+  const s1 = await where();
+  check("VR: the left stick walks, the right one turns", flat(s1.body, s0.body) > 0.4 && Math.abs(s1.yaw - s0.yaw + Math.PI / 6) < 0.05, JSON.stringify({ walked: +flat(s1.body, s0.body).toFixed(2), turned: +(s1.yaw - s0.yaw).toFixed(2) }));
+  // Aim the right hand at one of the board's buttons and pull the trigger.
+  const press = async (name) => {
+    const aim = () => page.evaluate((name) => {
+      const A = window.__active, ui = A.vr.kit.ui, b = ui.buttons.find((b) => b.text.startsWith(name));
+      if (!b) return false;
+      const m = ui.board, p = A.camera.position.clone().set((b.l + b.w / 2) / 1024 - 0.5, 0.5 - (b.t + b.h / 2) / m.material.map.image.height, 0).applyMatrix4(m.matrixWorld).sub(A.camera.position);
+      const h = window.__XR.head, o = window.__XR.hands.right;
+      p.applyAxisAngle(A.camera.up, h.yaw - A.controls.yaw);          // out of the world, back into the room
+      const x = h.x + p.x - o.x, y = h.y + p.y - o.y, z = h.z + p.z - o.z;
+      o.yaw = Math.atan2(-x, -z); o.pitch = Math.atan2(y, Math.hypot(x, z));
+      return true;
+    }, name);
+    if (!await waitFor(page, (n) => window.__active.vr.kit.ui.buttons.some((b) => b.text.startsWith(n)), 3000, name)) return false;
+    await aim(); await sleep(250); await aim(); await sleep(150);
+    await page.evaluate(() => window.__XR.select("right", true)); await sleep(90);
+    await page.evaluate(() => window.__XR.select("right", false)); await sleep(300);
+    return true;
+  };
+  check("VR: Calm answers a pointed trigger", await press("Calm") && await page.evaluate(() => window.TrialHud.resting));
+  check("VR: and lets you carry on", await press("I'm okay") && !(await page.evaluate(() => window.TrialHud.resting)));
+  await press("Step out");
+  check("VR: Step out leaves VR and goes to the rating", await waitFor(page, () => /\/rate\//.test(location.hash) && !window.__XR.session, 5000), await hash(page));
+  const xr = await page.evaluate(() => ({ errors: window.__XR.errors.slice(0, 2), outside: window.__XR.outside.slice(0, 3) }));
+  check("VR: no errors, nothing fetched from anywhere else", !page.errors.length && !xr.errors.length && !xr.outside.length, JSON.stringify([page.errors.slice(0, 3), xr]));
+  await ctx.close();
+}
+
 // ---- 0. static checks: the hand-kept lists in sw.js and index.html ----
 function staticChecks() {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
@@ -563,6 +677,10 @@ function staticChecks() {
   const missing = entries.filter((u) => !isFile(u === "./" ? "index.html" : u.slice(2)));
   check("sw.js: every precached file exists", entries.length > 0 && !missing.length,
     missing.length ? "missing: " + missing.join(", ") : `${entries.length} entries`);
+
+  // Miss one and the installed app opens offline without it.
+  const scripts = [...read("index.html").matchAll(/<script src="(src\/[^"]+)"/g)].map((m) => m[1]), uncached = scripts.filter((f) => !entries.includes("./" + f));
+  check("sw.js: every script index.html loads is precached", scripts.length > 0 && !uncached.length, uncached.length ? "missing: " + uncached.join(", ") : `${scripts.length} scripts`);
 
   // main.js's static graph, resolved through the import map: our modules and
   // the three.js files, following the addons' own imports too. Dynamic
@@ -613,7 +731,7 @@ function staticChecks() {
     // SMOKE_ONLY=creatures,story runs just those flows, so the suite can be
     // split across processes (each flow has its own browser context).
     const only = (process.env.SMOKE_ONLY || "").split(",").filter(Boolean);
-    const flows = [firstRunAndTrial, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, story];
+    const flows = [firstRunAndTrial, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, stickAndHeadset, story];
     const unknown = only.filter((n) => !flows.some((f) => f.name === n));
     if (unknown.length) check("SMOKE_ONLY names real flows", false, unknown.join(", "));
     for (const flow of only.length ? flows.filter((f) => only.includes(f.name)) : flows) {

@@ -905,10 +905,10 @@ function viewExposure(phobiaKey, levelIdx) {
   const minHold = lv.minHold || (6 + levelIdx * 4); // default 6, 10, 14, 18, 22 s; a rung may set its own
   const intensity = lv.intensity || "";
   // The realm's actions. One of them at a time comes to hand at the bottom of
-  // the screen, when it is the thing to do; all of them are in the lantern
-  // panel (src/app/hud.js).
+  // the screen, when it is the thing to do; all of them are behind the hand
+  // button beside it (src/app/hud.js).
   // (label strings may still carry their key letter, "Give treat (T)")
-  const act = (cmd, icon, label, key, more = "") => `<button type="button" class="cmd-btn" data-cmd="${cmd}"${more}><span class="cmd-icon">${TrialHud.icon(icon)}</span><span class="cmd-label">${label.replace(/ \((?:E|B|T|C|S|Space)\)$/, "")}</span>${key && !isCoarsePointer() ? `<kbd class="cmd-key">${key}</kbd>` : ""}</button>`;
+  const act = (cmd, icon, label, key, more = "") => `<button type="button" class="cmd-btn" data-cmd="${cmd}"${more}><span class="cmd-icon">${TrialHud.icon(icon)}</span><span class="cmd-label">${label.replace(/ \((?:E|B|T|C|S|Space)\)$/, "")}</span>${isCoarsePointer() ? "" : `<kbd class="cmd-key">${key || "Enter"}</kbd>`}</button>`;
   const PRESS = ' data-press="true"';
   // Dogs' top rung has none: the dog is the stimulus and your feet are the
   // only lever. Heights has no "step back" either: retreat isn't the skill.
@@ -947,7 +947,7 @@ function viewExposure(phobiaKey, levelIdx) {
       : levelIdx <= 2 ? act("touch", "hand", levelIdx === 0 ? t("cmd.w.touch", "Hand in the water") : t("cmd.w.hands", "Hands on the water"), "E")
         : (levelIdx === 4 ? act("under", "drop", t("cmd.w.under", "Hold: face under"), "E", PRESS) : "") + act("float", "wave", t("cmd.w.float", "Hold to lie back"), "T", PRESS)
           + act("hold", "hand", levelIdx === 4 ? t("cmd.w.boat", "Hold the boat") : t("cmd.w.ladder", "Hold the ladder")),
-    // Closed realms (?all=1): their actions are in the lantern panel.
+    // Closed realms (?all=1): their actions are behind the hand button.
     speaking: () => act("speak", "call", "Hold to speak", "Space", PRESS) + act("pause", "still", "Pause & breathe") + act("sip", "drop", "Sip water") + act("notes", "look", "Glance at notes"),
     driving: () => act("mirror", "look", "Check mirror") + act("indicator", "back", "Indicator") + act("brake", "still", "Light brake"),
     storms: () => act("count", "look", "Count seconds") + act("step-in", "door", "Step inside") + act("candle", "match", "Light a candle"),

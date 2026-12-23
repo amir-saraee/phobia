@@ -6,13 +6,19 @@
 "use strict";
 
 const PhobiaAudio = (() => {
-  let ctx = null, master = null, creatureBus = null, muted = false;
-  // Last-known listener position (updateListener writes it) — used by
-  // spatial() for distance-dependent air absorption + reverb send levels.
+  // The path a sound takes:
+  //   a thing in the scene ── spatial() ──┬───────────────── master ─┐
+  //                                       └ the place's answer ──────┤
+  //   what's all round you ── bedBus ───────────────────────── master ┤
+  //   what's beyond a wall ── wallIn (dull while it's shut) ── bedBus │
+  //   everything above ──────────────────────── ears (under water) ───┼─ limit ─ out
+  //   your own breath, water in your ears ───── headBus ──────────────┘
+  let ctx = null, master = null, creatureBus = null, headBus = null, bedBus = null, wallIn = null, muted = false;
+  let ears = null, wallLp = null, wallGain = null, placeIn = null;
+  // Last-known listener position (updateListener writes it): how far a thing
+  // is sets how dull it gets and how much the place answers.
   let _lp = null;
-  // Shared procedural room reverb (see roomReverb below). Scenes opt in.
-  let _room = null;
-  let _roomIR = null;
+  let _place = null, _wallK = 0, _under = null, _visit = 0;
   try {
     muted = localStorage.getItem("fobia.muted") === "1";
   } catch {}
@@ -23,14 +29,28 @@ const PhobiaAudio = (() => {
       ctx = new (window.AudioContext || window.webkitAudioContext)();
       master = ctx.createGain();
       master.gain.value = muted ? 0 : 0.7;
-      master.connect(ctx.destination);
+      const c = ctx, open = c.sampleRate / 2;   // a lowpass at the very top lets everything through
+      // Nothing may clip: a bark on top of thunder is turned down, not torn.
+      const limit = c.createDynamicsCompressor();
+      limit.threshold.value = -5; limit.knee.value = 4; limit.ratio.value = 20; limit.attack.value = 0.002; limit.release.value = 0.18;
+      const trim = c.createGain(); trim.gain.value = 0.72;   // (a compressor makes up gain by itself; this takes it back)
+      limit.connect(trim).connect(c.destination);
+      ears = c.createBiquadFilter(); ears.type = "lowpass"; ears.frequency.value = open; ears.Q.value = 0.5;
+      ears.connect(limit);
+      master.connect(ears);
+      bedBus = c.createGain(); bedBus.connect(master);
+      wallIn = c.createGain(); wallLp = c.createBiquadFilter(); wallGain = c.createGain();
+      wallLp.type = "lowpass"; wallLp.frequency.value = open; wallLp.Q.value = 0.5;
+      wallIn.connect(wallLp).connect(wallGain).connect(bedBus);
+      placeIn = c.createGain();
+      headBus = c.createGain(); headBus.gain.value = muted ? 0 : 0.7; headBus.connect(limit);
       // A second bus for CREATURE vocalisations (bark, growl, pant, whine) that
       // voice-ducking deliberately does NOT pull down. The bark IS the
       // cynophobia trigger; muffling it ~60% every time the guide speaks gutted
       // the climax. Ambient still ducks under the voice; the dog does not.
       creatureBus = ctx.createGain();
       creatureBus.gain.value = muted ? 0 : 0.7;
-      creatureBus.connect(ctx.destination);
+      creatureBus.connect(ears);
     } catch { ctx = null; }
     return ctx;
   }
@@ -61,6 +81,7 @@ const PhobiaAudio = (() => {
       // when the guide speaks.
       if (creatureBus && ctx) {
         creatureBus.gain.linearRampToValueAtTime(muted ? 0 : 0.7, ctx.currentTime + ramp);
+        headBus.gain.linearRampToValueAtTime(muted ? 0 : 0.7, ctx.currentTime + ramp);
       }
     } catch {}
   }
@@ -130,9 +151,12 @@ const PhobiaAudio = (() => {
   // applies HRTF panning + distance attenuation. The caller wires their
   // sound's final output to the returned node instead of `master`. If pos
   // is omitted (no spatialization desired) we just return `master`.
+  // Every placed sound is also heard through the place it happens in (see
+  // place() below): opts.reverb leans on that more or less (0.22 is as it is,
+  // 0 is none at all). opts.beyond puts it on the far side of the wall.
   function spatial(pos, opts = {}) {
     const c = ensureCtx();
-    const outBus = opts.creature ? creatureBus : master;
+    const outBus = opts.beyond ? wallIn : opts.creature ? creatureBus : master;
     if (!c || !pos) return outBus;
     // A position with a missing or NaN coordinate makes the PannerNode throw
     // ("non-finite value"), which aborts the caller mid-graph and the sound is
@@ -171,34 +195,30 @@ const PhobiaAudio = (() => {
       }
     }
     panner.connect(outBus);
-    // ---- Optional acoustics (ADDITIVE — existing callers unchanged) ----
-    // opts.air: distance-dependent lowpass (air absorption) so far sources
-    // sound duller. opts.reverb (0..1): pre-panner send into the shared room
-    // convolver — the dry level falls with distance via the panner while the
-    // wet stays constant, so the wet/dry ratio rises with distance and far
-    // barks genuinely read as far.
-    if (opts.air || (opts.reverb > 0 && _room)) {
-      const dist = _lp ? Math.hypot(pos.x - _lp.x, pos.y - _lp.y, pos.z - _lp.z) : 3;
-      const input = c.createGain();
-      if (opts.air) {
-        const lp = c.createBiquadFilter();
-        lp.type = "lowpass";
-        lp.frequency.value = Math.max(1200, 16000 / (1 + Math.max(0, dist - 3) * 0.45));
-        lp.Q.value = 0.5;
-        input.connect(lp);
-        lp.connect(panner);
-      } else {
-        input.connect(panner);
-      }
-      if (opts.reverb > 0 && _room) {
-        const send = c.createGain();
-        send.gain.value = opts.reverb * _room.level * (0.7 + Math.min(1, dist / 8) * 0.6);
-        input.connect(send);
-        send.connect(_room.convolver);
-      }
-      return input;
-    }
-    return panner;
+    const dist = _lp ? Math.hypot(pos.x - _lp.x, pos.y - _lp.y, pos.z - _lp.z) : 3;
+    const input = c.createGain();
+    // The air takes the top off what's far away: nothing to speak of across a
+    // room, most of it across a valley.
+    if (opts.air) {
+      const lp = c.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = Math.max(1200, 16000 / (1 + Math.max(0, dist - 3) * 0.12));
+      lp.Q.value = 0.5;
+      input.connect(lp).connect(panner);
+    } else input.connect(panner);
+    // (what is beyond the wall doesn't ring in here: only what gets through does)
+    _answer(input, dist, panner.refDistance, panner.rolloffFactor, opts.beyond ? 0 : opts.reverb);
+    return input;
+  }
+  // What the place gives back of a sound made in it. The sound itself falls
+  // away with distance faster than its echo does — which is how you hear that
+  // something is far off, and not just quiet.
+  function _answer(node, dist, ref, roll, much) {
+    if (!placeIn || much === 0) return;
+    const near = ref / (ref + roll * Math.max(0, dist - ref));
+    const send = ctx.createGain();
+    send.gain.value = (much == null ? 1 : Math.min(2, much / 0.22)) * Math.pow(near, _place ? _place.fall : 0.4);
+    node.connect(send).connect(placeIn);
   }
 
   // ---- Output calibration ----
@@ -287,75 +307,52 @@ const PhobiaAudio = (() => {
     return g;
   }
 
-  // ---- Procedural room reverb ----
-  // A small-room impulse response synthesized once (early reflections +
-  // exponentially decaying, progressively darkened noise tail) feeding one
-  // shared ConvolverNode. Scenes opt in via roomReverb(); every spatial()
-  // call with opts.reverb then sends into it. Routed through creatureBus so
-  // vocal tails never duck under the therapist voice.
-  function makeRoomIR(c) {
-    if (_roomIR) return _roomIR;
-    const dur = 0.4;
-    const len = Math.floor(c.sampleRate * dur);
-    const buf = c.createBuffer(2, len, c.sampleRate);
-    const TAU = dur / Math.log(1000);        // −60 dB at dur
-    for (let ch = 0; ch < 2; ch++) {
-      const data = buf.getChannelData(ch);
-      // Early reflections, decorrelated per channel
-      const taps = [0.009, 0.014, 0.021, 0.029, 0.038, 0.045];
-      const amps = [0.55, 0.45, 0.38, 0.30, 0.24, 0.19];
-      for (let i = 0; i < taps.length; i++) {
-        const tt = taps[i] + (Math.random() * 2 - 1) * 0.003;
-        const idx = Math.floor(tt * c.sampleRate);
-        if (idx < 2 || idx >= len - 3) continue;
-        const a = amps[i] * (Math.random() < 0.5 ? -1 : 1);
-        data[idx] += a;
-        data[idx + 1] += a * 0.5;
-        data[idx + 2] += a * 0.25;
-      }
-      // Late tail: decaying noise, one-pole lowpass that darkens over time
-      let y = 0;
-      const i0 = Math.floor(0.02 * c.sampleRate);
-      for (let i = i0; i < len; i++) {
-        const t = i / c.sampleRate;
-        const prog = (t - 0.02) / (dur - 0.02);
-        const k = 0.55 - prog * 0.40;         // ~6 kHz → ~1.5 kHz
-        y = y + k * ((Math.random() * 2 - 1) - y);
-        data[i] += y * Math.exp(-t / TAU) * 0.5;
-      }
-      // Normalize to ≤0.5 peak
-      let peak = 0;
-      for (let i = 0; i < len; i++) peak = Math.max(peak, Math.abs(data[i]));
-      if (peak > 0.5) for (let i = 0; i < len; i++) data[i] *= 0.5 / peak;
-    }
-    _roomIR = buf;
-    return buf;
-  }
-  function roomReverb(opts = {}) {
+  // ---- Where you are (acoustics.js) ----
+  // place("lift"): from now on everything placed is heard in a lift. The old
+  // place dies away as the new one opens, so a door or a scanner can hand you
+  // from one to the other mid-trial. place(null): nowhere, no answer at all.
+  function place(name, ramp = 0.35) {
     const c = ensureCtx();
-    if (!c) return { stop() {} };
-    if (_room) { _room.refs++; return { stop: _roomStop }; }
-    const convolver = c.createConvolver();
-    convolver.buffer = makeRoomIR(c);
-    convolver.normalize = true;
-    const wet = c.createGain();
-    wet.gain.value = 1;
-    convolver.connect(wet);
-    wet.connect(creatureBus);
-    _room = { convolver, wet, level: opts.level != null ? opts.level : 0.18, refs: 1 };
-    return { stop: _roomStop };
+    if (!c || !window.PhobiaAcoustics || (_place ? _place.name : null) === (name || null)) return;
+    const old = _place, P = name && PhobiaAcoustics.PLACES[name], now = c.currentTime;
+    _place = null;
+    if (old) {
+      old.wet.gain.setTargetAtTime(0, now, ramp / 2);
+      try { placeIn.disconnect(old.conv); } catch {}
+      setTimeout(() => { try { old.conv.disconnect(); old.wet.disconnect(); } catch {} }, 2600);
+    }
+    if (!P) return;
+    const conv = c.createConvolver(), wet = c.createGain();
+    conv.normalize = false;
+    conv.buffer = PhobiaAcoustics.impulse(c, name, _lowTier());
+    wet.gain.setValueAtTime(0, now);
+    wet.gain.linearRampToValueAtTime(P.wet, now + (old ? ramp : 0.02));
+    placeIn.connect(conv).connect(wet).connect(creatureBus);
+    _place = { name, conv, wet, fall: P.fall, wall: P.wall || [420, 0.5] };
   }
-  function _roomStop() {
-    if (!_room) return;
-    _room.refs--;
-    if (_room.refs > 0) return;
-    const r = _room;
-    _room = null;
-    try {
-      r.wet.gain.setTargetAtTime(0, ctx.currentTime, 0.15);
-      setTimeout(() => { try { r.convolver.disconnect(); r.wet.disconnect(); } catch {} }, 800);
-    } catch {}
+  // wall(1): shut in. What's beyond goes dull and drops; wall(0) lets it back.
+  function wall(k, ramp = 0.25) {
+    const c = ensureCtx(); if (!c) return;
+    k = Math.max(0, Math.min(1, k));
+    if (Math.abs(k - _wallK) < 0.02 && k !== 0 && k !== 1) return;
+    if (k === _wallK) return;
+    _wallK = k;
+    const [hz, g] = (_place && _place.wall) || [420, 0.5], top = c.sampleRate / 2;
+    wallLp.frequency.setTargetAtTime(k <= 0 ? top : Math.min(9000, 9000 * Math.pow(hz / 9000, k)), c.currentTime, ramp / 3);
+    wallGain.gain.setTargetAtTime(1 - (1 - g) * k, c.currentTime, ramp / 3);
   }
+  // Something very loud, very close: for a moment the ear hears less of
+  // everything else. The world drops back and comes up again.
+  function flinch(k = 1) {
+    if (!ctx || muted) return;
+    const g = bedBus.gain, now = ctx.currentTime;
+    g.cancelScheduledValues(now);
+    g.setTargetAtTime(1 - 0.55 * Math.max(0, Math.min(1, k)), now, 0.02);
+    g.setTargetAtTime(1, now + 0.3, 0.7);
+  }
+  const _close = (pos) => (!pos || !_lp ? 0 : Math.max(0, 1 - Math.hypot(pos.x - _lp.x, pos.y - _lp.y, pos.z - _lp.z) / 6));
+  // Everything back to open air (a trial ended, or another is starting).
+  function _outside() { if (_under) _under(); place(null); wall(0); }
 
   // Update the AudioListener so HRTF panning tracks the camera. The caller
   // passes plain {position, forward, up} vectors as objects with x/y/z so we
@@ -376,7 +373,7 @@ const PhobiaAudio = (() => {
   }
 
   // ---- Looped textures (wind, water, underwater, room tone) ----
-  function startLoop({ baseFreq, q = 0.7, gain: gainTarget = 0.3, lfoRate = 0.3, lfoDepth = 100, type = "lowpass", pink = false }) {
+  function startLoop({ baseFreq, q = 0.7, gain: gainTarget = 0.3, lfoRate = 0.3, lfoDepth = 100, type = "lowpass", pink = false, bus = null }) {
     const c = ensureCtx(); if (!c) return { stop() {} };
     const buf = pink ? pinkNoiseBuffer(3) : noiseBuffer(3);
     const src = c.createBufferSource();
@@ -390,7 +387,7 @@ const PhobiaAudio = (() => {
     const lfoGain = c.createGain();
     lfo.frequency.value = lfoRate; lfoGain.gain.value = lfoDepth;
     lfo.connect(lfoGain).connect(filt.frequency);
-    src.connect(filt).connect(gain).connect(master);
+    src.connect(filt).connect(gain).connect(bus || master);
     src.start(); lfo.start();
     return {
       stop() {
@@ -416,10 +413,25 @@ const PhobiaAudio = (() => {
       gain: 0.131 + intensity * 0.131, lfoRate: 0.22, lfoDepth: 520 * intensity, pink: true,
     });
   }
+  // Your head goes under: the world above goes away behind the water, and what
+  // is left is the water in your ears.
   function startUnderwater() {
-    return startLoop({
-      baseFreq: 220, q: 1.2, gain: 0.248, lfoRate: 0.18, lfoDepth: 60, pink: true,
-    });
+    const c = ensureCtx(); if (!c) return { stop() {} };
+    const from = _place && _place.name, now = c.currentTime;
+    ears.frequency.setTargetAtTime(320, now, 0.05);
+    place("under", 0.2);
+    const loop = startLoop({ baseFreq: 220, q: 1.2, gain: 0.248, lfoRate: 0.18, lfoDepth: 60, pink: true, bus: headBus });
+    const up = () => {
+      if (_under !== up) return;
+      _under = null;
+      // (it clears the way it does: at once, but for the last of it)
+      ears.frequency.cancelScheduledValues(c.currentTime);
+      ears.frequency.setTargetAtTime(7000, c.currentTime, 0.05);
+      ears.frequency.setTargetAtTime(c.sampleRate / 2, c.currentTime + 0.35, 0.25);
+      place(from, 0.3);
+    };
+    _under = up;
+    return { stop() { up(); loop.stop(); } };
   }
   // A room's own sound is AIR, not a hum. This used to be pink noise squeezed
   // through a Q-1.2 bandpass at 102 Hz — a resonant drone, the sound of a
@@ -507,7 +519,9 @@ const PhobiaAudio = (() => {
     src.buffer = bank.buffer;
     src.playbackRate.value = (opts.rate || 1) * (0.96 + Math.random() * 0.08);
     const gain = ctx.createGain();
-    gain.gain.value = peak / 0.72;
+    // (nor is anything ever done twice exactly as hard)
+    const level = (peak / 0.72) * (0.86 + Math.random() * 0.26);
+    gain.gain.value = level;
     const out = opts.output || spatial(pos, opts);
     let node = gain;
     if (opts.lowpass) {
@@ -529,7 +543,7 @@ const PhobiaAudio = (() => {
     // `span` plays just a stretch of a long take, from a random point in it.
     const span = Math.min(duration, opts.span ?? duration), at = opts.when ?? ctx.currentTime;
     if (span < duration) {
-      gain.gain.setValueAtTime(peak / 0.72, at + span * 0.7);
+      gain.gain.setValueAtTime(level, at + span * 0.7);
       gain.gain.linearRampToValueAtTime(0, at + span);
     }
     src.start(at, take * duration + Math.random() * (duration - span), span);
@@ -944,6 +958,7 @@ const PhobiaAudio = (() => {
   }
   function playDogSample(kind, take, intensity, pos, opts) {
     const c = ctx;
+    if (kind === "bark" && intensity > 0.45) flinch(intensity * _close(pos) * 1.3);
     const src = c.createBufferSource();
     src.buffer = take.buffer;
     const rate = (0.97 + Math.random() * 0.06) * (opts.rate || 1);
@@ -1539,7 +1554,7 @@ const PhobiaAudio = (() => {
   function breathCatch(intensity = 0.6) {
     const c = ensureCtx(); if (!c) return;
     const k = Math.max(0, Math.min(1, intensity));
-    if (playFoley("gasp", 0.045 + 0.055 * k, null)) return;
+    if (playFoley("gasp", 0.045 + 0.055 * k, null, { output: headBus })) return;
     const now = c.currentTime;
     const dur = 0.16 + 0.06 * k;
     const buf = noiseBuffer(dur + 0.05);
@@ -1553,7 +1568,7 @@ const PhobiaAudio = (() => {
     g.gain.linearRampToValueAtTime(0.10 + 0.10 * k, now + 0.03);
     g.gain.setValueAtTime(0.10 + 0.10 * k, now + dur * 0.8);
     g.gain.linearRampToValueAtTime(0.0001, now + dur);   // the catch: cut, not faded
-    src.connect(bp).connect(g).connect(master);
+    src.connect(bp).connect(g).connect(headBus);
     src.start(now); src.stop(now + dur + 0.05);
   }
 
@@ -1869,7 +1884,7 @@ const PhobiaAudio = (() => {
     const panner = c.createPanner();
     panner.panningModel = "HRTF"; panner.distanceModel = "inverse";
     panner.refDistance = 1.2; panner.maxDistance = 24; panner.rolloffFactor = 1.8;
-    panner.connect(creatureBus);
+    panner.connect(creatureBus); _answer(panner, 1, 1.2, 1.8, 0.15);
     const shear = c.createBufferSource(); shear.buffer = noiseBuffer(2.2); shear.loop = true;
     const bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 1500; bp.Q.value = 0.8;
     const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5400;
@@ -1931,6 +1946,7 @@ const PhobiaAudio = (() => {
     const c = ensureCtx(); if (!c) return;
     const k = Math.max(0.4, Math.min(1, opts.intensity == null ? 1 : opts.intensity));
     const space = { refDistance: 0.7, maxDistance: 22, rolloffFactor: 2.0, creature: true, air: true };
+    flinch(k * _close(pos) * 1.2);
     if (playFoley("snake_strike", 0.26 * k, pos, space)) {
       setTimeout(() => { try { snakeHiss(pos, { intensity: Math.min(1, 0.85 * k + 0.15), dur: 0.5 }); } catch {} }, 60);
       return;
@@ -2123,6 +2139,7 @@ const PhobiaAudio = (() => {
   // location (so a bolt off to the left actually rumbles from your left).
   function thunder(intensity = 0.6, withCrack = true, pos = null) {
     const space = { refDistance: 8, maxDistance: 200, rolloffFactor: 0.6, air: true };
+    if (withCrack) flinch(intensity * 0.8);
     if (playFoley(withCrack ? "thunder_near" : "thunder_far", 0.39 * intensity, pos, space)) return;
     const c = ensureCtx(); if (!c) return;
     const out = sfxOut("thunder", pos, { refDistance: 8, maxDistance: 200, rolloffFactor: 0.6 });
@@ -2279,11 +2296,15 @@ const PhobiaAudio = (() => {
     const sideAmp = 1 + side * 0.04;
     const k = Math.max(0.05, softness) * (0.55 + 0.45 * Math.pow(speed, 0.85)) * sideAmp;
     const bright = 0.75 + 0.35 * speed;                  // creep = darker
-    if (playFoley("step_" + surName, 0.125 * k, null, {
-      rate: sidePitch,
-      lowpass: 2300 + 6800 * speed,
-    })) return;
-    const out = sfxOut("footstep_" + surName, null);
+    // It comes from the foot that made it — below you, a little to its side —
+    // and the floor and walls answer it like anything else.
+    const pos = opts.at || null, space = { refDistance: 2, maxDistance: 20, rolloffFactor: 1.2 };
+    if (playFoley("step_" + surName, 0.125 * k, pos, { ...space, rate: sidePitch * (0.97 + Math.random() * 0.06), lowpass: 2300 + 6800 * speed })) {
+      // Clothes move when you do: heard only where it is quiet enough to.
+      if (speed > 0.3 && Math.random() < 0.55) playFoley("coat", 0.022 * k * (0.6 + Math.random() * 0.8), pos && { x: pos.x, y: pos.y + 0.9, z: pos.z }, { ...space, rate: 1.15 + Math.random() * 0.25, span: 0.3, lowpass: 5200, reverb: 0.1 });
+      return;
+    }
+    const out = sfxOut("footstep_" + surName, pos, space);
     if (!out) return;
 
     const contact = (at, amp, isHeel) => {
@@ -3189,11 +3210,45 @@ const PhobiaAudio = (() => {
     for (let i = 0; i < n; i++) { const th = (i / (n - 1)) * Math.PI / 2; up[i] = Math.sin(th); down[i] = Math.cos(th); }
     return _xfCurves = { up, down };
   }
+  // An ambience is not a sound in the middle of your head: it is all round
+  // you, and it stays where it is when you turn. So a bed is played as several
+  // copies of itself, each from its own point in the loop and its own compass
+  // bearing, far enough off that walking doesn't change it. Out of doors each
+  // copy also runs at a slightly different speed and comes and goes a little,
+  // so twenty seconds of recording don't come round again every twenty
+  // seconds. A machine (`still`) doesn't: it only stands where it stands.
+  // (Phones on the low tier get two plain points, hard left and right.)
+  function _around(buf, opts, into) {
+    const c = ctx, low = _lowTier(), stereo = buf.numberOfChannels > 1;
+    const far = (deg) => {
+      const p = c.createPanner(), a = ((opts.from || 0) + deg) * Math.PI / 180;
+      p.panningModel = low ? "equalpower" : "HRTF"; p.distanceModel = "inverse"; p.rolloffFactor = 0;
+      if (p.positionX) { p.positionX.value = Math.sin(a) * 900; p.positionY.value = 0; p.positionZ.value = -Math.cos(a) * 900; }
+      else if (p.setPosition) p.setPosition(Math.sin(a) * 900, 0, -Math.cos(a) * 900);
+      p.connect(into);
+      return p;
+    };
+    // A stereo take is two points already; its second copy stands behind you.
+    const few = low || opts.still;
+    const at = stereo ? (few ? [[-90, 90]] : [[-70, 70], [140, -140]]) : few ? [-90, 90] : [-50, 75, 180];
+    const n = at.length * (stereo ? 2 : 1), trims = [];
+    const legs = at.map((deg, i) => {
+      const g = c.createGain(); g.gain.value = Math.sqrt(2 / n) * (low ? 1 : opts.still ? 0.54 : stereo ? 0.92 : 0.68);   // (measured, to come out as loud as the recording does flat)
+      if (stereo) { const sp = c.createChannelSplitter(2); g.connect(sp); deg.forEach((d, ch) => sp.connect(far(d), ch)); } else g.connect(far(deg));
+      if (!opts.still && !low) {
+        const lfo = c.createOscillator(), depth = c.createGain();
+        lfo.frequency.value = 0.045 + i * 0.021 + Math.random() * 0.02; depth.gain.value = g.gain.value * 0.28;
+        lfo.connect(depth).connect(g.gain); lfo.start(); trims.push(lfo);
+      }
+      return { out: g, rate: opts.still ? 1 : 1 + [0, -0.045, 0.05][i], from: i / at.length };
+    });
+    return { legs, end(t) { for (const o of trims) try { o.stop(t); } catch {} } };
+  }
   function startEnvLayer(name, opts = {}) {
     const c = ensureCtx(); if (!c) return { stop() {}, setGain() {} };
     let level = opts.gain == null ? 0.3 : opts.gain;
-    let stopped = false, timer = null, buf = null, g = null, fallback = null;
-    const sources = new Set();
+    let stopped = false, buf = null, g = null, fallback = null, ring = null;
+    const sources = new Set(), timers = new Set();
     const chain = () => {
       // level → optional filters → (spatial | master)
       g = c.createGain();
@@ -3202,11 +3257,11 @@ const PhobiaAudio = (() => {
       let node = g;
       if (opts.lowpass) { const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = opts.lowpass; lp.Q.value = 0.5; node.connect(lp); node = lp; }
       if (opts.highpass) { const hp = c.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = opts.highpass; hp.Q.value = 0.5; node.connect(hp); node = hp; }
-      const out = opts.pos ? spatial(opts.pos, Object.assign({ refDistance: 2, maxDistance: 60, rolloffFactor: 1.0 }, opts.spatial || {})) : master;
+      const out = opts.pos ? spatial(opts.pos, Object.assign({ refDistance: 2, maxDistance: 60, rolloffFactor: 1.0, reverb: 0 }, opts.spatial || {})) : opts.beyond ? wallIn : bedBus;
       node.connect(out);
     };
     const { up, down } = _xfCurve();
-    const play = (at) => {
+    const play = (leg, at, from = 0) => {
       if (stopped || !buf) return;
       // A timer that fires late (a stalled main thread, a phone tab in the
       // background) finds its start time already past. Web Audio clamps a
@@ -3215,22 +3270,23 @@ const PhobiaAudio = (() => {
       // scheduled, so the bed went silent for the rest of the trial. Start
       // late rather than in the past, and keep the loop alive regardless.
       at = Math.max(at, c.currentTime + 0.03);
-      const D = buf.duration, xf = Math.min(ENV_XF, D / 3);
+      const D = (buf.duration - from) / leg.rate, xf = Math.min(ENV_XF, D / 3);
       try {
-        const src = c.createBufferSource(); src.buffer = buf;
+        const src = c.createBufferSource(); src.buffer = buf; src.playbackRate.value = leg.rate;
         const sg = c.createGain();
         sg.gain.setValueAtTime(0, at);
         sg.gain.setValueCurveAtTime(up, at, xf);
         sg.gain.setValueAtTime(1, at + xf + 0.001);
         sg.gain.setValueCurveAtTime(down, at + D - xf, xf);
-        src.connect(sg).connect(g);
-        src.start(at);
+        src.connect(sg).connect(leg.out);
+        src.start(at, from);
         sources.add(src);
         src.onended = () => { sources.delete(src); src.disconnect(); sg.disconnect(); };
       } catch (e) { try { console.warn("[env bed]", name, e && e.message); } catch {} }
       const next = at + D - xf;
       // Schedule the next copy well ahead (background tabs throttle timers to ≥1 s).
-      timer = setTimeout(() => play(next), Math.max(50, (next - c.currentTime - 3) * 1000));
+      const id = setTimeout(() => { timers.delete(id); play(leg, next); }, Math.max(50, (next - c.currentTime - 3) * 1000));
+      timers.add(id);
     };
     loadEnvironmentBed(name).then((b) => {
       if (stopped) return;
@@ -3238,7 +3294,9 @@ const PhobiaAudio = (() => {
         fallback = opts.fallback?.();
         return;
       }
-      buf = b; chain(); play(c.currentTime + 0.05);
+      buf = b; chain();
+      ring = opts.pos ? { legs: [{ out: g, rate: 1, from: 0 }], end() {} } : _around(b, opts, g);
+      for (const leg of ring.legs) play(leg, c.currentTime + 0.05, leg.from * b.duration * 0.9);
     });
     return {
       setGain(v, ramp = 0.6) {
@@ -3249,13 +3307,14 @@ const PhobiaAudio = (() => {
       stop() {
         if (stopped) return;
         stopped = true;
-        if (timer) clearTimeout(timer);
+        timers.forEach(clearTimeout); timers.clear();
         fallback?.stop();
         if (!g) return;
         const t = c.currentTime;
         g.gain.cancelScheduledValues(t);
         g.gain.setTargetAtTime(0, t, 0.12);
         for (const src of sources) src.stop(t + 0.65);
+        ring.end(t + 0.7);
       },
     };
   }
@@ -3285,8 +3344,11 @@ const PhobiaAudio = (() => {
       p.positionZ.setValueAtTime(a.z, now); p.positionZ.linearRampToValueAtTime(b.z, now + dur);
     } else if (p.setPosition) p.setPosition(a.x, a.y, a.z);
     p.connect(master);
-    if (opts.air) { const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = opts.air; lp.connect(p); return lp; }
-    return p;
+    const input = c.createGain();
+    if (opts.air) { const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = opts.air; input.connect(lp).connect(p); } else input.connect(p);
+    const m = _lp || { x: 0, y: 1.6, z: 0 };
+    _answer(input, Math.hypot((a.x + b.x) / 2 - m.x, (a.y + b.y) / 2 - m.y, (a.z + b.z) / 2 - m.z), p.refDistance, p.rolloffFactor, opts.reverb);
+    return input;
   }
   const _rnd = (a, b) => a + Math.random() * (b - a);
   // Short noise burst through a bandpass — the atom of most ticks and flutters.
@@ -3421,7 +3483,7 @@ const PhobiaAudio = (() => {
   function startEnclosedLife(rung = 0) {
     if (!ensureCtx()) return { stop() {} };
     const L = _life(), side = () => (Math.random() < 0.5 ? -1 : 1);
-    const corridorDoor = () => object("far_door", { x: side() * _rnd(6, 10), y: 1, z: _rnd(-4, 4) });
+    const corridorDoor = () => object("far_door", { x: side() * _rnd(6, 10), y: 1, z: _rnd(-4, 4) }, 1.4, { beyond: true });
     if (rung === 0) { L.every(() => object("vent_swell", { x: 0, y: 2.3, z: -0.5 }, 0.7), 26000, 60000, 9000); L.every(corridorDoor, 40000, 100000, 20000 + Math.random() * 20000); }
     if (rung === 1) L.every(corridorDoor, 35000, 90000, 15000 + Math.random() * 20000);
     if (rung === 2) L.every(() => object("cabin_creak", { x: _rnd(-0.6, 0.6), y: 2.4, z: _rnd(-1.2, 0) }), 12000, 30000, 5000);
@@ -3509,11 +3571,11 @@ const PhobiaAudio = (() => {
       }
       case "enclosed": {
         const r = levelIdx | 0;
-        if (any || r === 0) { bed("vent_small", 0.24); bed("light_hum", 0.05); }
-        if (any || r === 1) { bed("office_open", 0.36, { pos: { x: 0, y: 1.4, z: -1.6 }, spatial: { refDistance: 1.5, maxDistance: 20, rolloffFactor: 0.9 } }); bed("vent_small", 0.12); }
-        if (any || r === 2) bed("lift_idle", 0.24);
-        if (any || r === 3) { bed("house_night", 0.26, { lowpass: 320 }); }
-        if (any || r === 4) bed("mri_idle", 0.28);
+        if (any || r === 0) { bed("vent_small", 0.24, { still: true }); bed("light_hum", 0.05, { still: true }); }
+        if (any || r === 1) { bed("office_open", 0.15, { beyond: true }); bed("vent_small", 0.12, { still: true }); }
+        if (any || r === 2) bed("lift_idle", 0.24, { still: true });
+        if (any || r === 3) bed("house_night", 0.24, { beyond: true, lowpass: 2400 });
+        if (any || r === 4) bed("mri_idle", 0.28, { still: true });
         break;
       }
       case "water": {
@@ -3529,18 +3591,18 @@ const PhobiaAudio = (() => {
       case "flying": {
         const r = levelIdx | 0;
         if (any || r <= 1) bed("audience", r === 0 ? 0.28 : 0.13, { lowpass: 1750 });
-        if (any || r >= 1) bed("cabin_jet", r === 1 ? 0.08 : r === 2 ? 0.14 : 0.20 + (r - 3) * 0.04);
+        if (any || r >= 1) bed("cabin_jet", r === 1 ? 0.08 : r === 2 ? 0.14 : 0.20 + (r - 3) * 0.04, { still: true });
         break;
       }
-      case "needles": bed("vent_small", 0.22); bed("light_hum", 0.045); break;
+      case "needles": bed("vent_small", 0.22, { still: true }); bed("light_hum", 0.045, { still: true }); break;
       case "speaking": {
         const r = levelIdx | 0;
-        if (any || r === 0) bed("vent_small", 0.18);
+        if (any || r === 0) bed("vent_small", 0.18, { still: true });
         if (any || r > 0) bed("audience", 0.10 + (lv.crowd ?? r / 4) * 0.17);
         break;
       }
       case "driving": {
-        if (any || levelIdx === 0) bed("car_idle", 0.20);
+        if (any || levelIdx === 0) bed("car_idle", 0.20, { still: true });
         if (any || levelIdx > 0) bed("driving", 0.19 + levelIdx * 0.045, { lowpass: 1100 + levelIdx * 750 });
         if (any || levelIdx >= 4) bed("rain_glass", 0.16);
         break;
@@ -3569,8 +3631,11 @@ const PhobiaAudio = (() => {
     // The scanner, the lift and the snake run on loops of their own.
     const loops = { snakes: ["slither"], flying: levelIdx >= 2 ? ["jet_power", "taxi_roll"] : ["jet_power"], enclosed: levelIdx === 2 ? ["lift_ride"] : levelIdx === 4 ? ["mri_knock", "mri_buzz", "mri_table"] : ["light_hum"] }[realm] || [];
     Promise.all(loops.map(loadEnvironmentBed)).then((b) => { if (levelIdx === 4) _scanReady = b.every(Boolean); });
-    const H = [];
+    // (stopped late, after the next trial has begun, it leaves that one alone)
+    const visit = ++_visit, H = [{ stop() { if (visit === _visit) _outside(); } }];
     const low = _lowTier();
+    _outside();
+    place(window.PhobiaAcoustics ? PhobiaAcoustics.placeFor(realm, levelIdx | 0, info) : null);
     const beds = envBeds(realm, levelIdx, info);
     // On the low tier keep the two loudest beds (fewer decoders, less memory).
     const kept = low ? beds.slice().sort((a, b) => b.gain - a.gain).slice(0, 2) : beds;
@@ -3646,8 +3711,8 @@ const PhobiaAudio = (() => {
     crowdCough, crowdShuffle,
     // Dog movement foley
     dogFootfall, ballBounce, propImpact, dogMouthGrab, dogLapping, collarJingle,
-    // Room acoustics
-    roomReverb,
+    // Where you are, and what's between you and the rest of it
+    place, wall, flinch, get where() { return _place && _place.name; },
     // Wind events
     windHowl,
     // Spatial audio

@@ -1849,6 +1849,8 @@ class Body {
             window.PhobiaAudio.footstep(stepVol, this.opts.surface, {
               side,
               speed: speedNorm,
+              // where that foot is: the sound comes from there
+              at: { x: this.group.position.x + Math.cos(this.group.rotation.y) * side * 0.11, y: this.group.position.y, z: this.group.position.z - Math.sin(this.group.rotation.y) * side * 0.11 },
             });
           } catch {}
           this._spawnFootDust(side, walkAmt * (0.3 + 0.7 * speedNorm));

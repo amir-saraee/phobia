@@ -370,7 +370,6 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   const rung = Math.max(0, Math.min(4, levelIdx || 0));
   const clamp01 = (x) => Math.max(0, Math.min(1, x));
   const sceneTimers = [];
-  const liveAudio = [];
 
   // ---- Per-rung cellar MOOD ----
   // The first visit has daylight: a low sun through the filthy window, falling
@@ -413,13 +412,8 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     }
   }
 
-  // ---- Room reverb + cellar ambient (small, stony, close) ----
-  {
-    const A = window.PhobiaAudio;
-    if (A && A.roomReverb && sceneQuality() !== "low") liveAudio.push(A.roomReverb({ level: 0.20 }));
-    // (The cellar's bed and its drips, pipes and boiler come from the realm's
-    // palette — PhobiaAudio.startEnvironment — with the trial's audio.)
-  }
+  // (The cellar's bed, its drips and pipes and the ring of its stone come from
+  // the realm's palette — PhobiaAudio.startEnvironment — with the trial's audio.)
 
   // The spider, at a REAL spider's size: a house spider, a bigger one, one
   // bigger still, a wolf spider, and a hand-wide huntsman on the wall at eye
@@ -1020,6 +1014,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     if (e.code !== "KeyZ" || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
     spZoomHeld = e.type === "keydown";
+    document.querySelector('.scene-cmd-bar[data-scene="spiders"] [data-cmd="focus"]')?.classList.toggle("pressed", spZoomHeld);
   };
   window.addEventListener("keydown", spZoomKey);
   window.addEventListener("keyup", spZoomKey);
@@ -1968,7 +1963,6 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
       try { if (window.__holdPolicy === spPolicy) window.__holdPolicy = null; } catch {}
       try { if (window.__coach === spCoach) window.__coach = null; } catch {}
       try { window.__holdCelebrationGate = null; window.__rungHoldComplete = false; } catch {}
-      try { liveAudio.forEach(h => h && h.stop && h.stop()); } catch {}
       try { cellar.dispose(); } catch {}
       try { if (jar) { scene.remove(jar); jar.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); jar = null; } } catch {}
       try { const bar = document.querySelector('.scene-cmd-bar[data-scene="spiders"]'); if (bar) bar.dataset.wired = ""; } catch {}

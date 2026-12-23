@@ -1499,6 +1499,7 @@ function buildCity(opts) {
     const sc = new THREE.Scene(), was = group.children.map((o) => o.visible), solid = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 4 }), leaves = new THREE.MeshBasicMaterial({ map: TT, alphaTest: 0.42, side: THREE.DoubleSide });
     // (Lent to this scene for two draws, not moved: the real parent stays.)
     group.updateWorldMatrix(true, true); sc.children.push(group); sc.matrixWorldAutoUpdate = false;
+    const vrWas = renderer.xr.enabled; renderer.xr.enabled = false;
     const target = renderer.getRenderTarget(), auto = renderer.autoClear, col = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
     try {
       renderer.setRenderTarget(shadowRT); renderer.setClearColor(0xffffff, 1); renderer.autoClear = true;
@@ -1509,7 +1510,7 @@ function buildCity(opts) {
       U.tShC.value = dt; U.uShP.value.set(1, 2 * R / S, 0.85 / S);
     } catch (e) { console.warn("city shadows skipped:", e); U.uShP.value.set(0, 0, 0); }
     sc.children.length = 0; group.children.forEach((o, i) => { o.visible = was[i]; });
-    renderer.setRenderTarget(target); renderer.autoClear = auto; renderer.setClearColor(col, alpha); solid.dispose(); leaves.map = null; leaves.dispose();
+    renderer.setRenderTarget(target); renderer.xr.enabled = vrWas; renderer.autoClear = auto; renderer.setClearColor(col, alpha); solid.dispose(); leaves.map = null; leaves.dispose();
   };
 
   stepCars(0, 0); stepFolk(0, 0);

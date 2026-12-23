@@ -1200,6 +1200,10 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
   let latchSaid = false, ventSaid = false, humSaid = false, knockSaid = false, nextEventAt = 9 + Math.random() * 4;
   const bodySaid = {};
   const A = () => window.PhobiaAudio;
+  // In here everything is close and gives itself back at once; and as the door
+  // comes to, the rest of the building goes away behind it.
+  const OUT = ["corridor", "office", "corridor", "bedroom", "scanroom"][rung], IN = ["boxroom", "booth", "lift", "closet", "bore"][rung];
+  function hear(isIn, shutK) { const a = A(); if (!a || !a.place || !a.where) return; if (a.where !== (isIn ? IN : OUT)) a.place(isIn ? IN : OUT); a.wall(isIn ? shutK : 0); }
   const doorWorld = () => new THREE.Vector3(L ? L.door.x0 + L.door.w / 2 : 0, 0, 0);
   function setDoor(open, byPlayer) {
     if (MRI) return;
@@ -1442,7 +1446,8 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
         mirror.first = false; mirror.next = clock + 0.12;
         const rt = r.getRenderTarget(), sm = r.shadowMap.autoUpdate, hid = mirror.hide.map((o) => o.visible);
         mirror.hide.forEach((o) => { o.visible = false; }); r.shadowMap.autoUpdate = false;
-        r.setRenderTarget(mirror.rt); r.clear(); r.render(scene, mirror.cam);
+        const vrWas = r.xr.enabled; r.xr.enabled = false;   // (in a headset it would be drawn from your own eyes)
+        r.setRenderTarget(mirror.rt); r.clear(); r.render(scene, mirror.cam); r.xr.enabled = vrWas;
         r.setRenderTarget(rt); r.shadowMap.autoUpdate = sm; mirror.hide.forEach((o, i) => { o.visible = hid[i]; });
       }
     }
@@ -1574,6 +1579,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
           if (!techSaid) { techSaid = true; techAt = clock; coach.teach("tech1", window.t("dc.e.tTech", "Technician, in your headphones: “All good. The scans are loud. Squeeze the ball any time.”"), 7000, true); }
         }
         inside = slideK > 0.72; shut = inside;
+        hear(inside, slideK);
         lastDist = 0.2 + (1 - e3) * 2.8;
         if (window.TrialHud) window.TrialHud.want("spot", mriState === "out" ? "slide" : null);
         // scans
@@ -1596,6 +1602,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
       } else {
         inside = px > I.x0 && px < I.x1 && pz > I.z0 && pz < -0.12;
         shut = doorAmt < 0.06;
+        hear(inside, 1 - Math.min(1, doorAmt / 0.8));
         const deep = Math.hypot(px - L.deep.x, pz - L.deep.z);
         const dp = doorWorld();
         lastDist = inside ? (shut ? 0.2 + 0.25 * deep : 1.15 + 0.6 * doorAmt) : 1.6 + 0.6 * Math.hypot(px - dp.x, pz - dp.z);

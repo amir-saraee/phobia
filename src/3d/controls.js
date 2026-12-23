@@ -11,23 +11,33 @@ import { _hsat } from "./human-base.js";
 // graded creep-forward the whole approach design depends on, with simultaneous
 // steering. (Was binary 8-way via boolean keys, full-speed-or-frozen, and it
 // hijacked any finger's move.)
+// The stick comes to the thumb: a finger that lands anywhere on the lower left
+// of the stage and moves becomes the stick, right where it landed. One that
+// only taps there is still a tap on the world — it never walks, and the canvas
+// gets its events as before.
+const FEET = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.3 3C6.5 3 5.2 4.8 5.2 7.3C5.2 9.3 5.9 10.7 6.1 12.2L10.5 11.7C10.7 10.4 11.2 9.1 11.2 7.4C11.2 4.9 10 3 8.3 3ZM6.2 13.7L10.3 13.3C10.5 15.1 9.8 16.4 8.5 16.5C7.1 16.7 6.2 15.5 6.2 13.7ZM15.7 7.2C14 7.2 12.8 9.1 12.8 11.6C12.8 13.3 13.3 14.6 13.5 15.9L17.9 16.4C18.1 14.9 18.8 13.5 18.8 11.5C18.8 9 17.5 7.2 15.7 7.2ZM13.7 17.5L17.8 17.9C17.8 19.7 16.9 20.9 15.5 20.7C14.2 20.6 13.5 19.3 13.7 17.5Z"/></svg>';
 class TouchJoystick {
   constructor(container, controls) {
     this.controls = controls;
+    this.container = container;
     this.dom = document.createElement("div");
     this.dom.className = "joystick";
-    this.dom.innerHTML = '<div class="joystick-thumb"></div>';
+    this.dom.innerHTML = '<svg class="joystick-ways" viewBox="0 0 100 100" aria-hidden="true"><path d="M42 14l8-7 8 7M42 86l8 7 8-7M14 42l-7 8 7 8M86 42l7 8-7 8"/></svg><div class="joystick-thumb">' + FEET + "</div>";
     container.appendChild(this.dom);
     this.thumb = this.dom.querySelector(".joystick-thumb");
     this.active = false;
     this.pid = -1;
     this.center = { x: 0, y: 0 };
-    this.maxRadius = 44;
+    this.off = { x: 0, y: 0 };      // how far the ring has moved from its resting place
+    this.wait = null;               // a finger in the walking area that hasn't moved yet
+    this.maxRadius = 46;
     this._down = this._down.bind(this);
+    this._land = this._land.bind(this);
     this._move = this._move.bind(this);
     this._up = this._up.bind(this);
     this._reset = this._reset.bind(this);
     this.dom.addEventListener("pointerdown", this._down, { passive: false });
+    container.addEventListener("pointerdown", this._land, true);   // before the canvas starts a look-drag with it
     window.addEventListener("pointermove", this._move, { passive: false });
     window.addEventListener("pointerup",   this._up);
     window.addEventListener("pointercancel", this._up);
@@ -35,50 +45,97 @@ class TouchJoystick {
     window.addEventListener("blur", this._reset);
     document.addEventListener("visibilitychange", this._reset);
   }
-  _down(e) {
-    e.preventDefault(); e.stopPropagation();
-    if (this.active || e.button !== 0) return;
+  _start(e, x, y) {
     this.active = true;
     this.pid = e.pointerId;
-    // Once used, it no longer needs to announce itself: it rests faint and
-    // comes back under the thumb (.used / .on, styles.css).
+    this.center.x = x; this.center.y = y;
+    // Once used, it no longer needs to announce itself (.used / .on, styles.css).
     this.dom.classList.add("used", "on");
+    this.dom.classList.remove("teach");
+    try { localStorage.setItem("fobia.stickUsed", "1"); } catch {}
+  }
+  _down(e) {
+    e.preventDefault(); e.stopPropagation();
+    if (this.active || this.wait || e.button !== 0) return;
     const r = this.dom.getBoundingClientRect();
-    this.center.x = r.left + r.width / 2;
-    this.center.y = r.top + r.height / 2;
+    this._start(e, r.left + r.width / 2, r.top + r.height / 2);
     try { this.dom.setPointerCapture(e.pointerId); } catch {}
     this._move(e);
   }
+  // Where a left thumb rests: the lower left of the stage, wider when the
+  // phone is on its side.
+  inZone(x, y) {
+    const r = this.container.getBoundingClientRect(), wide = r.width > r.height;
+    return x - r.left < r.width * (wide ? 0.36 : 0.46) && y - r.top > r.height * (wide ? 0.34 : 0.60);
+  }
+  _land(e) {
+    if (this.active || this.wait || e.button !== 0 || e.pointerType === "mouse" || e.target !== this.controls.dom) return;
+    if (!this.controls.enabled || !this.inZone(e.clientX, e.clientY)) return;
+    const cs = getComputedStyle(this.dom);
+    if (cs.visibility === "hidden" || cs.pointerEvents === "none") return;   // put away (a question, a panel, a rest)
+    this.wait = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    this.controls._walkPid = e.pointerId;
+  }
+  // The ring under the thumb, kept whole on the stage.
+  _place(x, y) {
+    const s = this.container.getBoundingClientRect(), r = this.dom.getBoundingClientRect(), h = r.width / 2 + 4;
+    const rx = r.left + r.width / 2 - this.off.x, ry = r.top + r.height / 2 - this.off.y;
+    this.off.x = Math.max(s.left + h, Math.min(s.right - h, x)) - rx;
+    this.off.y = Math.max(s.top + h, Math.min(s.bottom - h, y)) - ry;
+    this.dom.style.transform = `translate(${this.off.x}px, ${this.off.y}px)`;
+  }
   _move(e) {
+    const w = this.wait;
+    if (w && e.pointerId === w.id) {
+      if (Math.hypot(e.clientX - w.x, e.clientY - w.y) < 9) return;
+      this.wait = null;
+      this._start(e, w.x, w.y);
+      this._place(w.x, w.y);
+    }
     if (!this.active || e.pointerId !== this.pid) return;   // ignore other fingers
     e.stopPropagation();
+    const R = this.maxRadius;
     let dx = e.clientX - this.center.x;
     let dy = e.clientY - this.center.y;
-    const m = Math.hypot(dx, dy);
-    if (m > this.maxRadius) {
-      dx = dx / m * this.maxRadius;
-      dy = dy / m * this.maxRadius;
+    let m = Math.hypot(dx, dy);
+    // A thumb that slides well past the rim brings the ring along, so turning
+    // back answers at once instead of after the whole way home.
+    if (m > R * 1.7) {
+      const k = 1 - R * 1.7 / m;
+      this.center.x += dx * k; this.center.y += dy * k;
+      this._place(this.center.x, this.center.y);
+      dx = e.clientX - this.center.x; dy = e.clientY - this.center.y; m = Math.hypot(dx, dy);
+    }
+    if (m > R) {
+      dx = dx / m * R;
+      dy = dy / m * R;
     }
     this.thumb.style.transform = `translate(${dx}px, ${dy}px)`;
     // Analog: x = right(+), y = down(+). FPControls applies the dead zone and
     // scales walk speed by magnitude.
-    this.controls.setMoveAxis(dx / this.maxRadius, dy / this.maxRadius);
+    this.controls.setMoveAxis(dx / R, dy / R);
   }
   _up(e) {
+    if (this.wait && e.pointerId === this.wait.id) { this.wait = null; if (!this.active) this.controls._walkPid = null; return; }
     if (!this.active || e.pointerId !== this.pid) return;
     this._reset();
   }
   _reset() {
     const pid = this.pid;
     this.active = false;
+    this.wait = null;
     this.pid = -1;
+    this.controls._walkPid = null;
     this.dom.classList.remove("on");
     if (pid !== -1 && this.dom.hasPointerCapture(pid)) this.dom.releasePointerCapture(pid);
+    this.off.x = this.off.y = 0;
+    this.dom.style.transform = "";
     this.thumb.style.transform = "";
     this.controls.setMoveAxis(0, 0);
   }
   dispose() {
     this.dom.removeEventListener("pointerdown", this._down);
+    this.container.removeEventListener("pointerdown", this._land, true);
     window.removeEventListener("pointermove", this._move);
     window.removeEventListener("pointerup",   this._up);
     window.removeEventListener("pointercancel", this._up);
@@ -268,7 +325,7 @@ class FPControls {
   }
 
   _onDown(e) {
-    if (!this.enabled || this.dragging || e.button !== 0) return;
+    if (!this.enabled || this.dragging || e.button !== 0 || e.pointerId === this._walkPid) return;
     // Pointer-lock opt-in: a mouse click captures the pointer. A denied or
     // cooldown-blocked request rejects — swallow it and fall through to the
     // regular drag setup so look never dies.
@@ -303,16 +360,19 @@ class FPControls {
     const dx = e.clientX - this.lastX;
     const dy = e.clientY - this.lastY;
     this.lastX = e.clientX; this.lastY = e.clientY;
+    // A thumb has a short way to travel: at the mouse's rate, turning round
+    // took more than two full swipes across a phone. Zoomed in, the same
+    // swipe crosses the same share of the picture.
+    const touch = e.pointerType === "touch";
+    const zoom = Math.min(1, Math.tan(this.camera.fov * Math.PI / 360) / 0.52);
+    const kx = this.opts.lookSpeed * zoom * (touch ? 1.6 : 1), ky = this.opts.lookSpeed * zoom * (touch ? 1.25 : 1);
     if (this.opts.lookSmoothing > 0) {
       // Smoothed drag-look: write targets; update() filters toward them.
-      this._lookTo(
-        (this._yawT ?? this.yaw) - dx * this.opts.lookSpeed,
-        (this._pitchT ?? this.pitch) - dy * this.opts.lookSpeed
-      );
+      this._lookTo((this._yawT ?? this.yaw) - dx * kx, (this._pitchT ?? this.pitch) - dy * ky);
       return;
     }
-    this.yaw -= dx * this.opts.lookSpeed;
-    this.pitch -= dy * this.opts.lookSpeed;
+    this.yaw -= dx * kx;
+    this.pitch -= dy * ky;
     if (this.pitch < this.opts.pitchMin) this.pitch = this.opts.pitchMin;
     if (this.pitch > this.opts.pitchMax) this.pitch = this.opts.pitchMax;
     if (this.yaw   < this.opts.yawMin) this.yaw = this.opts.yawMin;
@@ -394,7 +454,8 @@ class FPControls {
     // Smoothed look: filter yaw/pitch toward the input targets. At the
     // 10 Hz cutoff the lag is ~1.5 frames — imperceptible latency that kills
     // the per-pixel stair-stepping of raw mouse deltas.
-    if (this.opts.lookSmoothing > 0 && this._yawT != null) {
+    // (In a headset the head looks where it looks: vr.js sets yaw and pitch.)
+    if (this.opts.lookSmoothing > 0 && this._yawT != null && !this.vr) {
       const a = 1 - Math.exp(-2 * Math.PI * this.opts.lookSmoothing * dt);
       this.yaw += (this._yawT - this.yaw) * a;
       this.pitch += (this._pitchT - this.pitch) * a;

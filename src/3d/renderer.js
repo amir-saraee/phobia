@@ -303,9 +303,8 @@ function makeRenderer(container) {
   // one frame render; the first render consumes it, later ones reuse it.
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
-  // Enable WebXR — required for VRButton.createButton() to actually start a
-  // session when the user clicks "ENTER VR". Browsers without WebXR support
-  // simply ignore this flag.
+  // Lets a headset's session draw through this renderer (vr.js). Browsers
+  // without WebXR simply ignore it.
   renderer.xr.enabled = true;
   return renderer;
 }

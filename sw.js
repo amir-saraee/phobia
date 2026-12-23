@@ -9,7 +9,7 @@
 //     round trip for each before a trial.
 //   - Cross-origin (CDN) requests: network-first with cache fallback.
 
-const VERSION = "lanternwalk-v38";
+const VERSION = "lanternwalk-v40";
 // Installed on the first visit, in the background — so it holds only what the
 // nine open realms need to boot and play offline: their code, plus the models
 // and textures of the creature realms (dogs, spiders, snakes; the place realms
@@ -32,6 +32,7 @@ const SHELL = [
   // realms (?all=1) are cached the first time they are played.
   "./src/styles.css",
   "./src/app/boot-guards.js",
+  "./src/app/acoustics.js",
   "./src/app/audio.js",
   "./src/app/fear-voice.js",
   "./src/app/scene-art.js",
@@ -77,6 +78,8 @@ const SHELL = [
   "./src/3d/shell-scenes.js",
   "./src/3d/textures.js",
   "./src/3d/therapist.js",
+  "./src/3d/vr.js",
+  "./src/3d/vr-board.js",
   "./src/3d/realms/dark.js",
   "./src/3d/realms/dogs.js",
   "./src/3d/realms/enclosed.js",

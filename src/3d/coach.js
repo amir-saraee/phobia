@@ -165,6 +165,7 @@ function makeCreatureCoach(opts) {
     const g = goals.find((x) => x.id === id) || (dare && dare.id === id ? dare : null);
     if (!g || g.done || g.verb === cmd) return;
     g.verb = cmd; stuckT = 0; syncVerb();
+    if (HUD && g === nextUp()) HUD.goal(cmd, Math.min(g.n, g.need), g.need);
   }
   // One goal at a time comes up: its button in the action spot, and once, as
   // it does, what it asks in the message line. Ready for a moment before it
@@ -209,7 +210,11 @@ function makeCreatureCoach(opts) {
       const cnt = g.need > 1 ? ` <span class="dc-n">${window.fnum(Math.min(g.n, g.need))}/${window.fnum(g.need)}</span>` : "";
       return `<li class="dc-goal${g.done ? " done" : ""}${g === next ? " next" : ""}"><b class="dc-gs" aria-hidden="true">${g.done ? "★" : "☆"}</b><span>${esc(g.text)}${cnt}</span></li>`;
     }).join("") + dareRow();
-    if (HUD) HUD.stars(goals.map((g) => g.done), !!(dare && dare.done));
+    if (HUD) {
+      HUD.stars(goals.map((g) => g.done), !!(dare && dare.done));
+      const g = nextUp();
+      HUD.goal(g && g.verb, g ? Math.min(g.n, g.need) : 0, g ? g.need : 0);
+    }
     syncVerb();
   }
   function dareRow() {
@@ -887,7 +892,7 @@ function makeCreatureCoach(opts) {
     // Once per device: what the lantern in the corner is.
     if (tipDue && engagedSec > 9 && !readOpen && readResultT <= 0) {
       tipDue = false;
-      try { if (localStorage.getItem("fobia.hudTip") !== "1") { teach("tip", t("hud.tip", "Your lantern fills while you stay. Tap it to see your stars and what you can do."), 6000); if (HUD) HUD.ping(); localStorage.setItem("fobia.hudTip", "1"); } } catch {}
+      try { if (localStorage.getItem("fobia.hudTip") !== "1") { teach("tip", t("hud.tip2", "Your lantern fills while you stay. Tap it to see what each star asks."), 6000); if (HUD) HUD.ping(); localStorage.setItem("fobia.hudTip", "1"); } } catch {}
     }
     pumpCallout(d, grounding, s.exposureBlocked);
     if (s.trust != null) setTrust(s.trust);

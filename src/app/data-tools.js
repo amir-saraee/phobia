@@ -556,7 +556,7 @@ function runTutorialTour(stage, phobiaKey) {
     heights: t("tour.i.heights.m", "Walk to the edge with the joystick and look down when you're ready. Tap things in the world to interact."),
     spiders: t("tour.i.spiders.m", "Walk a little closer at your own pace. Tap the spider to lower a glass jar over it."),
     snakes: t("tour.i.snakes.m", "Walk toward the snake slowly. When there's something to try, its button comes up at the bottom."),
-    dark: t("tour.i.dark.m", "Walk into the dark with the joystick. A flashlight and matches are in your lantern — the coach will count what they do."),
+    dark: t("tour.i.dark.m2", "Walk into the dark with the joystick. A flashlight and matches are behind the hand button — the coach will count what they do."),
     enclosed: t("tour.i.enclosed.m", "Walk in with the joystick, then use the button at the bottom to close the door, ride the lift, or slide into the scanner. The door always opens."),
     needles: t("tour.i.needles.m", "Walk up to the tray, or take the chair. The button at the bottom does the next step, and nothing happens until you press it."),
     flying: t("tour.i.flying.m", "Walk to the window or down the aisle with the joystick. In your seat, the button at the bottom loosens your hands or names a noise."),
@@ -594,7 +594,7 @@ function runTutorialTour(stage, phobiaKey) {
     {
       target: () => document.getElementById("hudMore"),
       title: t("tour.g3t", "Stay with it"),
-      text: t("tour.g3b", "Your lantern fills while you stay. Tap it to see what this trial asks and everything you can do here."),
+      text: t("tour.g3c", "Your lantern fills while you stay. Tap it to see what this trial asks; the hand button shows everything you can do."),
       arrow: "down",
     },
     {
