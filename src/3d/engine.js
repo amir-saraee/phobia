@@ -12,7 +12,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { SSAOPass } from "three/addons/postprocessing/SSAOPass.js";
 import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
 // ShaderPass hosts the in-render fear grade (desaturate/contrast/black-crush/
-// vignette in one full-screen pass) — scenes opt in via result.fearGradePass.
+// vignette in one full-screen pass), on for every scene unless result.fearGradePass is false.
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 // WebXR — lets the user enter immersive VR on a Quest / Vision Pro / any
 // WebXR-capable headset. The button only appears if the browser supports
@@ -660,20 +660,9 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
         if (result.controls.tpDistance != null) controls.tpDistance = result.controls.tpDistance;
         if (result.controls.tpHeight != null)   controls.tpHeight   = result.controls.tpHeight;
       }
-      // Cinematic intro: start the TP smoothed position from a wider /
-      // higher angle so the damped follow naturally dollies in to the
-      // over-the-shoulder target over ~1 second. Tiny touch but it's the
-      // signature "scene establishes itself" feel of a real game.
-      if (controls.cameraMode === "tp") {
-        const sinY = Math.sin(controls.yaw), cosY = Math.cos(controls.yaw);
-        const wideDist = controls.tpDistance * 1.8;
-        const wideHeight = controls.tpHeight + 0.9;
-        controls._tpSmoothPos = new THREE.Vector3(
-          controls.position.x + sinY * wideDist + cosY * controls.tpShoulder * 1.5,
-          controls.position.y + wideHeight,
-          controls.position.z + cosY * wideDist - sinY * controls.tpShoulder * 1.5,
-        );
-      }
+      // Third person opens a little wider and higher, then settles in behind
+      // the traveler (see FPControls._placeShoulderCamera).
+      if (controls.cameraMode === "tp") controls._tpIntro = 1;
       // `still`: a walkable rig with nowhere to walk (lying in the MRI bore) —
       // no joystick, no "start walking" nudge.
       const walkable = result.controls.mode === "walkable" && !result.still;
@@ -897,13 +886,14 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
       camera.far = result.cameraFar;
       camera.updateProjectionMatrix();
     }
-    // In-render fear grade (opt-in), on every tier. The low tier used to keep
+    // In-render grade (lens look + fear), wherever there is a composer. The low tier used to keep
     // the CSS fallback — a full-stage multiply-blended gradient repainted as
     // fear moved plus a filter over the whole canvas, two compositor passes a
     // frame — on exactly the devices least able to pay for them. Without SMAA
     // the grade is fused into the output pass (wireFinish), so here it costs
     // a few ALU ops in a pass that runs anyway.
-    if (result && result.fearGradePass && composer) {
+    // Every realm has it now, so they all pass through the same lens.
+    if (result && result.fearGradePass !== false && composer) {
       gradePass = new ShaderPass(FearGradeShader);
       composer.addPass(gradePass);
       outGradePass = makeOutputGradePass(gradePass);
@@ -977,6 +967,20 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
       // undefined key still overrides defaults through Object.assign.
       Object.keys(bodyOpts).forEach(k => { if (bodyOpts[k] === undefined) delete bodyOpts[k]; });
       body = new Body(scene, camera, bodyOpts);
+      // A place built from dark, dirty surfaces is exposed for them, and there
+      // clean skin and white shoes glare. The scene says how far to pull its
+      // visitor down (travelerTone, 1 = untouched).
+      if (result && result.travelerTone != null) {
+        for (const who of [hands, body]) if (who && who._privRig) who._privRig.uniforms.uPrivTone.value = result.travelerTone;
+      }
+      // Rooms turn the stock studio reflections right down on their own
+      // surfaces; travelerEnv does the same for whoever walks in (0–1).
+      if (result && result.travelerEnv != null) {
+        const seen = new Set();
+        for (const who of [hands, body]) if (who && who.group) who.group.traverse((o) => {
+          for (const m of [].concat(o.material || [])) if (m.isMeshStandardMaterial && !seen.has(m)) { seen.add(m); m.envMapIntensity *= result.travelerEnv; }
+        });
+      }
       // Step length comes from this character's actual legs, and the FP
       // camera's bob comes from that same character's actual head.
       if (controls && controls.setStrideBase) controls.setStrideBase(body.strideBase());
@@ -1825,6 +1829,8 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
         // pipelines never stack.
         gradePass.uniforms.uFear.value = fear01;
         gradePass.uniforms.uBeat.value = Math.min(1, fxBeatBoost * 5);
+        // Film grain changes at film's pace; it holds still for reduced motion.
+        gradePass.uniforms.uGrain.value = controls && controls._reduceMotion ? 0 : (Math.floor(performance.now() / 45) % 61) / 61;
         fxStyle(fearVignette, "--fv-opacity", "0");
       } else {
         // (This subscriber runs every frame. Values are rounded and written

@@ -29,8 +29,8 @@ function attachDogCollar(model, parts, rawH) {
   const tubeR = rawH * 0.012;
   const grp = new THREE.Group();
   const collar = new THREE.Mesh(
-    new THREE.TorusGeometry(ringR, tubeR, 8, 22),
-    new THREE.MeshStandardMaterial({ color: 0x8f3f2c, roughness: 0.74, metalness: 0.04 })
+    new THREE.TorusGeometry(ringR, tubeR, 8, 36),
+    new THREE.MeshStandardMaterial({ color: 0x3a2c22, roughness: 0.68, metalness: 0.04 })
   );
   collar.rotation.x = Math.PI / 2;        // hole along the bone's Y (neck axis)
   collar.position.y = rawH * 0.110;       // low on the neck, above the shoulders
@@ -38,7 +38,7 @@ function attachDogCollar(model, parts, rawH) {
   grp.add(collar);
   const tag = new THREE.Mesh(
     new THREE.CylinderGeometry(tubeR * 2.3, tubeR * 2.3, tubeR * 0.8, 10),
-    new THREE.MeshStandardMaterial({ color: 0xd8b24a, metalness: 0.85, roughness: 0.35 })
+    new THREE.MeshStandardMaterial({ color: 0x8d8674, metalness: 0.85, roughness: 0.48 })
   );
   tag.rotation.x = Math.PI / 2;           // flat against the chest
   tag.position.set(0, collar.position.y - tubeR * 1.8, ringR * 1.0);
@@ -53,27 +53,47 @@ function attachDogCollar(model, parts, rawH) {
     if (++frames < 4) return;
     collar.onBeforeRender = () => {};
     try {
-      const ni = bones.indexOf(neck);
-      const pos = gm.geometry.attributes.position, si = gm.geometry.attributes.skinIndex, sw = gm.geometry.attributes.skinWeight;
-      if (ni < 0 || !pos || !si || !sw) return;
+      // Cut the posed coat at the collar's height and lay the strap along the
+      // cut. A round ring sized from an average stood off the throat like a
+      // hoop on one breed and sank into the ruff on the other.
       gm.skeleton.update();
       neck.updateMatrixWorld(true);
       const inv = new THREE.Matrix4().copy(neck.matrixWorld).invert();
-      const v = new THREE.Vector3(), pts = [];
-      const y0 = collar.position.y, band = ringR * 0.35;
-      for (let i = 0; i < pos.count; i++) {
-        let w = 0; for (let j = 0; j < 4; j++) if (si.getComponent(i, j) === ni) w += sw.getComponent(i, j);
-        if (w < 0.25) continue;
-        gm.getVertexPosition(i, v); v.applyMatrix4(gm.matrixWorld).applyMatrix4(inv);
-        if (Math.abs(v.y - y0) < band) pts.push([v.x, v.z]);
+      const y0 = collar.position.y, cut = [], seen = new Set();
+      model.traverse((o) => {
+        if (!o.isSkinnedMesh || !o.userData.dogCoat || seen.has(o.geometry)) return;
+        seen.add(o.geometry);
+        const pos = o.geometry.attributes.position, ix = o.geometry.index, P = new Float32Array(pos.count * 3), v = new THREE.Vector3();
+        for (let k = 0; k < pos.count; k++) { o.getVertexPosition(k, v); v.applyMatrix4(o.matrixWorld).applyMatrix4(inv).toArray(P, k * 3); }
+        const n = ix ? ix.count : pos.count, at = (k) => (ix ? ix.getX(k) : k) * 3;
+        for (let k = 0; k < n; k += 3) for (let e = 0; e < 3; e++) {
+          const a = at(k + e), b = at(k + (e + 1) % 3), da = P[a + 1] - y0, db = P[b + 1] - y0;
+          if (da * db >= 0) continue;
+          const f = da / (da - db), x = P[a] + (P[b] - P[a]) * f, z = P[a + 2] + (P[b + 2] - P[a + 2]) * f;
+          if (Math.hypot(x, z) < ringR * 1.9) cut.push(x, z);
+        }
+      });
+      if (cut.length < 24) return;
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (let k = 0; k < cut.length; k += 2) { x0 = Math.min(x0, cut[k]); x1 = Math.max(x1, cut[k]); z0 = Math.min(z0, cut[k + 1]); z1 = Math.max(z1, cut[k + 1]); }
+      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, N = 36, turn = Math.PI * 2;
+      const rad = new Array(N).fill(0), bin = (a) => ((a / turn) % 1 + 1) % 1 * N;
+      for (let k = 0; k < cut.length; k += 2) {
+        const dx = cut[k] - cx, dz = cut[k + 1] - cz, q = Math.round(bin(Math.atan2(dz, dx))) % N;
+        rad[q] = Math.max(rad[q], Math.hypot(dx, dz));
       }
-      if (pts.length < 12) return;
-      let cx = 0, cz = 0; pts.forEach((q) => { cx += q[0]; cz += q[1]; }); cx /= pts.length; cz /= pts.length;
-      const rs = pts.map((q) => Math.hypot(q[0] - cx, q[1] - cz)).sort((a, b) => a - b);
-      const want = rs[Math.floor(rs.length / 2)] + tubeR * 0.35;
-      const f = Math.max(0.6, Math.min(1.4, want / ringR));
+      // A direction no edge was cut in takes its neighbours' reach; then one
+      // pass of smoothing, because leather doesn't follow single hairs.
+      const full = rad.map((r, k) => { for (let w = 0; !r && w < N / 2; w++) r = Math.max(rad[(k + w) % N], rad[(k - w + N) % N]); return r; });
+      const lay = full.map((r, k) => Math.max(r, (full[(k + 1) % N] + full[(k + N - 1) % N] + 2 * r) / 4) + tubeR * 0.15);
+      const reach = (a) => { const q = bin(a), k = Math.floor(q), f = q - k; return lay[k % N] * (1 - f) + lay[(k + 1) % N] * f; };
+      const tp = collar.geometry.attributes.position;
+      for (let k = 0; k < tp.count; k++) {
+        const a = Math.atan2(tp.getY(k), tp.getX(k)), r = reach(a) + (Math.hypot(tp.getX(k), tp.getY(k)) - ringR) * 0.55;
+        tp.setXYZ(k, Math.cos(a) * r, Math.sin(a) * r, tp.getZ(k) * 1.75);   // a strap, not a tube
+      }
+      tp.needsUpdate = true; collar.geometry.computeVertexNormals(); collar.geometry.computeBoundingSphere();
       grp.position.x = cx; grp.position.z = cz;
-      collar.scale.set(f, f, 1);
       // The tag hangs at the throat: the side of the ring facing the floor
       // (+Z in Neck1's frame is the nape on these rigs — it sat on the back
       // of every dog's neck).
@@ -81,7 +101,8 @@ function attachDogCollar(model, parts, rawH) {
       const a = Math.hypot(down.x, down.z) > 0.2 ? Math.atan2(down.x, down.z) : Math.PI;
       tag.rotation.order = "YXZ";
       tag.rotation.set(Math.PI / 2, a, 0);
-      tag.position.set(Math.sin(a) * ringR * f, y0 - tubeR * 1.8, Math.cos(a) * ringR * f);
+      const hang = reach(Math.atan2(Math.cos(a), Math.sin(a))) + tubeR * 0.5;
+      tag.position.set(Math.sin(a) * hang, y0 - tubeR * 2.6, Math.cos(a) * hang);
     } catch {}
   };
 }
@@ -102,9 +123,16 @@ function sculptDogGeometry(mesh, breed) {
     const z = source.getZ(i);
 
     // Draw the bridge into a tapered muzzle and round the cheek behind it.
-    // The husky has a longer muzzle and a less abrupt forehead transition.
+    // The big dog gets the head of one: the source's snout is a thin, short
+    // peg under wide-set ears, and from the front that is a cat. It needs a
+    // muzzle nearly as broad as the space between the eyes, deep in the jaw
+    // and as long as the skull behind it, and the ears drawn in over it.
     const head = blend(y, 2.05, 2.45) * blend(z, 1.28, 1.72);
-    const muzzle = head * blend(z, husky ? 1.96 : 2.08, husky ? 2.40 : 2.48);
+    const muzzle = head * blend(z, husky ? 1.94 : 2.08, husky ? 2.16 : 2.48);
+    const tip = husky ? head * blend(z, 2.14, 2.42) : 0;
+    const jaw = husky ? muzzle * (1 - blend(y, 2.36, 2.46)) : 0;
+    const crown = husky ? head * blend(y, 2.62, 2.84) * (1 - muzzle) : 0;
+    const mane = husky ? blend(y, 1.70, 2.05) * (1 - blend(y, 2.35, 2.62)) * blend(z, 0.80, 1.10) * (1 - blend(z, 1.45, 1.70)) : 0;
     const cheek = head * (1 - blend(z, 1.60, 2.06)) * (1 - blend(y, 2.69, 2.92));
     const bridge = head * blend(z, 1.65, 2.06) * blend(y, 2.56, 2.77);
     const eyeSocket = blend(Math.abs(x), 0.10, 0.20)
@@ -125,12 +153,12 @@ function sculptDogGeometry(mesh, breed) {
     }
     // Keep the eye line and paw contacts fixed while changing the silhouette.
     // A shiba's ruff and cheek are fuller, and the husky has a flatter stop.
-    positions[3 * i] = x * (1 - (husky ? 0.20 : 0.14) * muzzle
-      + (husky ? 0.14 : 0.30) * cheek * (1 - eyeSocket) + 0.06 * ear
+    positions[3 * i] = x * (1 + (husky ? 0.52 : -0.14) * muzzle - 0.34 * tip - 0.10 * crown + 0.10 * mane
+      + (husky ? 0.14 : 0.30) * cheek * (1 - eyeSocket) + (husky ? -0.16 : 0.06) * ear
       + 0.15 * ribs - 0.18 * waist + tail * (husky ? 0.48 : 0.30));
     positions[3 * i + 1] = y - 0.055 * muzzle - (husky ? 0.09 : 0.035) * bridge * (1 - eyeSocket)
-      + (husky ? -0.025 : 0.105) * ear + underside * (0.20 * waist - 0.16 * ribs);
-    positions[3 * i + 2] = z + (husky ? 0.09 : 0.04) * muzzle - 0.08 * ear;
+      + (husky ? 0.02 : 0.105) * ear + underside * (0.20 * waist - 0.16 * ribs) - 0.060 * jaw + 0.055 * crown * blend(z, 1.62, 1.80);
+    positions[3 * i + 2] = z + (husky ? 0.13 * head * blend(z, 1.98, 2.40) : 0.04 * muzzle) - 0.08 * ear;
   }
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geometry.boundingBox = null;
@@ -283,27 +311,80 @@ function mergeDogCoat(model, breed) {
   }
 }
 
+// The rigs ship no jaw bone, so the mouth is opened in the shader: whatever
+// lies under the lip line swings on a hinge below the eye, and the thin strip
+// of cheek that stretches to follow it is painted as the inside of a mouth.
+// `uGape` is the angle, in radians; `uLip` where this breed's mouth runs: its
+// height, and how far forward of the big dog's its corners sit. The coat and
+// its fur shells share this.
+const LIP = "(uLip.x + 0.10 * (P.z - 2.1))".replace(/P/g, "position");
+const JAW_VERT = `
+{
+  float jl = ${LIP};
+  float jw = smoothstep(1.86, 2.08, position.z - uLip.y) * smoothstep(1.95, 2.10, position.y) * (1.0 - smoothstep(jl - 0.055, jl + 0.020, position.y));
+  float ja = uGape * jw, jc = cos(ja), js = sin(ja); vec2 jd = transformed.zy - vec2(1.78, 2.40);
+  transformed.zy = vec2(1.78, 2.40) + vec2(jd.x * jc + jd.y * js, jd.y * jc - jd.x * js);
+}`;
+const mouthBand = (p) => `
+float jl = ${LIP.replace(/position/g, p)}, jz = smoothstep(1.92, 2.05, ${p}.z - uLip.y) * step(2.05, ${p}.y);
+float mouthBand = smoothstep(jl - 0.046, jl - 0.040, ${p}.y) * (1.0 - smoothstep(jl + 0.005, jl + 0.011, ${p}.y)) * jz * smoothstep(0.03, 0.10, uGape);`;
+const MOUTH_FRAG = `
+if (mouthBand > 0.0) {
+  float mt = (vCoatPoint.y - jl + 0.043) / 0.050, ms = vCoatPoint.z + abs(vCoatPoint.x) * 1.3;
+  float tooth = (1.0 - abs(fract(ms / 0.036 + 0.22 * sin(ms * 61.0)) - 0.5) * 2.0) * (0.55 + 0.45 * sin(ms * 43.0)), canine = smoothstep(0.026, 0.0, abs(vCoatPoint.z - 2.49)) * step(0.055, abs(vCoatPoint.x));
+  float up = 0.10 + 0.11 * tooth + 0.26 * canine, lo = 0.08 + 0.08 * tooth + 0.18 * smoothstep(0.024, 0.0, abs(vCoatPoint.z - 2.455)) * step(0.05, abs(vCoatPoint.x));
+  vec3 gum = mix(vec3(0.075, 0.018, 0.018), vec3(0.008, 0.004, 0.004), smoothstep(0.06, 0.30, uGape) * (1.0 - abs(mt - 0.5) * 1.3));
+  vec3 mouth = mix(gum, vec3(0.20, 0.172, 0.118), max(smoothstep(1.0 - up, 1.03 - up, mt) * (1.0 - smoothstep(0.88, 0.93, mt)), (1.0 - smoothstep(lo - 0.03, lo, mt)) * smoothstep(0.04, 0.08, mt)) * 0.9);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mouth, mouthBand);
+}`;
+// An edge of light where the coat turns away from you, strongest along the
+// back. It belongs to the coat and lights nothing else in the room.
+const RIM_FRAG = `#include <emissivemap_fragment>
+{
+  float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.5);
+  totalEmissiveRadiance += uRim * rimF * (0.015 + 1.1 * diffuseColor.rgb) * (0.30 + 0.70 * clamp(dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)) + 0.25, 0.0, 1.0));
+}`;
+
+// Hair is not a polished surface: at the full 4 % a black back under a lamp
+// shines as pale as a tan one, and every marking washes out.
+const COAT_SPEC = "#include <lights_physical_fragment>\nmaterial.specularColor *= 0.22;";
+
 // Paint in bind space so marks wrap around the muzzle, chest and limbs.
 // Tail and ear weights isolate those parts even when they overlap the torso.
-function applyDogSurface(mesh, breed, coat, quality) {
+function applyDogSurface(mesh, breed, coat, quality, live) {
   const material = mesh.material;
   const husky = breed === "husky";
   material.metalness = 0;
   if (!isCoatMaterial(material, breed)) {
     const eye = material.name.startsWith("Eyes_") || ["Material.002", "Material.003"].includes(material.name);
-    material.roughness = eye ? 0.21 : 0.36;
-    material.envMapIntensity = eye ? 0.85 : 0.55;
-    if (material.name === "Eyes_White") material.color.setHex(0xa09788);
-    if (material.name === "Material.003") material.color.setHex(0x879fa9);
+    material.roughness = eye ? 0.10 : 0.46;                 // wet, both of them
+    material.envMapIntensity = eye ? 1.5 : 1.0;
+    if (material.name === "Eyes_White") material.color.setHex(0x8d7f6c);
+    if (material.name === "Material.003") material.color.setHex(0x9a6a2c);
+    if (material.name === "Material.002") material.color.setHex(0x0b0908);
+    if (!eye) {
+      // The nose: black leather, damp. At the full shine its flat tip turned
+      // into a pale blue block under an evening sky.
+      material.color.setHex(0x171210); material.roughness = 0.52; material.envMapIntensity = 0.5;
+      material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nmaterial.specularColor *= 0.45;"); };
+      material.customProgramCacheKey = () => "dog-nose";
+    }
     return;
   }
 
   const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
   const boneNames = mesh.skeleton.bones.map(bone => bone.name);
+  // A dog that lives outside: the palette's hue, most of its brightness gone
+  // into the coat.
   const base = new THREE.Color(coat.color);
-  const edge = new THREE.Color(husky ? 0x999087 : 0xd5a16a);
-  const cream = new THREE.Color(husky ? 0xe3ded4 : 0xf0d9b2);
-  const earLining = new THREE.Color(husky ? 0x8e7270 : 0xaf765e);
+  const lum = 0.30 * base.r + 0.59 * base.g + 0.11 * base.b;
+  base.lerp(new THREE.Color(lum * 1.06, lum * 0.97, lum * 0.84), husky ? 0.55 : 0.34).multiplyScalar(husky ? 0.78 : 0.62);
+  if (husky) base.lerp(new THREE.Color(0.092, 0.078, 0.062), 0.45);         // even a black dog is brown at the edges
+  const dark = husky ? base.clone().multiplyScalar(0.05).add(new THREE.Color(0.013, 0.011, 0.010)) : base.clone().multiplyScalar(0.42);
+  const tan = new THREE.Color(husky ? 0x86684a : 0x8c6c46).lerp(base, 0.22);
+  const cream = new THREE.Color(husky ? 0x8d7c67 : 0x8f7a5e);
+  const mud = new THREE.Color(0x40342a);
+  const earLining = new THREE.Color(husky ? 0x5e4a42 : 0x8a604c);
   const color = new THREE.Color();
   const colors = new Float32Array(position.count * 3);
   const step = THREE.MathUtils.smoothstep;
@@ -320,45 +401,61 @@ function applyDogSurface(mesh, breed, coat, quality) {
       if (bone?.startsWith("Ear")) ear += weight;
     }
     const face = step(z, 1.38, 1.86) * step(y, 2.08, 2.42);
-    const muzzle = face * step(z, husky ? 1.93 : 2.03, 2.28) * (1 - step(y, 2.62, 2.75));
-    const blaze = face * step(y, 2.59, 2.70) * (1 - step(y, 2.86, 2.98))
-      * (1 - step(x, 0.045, 0.13));
-    const brow = face * step(y, 2.76, 2.84) * (1 - step(y, 2.87, 2.99))
-      * step(x, 0.12, 0.20) * (1 - step(x, 0.26, 0.36));
-    const cheek = face * (1 - step(y, 2.43 + x * 0.27, 2.61 + x * 0.27));
-    const temple = face * step(x, 0.15, 0.26) * step(y, 2.56, 2.74);
-    const chin = face * (1 - step(y, 2.29, 2.45));
-    const bib = (1 - step(y, 2.25, 2.60)) * step(z, 0.77, 1.56) * (1 - step(x, 0.20, 0.46)) * step(y, 0.80, 1.68);
-    const socks = 1 - step(y, husky ? 0.52 : 0.28, husky ? 1.06 : 0.74);
     const belly = (1 - step(y, 0.95, 1.43)) * (1 - step(x, 0.24, 0.45));
-    const light = Math.max(muzzle, cheek * 0.97, bib, socks, belly * 0.88,
-      husky ? Math.max(blaze, brow * 0.83) : blaze * 0.10);
-    const saddle = step(y, 1.25, 1.93);
-    color.copy(base).lerp(edge, (1 - saddle) * (husky ? 0.34 : 0.29));
-    color.multiplyScalar(1 - (husky ? 0.42 * temple : 0.14 * saddle) - 0.12 * chin);
-    const maskEdge = husky ? light * (1 - 0.48 * temple) : light;
-    color.lerp(cream, maskEdge * (1 - ear) * (1 - tail));
-    color.lerp(earLining, ear * face * step(y, 2.83, 3.04) * 0.48);
-    color.lerp(cream, tail * (husky ? 0.26 : 0.42) * step(y, 1.88, 2.68));
+    const bib = (1 - step(y, 2.20, 2.50)) * step(z, 0.90, 1.56) * (1 - step(x, 0.16, 0.40)) * step(y, 0.80, 1.68);
+    if (husky) {
+      // Black over the back and down the mask, tan on the cheeks, the legs
+      // and in a spot over each eye: the marks people already know.
+      const saddle = step(y, 1.46, 1.80) * (1 - face);
+      const legs = 1 - step(y, 0.62, 1.22);
+      const mask = face * step(z, 1.93, 2.12);
+      const cheek = face * (1 - step(z, 1.86, 2.10)) * (1 - step(y, 2.52 + x * 0.25, 2.74 + x * 0.25));
+      const brow = face * Math.exp(-Math.pow((x - 0.125) / 0.055, 2) - Math.pow((y - 2.815) / 0.040, 2)) * step(z, 1.70, 1.84);
+      const lid = face * Math.exp(-Math.pow((x - 0.20) / 0.10, 2) - Math.pow((y - 2.685) / 0.055, 2)) * step(z, 1.74, 1.88);
+      color.copy(base).lerp(dark, 0.95 * saddle);
+      color.lerp(tan, 0.82 * legs);
+      color.lerp(cream, Math.max(0.62 * belly, 0.50 * bib) * (1 - 0.4 * saddle));
+      color.lerp(dark, face * 0.55 * step(y, 2.66, 2.86));
+      color.lerp(tan, 0.86 * cheek);
+      color.lerp(dark, Math.max(0.95 * mask, 0.90 * lid));
+      color.lerp(tan, 0.92 * brow);
+      color.lerp(dark, ear * 0.80);
+      color.lerp(earLining, ear * face * step(y, 2.83, 3.04) * step(z, 1.70, 1.80) * 0.45);
+      color.lerp(dark, tail * 0.70 * step(y, 1.70, 2.50));
+    } else {
+      const muzzle = face * step(z, 2.03, 2.28) * (1 - step(y, 2.62, 2.75));
+      const cheek = face * (1 - step(y, 2.43 + x * 0.27, 2.61 + x * 0.27));
+      const socks = 1 - step(y, 0.28, 0.74);
+      const saddle = step(y, 1.25, 1.93);
+      color.copy(base).lerp(tan, (1 - saddle) * 0.35);
+      color.lerp(dark, 0.55 * saddle * (1 - 0.35 * face));
+      color.lerp(cream, Math.max(0.72 * muzzle, cheek * 0.80, bib * 0.80, socks * 0.7, belly * 0.75) * (1 - ear) * (1 - tail));
+      color.lerp(dark, Math.max(0.62 * face * step(z, 2.26, 2.44) * (1 - step(y, 2.60, 2.70)), 0.45 * ear));
+      color.lerp(earLining, ear * face * step(y, 2.83, 3.04) * 0.48);
+      color.lerp(cream, tail * 0.35 * step(y, 1.88, 2.68));
+    }
+    // What the yard leaves on it.
+    color.lerp(mud, (1 - step(y, 0.10, 0.92)) * (husky ? 0.72 : 0.50) + 0.22 * belly);
     color.toArray(colors, i * 3);
   }
   mesh.geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   mesh.userData.dogCoat = true;
   material.color.setRGB(1, 1, 1);
   material.vertexColors = true;
-  material.roughness = 0.88;
+  material.roughness = 0.86;
   material.envMapIntensity = 0.48;
-  if (quality === "low") return;
+  const fine = quality !== "low";
 
   // Fine fur follows the bind pose. Attenuate it below pixel scale so it
   // stays stable as the dog moves away from the camera.
   material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, { uGape: live.gape, uLip: live.lip, uRim: live.rim });
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vCoatPoint;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCoatPoint = position;");
+      .replace("#include <common>", "#include <common>\nvarying vec3 vCoatPoint; uniform float uGape; uniform vec2 uLip;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCoatPoint = position;" + JAW_VERT);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
-varying vec3 vCoatPoint;
+varying vec3 vCoatPoint; uniform float uGape; uniform vec2 uLip; uniform vec3 uRim;` + (fine ? `
 float coatHash(vec3 p) { return fract(sin(dot(p, vec3(17.1, 53.7, 91.3))) * 43758.5453); }
 float coatNoise(vec3 p) {
   vec3 i = floor(p), f = fract(p);
@@ -367,24 +464,56 @@ float coatNoise(vec3 p) {
   vec4 b = vec4(coatHash(i + vec3(0,0,1)), coatHash(i + vec3(1,0,1)), coatHash(i + vec3(0,1,1)), coatHash(i + vec3(1,1,1)));
   vec4 c = mix(a, b, f.z);
   return mix(mix(c.x,c.y,f.x), mix(c.z,c.w,f.x), f.y);
-}`)
-      .replace("#include <color_fragment>", `#include <color_fragment>
+}` : ""))
+      .replace("#include <color_fragment>", "#include <color_fragment>" + mouthBand("vCoatPoint") + (fine ? `
 vec3 coatUV = vec3(vCoatPoint.x * 105.0, vCoatPoint.y * 85.0,
   (vCoatPoint.z - vCoatPoint.y * 0.42) * 28.0);
 float fine = (coatNoise(coatUV) - 0.5) * (1.0 - smoothstep(0.35, 1.35, length(fwidth(coatUV))));
 float tufts = coatNoise(coatUV * vec3(0.12, 0.085, 0.21)) - 0.5;
 float guardHair = smoothstep(0.58, 0.86, coatNoise(coatUV * vec3(0.54, 0.58, 0.19)));
 float muzzle = smoothstep(1.82, 2.18, vCoatPoint.z);
-float whiskerPad = muzzle * exp(-pow((vCoatPoint.y - 2.52) / 0.094, 2.0))
+float whiskerPad = muzzle * exp(-pow((vCoatPoint.y - 2.46) / 0.094, 2.0))
   * smoothstep(0.045, 0.12, abs(vCoatPoint.x));
 float pores = smoothstep(0.72, 0.9, coatNoise(coatUV * vec3(1.6, 1.3, 4.5)));
-float alongLip = smoothstep(1.82, 2.04, vCoatPoint.z) * (1.0 - smoothstep(2.40, 2.54, vCoatPoint.z));
-float lipY = 2.34 + 0.13 * (vCoatPoint.z - 2.1);
-float crease = alongLip * exp(-pow((vCoatPoint.y - lipY) / 0.018, 2.0));
-diffuseColor.rgb *= 1.0 + fine * 0.27 + tufts * 0.27 - guardHair * 0.13
-  - pores * whiskerPad * 0.31 - crease * 0.57;`);
+float alongLip = smoothstep(1.86, 2.04, vCoatPoint.z);
+float crease = alongLip * step(2.05, vCoatPoint.y) * exp(-pow((vCoatPoint.y - jl) / 0.016, 2.0));
+diffuseColor.rgb *= 1.0 + fine * 0.30 + tufts * 0.42 - guardHair * 0.16
+  - pores * whiskerPad * 0.31 - crease * 0.72;
+// Dried mud, higher up some hairs than others.
+float mudK = (1.0 - smoothstep(0.05, 0.95, vCoatPoint.y + tufts * 0.9)) * 0.55;
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.052, 0.036, 0.023) * (1.0 + fine), mudK);` : "") + MOUTH_FRAG)
+      .replace("#include <lights_physical_fragment>", COAT_SPEC).replace("#include <emissivemap_fragment>", RIM_FRAG);
   };
-  material.customProgramCacheKey = () => "dogCoat";
+  material.customProgramCacheKey = () => fine ? "dogCoat" : "dogCoatLow";
+}
+
+// Eyes give light back when they are turned to you in the dark. Two small
+// discs a hair in front of the pupils, skinned like the eyes themselves; the
+// scene decides when they show (parts.eyeShine).
+function addEyeShine(model, parts) {
+  let eye = null;
+  model.traverse((o) => { if (!eye && o.isSkinnedMesh && ["Material.002", "Eyes_Black"].includes(o.material.name)) eye = o; });
+  if (!eye) return;
+  const { position: pa, skinIndex: si, skinWeight: sw } = eye.geometry.attributes, v = new THREE.Vector3(), b = new THREE.Box3();
+  const pos = [], col = [], idx = [], ji = [], jw = [], N = 12;
+  for (const s of [-1, 1]) {
+    b.makeEmpty(); let near = -1, best = Infinity;
+    for (let i = 0; i < pa.count; i++) if (pa.getX(i) * s > 0) b.expandByPoint(v.fromBufferAttribute(pa, i));
+    if (b.isEmpty()) return;
+    const c = b.getCenter(new THREE.Vector3()), out = new THREE.Vector3(s * 0.62, 0.02, 0.78).normalize(), e1 = new THREE.Vector3(0, 1, 0).cross(out).normalize(), e2 = out.clone().cross(e1);
+    for (let i = 0; i < pa.count; i++) { const q = v.fromBufferAttribute(pa, i).distanceToSquared(c); if (q < best) { best = q; near = i; } }
+    c.addScaledVector(out, 0.022);
+    const at = pos.length / 3, put = (p, k) => { pos.push(p.x, p.y, p.z); col.push(k, k, k); for (let q = 0; q < 4; q++) { ji.push(si.getComponent(near, q)); jw.push(sw.getComponent(near, q)); } };
+    put(c, 1);
+    for (let k = 0; k < N; k++) { const a = k / N * 6.2832; put(v.copy(c).addScaledVector(e1, Math.cos(a) * 0.036).addScaledVector(e2, Math.sin(a) * 0.027), 0); idx.push(at, at + 1 + k, at + 1 + (k + 1) % N); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(ji, 4)); g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(jw, 4)); g.setIndex(idx);
+  const m = new THREE.SkinnedMesh(g, new THREE.MeshBasicMaterial({ color: 0xcfe6a0, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
+  m.bind(eye.skeleton, eye.bindMatrix); m.position.copy(eye.position); m.quaternion.copy(eye.quaternion); m.scale.copy(eye.scale);
+  m.visible = false; m.frustumCulled = false; m.renderOrder = 6; m.raycast = () => {}; m.userData.noPick = true; m.userData.ssaoSkip = true;
+  eye.parent.add(m);
+  parts.eyeShine = m;
 }
 
 function buildDog(opts = {}) {
@@ -394,6 +523,12 @@ function buildDog(opts = {}) {
   const parts = {};
   dog.userData.parts = parts;
   dog.userData.ready = false;
+  // Live coat uniforms: jaw angle, edge light, and how far the hair along the
+  // back is standing up. The controller and the scene write these.
+  parts.gape = { value: 0 };
+  parts.lip = { value: breed === "husky" ? new THREE.Vector2(2.335, 0) : new THREE.Vector2(2.398, 0.17) };
+  parts.rim = { value: new THREE.Color(0, 0, 0) };
+  parts.hackle = { value: 0 };
 
   // Mouth anchor for carried fetch items. A plain Group child (NOT a skeleton
   // bone) so the fetch code — which works in dog-local space — keeps holding.
@@ -433,8 +568,9 @@ function buildDog(opts = {}) {
       sculptDogGeometry(o, breed);
       if (isCoatMaterial(o.material, breed)) o.geometry = roundDogCoat(o.geometry);
       if (quality !== "low") refineDogSurface(o.geometry);
-      applyDogSurface(o, breed, coat, quality);
+      applyDogSurface(o, breed, coat, quality, parts);
     });
+    try { addEyeShine(model, parts); } catch (e) { console.warn("[dogs] eye shine:", e); }
 
     // Animation: a named action map over the 12 clips the pack ships. Created
     // BEFORE measuring so the rig can be posed for measurement.
@@ -656,7 +792,7 @@ function addDogFurShells(model, parts, q, breed) {
   const S = parts.modelScale || 1;
   const H = parts.height || 0.6;
   const sz = Math.sqrt(H / 0.56);
-  const furLen = (breed === "husky" ? 0.014 : 0.009) * sz;              // metres of fur at the outermost shell
+  const furLen = (breed === "husky" ? 0.017 : 0.010) * sz;              // metres of fur at the outermost shell
   const cell = 0.0021 * sz;               // strand spacing, metres
   const targets = [];
   model.traverse((o) => {
@@ -674,12 +810,13 @@ function addDogFurShells(model, parts, q, breed) {
         uFurLen: { value: furLen / S },
         uFurCell: { value: S / cell },
         uFurFade: fade,
+        uGape: parts.gape, uLip: parts.lip, uRim: parts.rim, uHackle: parts.hackle,
       };
       mat.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, u);
         shader.vertexShader = shader.vertexShader
           .replace("#include <common>", `#include <common>
-uniform float uFurH; uniform float uFurLen; varying vec3 vFurP;`)
+uniform float uFurH; uniform float uFurLen; uniform float uGape; uniform vec2 uLip; uniform float uHackle; varying vec3 vFurP;`)
           .replace("#include <begin_vertex>", `#include <begin_vertex>
 // Short hair at the feet and muzzle, fuller coat around the ruff.
 float bodyFur = smoothstep(0.3, 1.0, position.y);
@@ -688,11 +825,14 @@ float muzzleFur = 1.0 - 0.91 * face;
 float ruff = smoothstep(0.75, 1.4, position.z) * (1.0 - smoothstep(2.2, 2.75, position.y));
 muzzleFur *= 1.0 - 0.72 * smoothstep(2.76, 3.06, position.y) * smoothstep(0.9, 1.7, position.z);
 vec3 growth = normalize(normal + vec3(0.0, -0.18, -0.34));
-transformed += growth * (uFurH * uFurLen * mix(0.12, 0.76 + 0.50 * ruff, bodyFur) * muzzleFur);
-vFurP = position;`);
+// Hackles: the hair down the spine stands up, from the withers to the tail.
+float spine = smoothstep(1.62, 1.92, position.y) * (1.0 - smoothstep(0.10, 0.26, abs(position.x))) * (1.0 - smoothstep(1.55, 1.80, position.z)) * uHackle;
+growth = normalize(mix(growth, vec3(normal.x * 0.4, 1.0, -0.15), spine * 0.8));
+transformed += growth * (uFurH * uFurLen * mix(0.12, 0.76 + 0.50 * ruff, bodyFur) * muzzleFur * (1.0 + 2.6 * spine));
+vFurP = position;` + JAW_VERT);
         shader.fragmentShader = shader.fragmentShader
           .replace("#include <common>", `#include <common>
-uniform float uFurH; uniform float uFurCell; uniform float uFurFade; varying vec3 vFurP;
+uniform float uFurH; uniform float uFurCell; uniform float uFurFade; uniform float uGape; uniform vec2 uLip; uniform vec3 uRim; varying vec3 vFurP;
 float furHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }`)
           .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
 {
@@ -703,9 +843,12 @@ float furHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) 
   if (len * uFurFade < uFurH) discard;
   float rad = 0.5 * (1.0 - uFurH * 0.8);
   if (dot(f, f) > rad * rad) discard;
+  ${mouthBand("vFurP")}
+  if (mouthBand > 0.2) discard;
 }`)
           .replace("#include <map_fragment>", `#include <map_fragment>
-diffuseColor.rgb *= mix(0.93, 1.05, uFurH);`);
+diffuseColor.rgb *= mix(0.93, 1.05, uFurH);`)
+          .replace("#include <lights_physical_fragment>", COAT_SPEC).replace("#include <emissivemap_fragment>", RIM_FRAG);
       };
       mat.customProgramCacheKey = () => "dogFurShell";
       const shell = new THREE.SkinnedMesh(src.geometry, mat);

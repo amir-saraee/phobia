@@ -6,59 +6,112 @@
 import * as THREE from "three";
 import { IS_COARSE_POINTER, sceneQuality } from "../renderer.js";
 import { _UP } from "../hands.js";
-import { makeConcreteMaps, makePlankMaps, makePlasterMaps } from "../textures.js";
+import { makePlankMaps, makePlasterMaps } from "../textures.js";
 import { makeCreatureCoach } from "../coach.js";
 import { active } from "../live.js";
 import {
   buildCity, buildSky, buildRain, buildMotes, cityHour, cityEnvironment, Geo, cityColors as C, lin, mul,
-  bakedOnce, ctx2d, asTex, awning, cafeSet, bench, planterBox, pavingTex, PAVE,
+  bakedOnce, ctx2d, asTex, normalTex, noiseTex, awning, cafeSet, planterBox, PAVE,
 } from "../city.js";
 
 // ---------- painted surfaces of the perches ----------
-// What you see through a lit doorway: a café, a living room or a lobby.
+const lcg = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
+// What you see through a window behind you. Painted small and stretched, so it
+// stays as soft as a dim room seen past a reflection, never a drawing of one.
 const interiorTex = bakedOnce((kind) => {
-  const g = ctx2d(512, 256), box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  const g = ctx2d(160, 80), box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); }, R = lcg(7);
   const glow = (x, y, r, c) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, c); q.addColorStop(1, "rgba(0,0,0,0)"); g.globalCompositeOperation = "lighter"; g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r); g.globalCompositeOperation = "source-over"; };
-  const bg = (a, b, c) => { const q = g.createLinearGradient(0, 0, 0, 256); q.addColorStop(0, a); q.addColorStop(0.72, b); q.addColorStop(0.73, c); q.addColorStop(1, c); g.fillStyle = q; g.fillRect(0, 0, 512, 256); };
-  let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const bg = (a, b, c) => { const q = g.createLinearGradient(0, 0, 0, 80); q.addColorStop(0, a); q.addColorStop(0.72, b); q.addColorStop(0.74, c); q.addColorStop(1, c); g.fillStyle = q; g.fillRect(0, 0, 160, 80); };
   if (kind === "cafe") {
-    bg("#4a2f1e", "#6d4529", "#33211a");
-    for (let r = 0; r < 3; r++) { box(40, 62 + r * 34, 432, 4, "#2c1a10"); for (let x = 48; x < 462; x += 9 + R() * 8) box(x, 62 + r * 34 - 10 - R() * 14, 5 + R() * 3, 24, ["#8a5a2c", "#4d6a4a", "#b88a45", "#7a2f26", "#d8c79c", "#38506a"][R() * 6 | 0]); }
-    box(0, 172, 512, 60, "#4b2c1b"); box(0, 168, 512, 6, "#8c5c36");
-    for (const x of [90, 256, 422]) { box(x - 1, 0, 2, 44, "#1c120c"); glow(x, 52, 90, "rgba(255,190,100,.75)"); glow(x, 52, 14, "rgba(255,240,200,1)"); }
-    for (const x of [140, 330]) { g.fillStyle = "#1d1512"; g.beginPath(); g.arc(x, 128, 13, 0, 7); g.fill(); box(x - 19, 141, 38, 34, "#241a16"); }
+    bg("#1d1814", "#2f261e", "#16110d"); for (let r = 0; r < 3; r++) for (let x = 12; x < 146; x += 3 + R() * 3) box(x, 17 + r * 10, 2, 7, ["#3b2f22", "#2d332a", "#4a3c26", "#35241f"][R() * 4 | 0]);
+    box(0, 54, 160, 18, "#1b130d"); glow(118, 16, 30, "rgba(190,140,80,.35)"); for (let i = 0; i < 6; i++) { const x = 8 + i * 26; box(x, 44, 12, 2, "#0f0b08"); box(x + 1, 33, 1, 12, "#0f0b08"); box(x + 9, 33, 1, 12, "#0f0b08"); }
   } else if (kind === "home") {
-    bg("#8d7355", "#b39470", "#6b4a32");
-    box(150, 50, 70, 52, "#3b2d22"); box(156, 56, 58, 40, "#c9a26a"); box(290, 62, 40, 40, "#2f3a40");
-    box(130, 146, 200, 44, "#51616b"); box(120, 134, 24, 60, "#465660"); box(318, 134, 24, 60, "#465660");
-    box(398, 84, 3, 104, "#2b211a"); glow(400, 78, 120, "rgba(255,196,120,.8)"); box(384, 66, 32, 22, "#ffe2b0");
-    for (let i = 0; i < 6; i++) { box(i * 9, 0, 6, 240, i % 2 ? "#e9dcc6" : "#d4c4aa"); box(458 + i * 9, 0, 6, 240, i % 2 ? "#e9dcc6" : "#d4c4aa"); }
+    bg("#2b2621", "#3a322a", "#1d1712"); box(98, 14, 30, 45, "#1c1510"); box(44, 40, 42, 18, "#23272a"); box(50, 16, 14, 12, "#1a1613"); glow(20, 30, 46, "rgba(200,150,90,.42)");
+    for (let i = 0; i < 9; i++) box(i * 5, 0, 3, 80, i % 2 ? "rgba(168,158,140,.8)" : "rgba(140,131,115,.8)");
+  } else if (kind === "office") {
+    bg("#23282b", "#2c3133", "#171a1c"); for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) { const on = R() < 0.3; box(6 + i * 27 + r * 3, 3 + r * 6, 18 - r * 4, 2, on ? "#c9d2d2" : "#3a4143"); if (on) glow(14 + i * 27, 4 + r * 6, 16, "rgba(150,170,175,.22)"); }
+    for (let i = 0; i < 7; i++) box(4 + i * 24, 46 + (i % 2) * 5, 18, 14, "#14181a"); for (let i = 0; i < 5; i++) box(10 + i * 32, 40, 7, 6, i === 3 ? "#5f7a88" : "#0f1213"); box(120, 0, 34, 80, "rgba(96,100,98,.55)");
   } else {
-    bg("#2a221d", "#6e5038", "#2b2522");
-    for (let i = 0; i < 9; i++) box(i * 60, 52, 3, 130, "#3a2a1e");
-    for (let r = 0; r < 4; r++) for (let i = 0; i < 9 - r; i++) { const w = 26 - r * 5, x = 256 + (i - (8 - r) / 2) * (62 - r * 9); box(x - w / 2, 8 + r * 11, w, 3, "#ffe7bd"); glow(x, 10 + r * 11, 26, "rgba(255,205,130,.4)"); }
-    box(170, 140, 172, 46, "#8a6239"); box(166, 134, 180, 7, "#d8b27a"); glow(256, 130, 110, "rgba(255,190,110,.5)");
-    for (const x of [60, 440]) { g.fillStyle = "#1b1715"; g.beginPath(); g.arc(x, 122, 8, 0, 7); g.fill(); box(x - 12, 130, 24, 58, "#1f1a18"); }
+    bg("#1a1715", "#3a2f27", "#1a1613"); for (let i = 0; i < 6; i++) box(6 + i * 28, 16, 1, 42, "#14100d"); for (const x of [58, 84]) { box(x, 24, 18, 34, "#4a4641"); box(x + 8.5, 24, 1, 34, "#1b1917"); }
+    for (let i = 0; i < 5; i++) { box(14 + i * 32, 6, 8, 1, "#e8cfa6"); glow(18 + i * 32, 8, 20, "rgba(190,140,86,.30)"); } glow(136, 22, 12, "rgba(40,170,110,.45)"); box(133, 21, 7, 3, "#5fd6a0"); box(0, 60, 160, 1, "#6a5540");
   }
   return { map: asTex(g, true) };
 });
-// One glass pane: almost nothing in the middle, a ceramic edge, a few streaks.
-const paneTex = bakedOnce(() => {
-  const g = ctx2d(256);
-  g.fillStyle = "rgba(205,226,230,.07)"; g.fillRect(0, 0, 256, 256);
-  g.save(); g.rotate(-0.5); for (const [x, w, a] of [[-40, 34, 0.10], [18, 8, 0.12], [90, 60, 0.05]]) { g.fillStyle = `rgba(235,246,250,${a})`; g.fillRect(x, -60, w, 460); } g.restore();
-  g.strokeStyle = "rgba(196,224,216,.55)"; g.lineWidth = 5; g.strokeRect(0, 0, 256, 256);
-  return { map: asTex(g, true) };
-});
-const tileTex = bakedOnce(() => {
-  const S = 256, g = ctx2d(S), u = S / 4;
-  for (let x = 0; x < 4; x++) for (let y = 0; y < 4; y++) {
-    const X = x * u, Y = y * u, v = (x * 7 + y * 13) % 5 - 2; g.fillStyle = `rgb(${226 + v * 3},${214 + v * 3},${190 + v * 3})`; g.fillRect(X, Y, u, u);
-    g.fillStyle = "#a5553a"; for (const [a, b] of [[0, 0], [u, 0], [0, u], [u, u]]) { g.beginPath(); g.moveTo(X + a, Y + b); g.arc(X + a, Y + b, u * 0.34, 0, 7); g.save(); g.beginPath(); g.rect(X, Y, u, u); g.clip(); g.beginPath(); g.arc(X + a, Y + b, u * 0.34, 0, 7); g.fill(); g.restore(); }
-    g.fillStyle = "#3d5e63"; g.save(); g.translate(X + u / 2, Y + u / 2); g.rotate(Math.PI / 4); g.fillRect(-u * 0.13, -u * 0.13, u * 0.26, u * 0.26); g.restore();
-    g.strokeStyle = "rgba(90,74,60,.55)"; g.lineWidth = 1.5; g.strokeRect(X, Y, u, u);
+// Glass that has been stood on for years. Left half: a floor pane with its
+// frosted border, scratches in arcs, dusty shoe prints. Right half: an upright
+// one with run marks and greasy hands. Drops on both, in the relief too.
+const paneTex = bakedOnce((wet) => {
+  const N = sceneQuality() === "low" ? 512 : 1024, k = N / 1024, g = ctx2d(2 * N, N), h = ctx2d(N, N / 2), R = lcg(11), K = 1024;
+  g.scale(k, k); h.scale(k / 2, k / 2); h.fillStyle = "#808080"; h.fillRect(0, 0, 2048, 1024);
+  for (const [ox, floor] of [[0, 1], [K, 0]]) {
+    g.save(); g.beginPath(); g.rect(ox, 0, K, K); g.clip(); g.translate(ox, 0);
+    g.fillStyle = "rgba(168,190,186,.045)"; g.fillRect(0, 0, K, K);
+    for (let i = 0; i < 26; i++) { const x = R() * K, y = R() * K, r = 50 + R() * 200, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(190,190,180,${0.015 + R() * 0.045})`); q.addColorStop(1, "rgba(190,190,180,0)"); g.fillStyle = q; g.fillRect(0, 0, K, K); }
+    if (floor) {
+      g.lineCap = "round"; for (let i = 0; i < 150; i++) { g.strokeStyle = `rgba(225,232,230,${0.05 + R() * 0.17})`; g.lineWidth = 0.7 + R() * 1.1; const x = R() * K, y = R() * K, a = R() * 7, l = 20 + R() * 150; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * l * 0.5 + R() * 12, y + Math.sin(a) * l * 0.5 + R() * 12, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+      for (let i = 0; i < 26; i++) { g.save(); g.translate(R() * K, R() * K); g.rotate(R() * 7); g.fillStyle = `rgba(${R() < 0.5 ? "30,30,30" : "210,208,200"},${0.05 + R() * 0.10})`; g.fillRect(0, 0, 14 + R() * 60, 3 + R() * 9); g.restore(); }
+      for (let i = 0; i < 11; i++) {                                  // shoes: heel, sole, the tread across them
+        g.save(); g.translate(120 + R() * 780, 120 + R() * 780); g.rotate(Math.PI * (R() < 0.7 ? 0 : 1) + (R() - 0.5) * 0.9); const al = 0.05 + R() * 0.11; g.fillStyle = `rgba(196,190,176,${al})`;
+        g.beginPath(); g.ellipse(0, -44, 27, 44, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(3, 46, 21, 27, 0, 0, 7); g.fill(); g.globalCompositeOperation = "destination-out"; g.fillStyle = "rgba(0,0,0,.6)"; for (let q = -84; q < 72; q += 9) g.fillRect(-30, q, 60, 3); g.restore();
+      }
+      const fr = 30; g.fillStyle = "rgba(118,128,124,.62)"; g.fillRect(0, 0, K, fr); g.fillRect(0, K - fr, K, fr); g.fillRect(0, 0, fr, K); g.fillRect(K - fr, 0, fr, K); g.fillStyle = "rgba(118,128,124,.5)"; for (let i = 0; i < K; i += 13) for (const o of [0, 13]) { const r = 4.2 - o * 0.16; for (const [x, y] of [[i, fr + 6 + o], [i, K - fr - 6 - o], [fr + 6 + o, i], [K - fr - 6 - o, i]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } }
+    } else {
+      for (let i = 0; i < 90; i++) { const x = R() * K, y = R() * K * 0.7, l = 60 + R() * 420, q = g.createLinearGradient(0, y, 0, y + l); q.addColorStop(0, "rgba(205,208,202,0)"); q.addColorStop(0.7, `rgba(205,208,202,${0.03 + R() * 0.07})`); q.addColorStop(1, "rgba(205,208,202,0)"); g.fillStyle = q; g.fillRect(x, y, 1.5 + R() * 5, l); }
+      for (const [x, y, a] of [[300, 210, 0.3], [390, 240, -0.2], [760, 180, 0.1]]) { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = "rgba(210,205,195,.10)"; g.beginPath(); g.ellipse(0, 0, 26, 30, 0, 0, 7); g.fill(); for (let f = 0; f < 4; f++) { g.beginPath(); g.ellipse(-21 + f * 14, -58 + Math.abs(f - 1.5) * 6, 6, 25, (f - 1.5) * 0.1, 0, 7); g.fill(); } g.restore(); }
+      g.fillStyle = "rgba(150,166,160,.5)"; g.fillRect(0, 0, K, 5);
+    }
+    // Drops: dark on the side toward the light, a bright rim opposite.
+    for (let i = 0; i < (wet ? 620 : 90); i++) {
+      const x = R() * K, y = R() * K, r = 2.2 + R() * R() * 11, sq = floor ? 1 : 1.3; g.save(); g.translate(x, y); g.scale(1, sq);
+      const q = g.createRadialGradient(r * 0.3, r * 0.35, r * 0.1, 0, 0, r); q.addColorStop(0, "rgba(225,235,238,.42)"); q.addColorStop(0.55, "rgba(120,134,140,.16)"); q.addColorStop(0.9, "rgba(14,18,22,.36)"); q.addColorStop(1, "rgba(14,18,22,0)"); g.fillStyle = q; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
+      g.fillStyle = "rgba(255,255,255,.75)"; g.beginPath(); g.arc(-r * 0.36, -r * 0.4, Math.max(0.6, r * 0.13), 0, 7); g.fill(); g.restore();
+      const X = ox + x, u = h.createRadialGradient(X, y, 0, X, y, r * 1.1); u.addColorStop(0, "#f4f4f4"); u.addColorStop(0.6, "#cacaca"); u.addColorStop(1, "rgba(128,128,128,0)"); h.fillStyle = u; h.fillRect(X - 14, y - 14, 28, 28);
+    }
+    g.restore();
   }
-  return { map: asTex(g, true) };
+  return { map: asTex(g, true, false), normal: normalTex(h, 1.1) };
+});
+// One pane has taken a knock: a star, three hairlines, the tape someone put on it.
+const crackTex = bakedOnce(() => {
+  const g = ctx2d(256), R = lcg(23); g.lineCap = "round";
+  for (let i = 0; i < 9; i++) { let a = i / 9 * 6.283 + R() * 0.4, x = 112, y = 120; const n = i % 3 === 0 ? 13 : 3 + R() * 4; g.strokeStyle = `rgba(232,242,240,${i % 3 === 0 ? 0.75 : 0.5})`; g.lineWidth = i % 3 === 0 ? 1.3 : 0.8; g.beginPath(); g.moveTo(x, y); for (let j = 0; j < n; j++) { a += (R() - 0.5) * 0.45; x += Math.cos(a) * 8.5; y += Math.sin(a) * 8.5; g.lineTo(x, y); } g.stroke(); }
+  g.strokeStyle = "rgba(232,242,240,.4)"; for (const r of [7, 13]) { g.beginPath(); g.arc(112, 120, r, R() * 6, R() * 6 + 3.6); g.stroke(); } g.fillStyle = "rgba(240,246,245,.7)"; g.beginPath(); g.arc(112, 120, 3, 0, 7); g.fill();
+  g.save(); g.translate(150, 74); g.rotate(-0.35); g.fillStyle = "rgba(170,160,128,.62)"; g.fillRect(-46, -11, 92, 22); g.fillStyle = "rgba(90,82,60,.35)"; for (let i = 0; i < 40; i++) g.fillRect(-46 + R() * 90, -11 + R() * 21, 2 + R() * 6, 1); g.restore();
+  return { map: asTex(g, true, false) };
+});
+// The floors, a couple of metres to the tile, seen from an eye's height.
+const floorTex = bakedOnce((kind) => {
+  const low = sceneQuality() === "low", S = low ? 512 : 1024, g = ctx2d(S), h = ctx2d(S / 2), R = lcg({ flag: 5, tile: 9, felt: 13, granite: 17 }[kind]), K = 1024;
+  g.scale(S / K, S / K); h.scale(S / K / 2, S / K / 2);
+  const put = (x, y, w, hh, c, ht) => { for (const ox of x + w > K ? [0, -K] : [0]) for (const oy of y + hh > K ? [0, -K] : [0]) { if (c) { g.fillStyle = c; g.fillRect(x + ox, y + oy, w, hh); } if (ht != null) { h.fillStyle = `rgb(${ht | 0},${ht | 0},${ht | 0})`; h.fillRect(x + ox, y + oy, w, hh); } } };
+  const rgb = (v, a = 1, b = 0.98, c = 0.94) => `rgb(${v * a | 0},${v * b | 0},${v * c | 0})`;
+  const spots = (n, r0, r1, al, dark = 0.6) => { for (let i = 0; i < n; i++) { const x = R() * K, y = R() * K, r = r0 + R() * r1, c = R() < dark ? "24,22,19" : "205,200,188", q = g.createRadialGradient(x, y, r * 0.15, x, y, r); q.addColorStop(0, `rgba(${c},${al * (0.3 + R())})`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r); } };
+  const grit = (n, lo, hi, s = 2) => { for (let i = 0; i < n; i++) { g.fillStyle = R() < 0.55 ? `rgba(0,0,0,${lo + R() * hi})` : `rgba(255,255,255,${lo + R() * hi})`; g.fillRect(R() * K, R() * K, 1 + R() * s, 1 + R() * s); } };
+  const crack = (x, y, a, n, w = 1.6) => { for (const G of [g, h]) { G.strokeStyle = G === g ? "rgba(18,16,14,.75)" : "rgb(60,60,60)"; G.lineWidth = w; } g.beginPath(); h.beginPath(); g.moveTo(x, y); h.moveTo(x, y); for (let i = 0; i < n; i++) { a += (R() - 0.5) * 0.9; x += Math.cos(a) * 16; y += Math.sin(a) * 16; g.lineTo(x, y); h.lineTo(x, y); } g.stroke(); h.stroke(); };
+  if (kind === "flag") {                                              // 2.6 m of sandstone flags, a century old
+    put(0, 0, K, K, "#2b2a24", 70); let y = 0; for (const rh of [196, 236, 172, 226, 194]) { let x = R() * 120, x0 = x; while (x < x0 + K - 1) { let w = 170 + R() * 230; if (x0 + K - x - w < 150) w = x0 + K - x; const v = 104 + R() * 40, t = 0.93 + R() * 0.05; put(x % K + 5, y + 5, w - 10, rh - 10, rgb(v, 1, 0.98, t), 150 + R() * 26); x += w; } y += rh; }
+    for (let i = 0; i < 700; i++) { const x = R() * K, yy = R() * K; g.fillStyle = `rgba(${52 + R() * 26},${60 + R() * 26},34,.35)`; g.fillRect(x, yy, 1 + R() * 4, 1 + R() * 3); }
+    spots(60, 20, 120, 0.30); grit(9000, 0.03, 0.12); for (let i = 0; i < 5; i++) crack(R() * K, R() * K, R() * 7, 8 + R() * 14);
+    h.globalAlpha = 0.35; for (let i = 0; i < 260; i++) { const v = 90 + R() * 130; h.fillStyle = `rgb(${v},${v},${v})`; h.beginPath(); h.arc(R() * K, R() * K, 4 + R() * 24, 0, 7); h.fill(); } h.globalAlpha = 1;
+  } else if (kind === "tile") {                                       // 20 cm cement tiles, two colours that have nearly become one
+    put(0, 0, K, K, "#2e2a26", 80); const n = 12, u = K / n;
+    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
+      const v = 104 + R() * 24, x = a * u, y = b * u, red = (a + b) % 2, gone = R() < 0.025; if (gone) { put(x, y, u, u, rgb(96, 1, 0.97, 0.92), 100); continue; }
+      put(x + 1.5, y + 1.5, u - 3, u - 3, red ? rgb(v * 0.92, 1, 0.80, 0.70) : rgb(v * 1.12, 1, 0.965, 0.87), 158 + R() * 20 - (R() < 0.05 ? 34 : 0));
+      if (!red) { g.strokeStyle = "rgba(74,62,52,.34)"; g.lineWidth = 3; g.strokeRect(x + 13, y + 13, u - 26, u - 26); g.fillStyle = "rgba(86,62,50,.30)"; g.save(); g.translate(x + u / 2, y + u / 2); g.rotate(0.785); g.fillRect(-10, -10, 20, 20); g.restore(); }
+      if (R() < 0.08) crack(x + R() * u, y, 1.2 + R() * 0.8, 5, 1.3); if (R() < 0.12) { g.fillStyle = "rgba(40,36,32,.6)"; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 8 + R() * 18, y); g.lineTo(x, y + 8 + R() * 18); g.fill(); }
+    }
+    spots(40, 60, 170, 0.34, 0.45); spots(50, 14, 60, 0.30); grit(9000, 0.03, 0.13); crack(100, 300, 0.5, 40, 2.2);
+  } else if (kind === "felt") {                                       // mineral felt: metre strips, torched seams, mends
+    put(0, 0, K, K, "#5f5e5b", 150); for (let i = 0; i < 3; i++) { const v = 84 + R() * 18; put(i * K / 3, 0, K / 3, K, rgb(v), 146 + i * 6); put(i * K / 3 - 8, 0, 18, K, "#1d1d1e", 176); put(i * K / 3, 200 + i * 290, K / 3, 14, "#1d1d1e", 172); }
+    for (let i = 0; i < 6; i++) { const x = R() * 800, y = R() * 800, w = 60 + R() * 200, hh = 60 + R() * 150; put(x - 7, y - 7, w + 14, hh + 14, "#1a1a1b", 170); put(x, y, w, hh, rgb(70 + R() * 26), 184); }
+    grit(26000, 0.05, 0.22, 2.4); spots(18, 60, 200, 0.36); spots(16, 8, 26, 0.5, 0.1);
+    for (let i = 0; i < 7; i++) { const x = R() * K, y = R() * K, r = 60 + R() * 130; g.strokeStyle = "rgba(168,160,142,.16)"; g.lineWidth = 3; for (const q of [0, 8, 13]) { g.beginPath(); g.ellipse(x, y, r - q, (r - q) * 0.8, 0.4, 0, 7); g.stroke(); } }
+  } else {                                                            // granite, flamed, 60 cm
+    put(0, 0, K, K, "#17181a", 70); for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) put(a * 256 + 2, b * 256 + 2, 252, 252, rgb(62 + R() * 16, 0.98, 1, 1.03), 150 + R() * 12);
+    grit(34000, 0.05, 0.26, 2.2); spots(26, 40, 160, 0.26, 0.5); for (let i = 0; i < 24; i++) { g.fillStyle = `rgba(20,20,20,${0.3 + R() * 0.4})`; g.beginPath(); g.arc(R() * K, R() * K, 4 + R() * 6, 0, 7); g.fill(); }
+  }
+  return { map: asTex(g, true), normal: normalTex(h, kind === "granite" ? 0.35 : 0.9) };
 });
 // A child's lantern in chalk, on the paving right under the café terrace.
 const chalkTex = bakedOnce(() => {
@@ -78,56 +131,137 @@ const chalkTex = bakedOnce(() => {
 // Front edge at z = -0.5, floor at y = T, rail (tuned: the hands grip it) at
 // T + 0.975, z = -0.4. The deck runs further back than you can walk, so the
 // third-person camera and the furniture have somewhere to be.
+//
+// Everything here has been out in the rain for years. One noise, laid in world
+// space over every surface, does the ageing: blotches, runs down the uprights,
+// rust breaking through paint, water standing where the floor has sunk.
+function worn(params, H, noise, o = {}) {
+  const m = new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true }, params));
+  m.onBeforeCompile = (s) => {
+    s.uniforms.tN = { value: noise }; s.uniforms.uWetP = { value: H.wet }; s.uniforms.uK = { value: new THREE.Vector4(o.rust || 0, o.pud || 0, o.run ?? 0.8, o.bare || 0) };
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vPW;").replace("#include <project_vertex>", `#include <project_vertex>
+      vec4 pw4 = vec4(transformed, 1.);
+      #ifdef USE_INSTANCING
+        pw4 = instanceMatrix * pw4;
+      #endif
+      vPW = (modelMatrix * pw4).xyz;`);
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vPW; uniform sampler2D tN; uniform float uWetP; uniform vec4 uK; float pPud = 0., pRust = 0.;" + (o.head || ""))
+      .replace("#include <map_fragment>", `#include <map_fragment>
+        { vec3 wn = normalize((vec4(normalize(vNormal), 0.) * viewMatrix).xyz); wn *= gl_FrontFacing ? 1. : -1.; float side = 1. - abs(wn.y); vec2 q = side < .5 ? vPW.xz : vec2(dot(vPW.xz, vec2(.31 + abs(wn.z), .31 + abs(wn.x))), vPW.y);
+          float a = texture2D(tN, q * .23).r, b = texture2D(tN, q * 1.7).g, c = texture2D(tN, q * 7.3).g, r = texture2D(tN, vec2(q.x * 1.9, vPW.y * .16)).r;
+          diffuseColor.rgb *= (.48 + .52 * a + .36 * b + .24 * c) * mix(1., .52 + .96 * r, side * uK.z);
+          if (uK.w > 0.) {   // render blown off the wall, the brick courses showing where it went
+            float e = texture2D(tN, q * .37 + .3).r * .60 + texture2D(tN, q * .083 + .7).r * .27 + b * .10 + c * .03 - (1. - uK.w);
+            diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .55, .15))) * vec3(1.10, 1.03, .93), diffuseColor.rgb, .34);
+            vec2 bq = q / vec2(.23, .077); bq.x += .5 * mod(floor(bq.y), 2.); vec2 bf = abs(fract(bq) - .5); float bw = smoothstep(.55, .15, fwidth(q.y) / .077), mo = max(smoothstep(.36, .46, bf.y), smoothstep(.44, .48, bf.x));
+            vec3 br = mix(vec3(.215, .120, .085) * (.62 + .76 * fract(sin(dot(floor(bq), vec2(12.9, 78.2))) * 437.5)), vec3(.27, .245, .21), mix(.3, mo, bw)) * (.55 + .5 * b + .3 * c);
+            diffuseColor.rgb = mix(diffuseColor.rgb * (1. + .4 * smoothstep(-.02, 0., e)), br, smoothstep(.0, .010, e) * side); }
+          pRust = smoothstep(.0, .05, b * .56 + c * .34 + a * .10 - (1. - uK.x)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.050, .020, .010), vec3(.150, .058, .022), c), pRust);
+          pPud = uK.y * smoothstep(.62 - .16 * uWetP, .67 - .16 * uWetP, a * .7 + b * .3) * smoothstep(.12, .5, uWetP) * smoothstep(.9, .98, wn.y);
+          diffuseColor.rgb *= mix(1. - .34 * uWetP * smoothstep(-.2, .6, wn.y), .42, pPud); }` + (o.map || ""))
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+        roughnessFactor = mix(clamp(roughnessFactor * (.72 + .56 * texture2D(tN, vPW.xz * 1.3 + vPW.y * .7).g), .05, 1.) * (1. - .38 * uWetP), .95, pRust); roughnessFactor = mix(roughnessFactor, .13, pPud);`)
+      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor *= 1. - pRust;")
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, pPud * .96));" + (o.normal || ""))
+      // The sun in a puddle is bright, not a searchlight: bloom made a white hole of it.
+      .replace("#include <opaque_fragment>", "outgoingLight = min(outgoingLight, vec3(1.9, 1.8, 1.65));\n#include <opaque_fragment>");
+    if (o.frag) s.fragmentShader = o.frag(s.fragmentShader);
+  };
+  m.customProgramCacheKey = () => "perch|" + (o.key || "");
+  return m;
+}
+// Reflections keep their strength where the pane itself is nearly invisible:
+// plain alpha blending dimmed them along with the glass.
+const GLASS_FRAG = (f) => f.replace("#include <opaque_fragment>", `{ vec3 sp = min(reflectedLight.directSpecular + reflectedLight.indirectSpecular, vec3(4.)); float a0 = diffuseColor.a, sl = clamp(max(sp.r, max(sp.g, sp.b)), 0., 1.), A = a0 + (1. - a0) * sl; outgoingLight = ((outgoingLight - reflectedLight.directSpecular - reflectedLight.indirectSpecular) * a0 + sp) / max(A, .001); diffuseColor.a = A; }
+  #include <opaque_fragment>`);
+// Open steel grating: 41 mm between bars, 32 mm deep, running toward the drop.
+// Worked out per pixel, so straight down you look through it and a few steps
+// away it closes up, as a real one does, for the price of one quad.
+const GRATE_FRAG = `{ vec3 gv = normalize(vPW - cameraPosition); float dx = gv.x / max(.05, -gv.y) * .032, P = .041, L = .005 + abs(dx), w = max(fwidth(vPW.x), 1e-5), wz = max(fwidth(vPW.z), 1e-5);
+  float t = mod(vPW.x + max(dx, 0.) + .5 * w, P) - .5 * w, bar = mix(clamp(min(t, L - t) / w + .5, 0., 1.), clamp(L / P, 0., 1.), smoothstep(.25, .8, w / P)); if (L >= P) bar = 1.;
+  float u = mod(vPW.x + .5 * w, P) - .5 * w, top = mix(clamp(min(u, .005 - u) / w + .5, 0., 1.), .12, smoothstep(.25, .8, w / P));
+  float z = mod(vPW.z, .10), rod = mix(clamp(min(z, .007 - z) / wz + .5, 0., 1.), .07, smoothstep(.02, .06, wz));
+  float cov = 1. - (1. - bar) * (1. - rod); diffuseColor.rgb *= mix(.34, 1.25, clamp((top + rod) / max(cov, .01), 0., 1.)); diffuseColor.a = cov; }`;
+
+const RAIL_R = 0.0255;   // a tube a hand closes right round
 function buildPerch(scene, { rung, H, T, platLen, glassDepth, uT, uGust }) {
-  const hl = platLen / 2, low = sceneQuality() === "low", night = H.night;
-  const S = new Geo(), M = new Geo(), W = new Geo(), D = new Geo(), G = new Geo(), E = new Geo(), I = new Geo();
-  const out = { solids: [], pots: [], own: [], railSegments: [], railPosts: [] };
+  const hl = platLen / 2, low = sceneQuality() === "low", night = H.night, R = lcg(97 + rung);
+  const S = new Geo(), M = new Geo(), W = new Geo(), D = new Geo(), G = new Geo(), E = new Geo(), I = new Geo(), N = new Geo(), K = new Geo();
+  const noise = noiseTex().map;
+  const out = { noise, solids: [], overhead: [], pots: [], own: [], railSegments: [], railPosts: [] };
   const add = (geo, mat, cast, recv, order) => { const m = geo.isMesh ? geo : new THREE.Mesh(geo, mat); m.castShadow = !!cast; m.receiveShadow = !!recv; m.userData.noCollide = true; if (order) m.renderOrder = order; scene.add(m); return m; };
   // Merged meshes have no useful box of their own: walls the camera must not
   // pass and props you could walk into get an unseen one.
-  const solid = (x0, y0, z0, x1, y1, z1) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), new THREE.MeshBasicMaterial()); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); m.visible = false; m.userData.noPick = true; scene.add(m); out.solids.push(m); };
+  const unseen = (x0, y0, z0, x1, y1, z1) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), new THREE.MeshBasicMaterial()); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); m.visible = false; m.userData.noPick = true; scene.add(m); return m; };
+  const solid = (...b) => { out.solids.push(unseen(...b)); };
+  // Beams over your head: only the third-person camera has to know of them.
+  const over = (...b) => { const m = unseen(...b); m.userData.noCollide = true; out.overhead.push(m); };
   const W1 = [1, 1, 1], back = [7.2, 7.0, 8.6, 16, 8][rung], gz = -0.5 + glassDepth;
-  const cream = lin(0xe9dcc0), stone = lin(0xcfc2ab), iron = lin(0x1d2023), steel = lin(0xa9b1b8), green = lin(0x2c4f42), brass = lin(0xb58a45), bronze = lin(0x5d4632);
+  const conc = lin(0x8b877f), stone = lin(0x938c80), cream = lin(0xa39a88), iron = lin(0x1b1d1f), steel = lin(0x7c8287), galv = lin(0x868c90), green = lin(0x27342e), bronze = lin(0x352c26), rust = lin(0x5a3322), tarp = lin(0x4f5f66), plast = lin(0xa6a9a4);
 
   // --- floor and its edge ---
-  const uvs = [3.2, 1.6, 1.4, 4, 3][rung];
-  if (glassDepth) {
-    D.flat(-hl, gz, hl, back, T, W1, uvs);
-  } else D.flat(-hl, -0.5, hl, back, T, W1, uvs);
+  const uvs = [2.6, 2.4, 1.4, 3, 2.4][rung];
+  D.flat(-hl, glassDepth ? gz : -0.5, hl, back, T, W1, uvs);
   const nSeg = 2 * Math.round((hl - 1) / 2) + 1, seg = platLen / nSeg;   // odd: a clear span in the middle, no post in your face
-  if (rung === 0) {
-    D.quad([-hl, PAVE, -0.5], [-hl, T, -0.5], [hl, T, -0.5], [hl, PAVE, -0.5], [0.8, 0.8, 0.8], null, [0, 0, -1]);
-    { const u = D.u, k = (D.nv - 4) * 2, w = platLen / 3.2; u.splice(k, 8, 0, 0, 0, 0.18, w, 0.18, w, 0); }
-    S.box(-hl - 0.06, T - 0.1, -0.58, hl + 0.06, T + 0.004, -0.46, stone, { bottom: true });
-    for (const s of [-1, 1]) S.box(s > 0 ? hl : -hl - 0.12, PAVE, -0.5, s > 0 ? hl + 0.12 : -hl, T, back, mul(stone, 0.85));
-  } else {
-    const edge = [0, stone, lin(0x6d5138), lin(0x8d9296), lin(0x2b2f35)][rung], t = [0, 0.32, 0.30, 0.34, 0.26][rung];
-    S.box(-hl - 0.05, T - t, -0.56, hl + 0.05, T + 0.01, -0.44, edge, { bottom: true, lowCol: mul(edge, 0.7) });
-    for (const s of [-1, 1]) S.box(s > 0 ? hl : -hl - 0.06, T - t, -0.5, s > 0 ? hl + 0.06 : -hl, T + 0.01, back, edge, { bottom: true });
-    if (rung === 1) for (let x = -hl + 0.6; x < hl; x += 1.2) S.box(x - 0.08, T - 0.62, -0.42, x + 0.08, T - t, -0.36, stone);
-    if (glassDepth) {
-      S.box(-hl, T - 0.34, gz - 0.02, hl, T + 0.006, gz + 0.09, rung === 2 ? edge : steel, { lowCol: mul(steel, 0.5) });
-      for (let i = 0; i <= nSeg; i++) { const x = -hl + i * seg; M.box(Math.max(-hl, x - 0.035), T - 0.22, -0.46, Math.min(hl, x + 0.035), T + 0.004, gz, mul(steel, 0.42), { bottom: true, lowCol: mul(steel, 0.25) }); }
-      for (let i = 0; i < nSeg; i++) { const a = -hl + i * seg + 0.035, b = a + seg - 0.07; G.quad([a, T, gz], [b, T, gz], [b, T, -0.46], [a, T, -0.46], W1, null, [0, 1, 0]); }
-      // The deck you can't see through hangs off the tower: its dark underside.
-      S.quad([-hl, T - 0.3, gz], [hl, T - 0.3, gz], [hl, T - 0.3, back], [-hl, T - 0.3, back], mul(edge, 0.3), null, [0, -1, 0]);
+  // An edge that people have leaned on, knocked and patched: every hand's
+  // breadth of it is broken back a little differently, paler where it is fresh.
+  const brokenEdge = (zF, zB, th, col, deep) => {
+    const n = Math.round(platLen / (low ? 0.2 : 0.07)), L = []; let c = 0;
+    for (let i = 0; i <= n; i++) { const r = R(); c = c * 0.62 + deep * r * r * r * r * 1.3; L.push([-hl - 0.05 + (platLen + 0.1) * i / n, c, (R() - 0.5) * 0.006]); }
+    for (let i = 0; i < n; i++) {
+      const [x0, c0, y0] = L[i], [x1, c1, y1] = L[i + 1], fresh = mul(col, 1 + Math.min(0.5, (c0 + c1) * 9)), lo = mul(col, 0.5);
+      S.quad([x0, T + 0.004, zB], [x1, T + 0.004, zB], [x1, T + 0.004 + y1, zF + c1], [x0, T + 0.004 + y0, zF + c0], col, null, [0, 1, 0]);
+      S.quad([x1, T - c1 * 1.3 - 0.004, zF + c1 * 0.12], [x0, T - c0 * 1.3 - 0.004, zF + c0 * 0.12], [x0, T + 0.004 + y0, zF + c0], [x1, T + 0.004 + y1, zF + c1], fresh, null, [0, 0.6, -0.8]);
+      S.quad([x1, T - th, zF], [x0, T - th, zF], [x0, T - c0 * 1.3 - 0.004, zF + c0 * 0.12], [x1, T - c1 * 1.3 - 0.004, zF + c1 * 0.12], lo, null, [0, 0, -1], null, col);
     }
+    S.quad([-hl, T - th, zF], [hl, T - th, zF], [hl, T - th, zB], [-hl, T - th, zB], mul(col, 0.35), null, [0, -1, 0]);
+  };
+  if (rung === 0) {
+    brokenEdge(-0.52, -0.22, T - PAVE, stone, 0.05);
+    for (const s of [-1, 1]) S.box(s > 0 ? hl : -hl - 0.12, PAVE, -0.5, s > 0 ? hl + 0.12 : -hl, T, back, mul(stone, 0.8));
+  } else if (rung === 1) {
+    brokenEdge(-0.55, -0.26, 0.24, conc, 0.055);
+    for (const s of [-1, 1]) S.box(s > 0 ? hl : -hl - 0.06, T - 0.24, -0.5, s > 0 ? hl + 0.06 : -hl, T + 0.01, back, conc, { bottom: true });
+    for (let x = -hl + 0.6; x < hl; x += 1.2) S.box(x - 0.07, T - 0.6, -0.44, x + 0.07, T - 0.24, -0.36, conc);
+    // Where the concrete has dropped off, the bars inside it show, rusting.
+    for (const [x, l] of [[-1.05, 0.42], [2.2, 0.7], [-4.1, 0.5], [5.2, 0.4]]) for (const q of [0, 0.05]) S.tube(x + q, T - 0.09 - q, -0.558 + q * 0.2, x + l - q, T - 0.10 - q, -0.557 + q * 0.2, 0.006, 0.006, rust, 5);
+  } else {
+    const nose = rung === 4 ? lin(0x2a2d31) : rung === 3 ? galv : steel;
+    S.box(-hl - 0.05, T - 0.24, -0.55, hl + 0.05, T + 0.008, -0.45, nose, { bottom: true, lowCol: mul(nose, 0.5) });
+    for (let x = -hl + 0.25; x < hl; x += low ? 1.0 : 0.5) { S.tube(x, T - 0.07, -0.55, x, T - 0.07, -0.562, 0.013, 0.013, rust, 6); S.tube(x, T + 0.008, -0.5, x, T + 0.014, -0.5, 0.010, 0.010, mul(nose, 0.6), 6); }
+    for (const s of [-1, 1]) S.box(s > 0 ? hl : -hl - 0.06, T - 0.28, -0.5, s > 0 ? hl + 0.06 : -hl, T + 0.01, back, nose, { bottom: true });
+    // The strip you can see through, on cantilevers sticking out of the wall.
+    S.box(-hl, T - 0.34, gz - 0.03, hl, T + 0.006, gz + 0.09, rung === 4 ? nose : steel, { lowCol: mul(steel, 0.4) });
+    const beams = rung === 3 ? 2 * nSeg : nSeg, bw = platLen / beams;
+    for (let i = 0; i <= beams; i++) { const x = -hl + i * bw; M.box(Math.max(-hl, x - 0.028), T - 0.20, -0.46, Math.min(hl, x + 0.028), T + (rung === 3 ? -0.034 : 0.004), gz, mul(steel, 0.5), { bottom: true, lowCol: mul(steel, 0.3) }); if (rung !== 3) for (const z of [-0.36, gz - 0.12]) M.tube(x, T + 0.004, z, x, T + 0.011, z, 0.022, 0.022, mul(steel, 0.8), 10); }
+    // No two panes side by side alike.
+    for (let i = 0; i < nSeg; i++) { const a = -hl + i * seg + 0.03, b = a + seg - 0.06, fu = i % 2, fv = (i >> 1) % 2, uv = [fu ? 0.498 : 0.002, fv, fu ? 0.002 : 0.498, 1 - fv]; (rung === 3 ? N : G).quad([a, T, gz], [b, T, gz], [b, T, -0.46], [a, T, -0.46], rung === 3 ? galv : W1, rung === 3 ? null : uv, [0, 1, 0]); }
+    if (rung === 3) for (let i = 0; i <= beams; i++) { const x = -hl + i * bw; for (const z of [-0.3, 0.42, 1.1]) M.box(x - 0.035, T + 0.001, z - 0.02, x + 0.035, T + 0.007, z + 0.02, mul(galv, 0.8)); }
+    S.quad([-hl, T - 0.3, gz], [hl, T - 0.3, gz], [hl, T - 0.3, back], [-hl, T - 0.3, back], mul(nose, 0.3), null, [0, -1, 0]);
+    // Just under your soles: a drain, a cable run with a loop hanging out of it.
+    S.tube(-hl, T - 0.95, 1.14 + (rung === 4 ? 0.7 : 0), hl, T - 1.02, 1.14 + (rung === 4 ? 0.7 : 0), 0.07, 0.07, mul(galv, 0.6), 8);
+    { const z = gz - 0.24; let p = null; for (let i = 0; i <= 40; i++) { const x = -hl + platLen * i / 40, y = T - 0.46 - 0.10 * Math.abs(Math.sin(i * 0.785)) - (i > 21 && i < 26 ? 0.5 * Math.sin((i - 21) / 5 * 3.14) : 0); if (p) S.tube(p[0], p[1], z, x, y, z, 0.011, 0.011, iron, 4); p = [x, y]; } }
+    // The window cleaners' cradle, left hanging a few floors down.
+    { const y = T - [0, 0, 7.5, 9, 16][rung], x0 = rung === 4 ? -5.6 : 2.6, x1 = x0 + 2.8, z0 = 0.05, z1 = gz - 0.45, c = lin(0x7a6a3c); S.box(x0, y, z0, x1, y + 0.06, z1, mul(galv, 0.7), { bottom: true }); for (const z of [z0, z1]) for (const q of [0.5, 1.0]) S.tube(x0, y + q, z, x1, y + q, z, 0.02, 0.02, c, 5); for (const x of [x0, (x0 + x1) / 2, x1]) for (const z of [z0, z1]) S.tube(x, y, z, x, y + 1.0, z, 0.02, 0.02, c, 5); S.box(x0 + 0.4, y + 0.06, z0 + 0.2, x0 + 0.75, y + 0.4, z0 + 0.5, lin(0x37434a)); for (const x of [x0 + 0.1, x1 - 0.1]) for (const z of [z0, z1]) S.tube(x, y + 1.0, z, x, T - 0.2, (z0 + z1) / 2 + (z - (z0 + z1) / 2) * 0.5, 0.006, 0.006, iron, 3); }
   }
 
   // --- railing: one panel per span, instanced, so a rattle moves the lot ---
   const P = new Geo(), railY = T + 0.975, L = seg, h2 = L / 2, ironwork = rung <= 1;
-  const railCol = [iron, iron, steel, lin(0xc7ccd0), lin(0xb9c1c8)][rung];
-  P.tube(-h2, 0, 0, h2, 0, 0, RAIL_R, RAIL_R, ironwork ? lin(0x6b4a2e) : railCol, 14);
+  const railCol = [lin(0x343a3b), lin(0x3a3d3a), mul(steel, 0.85), galv, lin(0x8f9498)][rung];
+  P.tube(-h2, 0, 0, h2, 0, 0, RAIL_R, RAIL_R, railCol, 14);
   if (ironwork) {
-    P.box(-h2, -0.056, -0.012, h2, -0.034, 0.012, railCol, { bottom: true }); P.box(-h2, -0.20, -0.012, h2, -0.18, 0.012, railCol, { bottom: true }); P.box(-h2, -0.86, -0.012, h2, -0.835, 0.012, railCol, { bottom: true });
-    const n = Math.round(L / 0.125); for (let i = 0; i < n; i++) { const x = -h2 + (i + 0.5) * L / n; P.box(x - 0.007, -0.84, -0.007, x + 0.007, -0.18, 0.007, railCol, { noTop: true }); const r = new THREE.TorusGeometry(0.048, 0.007, 4, low ? 8 : 14); P.add(r, new THREE.Matrix4().makeTranslation(x, -0.128, 0), railCol); r.dispose(); if (i % 2) P.ball(x, -0.5, 0, 0.017, brass, 6, 4, 1.7); }
-  } else if (rung === 3) { for (const y of [-0.30, -0.60]) P.tube(-h2, y, 0, h2, y, 0, 0.02, 0.02, railCol, 8); P.box(-h2, -0.96, -0.01, h2, -0.82, 0.01, lin(0xd6a81f), { bottom: true }); }
-  else { P.box(-h2, -0.93, -0.03, h2, -0.87, 0.03, mul(railCol, 0.8), { bottom: true }); }
-  const railMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: ironwork ? 0.35 : 0.85, roughness: ironwork ? 0.48 : 0.3, envMapIntensity: 0.9 });
+    P.box(-h2, -0.20, -0.010, h2, -0.185, 0.010, railCol, { bottom: true }); P.box(-h2, -0.86, -0.012, h2, -0.84, 0.012, railCol, { bottom: true });
+    const n = Math.round(L / (rung ? 0.118 : 0.13)); for (let i = 0; i < n; i++) { const x = -h2 + (i + 0.5) * L / n, bent = i === 5 ? 0.02 : 0; P.box(x - 0.0065 + bent, -0.84, -0.0065, x + 0.0065 + bent, rung ? -0.185 : -0.02, 0.0065, railCol, { noTop: true }); if (rung) { const r = new THREE.TorusGeometry(0.05, 0.006, 4, low ? 8 : 12); P.add(r, new THREE.Matrix4().makeTranslation(x, -0.112, 0), railCol); r.dispose(); } }
+  } else if (rung === 2) { for (let i = 0; i < 7; i++) { const y = -0.12 - i * 0.115, sag = i === 4 ? 0.03 : 0.002; P.tube(-h2, y, 0, 0, y - sag, 0, 0.0036, 0.0036, mul(galv, 0.9), 4); P.tube(0, y - sag, 0, h2, y, 0, 0.0036, 0.0036, mul(galv, 0.9), 4); } }
+  else if (rung === 3) { for (const y of [-0.33, -0.65]) P.tube(-h2, y, 0, h2, y, 0, 0.02, 0.02, railCol, 8); P.box(-h2, -0.965, -0.006, h2, -0.885, 0.006, lin(0x7d6c33), { bottom: true }); }
+  else { P.box(-h2, -0.93, -0.025, h2, -0.885, 0.025, mul(railCol, 0.7), { bottom: true }); }
+  const railMat = worn({ metalness: ironwork ? 0.2 : 0.7, roughness: ironwork ? 0.55 : 0.42, envMapIntensity: 0.9 }, H, noise, { key: "rail", rust: [0.48, 0.52, 0.42, 0.40, 0.30][rung], run: 0.3 });
   const side = Math.min(back, [7.2, 7.0, 8.6, 7.2, 8][rung]) + 0.4, nSide = Math.round(side / 1.9), sl = side / nSide;
   const rail = new THREE.InstancedMesh(P.build(), railMat, nSeg + 2 * nSide), Q = new Geo();
-  if (ironwork) { Q.box(-0.02, -0.98, -0.02, 0.02, -0.03, 0.02, railCol); Q.ball(0, -0.5, 0, 0.034, railCol, 8, 6, 1.4); Q.box(-0.06, -0.98, -0.06, 0.06, -0.955, 0.06, railCol); }
-  else { Q.box(-0.012, -0.98, -0.035, 0.012, -0.03, 0.035, railCol, { noTop: true }); Q.box(-0.07, -0.98, -0.07, 0.07, -0.965, 0.07, railCol); for (const a of [-1, 1]) for (const b of [-1, 1]) Q.tube(a * 0.05, -0.965, b * 0.05, a * 0.05, -0.95, b * 0.05, 0.009, 0.009, mul(railCol, 0.5), 6); }
+  if (ironwork) { Q.box(-0.017, -0.98, -0.017, 0.017, -0.02, 0.017, railCol); Q.box(-0.05, -0.98, -0.05, 0.05, -0.965, 0.05, railCol); }
+  else if (rung === 3) { Q.tube(0, -0.98, 0, 0, 0.09, 0, 0.022, 0.022, railCol, 8); for (const y of [0, -0.33, -0.65]) Q.box(-0.036, y - 0.03, -0.034, 0.036, y + 0.03, 0.04, mul(rust, 1.3), { bottom: true }); Q.box(-0.07, -0.98, -0.07, 0.07, -0.965, 0.07, railCol); }
+  else { Q.box(-0.010, -0.98, -0.032, 0.010, -0.02, 0.032, railCol, { noTop: true }); Q.box(-0.065, -0.98, -0.065, 0.065, -0.965, 0.065, railCol); }
+  for (const a of [-1, 1]) for (const b of [-1, 1]) Q.tube(a * 0.036, -0.965, b * 0.036, a * 0.036, -0.948, b * 0.036, 0.009, 0.009, rust, 6);
   const posts = new THREE.InstancedMesh(Q.build(), railMat, nSeg + 1 + 2 * nSide), o3 = () => new THREE.Object3D();
   for (let i = 0; i < nSeg; i++) { const o = o3(), x = -hl + (i + 0.5) * seg; o.position.set(x, railY, -0.4); o.userData = { baseX: x, baseY: railY, baseZ: -0.4 }; out.railSegments.push(o); }
   for (let i = 0; i <= nSeg; i++) { const o = o3(), x = Math.max(-hl + 0.15, Math.min(hl - 0.15, -hl + i * seg)); o.position.set(x, railY, -0.4); o.userData = { baseX: x }; out.railPosts.push(o); }
@@ -137,152 +271,197 @@ function buildPerch(scene, { rung, H, T, platLen, glassDepth, uT, uGust }) {
   };
   { const o = o3(); let k = 0; for (const s of [-1, 1]) for (let i = 0; i < nSide; i++, k++) { o.rotation.y = Math.PI / 2; o.position.set(s * (hl - 0.15), railY, -0.4 + (i + 0.5) * sl); o.scale.set(sl / seg, 1, 1); o.updateMatrix(); rail.setMatrixAt(nSeg + k, o.matrix); o.scale.set(1, 1, 1); o.position.z = -0.4 + (i + 1) * sl; o.updateMatrix(); posts.setMatrixAt(nSeg + 1 + k, o.matrix); } }
   out.setRail(); add(rail, null, 1, 1); add(posts, null, 1, 1); rail.computeBoundingSphere(); posts.computeBoundingSphere(); out.railMeshes = [rail, posts];
-  if (rung === 2 || rung === 4) {                                       // glass infill
-    for (let i = 0; i < nSeg; i++) { const a = -hl + i * seg + 0.03, b = a + seg - 0.06; G.quad([b, T + 0.09, -0.4], [a, T + 0.09, -0.4], [a, railY - 0.034, -0.4], [b, railY - 0.034, -0.4], W1); }
-    for (const s of [-1, 1]) for (let i = 0; i < nSide; i++) { const a = -0.4 + i * sl + 0.03, b = a + sl - 0.06, x = s * (hl - 0.15); G.quad([x, T + 0.09, a], [x, T + 0.09, b], [x, railY - 0.034, b], [x, railY - 0.034, a], W1); }
+  if (rung === 4) {                                                     // glass infill
+    const up = (i) => (i % 2 ? [0.998, 0, 0.502, 1] : [0.502, 0, 0.998, 1]);
+    for (let i = 0; i < nSeg; i++) { const a = -hl + i * seg + 0.03, b = a + seg - 0.06; G.quad([b, T + 0.09, -0.4], [a, T + 0.09, -0.4], [a, railY - 0.03, -0.4], [b, railY - 0.03, -0.4], W1, up(i)); }
+    for (const s of [-1, 1]) for (let i = 0; i < nSide; i++) { const a = -0.4 + i * sl + 0.03, b = a + sl - 0.06, x = s * (hl - 0.15); G.quad([x, T + 0.09, a], [x, T + 0.09, b], [x, railY - 0.03, b], [x, railY - 0.03, a], W1, up(i)); }
   }
 
   // --- the wall behind you ---
   const wallQ = (x0, y0, x1, y1, z, col, s = 2.4) => W.quad([x1, y0, z], [x0, y0, z], [x0, y1, z], [x1, y1, z], col, [-x1 / s, y0 / s, -x0 / s, y1 / s], [0, 0, -1]);
-  // A glazed opening: lit room, frame, bars. `n` leaves across.
+  // A glazed opening: dim room, frame, bars. `n` leaves across; `shut` = how
+  // much of it (0..1) the roller shutter covers.
   const opening = (x, y, w, h, z, n, col, o = {}) => {
-    const a = x - w / 2, b = x + w / 2, f = o.f || 0.07, u = o.u != null ? o.u : (x * 0.13) % 1;
+    const a = x - w / 2, b = x + w / 2, f = o.f || 0.07, u = o.u != null ? o.u : (((x * 0.13) % 1) + 1) % 1;
     I.quad([b, y, z - 0.012], [a, y, z - 0.012], [a, y + h, z - 0.012], [b, y + h, z - 0.012], W1, [u, 0.02, u + w / (o.room || 6), 0.98], [0, 0, -1]);
-    G.quad([b, y, z - 0.05], [a, y, z - 0.05], [a, y + h, z - 0.05], [b, y + h, z - 0.05], W1);
+    K.quad([b, y, z - 0.05], [a, y, z - 0.05], [a, y + h, z - 0.05], [b, y + h, z - 0.05], W1);
     const bar = (x0, y0, x1, y1, d) => S.box(x0, y0, z - d, x1, y1, z, col, { bottom: true, lowCol: mul(col, 0.8) });
     bar(a - f, y, a, y + h + f, 0.12); bar(b, y, b + f, y + h + f, 0.12); bar(a, y + h, b, y + h + f, 0.12); if (o.sill) bar(a - f, y - 0.09, b + f, y, 0.2);
     for (let i = 1; i < n; i++) { const m = a + w * i / n; bar(m - f * 0.45, y, m + f * 0.45, y + h, 0.09); } for (const k of o.bars || []) bar(a, y + h * k - 0.02, b, y + h * k + 0.02, 0.08);
+    if (o.shut) { const y0 = y + h * (1 - o.shut), sc = lin(0x55595a); for (let q = y0; q < y + h; q += 0.085) S.box(a, q, z - 0.085, b, q + 0.07, z - 0.055, sc, { bottom: true, lowCol: mul(sc, 0.5) }); S.box(a, y0 - 0.05, z - 0.09, b, y0, z - 0.05, mul(sc, 0.7), { bottom: true }); S.box(a - 0.05, y + h, z - 0.3, b + 0.05, y + h + 0.26, z, mul(sc, 0.8), { bottom: true }); }
   };
-  const lampOn = (x, y, z) => { S.box(x - 0.05, y - 0.14, z - 0.03, x + 0.05, y + 0.1, z, iron); S.tube(x, y + 0.02, z, x, y + 0.08, z - 0.2, 0.012, 0.012, iron, 5); S.tube(x, y + 0.03, z - 0.2, x, y + 0.12, z - 0.2, 0.09, 0.03, iron, 8); E.ball(x, y - 0.03, z - 0.2, 0.055, mul([1, 0.72, 0.42], 0.9 + night * 2.2), 8, 6, 1.2); };
+  const lampOn = (x, y, z, k = 1) => { S.box(x - 0.05, y - 0.14, z - 0.03, x + 0.05, y + 0.1, z, iron); S.tube(x, y + 0.02, z, x, y + 0.08, z - 0.16, 0.012, 0.012, iron, 5); S.tube(x, y + 0.03, z - 0.16, x, y + 0.10, z - 0.16, 0.10, 0.05, iron, 10); E.ball(x, y - 0.02, z - 0.16, 0.05, mul([1, 0.80, 0.56], (0.5 + night * 1.9) * k), 8, 6, 1.1); };
   const pot = (x, z, r, h, col, tree) => { S.tube(x, T, z, x, T + h, z, r * 0.72, r, col, 14); S.tube(x, T + h - 0.05, z, x, T + h, z, r * 1.08, r * 1.08, mul(col, 1.1), 14); S.tube(x, T + h, z, x, T + h + 0.005, z, r * 0.92, r * 0.92, C.soil, 12); if (tree) out.pots.push([x, z, tree, T + h - 0.12]); };
-  const GER = [lin(0xc93a3f), lin(0xe0567a), lin(0xf0e6dc)];
-  const flowerBox = (x0, x1, y = T + 0.56) => { planterBox(S, x0, -0.74, x1, -0.5, y, 0.2, lin(0x8a5238), GER, x0 * 7 + 90); for (const x of [x0 + 0.15, x1 - 0.15]) S.box(x - 0.012, y, -0.52, x + 0.012, y + 0.3, -0.38, iron); };
+  const SCRUB = [mul(C.hedge, 1.5), lin(0x5c5338), mul(C.hedge, 0.8)];
+  // Dead stalks and grass, bent the way the wind goes.
+  const grass = (x0, z0, x1, z1, y, n, h) => { for (let i = 0; i < n; i++) { const x = x0 + R() * (x1 - x0), z = z0 + R() * (z1 - z0), hh = h * (0.5 + R() * 0.7), b = 0.1 + R() * 0.24, w = 0.006 + R() * 0.006, c = mul(lin(0x6b6240), 0.6 + R() * 0.7); S.quad([x - w, y, z], [x + w, y, z], [x + b * 0.4 + w, y + hh * 0.7, z + 0.02], [x + b * 0.4 - w, y + hh * 0.7, z + 0.02], c); S.quad([x + b * 0.4 - w, y + hh * 0.7, z + 0.02], [x + b * 0.4 + w, y + hh * 0.7, z + 0.02], [x + b, y + hh, z + 0.03], [x + b, y + hh, z + 0.03], c); S.quad([x + w, y, z], [x - w, y, z], [x + b * 0.4 - w, y + hh * 0.7, z + 0.02], [x + b * 0.4 + w, y + hh * 0.7, z + 0.02], c); S.quad([x + b * 0.4 + w, y + hh * 0.7, z + 0.02], [x + b * 0.4 - w, y + hh * 0.7, z + 0.02], [x + b, y + hh, z + 0.03], [x + b, y + hh, z + 0.03], c); } };
+  const chairs = (x, z, n, col, a = 0) => { for (let i = 0; i < n; i++) { const y = T + i * 0.075, o = i * 0.03; S.box(x - 0.22 + o, y + 0.44, z - 0.21, x + 0.22 + o, y + 0.462, z + 0.21, col, { bottom: true }); S.box(x + 0.21 + o, y + 0.62, z - 0.2, x + 0.23 + o, y + 0.88, z + 0.2, col, { bottom: true }); for (const u of [-0.2, 0.2]) for (const w of [-0.19, 0.19]) S.tube(x + u + o, i ? y + 0.36 : T, z + w, x + u + o, y + (u > 0 ? 0.88 : 0.44), z + w, 0.011, 0.011, mul(iron, 1.6), 4); } };
+  const ac = (x, y, z, s = 1) => { S.box(x - 0.42 * s, y, z - 0.32 * s, x + 0.42 * s, y + 0.6 * s, z, mul(C.ac, 0.9), { bottom: true, lowCol: mul(C.ac, 0.6) }); const f = new THREE.CylinderGeometry(0.22 * s, 0.22 * s, 0.02, 18); f.rotateX(Math.PI / 2); S.add(f, new THREE.Matrix4().makeTranslation(x - 0.12 * s, y + 0.3 * s, z - 0.325 * s), C.dark); f.dispose(); for (let i = -4; i <= 4; i++) S.box(x - 0.34 * s, y + (0.3 + i * 0.05) * s, z - 0.342 * s, x + 0.10 * s, y + (0.306 + i * 0.05) * s, z - 0.336 * s, mul(C.ac, 0.7)); S.tube(x + 0.36 * s, y + 0.1, z - 0.06, x + 0.44 * s, y - 0.9, z - 0.04, 0.014, 0.014, mul(cream, 0.7), 5); };
+  const cable = (pts, r = 0.009, col = iron) => { for (let i = 1; i < pts.length; i++) S.tube(...pts[i - 1], ...pts[i], r, r, col, 4); };
+  const hang = (a, b, sag, r = 0.011, n = 14) => { const p = []; for (let i = 0; i <= n; i++) { const k = i / n; p.push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k - sag * 4 * k * (1 - k), a[2] + (b[2] - a[2]) * k]); } cable(p, r); };
 
   if (rung === 0) {
+    // A café that has not opened yet. Everything is stacked, shut and wet.
     const wx = hl + 0.65, top = T + 4.35;
-    wallQ(-wx, PAVE, wx, top, back, stone); S.box(-wx, T, back - 0.08, wx, T + 0.42, back, mul(stone, 0.72)); S.box(-wx, top - 0.42, back - 0.36, wx, top, back + 0.1, stone, { bottom: true, lowCol: mul(stone, 0.8) }); S.box(-wx, top - 0.62, back - 0.16, wx, top - 0.42, back, mul(stone, 0.9), { bottom: true });
-    for (const x of [-7.1, -1.75, 1.75, 7.1]) { S.box(x - 0.2, T, back - 0.14, x + 0.2, top - 0.62, back, mul(stone, 1.05)); }
+    wallQ(-wx, PAVE, wx, top, back, stone); S.box(-wx, T, back - 0.08, wx, T + 0.42, back, mul(stone, 0.6)); S.box(-wx, top - 0.42, back - 0.36, wx, top, back + 0.1, stone, { bottom: true, lowCol: mul(stone, 0.7) }); S.box(-wx, top - 0.62, back - 0.16, wx, top - 0.42, back, mul(stone, 0.85), { bottom: true });
+    for (const x of [-7.1, -1.75, 1.75, 7.1]) S.box(x - 0.2, T, back - 0.14, x + 0.2, top - 0.62, back, stone);
     opening(0, T, 2.2, 2.75, back, 2, green, { bars: [0.32, 0.78], u: 0.32 });
-    for (const s of [-1, 1]) { opening(s * 4.4, T + 0.55, 4.4, 2.2, back, 4, green, { bars: [0.74], sill: 1, u: s > 0 ? 0.05 : 0.5 }); awning(S, s * 4.4, back - 0.1, 4.9, 0, -1, T + 3.3, [lin(0xa8342c), cream], 1.7); lampOn(s * 1.75, T + 2.35, back - 0.14); }
-    awning(S, 0, back - 0.1, 2.7, 0, -1, T + 3.45, [lin(0xa8342c), cream], 1.1);
-    cafeSet(S, -4.5, 4.9, T, [lin(0xa8342c), cream], 3); cafeSet(S, 4.3, 4.7, T, [lin(0xa8342c), cream], 8); cafeSet(S, -6.1, 5.9, T, [cream], 14, false); cafeSet(S, 6.2, 6.0, T, [cream], 21, false);
-    for (const s of [-1, 1]) { planterBox(S, s > 0 ? hl - 0.72 : -hl + 0.22, 0.2, s > 0 ? hl - 0.22 : -hl + 0.72, 3.2, T, 0.42, lin(0x6f8a78), GER, 40 + s); pot(s * 1.5, back - 0.55, 0.3, 0.5, lin(0xa8593f), 0.42); }
-    for (const [a, b] of [[2.6, 4.3], [5.0, 6.7], [-4.3, -2.6], [-6.7, -5.0]]) flowerBox(a, b);
-    out.own.push({ x0: -wx, x1: wx, z0: back, z1: back + 12, y0: top, y1: top + 3.4 * 2, kind: "stone", tint: 0xe6d9c0, roof: 1 });
+    opening(-4.4, T + 0.55, 4.4, 2.2, back, 4, green, { bars: [0.74], sill: 1, u: 0.5, shut: 0.36 }); opening(4.4, T + 0.55, 4.4, 2.2, back, 4, green, { sill: 1, u: 0.05, shut: 1 });
+    lampOn(-1.75, T + 2.35, back - 0.14); awning(S, -4.4, back - 0.1, 4.9, 0, -1, T + 3.45, [lin(0x46382f)], 0.9);
+    S.tube(1.9, T + 3.5, back - 0.16, 6.9, T + 3.5, back - 0.16, 0.10, 0.10, lin(0x46382f), 8);
+    chairs(-5.5, 5.6, 5, lin(0x554331)); chairs(-4.8, 5.8, 4, lin(0x554331)); chairs(4.6, 5.9, 5, lin(0x554331)); cafeSet(S, 6.0, 4.6, T, [cream], 21, false); cafeSet(S, -6.2, 3.7, T, [cream], 14, false);
+    for (const [x, z] of [[3.5, 5.6], [5.4, 6.3]]) { S.tube(x, T, z, x, T + 0.05, z, 0.26, 0.24, conc, 12); S.tube(x, T, z, x, T + 1.3, z, 0.025, 0.025, C.wood, 6); S.tube(x, T + 0.95, z, x, T + 2.5, z, 0.12, 0.03, mul(cream, 0.72), 9); }     // parasols, tied
+    for (const s of [-1, 1]) planterBox(S, s > 0 ? hl - 0.72 : -hl + 0.22, 0.4, s > 0 ? hl - 0.22 : -hl + 0.72, 2.9, T, 0.42, mul(conc, 0.8), SCRUB, 40 + s);
+    pot(-1.45, back - 0.5, 0.28, 0.46, mul(conc, 0.9), 0.42); S.box(1.0, T, back - 0.62, 1.62, T + 0.32, back - 0.2, lin(0x3a4a45), { bottom: true }); S.box(1.06, T + 0.32, back - 0.6, 1.58, T + 0.62, back - 0.22, lin(0x4c4030)); S.tube(1.72, T, back - 0.42, 1.92, T + 1.4, back - 0.1, 0.012, 0.012, C.wood, 5);
+    solid(-6, T, 5.3, -4.4, T + 1.2, 6.1); solid(4.2, T, 5.6, 5.0, T + 1.2, 6.2);
+    out.own.push({ x0: -wx, x1: wx, z0: back, z1: back + 12, y0: top, y1: top + 3.4 * 2, kind: "stone", tint: 0xb3aa99, roof: 1 });
     solid(-wx, T, back, wx, top, back + 0.4);
   } else if (rung === 1) {
-    const wx = hl + 0.6, top = T + 3.6, wash = lin(0xe7b48c);
-    wallQ(-wx, T, wx, top, back, wash); S.box(-wx, top - 0.25, back - 0.26, wx, top, back + 0.1, cream, { bottom: true }); S.box(-wx, T, back - 0.05, wx, T + 0.3, back, mul(cream, 0.8));
+    // Somebody's balcony, in a house nobody has painted since they were a child.
+    const wx = hl + 0.6, top = T + 3.6, wash = lin(0x9f8c78);
+    wallQ(-wx, T, wx, top, back, wash); S.box(-wx, top - 0.25, back - 0.26, wx, top, back + 0.1, cream, { bottom: true }); S.box(-wx, T, back - 0.05, wx, T + 0.3, back, mul(cream, 0.6));
     for (const x of [-5.4, 0, 5.4]) {
       S.box(x - 0.98, T, back - 0.06, x + 0.98, T + 2.72, back, cream); S.box(x - 1.1, T + 2.72, back - 0.22, x + 1.1, T + 2.84, back, cream, { bottom: true });
-      opening(x, T + 0.02, 1.5, 2.45, back - 0.06, 2, lin(0xf0e8d8), { bars: [0.3, 0.72], room: 4 });
-      for (const s of [-1, 1]) { const a = x + s * 1.52, sh = lin(0x3f6b62); S.box(a - 0.42, T + 0.05, back - 0.06, a + 0.42, T + 2.55, back, sh); for (let i = 0; i < 22; i++) S.box(a - 0.35, T + 0.18 + i * 0.105, back - 0.085, a + 0.35, T + 0.245 + i * 0.105, back - 0.05, mul(sh, 1.25), { bottom: true, lowCol: mul(sh, 0.6) }); }
+      opening(x, T + 0.02, 1.5, 2.45, back - 0.06, 2, lin(0x9d9686), { bars: [0.3, 0.72], room: 4 });
+      for (const s of [-1, 1]) { if (x === 5.4 && s === 1) continue; const a = x + s * 1.52, sh = lin(0x47544c); S.box(a - 0.42, T + 0.05, back - 0.04, a + 0.42, T + 2.55, back, mul(sh, 0.4)); for (const q of [-0.42, 0.36]) S.box(a + q, T + 0.05, back - 0.07, a + q + 0.06, T + 2.55, back, sh); for (const q of [0.05, 1.25, 2.48]) S.box(a - 0.42, T + q, back - 0.07, a + 0.42, T + q + 0.07, back, sh, { bottom: true }); for (let i = 0; i < 22; i++) { const r = R(); if (r < 0.10) continue; const d = r > 0.95 ? 0.05 : 0; S.quad([a + 0.36, T + 0.15 + i * 0.108 - d, back - 0.068], [a - 0.36, T + 0.15 + i * 0.108, back - 0.068], [a - 0.36, T + 0.235 + i * 0.108, back - 0.03], [a + 0.36, T + 0.235 + i * 0.108 - d, back - 0.03], mul(sh, 0.8 + R() * 0.5)); } }
     }
-    for (const x of [-2.7, 2.7]) lampOn(x, T + 2.2, back);
-    cafeSet(S, 3.9, 4.9, T, [lin(0x3f6b62), cream], 5); bench(S, -4.4, 6.35, T, Math.PI); for (const [x, c] of [[-4.8, 0xd98f4e], [-4.0, 0x5d8a86]]) S.ball(x, T + 0.62, 6.35, 0.19, lin(c), 10, 7, 0.9);
-    pot(-7.3, 4.6, 0.34, 0.55, lin(0xb0633f), 0.5); pot(7.3, 5.6, 0.34, 0.55, lin(0xb0633f), 0.5); pot(-7.4, 1.6, 0.22, 0.36, lin(0x7c9a94)); S.ball(-7.4, T + 0.5, 1.6, 0.26, mul(C.hedge, 1.2), 8, 6); pot(7.5, 1.2, 0.22, 0.36, lin(0xd0a050)); S.ball(7.5, T + 0.5, 1.2, 0.26, mul(C.hedge, 1.2), 8, 6);
-    for (const [px, pz, pr] of [[-7.3, 4.6, 0.34], [7.3, 5.6, 0.34], [-7.4, 1.6, 0.22], [7.5, 1.2, 0.22]]) solid(px - pr, T, pz - pr, px + pr, T + 0.7, pz + pr);
-    for (const [a, b] of [[2.9, 4.6], [5.4, 7.1], [-5.0, -3.3], [-7.4, -5.7]]) flowerBox(a, b);
-    out.own.push({ x0: -wx, x1: wx, z0: back, z1: back + 12, y0: top, y1: top + 3.4 * 2, kind: "plaster", tint: 0xe7b48c, roof: 1 }, { x0: -hl, x1: hl, z0: -0.36, z1: back + 2, y0: PAVE, y1: T - 0.3, kind: "shop", tint: 0xe8ddc8 });
+    lampOn(2.7, T + 2.2, back, 0.5); ac(-2.75, T + 2.0, back); cable([[-hl, T + 2.95, back - 0.02], [-2.3, T + 2.92, back - 0.02], [-2.3, T + 2.4, back - 0.02]]); cable([[-hl, T + 2.99, back - 0.02], [hl, T + 2.97, back - 0.02]], 0.012); S.tube(3.4, T, back - 0.07, 3.4, top, back - 0.07, 0.05, 0.05, mul(rust, 0.9), 8); S.box(6.9, T + 1.1, back - 0.14, 7.3, T + 1.75, back, mul(C.ac, 0.7), { bottom: true });
+    { const f = new THREE.SphereGeometry(0.36, 14, 6, 0, Math.PI * 2, 0, 0.9); f.scale(1, 0.55, 1); f.rotateX(2.0); S.add(f, new THREE.Matrix4().makeTranslation(-hl + 0.42, T + 1.45, 1.2), mul(cream, 0.9)); f.dispose(); S.tube(-hl + 0.18, T + 0.6, 1.2, -hl + 0.36, T + 1.36, 1.2, 0.02, 0.02, iron, 5); }
+    // A rack of washing nobody took in, a chair, a gas bottle, dead plants.
+    { const x = -4.7, z = 4.3; for (const s of [-0.65, 0.65]) { S.tube(x + s, T, z - 0.3, x + s, T + 1.05, z + 0.25, 0.010, 0.010, plast, 4); S.tube(x + s, T, z + 0.3, x + s, T + 1.05, z - 0.25, 0.010, 0.010, plast, 4); } for (const q of [-0.25, -0.08, 0.08, 0.25]) S.tube(x - 0.65, T + 1.05, z + q, x + 0.65, T + 1.05, z + q, 0.005, 0.005, plast, 4); for (const [a, b, c, y, k] of [[-0.55, -0.1, -0.25, 0.55, 0x9a9688], [0.05, 0.5, 0.08, 0.42, 0x5b646c]]) for (const f of [1, -1]) S.quad([x + (f > 0 ? b : a), T + 1.05 - y, z + c + 0.03], [x + (f > 0 ? a : b), T + 1.05 - y, z + c + 0.02], [x + (f > 0 ? a : b), T + 1.055, z + c], [x + (f > 0 ? b : a), T + 1.055, z + c], lin(k)); solid(x - 0.7, T, z - 0.32, x + 0.7, T + 1.1, z + 0.32); }
+    chairs(4.1, 4.9, 1, mul(plast, 0.85)); solid(3.85, T, 4.6, 4.35, T + 0.9, 5.2); S.tube(6.6, T, 6.4, 6.6, T + 0.5, 6.4, 0.15, 0.15, lin(0x5b3a30), 14); S.ball(6.6, T + 0.5, 6.4, 0.15, lin(0x5b3a30), 12, 6, 0.6); S.tube(6.6, T + 0.55, 6.4, 6.6, T + 0.68, 6.4, 0.05, 0.05, iron, 8);
+    pot(-7.2, 3.0, 0.24, 0.4, mul(conc, 0.8)); pot(-6.85, 3.45, 0.17, 0.3, lin(0x6b4636)); pot(7.3, 3.2, 0.26, 0.42, lin(0x6b4636), 0.36); grass(-7.35, 2.85, -7.05, 3.15, T + 0.4, 26, 0.55); grass(-6.95, 3.35, -6.75, 3.55, T + 0.3, 12, 0.3);
+    S.box(5.0, T, 6.3, 5.5, T + 0.28, 6.7, lin(0x4c4030)); S.box(5.04, T + 0.28, 6.32, 5.46, T + 0.52, 6.68, lin(0x3a4a45)); S.tube(2.0, T, 6.75, 2.15, T + 1.35, 6.95, 0.012, 0.012, C.wood, 5); S.box(1.85, T, 6.62, 2.15, T + 0.1, 6.78, lin(0x5c5338));
+    for (const [px, pz, pr] of [[-7.0, 3.2, 0.4], [7.3, 3.2, 0.26], [6.6, 6.4, 0.16]]) solid(px - pr, T, pz - pr, px + pr, T + 0.7, pz + pr);
+    // Cables slung across the street right under the edge.
+    for (const [a, b, s] of [[[-hl - 0.6, T - 0.42, -0.6], [9.5, T + 1.4, -34], 1.7], [[-hl - 0.6, T - 0.52, -0.6], [-16, T + 1.2, -34], 1.5], [[hl + 0.6, T - 0.4, -0.6], [-10, T + 1.6, -36], 1.9]]) hang(a, b, s, 0.012, low ? 10 : 20);
+    out.own.push({ x0: -wx, x1: wx, z0: back, z1: back + 12, y0: top, y1: top + 3.4 * 2, kind: "plaster", tint: 0xa58f78, roof: 1 }, { x0: -hl, x1: hl, z0: -0.36, z1: back + 2, y0: PAVE, y1: T - 0.24, kind: "shop", tint: 0xa8a08f });
     solid(-wx, T, back, wx, top, back + 0.4);
   } else if (rung === 2) {
-    const top = T + 3.3, frame = lin(0x2f3336), wood = lin(0x9a6a42);
-    wallQ(-hl, T, hl, top, back, cream); for (const x of [-7.4, -2.5, 2.5, 7.4]) opening(x, T + 0.03, 4.3, 2.6, back, 2, frame, { room: 5.2, f: 0.06 });
-    // Pergola over the back half: slats throw their shade on the boards.
-    for (const x of [-8.6, 8.6]) { S.box(x - 0.07, T, 4.35, x + 0.07, T + 2.72, 4.49, wood); solid(x - 0.07, T, 4.35, x + 0.07, T + 2.72, 4.49); } S.box(-9.2, T + 2.72, 4.34, 9.2, T + 2.9, 4.5, wood, { bottom: true });
-    for (let x = -9; x <= 9; x += 0.6) S.box(x - 0.03, T + 2.9, 4.0, x + 0.03, T + 3.04, back, mul(wood, 1.1), { bottom: true });
-    const cush = lin(0xd9d2c4), base = lin(0x7a5638);
-    for (const [a, b, c, d] of [[-7.4, 6.9, -4.2, 7.8], [-8.3, 5.0, -7.4, 7.8]]) { S.box(a, T + 0.1, b, c, T + 0.3, d, base); S.box(a + 0.04, T + 0.3, b + 0.04, c - 0.04, T + 0.46, d - 0.04, cush); }
-    S.box(-7.4, T + 0.3, 7.6, -4.2, T + 0.85, 7.82, cush); S.box(-8.34, T + 0.3, 5.0, -8.12, T + 0.85, 7.82, cush); for (const [x, z, c] of [[-6.9, 7.4, 0xc4703c], [-4.8, 7.4, 0x47656b], [-7.9, 5.5, 0xd8b25a]]) S.ball(x, T + 0.63, z, 0.2, lin(c), 10, 7, 0.95);
-    S.box(-6.3, T, 5.5, -5.2, T + 0.32, 6.2, wood); S.tube(-5.8, T + 0.32, 5.85, -5.8, T + 0.5, 5.85, 0.05, 0.03, cream, 8);
-    for (const x of [4.6, 6.2]) { S.box(x - 0.34, T + 0.2, 5.3, x + 0.34, T + 0.3, 7.0, base, { bottom: true }); S.box(x - 0.31, T + 0.3, 5.32, x + 0.31, T + 0.38, 6.6, cush); S.quad([x + 0.31, T + 0.38, 6.55], [x - 0.31, T + 0.38, 6.55], [x - 0.31, T + 0.86, 7.15], [x + 0.31, T + 0.86, 7.15], cush); S.quad([x - 0.31, T + 0.32, 6.6], [x + 0.31, T + 0.32, 6.6], [x + 0.31, T + 0.82, 7.2], [x - 0.31, T + 0.82, 7.2], base); for (const z of [5.4, 6.9]) S.box(x - 0.3, T, z, x + 0.3, T + 0.2, z + 0.06, base); }
-    for (const s of [-1, 1]) { const a = s > 0 ? hl - 0.85 : -hl + 0.25, tr = lin(0x55504a); planterBox(S, a, 1.6, a + 0.6, 4.1, T, 0.5, tr, [lin(0xd8c9e8), lin(0x9a7ab8)], 60 + s); out.pots.push([a + 0.3, 2.1, 0.46, T + 0.4], [a + 0.3, 3.5, 0.54, T + 0.4]); }
-    out.own.push({ x0: -hl, x1: hl, z0: gz + 0.12, z1: 21, y0: PAVE, y1: T - 0.32, kind: "plaster", tint: 0xdcd2c0 }, { x0: -hl, x1: hl, z0: back, z1: 21, y0: top, y1: top + 3.4 * 7, kind: "plaster", tint: 0xdcd2c0, roof: 1 });
+    // Tenth floor: a terrace shut for repairs, furniture under sheets.
+    const top = T + 3.3, frame = lin(0x3a3f42), post = mul(rust, 0.9);
+    wallQ(-hl, T, hl, top, back, mul(conc, 1.05)); for (const x of [-7.4, -2.5, 2.5, 7.4]) opening(x, T + 0.03, 4.3, 2.6, back, 2, frame, { room: 5.2, f: 0.06, shut: x === 7.4 ? 0.55 : 0 });
+    for (let i = 0; i < 6; i++) { const x = -8.6 + i * 3.44; S.box(x - 0.05, T + 2.74, 4.36, x + 0.05, T + 2.84, back, post, { bottom: true }); over(x - 0.06, T + 2.7, 4.3, x + 0.06, T + 2.9, back); }
+    for (const x of [-8.6, 8.6]) { S.box(x - 0.05, T, 4.37, x + 0.05, T + 2.74, 4.47, post); solid(x - 0.07, T, 4.35, x + 0.07, T + 2.72, 4.49); } S.box(-8.7, T + 2.74, 4.36, 8.7, T + 2.88, 4.48, post, { bottom: true }); over(-8.7, T + 2.68, 4.3, 8.7, T + 2.92, 4.54); for (const z of [5.7, 7.1]) S.box(-8.6, T + 2.84, z, 8.6, T + 2.88, z + 0.05, post, { bottom: true });
+    for (const [a, b, z0, z1] of [[-8.5, -5.2, 4.5, 8.5], [-5.1, -1.8, 5.8, 8.5], [5.2, 8.5, 4.5, 7.1]]) { S.quad([a, T + 2.90, z1], [b, T + 2.90, z1], [b, T + 2.90, z0], [a, T + 2.90, z0], tarp, null, [0, 1, 0]); S.quad([a, T + 2.895, z0], [b, T + 2.895, z0], [b, T + 2.895, z1], [a, T + 2.895, z1], mul(tarp, 0.6), null, [0, -1, 0]); }
+    // Furniture under tarpaulins. The sheet hangs in folds.
+    for (const [x0, z0, x1, z1, h] of [[-7.6, 6.3, -5.0, 7.7, 0.82], [5.0, 5.6, 6.5, 7.6, 0.74]]) {
+      const w = x1 - x0, d = z1 - z0, g = new THREE.PlaneGeometry(1, 1, low ? 16 : 34, low ? 12 : 26), p = g.attributes.position, sm = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
+      for (let i = 0; i < p.count; i++) { const u = p.getX(i) + 0.5, v = p.getY(i) + 0.5, ex = Math.min(u, 1 - u) * w, ez = Math.min(v, 1 - v) * d, e = sm(ex / 0.16) * sm(ez / 0.16), fold = Math.sin((ex < ez ? v * d : u * w) * 21 + Math.sin(u * 9) * 1.4) * 0.035 * (1 - e) + Math.sin(u * 7 + v * 5) * 0.03 * e, seat = 1 - 0.38 * sm((v - 0.34) / 0.08) * sm((0.96 - v) / 0.1); p.setXYZ(i, x0 + u * w + fold, T + 0.015 + e * h * seat + fold * 0.5, z1 - v * d + fold); }
+      g.computeVertexNormals(); S.add(g, new THREE.Matrix4(), tarp); g.dispose(); solid(x0, T, z0, x1, T + h, z1);
+    }
+    chairs(-3.6, 7.4, 6, mul(plast, 0.7)); solid(-3.9, T, 7.1, -3.2, T + 1.2, 7.7); ac(0, T + 0.14, 8.45, 1.1); solid(-0.5, T, 8.0, 0.5, T + 0.85, 8.6);
+    for (const s of [-1, 1]) { const a = s > 0 ? hl - 0.85 : -hl + 0.25; S.box(a, T, 1.7, a + 0.6, T + 0.46, 4.0, mul(conc, 0.8), { topCol: C.soil, lowCol: mul(conc, 0.5) }); grass(a + 0.05, 1.75, a + 0.55, 3.95, T + 0.46, low ? 60 : 150, 0.62); solid(a, T, 1.7, a + 0.6, T + 0.6, 4.0); }
+    S.tube(3.2, T, 7.9, 3.2, T + 0.42, 7.9, 0.13, 0.16, mul(galv, 0.6), 12); { const p = new THREE.CatmullRomCurve3([[-1.2, 8.3], [-1.6, 6.8], [-0.9, 5.9], [-2.4, 5.2], [-4.6, 5.6]].map(([x, z]) => new THREE.Vector3(x, T + 0.012, z))).getPoints(34); cable(p.map((v) => [v.x, v.y, v.z]), 0.011); }
+    out.own.push({ x0: -hl, x1: hl, z0: gz + 0.12, z1: 21, y0: PAVE, y1: T - 0.32, kind: "plaster", tint: 0xaaa294 }, { x0: -hl, x1: hl, z0: back, z1: 21, y0: top, y1: top + 3.4 * 7, kind: "plaster", tint: 0xaaa294, roof: 1 });
     solid(-hl, T, back, hl, top, back + 0.4);
   } else if (rung === 3) {
-    const par = lin(0xa8a49a), house = lin(0xb9a78c), sx = -7.4;
-    for (const s of [-1, 1]) { const x = s * (hl - 0.18); S.box(x - 0.18, T, 7.0, x + 0.18, T + 1.05, back, par); S.box(x - 0.24, T + 1.05, 7.0, x + 0.24, T + 1.13, back, mul(par, 1.15), { bottom: true }); } S.box(-hl, T, back - 0.36, hl, T + 1.05, back, par); S.box(-hl, T + 1.05, back - 0.42, hl, T + 1.13, back + 0.06, mul(par, 1.15), { bottom: true });
+    // The roof: felt, plant, a mast. The grating out over the street is for
+    // whoever services the façade; there is nothing here meant for visitors.
+    const par = conc, house = lin(0x86807a), sx = -7.4;
+    for (const s of [-1, 1]) { const x = s * (hl - 0.18); S.box(x - 0.18, T, 7.0, x + 0.18, T + 1.05, back, par); S.box(x - 0.24, T + 1.05, 7.0, x + 0.24, T + 1.13, back, mul(par, 0.9), { bottom: true }); } S.box(-hl, T, back - 0.36, hl, T + 1.05, back, par); S.box(-hl, T + 1.05, back - 0.42, hl, T + 1.13, back + 0.06, mul(par, 0.9), { bottom: true });
     // Stair head: the door you came up through, its lamp and its sign.
-    wallQ(sx - 1.7, T, sx + 1.7, T + 2.85, 8.4, house, 1.6); S.box(sx - 1.7, T, 8.41, sx + 1.7, T + 2.85, 12, house); S.box(sx - 1.9, T + 2.85, 8.15, sx + 1.9, T + 3.0, 12.2, mul(par, 0.8), { bottom: true });
-    S.box(sx - 0.56, T, 8.32, sx + 0.56, T + 2.16, 8.41, mul(iron, 1.6)); S.box(sx - 0.46, T + 0.02, 8.29, sx + 0.46, T + 2.06, 8.33, lin(0x7a3326)); S.box(sx - 0.3, T + 1.2, 8.27, sx + 0.3, T + 1.8, 8.3, mul(iron, 1.4)); I.quad([sx + 0.25, T + 1.25, 8.262], [sx - 0.25, T + 1.25, 8.262], [sx - 0.25, T + 1.75, 8.262], [sx + 0.25, T + 1.75, 8.262], W1, [0.1, 0.55, 0.25, 0.95]); S.box(sx + 0.3, T + 0.98, 8.2, sx + 0.38, T + 1.02, 8.3, steel);
-    lampOn(sx - 1.05, T + 2.2, 8.4); S.box(sx - 0.75, T, 7.7, sx + 0.75, T + 0.05, 8.3, lin(0x4a4640));
-    // Air handlers, a duct, the water tank on its legs.
-    for (const [x, z] of [[1.6, 10.2], [4.2, 10.2]]) { S.box(x - 1, T + 0.18, z - 0.8, x + 1, T + 1.35, z + 0.8, C.ac, { bottom: true }); for (const q of [-0.8, 0.8]) S.box(x + q - 0.08, T, z - 0.7, x + q + 0.08, T + 0.18, z + 0.7, iron); S.tube(x, T + 1.35, z, x, T + 1.47, z, 0.58, 0.58, mul(steel, 0.7), 18); S.tube(x, T + 1.47, z, x, T + 1.475, z, 0.5, 0.5, C.dark, 18); for (let i = 0; i < 9; i++) S.box(x - 0.85, T + 0.32 + i * 0.1, z - 0.825, x + 0.85, T + 0.36 + i * 0.1, z - 0.79, mul(C.ac, 0.55), { bottom: true }); }
-    M.box(5.2, T + 0.5, 9.9, 8.2, T + 1.05, 10.5, mul(steel, 0.9), { bottom: true }); for (const x of [5.9, 6.9]) M.box(x, T + 0.46, 9.86, x + 0.05, T + 1.09, 10.54, steel);
-    { const x = 8.9, z = 12.2; for (const a of [-1.05, 1.05]) for (const b of [-1.05, 1.05]) S.tube(x + a, T, z + b, x + a * 0.9, T + 2.1, z + b * 0.9, 0.07, 0.07, iron, 6); S.box(x - 1.3, T + 2.05, z - 1.3, x + 1.3, T + 2.2, z + 1.3, C.wood, { bottom: true }); S.tube(x, T + 2.2, z, x, T + 4.9, z, 1.45, 1.4, lin(0x8a6444), 22); for (const y of [2.5, 3.2, 3.9, 4.6]) S.tube(x, T + y, z, x, T + y + 0.06, z, 1.47, 1.47, iron, 22); S.tube(x, T + 4.9, z, x, T + 5.9, z, 1.6, 0.06, lin(0x5d4a3a), 22); }
-    // Two deckchairs facing the evening, and bulbs strung over them.
-    for (const [x, c] of [[2.3, 0xc4552f], [3.5, 0x2f6a72]]) { const col = lin(c), q = [[x + 0.28, T + 0.28, 6.7], [x - 0.28, T + 0.28, 6.7], [x - 0.28, T + 0.42, 6.15], [x + 0.28, T + 0.42, 6.15]]; S.quad(q[3], q[2], q[1], q[0], col); S.quad([x + 0.28, T + 0.28, 6.7], [x - 0.28, T + 0.28, 6.7], [x - 0.28, T + 0.98, 7.35], [x + 0.28, T + 0.98, 7.35], col); S.quad([x - 0.28, T + 0.28, 6.72], [x + 0.28, T + 0.28, 6.72], [x + 0.28, T + 0.98, 7.37], [x - 0.28, T + 0.98, 7.37], mul(col, 0.6)); for (const s of [-0.3, 0.3]) { S.tube(x + s, T, 7.2, x + s, T + 0.46, 6.1, 0.02, 0.02, C.wood, 5); S.tube(x + s, T, 6.3, x + s, T + 1.02, 7.4, 0.02, 0.02, C.wood, 5); } }
-    S.box(2.75, T, 6.8, 3.05, T + 0.34, 7.15, C.wood); S.tube(6.6, T, 7.3, 6.6, T + 3.1, 7.3, 0.04, 0.03, iron, 6);
-    { let p = null; for (let i = 0; i <= 22; i++) { const k = i / 22, x = -5.7 + 12.3 * k, z = 8.3 - k, y = T + 2.9 + 0.2 * k - 0.62 * (1 - Math.pow(2 * k - 1, 2)); if (p) S.tube(p[0], p[1], p[2], x, y, z, 0.007, 0.007, iron, 3); if (i % 2) E.ball(x, y - 0.06, z, 0.042, mul([1, 0.68, 0.34], 2.6), 7, 5, 1.25); p = [x, y, z]; } }
-    S.tube(-10.6, T, 9.2, -10.6, T + 6.5, 9.2, 0.07, 0.03, C.steel, 6); for (const y of [3.4, 4.4, 5.2]) S.box(-11.2, T + y, 9.18, -10.0, T + y + 0.03, 9.21, C.steel);
-    out.own.push({ x0: -hl, x1: hl, z0: gz + 0.12, z1: back, y0: PAVE, y1: T - 0.32, kind: "stone", tint: 0xd8c7a6 });
+    wallQ(sx - 1.7, T, sx + 1.7, T + 2.85, 8.4, house, 1.6); S.box(sx - 1.7, T, 8.41, sx + 1.7, T + 2.85, 12, house); S.box(sx - 1.9, T + 2.85, 8.15, sx + 1.9, T + 3.0, 12.2, mul(par, 0.7), { bottom: true });
+    S.box(sx - 0.56, T, 8.32, sx + 0.56, T + 2.16, 8.41, mul(iron, 1.6)); S.box(sx - 0.46, T + 0.02, 8.29, sx + 0.46, T + 2.06, 8.33, lin(0x4d5a58)); S.box(sx - 0.44, T + 0.03, 8.284, sx + 0.44, T + 0.30, 8.292, mul(galv, 0.7)); S.box(sx + 0.3, T + 0.98, 8.2, sx + 0.38, T + 1.02, 8.3, steel);
+    lampOn(sx - 1.05, T + 2.2, 8.4); S.box(sx - 0.75, T, 7.7, sx + 0.75, T + 0.05, 8.3, mul(conc, 0.6)); over(sx - 1.9, T + 2.8, 8.1, sx + 1.9, T + 3.05, 12.2);
+    // Air handlers, a duct, the water tank on its legs, pipes, vents, cables.
+    for (const [x, z] of [[1.6, 10.2], [4.2, 10.2]]) { S.box(x - 1, T + 0.18, z - 0.8, x + 1, T + 1.35, z + 0.8, mul(C.ac, 0.85), { bottom: true }); for (const q of [-0.8, 0.8]) S.box(x + q - 0.08, T, z - 0.7, x + q + 0.08, T + 0.18, z + 0.7, iron); S.tube(x, T + 1.35, z, x, T + 1.47, z, 0.58, 0.58, mul(steel, 0.7), 18); S.tube(x, T + 1.47, z, x, T + 1.475, z, 0.5, 0.5, C.dark, 18); for (let i = 0; i < 9; i++) S.box(x - 0.85, T + 0.32 + i * 0.1, z - 0.825, x + 0.85, T + 0.36 + i * 0.1, z - 0.79, mul(C.ac, 0.45), { bottom: true }); }
+    M.box(5.2, T + 0.5, 9.9, 8.2, T + 1.05, 10.5, mul(steel, 0.8), { bottom: true }); for (const x of [5.9, 6.9]) M.box(x, T + 0.46, 9.86, x + 0.05, T + 1.09, 10.54, steel);
+    { const x = 8.9, z = 12.2; for (const a of [-1.05, 1.05]) for (const b of [-1.05, 1.05]) S.tube(x + a, T, z + b, x + a * 0.9, T + 2.1, z + b * 0.9, 0.07, 0.07, iron, 6); S.box(x - 1.3, T + 2.05, z - 1.3, x + 1.3, T + 2.2, z + 1.3, C.wood, { bottom: true }); S.tube(x, T + 2.2, z, x, T + 4.9, z, 1.45, 1.4, C.tank, 22); for (const y of [2.5, 3.2, 3.9, 4.6]) S.tube(x, T + y, z, x, T + y + 0.06, z, 1.47, 1.47, iron, 22); S.tube(x, T + 4.9, z, x, T + 5.9, z, 1.6, 0.06, mul(C.tank, 0.7), 22); }
+    for (const [x, z, h, r] of [[-3.1, 7.6, 0.7, 0.09], [-2.7, 7.9, 0.45, 0.06], [7.9, 6.4, 0.8, 0.11], [-10.8, 5.2, 0.55, 0.08]]) { S.tube(x, T, z, x, T + h, z, r, r, mul(galv, 0.7), 10); S.tube(x, T + h + 0.04, z, x, T + h + 0.12, z, r * 1.8, r * 0.4, mul(galv, 0.6), 10); S.tube(x, T, z, x, T + 0.03, z, r * 2, r * 1.8, C.dark, 10); solid(x - r, T, z - r, x + r, T + h, z + r); }
+    for (const [z, y] of [[6.2, 0.10], [6.36, 0.12]]) S.tube(-hl + 0.4, T + y, z, 3.6, T + y, z, 0.045, 0.045, mul(galv, 0.55), 8); for (let x = -hl + 1; x < 3.6; x += 1.8) S.box(x - 0.08, T, 6.1, x + 0.08, T + 0.07, 6.46, conc);
+    S.tube(-10.6, T, 9.2, -10.6, T + 6.5, 9.2, 0.07, 0.03, C.steel, 6); for (const y of [3.4, 4.4, 5.2]) S.box(-11.2, T + y, 9.18, -10.0, T + y + 0.03, 9.21, C.steel); hang([-10.6, T + 6.2, 9.2], [-hl + 0.2, T + 1.1, 7.1], 0.15, 0.006, 6); hang([-10.6, T + 6.2, 9.2], [-6.0, T + 3.0, 10.6], 0.15, 0.006, 6);
+    // A scaffold frame at the edge, what is left of its sheeting still on it.
+    for (const x of [4.6, 6.7]) for (const z of [1.9, 2.9]) { S.tube(x, T, z, x, T + 3.9, z, 0.024, 0.024, galv, 8); S.box(x - 0.08, T, z - 0.08, x + 0.08, T + 0.02, z + 0.08, C.wood); } for (const y of [1.0, 2.0, 3.7]) { for (const z of [1.9, 2.9]) S.tube(4.4, T + y, z, 6.9, T + y, z, 0.022, 0.022, galv, 7); for (const x of [4.6, 6.7]) S.tube(x, T + y + 0.05, 1.7, x, T + y + 0.05, 3.1, 0.022, 0.022, galv, 7); } S.tube(4.6, T + 0.1, 2.93, 6.7, T + 2.0, 2.93, 0.02, 0.02, rust, 6); for (let i = 0; i < 4; i++) S.box(4.3, T + 2.07, 1.92 + i * 0.245, 7.0, T + 2.11, 2.15 + i * 0.245, mul(C.wood, 0.8 + R() * 0.4), { bottom: true });
+    solid(4.5, T, 1.85, 4.7, T + 2.1, 2.95); solid(6.6, T, 1.85, 6.8, T + 2.1, 2.95); over(4.3, T + 1.95, 1.7, 7.0, T + 2.2, 3.1);
+    // The line you are not meant to cross, nearly walked away.
+    for (let x = -hl + 0.6; x < hl - 0.4; x += 0.34) if (R() > 0.16) S.quad([x, T + 0.004, 1.86], [x + 0.30 * (0.6 + R() * 0.5), T + 0.004, 1.86], [x + 0.30, T + 0.004, 1.76], [x, T + 0.004, 1.76], mul(lin(0x8a7434), 0.6 + R() * 0.5), null, [0, 1, 0]);
+    for (let i = 0; i < 5; i++) { const t = new THREE.TorusGeometry(0.24 - i * 0.012, 0.014, 5, 20); t.rotateX(Math.PI / 2); S.add(t, new THREE.Matrix4().makeTranslation(-4.2 + (R() - 0.5) * 0.03, T + 0.016 + i * 0.024, 3.4), lin(0x7c745c)); t.dispose(); }
+    out.own.push({ x0: -hl, x1: hl, z0: gz + 0.12, z1: back, y0: PAVE, y1: T - 0.32, kind: "stone", tint: 0xa1978a });
     out.sign = [sx, T + 2.42, 8.33];
     solid(sx - 1.7, T, 8.4, sx + 1.7, T + 3, 12); solid(0.6, T, 9.4, 5.2, T + 1.5, 11);
   } else {
+    // The skywalk after closing: half the lights off, the lifts behind you.
     const top = T + 4.2, fin = bronze;
-    opening(0, T + 0.02, platLen - 0.6, 3.75, back, 14, fin, { room: 9.5, f: 0.08, bars: [0.72] }); for (let i = 0; i <= 14; i++) { const x = -hl + 0.3 + (platLen - 0.6) * i / 14; S.box(x - 0.04, T, back - 0.42, x + 0.04, T + 3.8, back - 0.1, fin); }
-    S.box(-hl, T + 3.8, 4.7, hl, T + 4.05, back + 0.2, lin(0x3a342f), { bottom: true, lowCol: lin(0x4a3a2c) }); for (let i = 0; i < 9; i++) { const x = -hl + 1.6 + i * (platLen - 3.2) / 8; E.quad([x - 0.5, T + 3.79, 5.3], [x + 0.5, T + 3.79, 5.3], [x + 0.5, T + 3.79, 5.36], [x - 0.5, T + 3.79, 5.36], mul([1, 0.74, 0.44], 2.6), null, [0, -1, 0]); }
-    // Light lines: along the glass and under the handrail, low enough to keep the night.
-    E.box(-hl, T, gz + 0.02, hl, T + 0.012, gz + 0.045, mul([1, 0.66, 0.32], 1.5)); E.quad([-hl, railY - 0.042, -0.385], [hl, railY - 0.042, -0.385], [hl, railY - 0.042, -0.405], [-hl, railY - 0.042, -0.405], mul([1, 0.7, 0.4], 1.6), null, [0, -1, 0]); E.quad([hl, railY - 0.075, -0.385], [-hl, railY - 0.075, -0.385], [-hl, railY - 0.042, -0.385], [hl, railY - 0.042, -0.385], mul([1, 0.7, 0.4], 1.1));
+    opening(0, T + 0.02, platLen - 0.6, 3.75, back, 14, fin, { room: 9.5, f: 0.08, bars: [0.72], u: 0.1 }); for (let i = 0; i <= 14; i++) { const x = -hl + 0.3 + (platLen - 0.6) * i / 14; S.box(x - 0.04, T, back - 0.42, x + 0.04, T + 3.8, back - 0.1, fin); }
+    S.box(-hl, T + 3.8, 4.9, hl, T + 4.05, back + 0.2, lin(0x2b2927), { bottom: true, lowCol: lin(0x35312c) }); over(-hl, T + 3.74, 4.85, hl, T + 4.1, back); for (let i = 0; i < 9; i++) { if (i % 4 === 2) continue; const x = -hl + 1.6 + i * (platLen - 3.2) / 8; E.quad([x - 0.4, T + 3.79, 5.5], [x + 0.4, T + 3.79, 5.5], [x + 0.4, T + 3.79, 5.55], [x - 0.4, T + 3.79, 5.55], mul([1, 0.82, 0.60], 1.7), null, [0, -1, 0]); }
+    // A thread of light along the lip of the glass, dead in two places.
+    for (const [a, b] of [[-hl, -4.9], [-3.6, 5.2], [6.4, hl]]) E.box(a, T, gz + 0.02, b, T + 0.010, gz + 0.034, mul([1, 0.76, 0.48], 1.2));
+    // Strips down the tower's front: four lines running together at the street.
+    for (const x of [-7.7, -2.6, 2.6, 7.7]) { let y = T - 1.4; while (y > 4) { const n = Math.max(3, y - 13.6); if (R() > 0.12) E.box(x - 0.03, n + 0.3, gz - 0.03, x + 0.03, y, gz + 0.02, mul([0.72, 0.84, 1], 0.16 + 0.26 * (y / T)), { noTop: true }); y = n; } }
+    E.ball(-hl + 0.6, T - 0.8, 0.4, 0.07, [2.6, 0.16, 0.08], 8, 6); S.box(-hl + 0.5, T - 0.74, 0.3, -hl + 0.7, T - 0.3, 0.5, iron);
     for (const s of [-1, 1]) {                                          // coin viewers, and low benches
-      const x = s * 7.2, z = 2.1, m = lin(0x8a949c); M.tube(x, T, z, x, T + 0.04, z, 0.2, 0.2, m, 16); M.tube(x, T, z, x, T + 1.12, z, 0.06, 0.05, m, 10); M.tube(x, T + 1.08, z, x, T + 1.2, z, 0.1, 0.08, m, 12); for (const q of [-0.08, 0.08]) { M.tube(x + q, T + 1.3, z + 0.17, x + q, T + 1.27, z - 0.22, 0.06, 0.078, m, 12); S.tube(x + q, T + 1.27, z - 0.215, x + q, T + 1.2695, z - 0.225, 0.062, 0.062, C.dark, 12); } M.box(x - 0.14, T + 1.17, z - 0.1, x + 0.14, T + 1.38, z + 0.12, m, { bottom: true });
+      const x = s * 7.2, z = 2.6, m = lin(0x62696f); M.tube(x, T, z, x, T + 0.04, z, 0.2, 0.2, m, 16); M.tube(x, T, z, x, T + 1.12, z, 0.06, 0.05, m, 10); M.tube(x, T + 1.08, z, x, T + 1.2, z, 0.1, 0.08, m, 12); for (const q of [-0.08, 0.08]) { M.tube(x + q, T + 1.3, z + 0.17, x + q, T + 1.27, z - 0.22, 0.06, 0.078, m, 12); S.tube(x + q, T + 1.27, z - 0.215, x + q, T + 1.2695, z - 0.225, 0.062, 0.062, C.dark, 12); } M.box(x - 0.14, T + 1.17, z - 0.1, x + 0.14, T + 1.38, z + 0.12, m, { bottom: true });
       solid(x - 0.2, T, z - 0.2, x + 0.2, T + 1.4, z + 0.2);
-      S.box(s * 4.6 - 1.1, T + 0.36, 6.4, s * 4.6 + 1.1, T + 0.44, 6.9, C.wood, { bottom: true }); for (const q of [-0.9, 0.9]) S.box(s * 4.6 + q - 0.04, T, 6.45, s * 4.6 + q + 0.04, T + 0.36, 6.85, iron); pot(s * 9.4, 6.7, 0.36, 0.6, lin(0x35383c), 0.5);
-      solid(s * 4.6 - 1.1, T, 6.4, s * 4.6 + 1.1, T + 0.44, 6.9); solid(s * 9.4 - 0.36, T, 6.34, s * 9.4 + 0.36, T + 0.9, 7.06); }
-    out.own.push({ x0: -hl, x1: hl, z0: gz + 0.12, z1: 28, y0: PAVE, y1: T - 0.3, kind: "glass", tint: 0x9fb6c4 }, { x0: -hl, x1: hl, z0: back + 0.2, z1: 28, y0: top, y1: top + 3.4 * 6, kind: "glass", tint: 0x9fb6c4, roof: 1 });
+      for (let i = 0; i < 4; i++) S.box(s * 4.6 - 1.1, T + 0.38, 6.4 + i * 0.125, s * 4.6 + 1.1, T + 0.43, 6.5 + i * 0.125, mul(C.wood, 0.8 + R() * 0.3), { bottom: true }); for (const q of [-0.9, 0.9]) S.box(s * 4.6 + q - 0.04, T, 6.45, s * 4.6 + q + 0.04, T + 0.38, 6.85, iron);
+      solid(s * 4.6 - 1.1, T, 6.4, s * 4.6 + 1.1, T + 0.44, 6.9);
+    }
+    S.tube(9.3, T, 6.6, 9.3, T + 0.7, 6.6, 0.16, 0.18, mul(galv, 0.5), 14); solid(9.1, T, 6.4, 9.5, T + 0.7, 6.8);
+    out.own.push({ x0: -hl, x1: hl, z0: gz + 0.12, z1: 28, y0: PAVE, y1: T - 0.3, kind: "glass", tint: 0x7c8d98 }, { x0: -hl, x1: hl, z0: back + 0.2, z1: 28, y0: top, y1: top + 3.4 * 6, kind: "glass", tint: 0x7c8d98, roof: 1 });
     solid(-hl, T, back, hl, top, back + 0.4);
   }
 
   // --- the lantern's crane: a swan neck off the edge, so the flame hangs over the drop ---
   const lx = -0.78, lz = -2.9, ly = T + 2.16, px = -1.75, pz = -0.62;
   {
-    const crane = ironwork ? iron : lin(0x33383d), pts = [[px, T - 0.5, pz], [px, T + 1.2, pz], [px, T + 2.05, pz - 0.03], [px + 0.12, T + 2.36, pz - 0.34], [px + 0.4, T + 2.48, pz - 0.98], [px + 0.76, T + 2.44, pz - 1.72], [lx, T + 2.34, lz + 0.05], [lx, T + 2.24, lz]].map((p) => new THREE.Vector3(...p));
+    const crane = ironwork ? iron : lin(0x2f3336), pts = [[px, T - 0.5, pz], [px, T + 1.2, pz], [px, T + 2.05, pz - 0.03], [px + 0.12, T + 2.36, pz - 0.34], [px + 0.4, T + 2.48, pz - 0.98], [px + 0.76, T + 2.44, pz - 1.72], [lx, T + 2.34, lz + 0.05], [lx, T + 2.24, lz]].map((p) => new THREE.Vector3(...p));
     const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, "centripetal"), low ? 24 : 44, 0.0125, 6); S.add(g, new THREE.Matrix4(), crane); g.dispose();
     const br = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[px, T + 1.5, pz], [px + 0.05, T + 1.95, pz - 0.28], [px + 0.2, T + 2.16, pz - 0.66], [px + 0.42, T + 2.47, pz - 1.0]].map((p) => new THREE.Vector3(...p))), 16, 0.0075, 5); S.add(br, new THREE.Matrix4(), crane); br.dispose();
     const ring = new THREE.TorusGeometry(0.022, 0.006, 5, 12); S.add(ring, new THREE.Matrix4().makeTranslation(lx, ly + 0.05, lz), crane); ring.dispose();
-    S.ball(px, T + 2.02, pz - 0.03, 0.026, ironwork ? brass : crane, 8, 6); for (const y of [T - 0.42, T - 0.12]) S.box(px - 0.05, y, pz - 0.03, px + 0.05, y + 0.07, -0.5, crane, { bottom: true });
+    for (const y of [T - 0.42, T - 0.12]) S.box(px - 0.05, y, pz - 0.03, px + 0.05, y + 0.07, -0.5, crane, { bottom: true });
   }
   out.lantern = { x: lx, y: ly, z: lz, mount: "hook", ry: 0.5, scale: 1.15, maxI: [0.5, 0.45, 0.6, 0.85, 0.7][rung] };
 
-  // --- what shows the wind: a ribbon tied by the lantern, and a flag on the roof ---
-  // They stand out when a gust blows, which on the roof is when to lean.
-  const cloth = (len, hgt, x, y, z, col) => {
-    const g = new THREE.PlaneGeometry(len, hgt, 18, hgt > 0.2 ? 6 : 2); g.translate(len / 2, 0, 0);
-    const m = new THREE.MeshStandardMaterial({ color: col, side: THREE.DoubleSide, roughness: 0.8 });
-    m.onBeforeCompile = (s) => { s.uniforms.uT = uT; s.uniforms.uG = uGust; s.uniforms.uL = { value: len }; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uT, uG, uL;").replace("#include <begin_vertex>", `#include <begin_vertex>
-      { float k = position.x / uL, g = clamp(uG, 0., 1.), dr = mix(1.2, .12, g); transformed.x = position.x * cos(dr * k); transformed.y -= position.x * sin(dr) * mix(.9, .25, g); transformed.z += sin(k * 7. - uT * mix(3., 13., g)) * .13 * k * uL; }`); };
-    const f = add(g, m, 1, 1); f.position.set(x, y, z); f.userData.noPick = true;
+  // --- what shows the wind ---
+  // Loose ends: they hang, and stand straight out when a gust blows, which on
+  // the roof is when to lean.
+  const cloth = (len, hgt, x, y, z, col, o = {}) => {
+    const nx = low ? 12 : 22, g = new THREE.PlaneGeometry(len, hgt, nx, hgt > 0.2 ? 6 : 1); g.translate(len / 2, 0, 0);
+    if (o.torn) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = p.getX(i) / len, row = (i / (nx + 1)) | 0; if (k > 0.3) p.setX(i, p.getX(i) * (1 - o.torn * (0.5 + 0.5 * Math.sin(row * 5.1 + len * 9)) * (k - 0.3) / 0.7)); } }
+    const m = new THREE.MeshStandardMaterial(Object.assign({ color: col, side: THREE.DoubleSide, roughness: 0.62 }, o.mat));
+    m.onBeforeCompile = (s) => { s.uniforms.uT = uT; s.uniforms.uG = uGust; s.uniforms.uL = { value: len }; s.uniforms.uS = { value: x * 3.1 + y }; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uT, uG, uL, uS;").replace("#include <begin_vertex>", `#include <begin_vertex>
+      { float k = position.x / uL, g = clamp(uG, 0., 1.), dr = mix(1.35, .10, g); transformed.x = position.x * cos(dr * (.6 + .4 * k)); transformed.y -= position.x * sin(dr) * mix(.92, .25, g); transformed.z += (sin(k * 7. - uT * mix(2.4, 15., g) + uS) * .13 + sin(k * 17. - uT * mix(4., 27., g) + position.y * 5.) * .035 * g) * k * uL; }`);
+      // Thin film right against the lens is a grey board (the camera behind you, when you turn at the rail, hangs out where it flies).
+      s.fragmentShader = s.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.a *= smoothstep(.7, 1.5, length(vViewPosition));"); };
+    m.customProgramCacheKey = () => "cloth";
+    const f = add(g, m, 1, 1); f.position.set(x, y, z); if (o.ry) f.rotation.y = o.ry; f.userData.noPick = true;
   };
-  if (rung >= 2) for (const [d, l] of [[0, 0.62], [0.05, 0.46]]) cloth(l, 0.045, lx + 0.01, ly + 0.17 - d, lz + 0.02, 0xc8382a);
+  const poly = { transparent: true, opacity: 0.72, roughness: 0.35 };
+  // On the crane, in plain view from the rail: the tail of the rope the lantern
+  // was hauled up on, and a rag of sheeting that blew into it and stayed.
+  if (rung >= 2) { cloth(0.5, 0.016, lx + 0.01, ly + 0.14, lz + 0.02, 0x6f6a5c); cloth(0.62, 0.05, px + 0.62, T + 2.45, pz - 1.36, 0x7d807c, { torn: 0.8, mat: poly }); }
+  over(px - 0.06, T - 0.4, pz - 0.06, px + 0.06, T + 2.1, pz + 0.06);
+  if (rung === 2) { cloth(1.5, 0.9, -5.15, T + 2.42, 4.42, 0x9aa19f, { torn: 0.5, mat: poly }); cloth(1.1, 0.5, 1.6, T + 2.62, 4.42, 0x7d8784, { torn: 0.6, mat: poly }); }
   if (rung === 3) {
-    S.tube(2.1, T - 0.3, -0.66, 2.1, T + 3.5, -0.66, 0.025, 0.018, C.steel, 6); S.ball(2.1, T + 3.52, -0.66, 0.04, brass, 8, 6);
-    cloth(1.15, 0.62, 2.12, T + 3.14, -0.66, 0xc23b2c);
+    const fx = 2.9; S.tube(fx, T - 0.3, -0.62, fx, T + 3.3, -0.62, 0.024, 0.024, galv, 8); for (const y of [0.4, 0.9]) S.box(fx - 0.04, T + y - 0.03, -0.66, fx + 0.04, T + y + 0.03, -0.38, rust, { bottom: true }); over(fx - 0.06, T - 0.3, -0.68, fx + 0.06, T + 3.3, -0.56);
+    cloth(1.35, 0.8, fx + 0.02, T + 2.78, -0.62, 0xa5a9a6, { torn: 0.55, mat: poly }); cloth(0.9, 0.05, fx + 0.02, T + 1.95, -0.62, 0x8b8574); cloth(1.9, 1.4, 6.72, T + 2.95, 1.9, 0x9ba19f, { torn: 0.5, mat: poly });
   }
 
   // --- meshes ---
-  const deckMat = () => {
-    if (rung === 0) { const t = pavingTex(); return { map: t.map, normalMap: t.normal, roughness: 0.8, color: 0xf0e4d0 }; }
-    if (rung === 1) return { map: tileTex().map, roughness: 0.5 };
-    if (rung === 2) { const t = makePlankMaps(); return { map: t.albedo, normalMap: t.normal, roughnessMap: t.roughness, color: 0xd9c3a4 }; }
-    if (rung === 3) { const t = pavingTex(); return { map: t.map, normalMap: t.normal, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.92, color: 0xb4b2ac }; }
-    const t = makeConcreteMaps(); return { map: t.albedo, normalMap: t.normal, normalScale: new THREE.Vector2(0.3, 0.3), roughness: 0.38, metalness: 0.1, color: 0x9aa0a8 };
-  };
-  const wetK = H.wet ? 0.55 : 1, dm = deckMat(); dm.roughness *= wetK; if (H.wet) dm.color = new THREE.Color(dm.color || 0xffffff).multiplyScalar(0.72);
-  add(D.build(), new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true }, dm)), 1, 1);
-  add(S.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }), 1, 1);
-  if (M.nv) add(M.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rung === 4 ? 0.62 : 0.4, metalness: rung === 4 ? 0.45 : 0.75 }), 1, 1);
-  if (W.nv) { const t = makePlasterMaps(); add(W.build(), new THREE.MeshStandardMaterial({ map: t.albedo, normalMap: t.normal, vertexColors: true, roughness: 0.9, color: 0xffffff }), 1, 1); }
-  if (I.nv) { const k = 0.42 + night * 0.75; add(I.build(), new THREE.MeshBasicMaterial({ map: interiorTex(["cafe", "home", "home", "home", "lobby"][rung]).map, color: new THREE.Color(k, k, k) })).userData.noPick = true; }
+  const FT = rung === 2 ? null : floorTex(["flag", "tile", 0, "felt", "granite"][rung]), PL = rung === 2 ? makePlankMaps() : null;
+  const dm = rung === 2 ? { map: PL.albedo, normalMap: PL.normal, roughnessMap: PL.roughness, roughness: 1, color: 0x9d9a94 } : { map: FT.map, normalMap: FT.normal, normalScale: new THREE.Vector2(0.9, 0.9), roughness: [0.82, 0.66, 1, 0.9, 0.5][rung] };
+  // (Boards out in the rain go silver: most of the wood's own colour is gone.)
+  add(D.build(), worn(dm, H, noise, { key: rung === 2 ? "boards" : "deck", pud: [0.95, 0.5, 0.35, 1, 0.9][rung], map: rung === 2 ? "diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.32, .54, .14))) * vec3(1.02, 1., .96), diffuseColor.rgb, .38);" : "" }), 1, 1);
+  add(S.build(), worn({ roughness: 0.8, side: THREE.DoubleSide }, H, noise, { key: "solid", rust: 0.24, pud: 0.6 }), 1, 1);
+  if (M.nv) add(M.build(), worn({ roughness: 0.46, metalness: 0.6 }, H, noise, { key: "metal", rust: 0.42 }), 1, 1);
+  if (W.nv) { const t = makePlasterMaps(); add(W.build(), worn({ map: t.albedo, normalMap: t.normal, roughness: 0.92 }, H, noise, { key: "wall", run: 0.5, bare: [0.36, 0.47, 0.30, 0.43, 0][rung] }), 1, 1); }
+  if (I.nv) { const k = 0.55 + night * 1.7; add(I.build(), new THREE.MeshBasicMaterial({ map: interiorTex(["cafe", "home", "office", "home", "lobby"][rung]).map, color: new THREE.Color(k, k, k) })).userData.noPick = true; }
   if (E.nv) { const m = add(E.build(), new THREE.MeshBasicMaterial({ vertexColors: true })); m.userData.noPick = m.userData.ssaoSkip = true; }
-  if (G.nv) { const m = add(G.build(), new THREE.MeshStandardMaterial({ map: paneTex().map, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.08, metalness: 0, envMapIntensity: 1.6 }), 0, 0, 2); m.userData.noPick = m.userData.ssaoSkip = true; }
+  const PT = G.nv ? paneTex(H.wet > 0.5) : null, clear = (o) => Object.assign({ transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.06, metalness: 0, envMapIntensity: 1.15, vertexColors: false }, o);
+  if (G.nv) { const m = add(G.build(), worn(clear({ map: PT.map, normalMap: PT.normal, normalScale: new THREE.Vector2(0.55, 0.55) }), { wet: 0 }, noise, { key: "pane", frag: GLASS_FRAG }), 0, 0, 2); m.userData.noPick = m.userData.ssaoSkip = true; }
+  // The windows behind you mostly give you back the sky and the far side of the square.
+  if (K.nv) { const m = add(K.build(), worn(clear({ color: 0x20262a, opacity: 0.16, envMapIntensity: 1.5 }), { wet: 0 }, noise, { key: "win", frag: GLASS_FRAG }), 0, 0, 2); m.userData.noPick = m.userData.ssaoSkip = true; }
+  if (N.nv) { const m = add(N.build(), worn({ transparent: true, depthWrite: false, roughness: 0.5, metalness: 0.55 }, H, noise, { key: "grate", rust: 0.36, map: GRATE_FRAG }), 0, 1, 1); m.userData.ssaoSkip = true; }
+  if (rung === 4) { const m = add(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshStandardMaterial({ map: crackTex().map, transparent: true, depthWrite: false, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), 0, 0, 3); m.rotation.x = -Math.PI / 2; m.position.set(0.62, T + 0.002, 0.55); m.userData.noPick = m.userData.ssaoSkip = true; }
+  // The rest of the building stands between you and the sun: a plain box that
+  // only the shadow map sees (the city's own shadows are baked, see city.js).
+  for (const o of out.own) if (o.y1 > T + 1) { const g = new THREE.BoxGeometry(Math.min(60, o.x1 - o.x0), o.y1 - o.y0, o.z1 - o.z0 - 0.06), m = add(g, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), 1, 0); m.position.set((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2, (o.z0 + o.z1) / 2 + 0.03); m.userData.noPick = m.userData.ssaoSkip = true; }
   // Two warm lamps at most; by day they are only a hint.
-  const lamp = (x, y, z, i, d) => { const l = new THREE.PointLight(0xffb870, i, d, 1.7); l.position.set(x, y, z); l.userData.noContextGrade = true; scene.add(l); };
-  if (rung === 0) lamp(0, T + 2.2, 6.2, 2.2, 7); if (rung === 1) lamp(0, T + 2.0, 6.1, 1.2, 6);
-  if (rung === 3) { lamp(1, T + 2.4, 7.4, 7, 11); lamp(-8.4, T + 2.1, 7.9, 4, 7); } if (rung === 4) { lamp(-5, T + 3.2, 4.6, 20, 18); lamp(5, T + 3.2, 4.6, 20, 18); }
+  const lamp = (x, y, z, i, d) => { const l = new THREE.PointLight(0xffc896, i, d, 1.7); l.position.set(x, y, z); l.userData.noContextGrade = true; scene.add(l); };
+  if (rung === 0) lamp(-1.75, T + 2.2, 6.4, 1.1, 6);
+  if (rung === 3) lamp(-8.4, T + 2.1, 7.9, 5, 8); if (rung === 4) { lamp(-5, T + 3.2, 4.8, 30, 20); lamp(5, T + 3.2, 4.8, 30, 20); }
   return out;
 }
-
-const RAIL_R = 0.038;   // a handrail a hand can close on
 
 function setupHeights(scene, camera, level, levelIdx, ctx) {
   const h = level.height;            // 0..1 (drives platform size, wind, sway)
@@ -303,7 +482,8 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
   // From the tenth floor up, the front strip of the floor is glass: walk onto
   // it and the street is straight down between your feet.
   const hasGlass = h >= 0.45;
-  const glassDepth = hasGlass ? Math.min(1.8, platDepth * 0.42) : 0;
+  // On the roof it is a steel grating instead: you see through that too.
+  const glassDepth = hasGlass ? (rung === 4 ? 2.5 : 1.8) : 0, grating = rung === 3;
 
   // ---------- Hour, sky, light ----------
   // One record (hour of the rung + this visit's weather) colours the sky, the
@@ -313,14 +493,25 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
   const sky = buildSky(H);
   scene.add(sky);
   const sun = new THREE.DirectionalLight(new THREE.Color(...H.sunCol), H.sunI);
-  const reach = [44, 46, 78, 125, 150][rung];     // half-width of the shadowed city
-  const sunAt = new THREE.Vector3(0, rung > 1 ? DROP * 0.45 : 0, -reach * 0.42);
-  sun.target.position.copy(sunAt); sun.position.copy(sunAt).addScaledVector(H.sunDir, 420);
+  // The city's shadows are baked once (city.bakeShadow). This map is kept for
+  // the few metres round you, so it is fine enough for a handrail, a hand on
+  // it and the folds of a shirt: spread over the whole town it had drawn those
+  // 8 cm to the pixel, and left hard-edged scraps of sun on the shirt front.
+  const shR = rung < 2 ? 9 : 7.5, shC = new THREE.Vector3(0, platTopY + 0.6, rung < 2 ? 0.4 : 1.6), shX = new THREE.Vector3(1, 0, 0), shA = new THREE.Vector3(), shB = new THREE.Vector3(), shP = new THREE.Vector3();
+  shA.crossVectors(new THREE.Vector3(0, 1, 0), H.sunDir).normalize(); shB.crossVectors(H.sunDir, shA).normalize();
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(quality === "high" ? 2048 : 1024);
-  Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 60, far: 860 });
-  sun.shadow.bias = -0.0006;
+  Object.assign(sun.shadow.camera, { left: -shR, right: shR, top: shR, bottom: -shR, near: 1, far: 130 });
+  sun.shadow.bias = low ? -0.0012 : -0.0004; sun.shadow.normalBias = 0.02;
   sun.userData.noContextGrade = true;
+  // It walks along the edge with you, whole texels at a time, or it would crawl.
+  const followSun = (x) => {
+    const tx = 2 * shR / sun.shadow.mapSize.x; shP.copy(shC).addScaledVector(shX, x);
+    const a = shP.dot(shA), b = shP.dot(shB);
+    shP.addScaledVector(shA, Math.round(a / tx) * tx - a).addScaledVector(shB, Math.round(b / tx) * tx - b);
+    sun.target.position.copy(shP); sun.position.copy(shP).addScaledVector(H.sunDir, 70);
+  };
+  followSun(0);
   const hemi = new THREE.HemisphereLight(new THREE.Color(...H.hemiS), new THREE.Color(...H.hemiG), H.hemiI);
   hemi.userData.noContextGrade = true;
   scene.add(sun, sun.target, hemi);
@@ -333,14 +524,14 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
   const perch = buildPerch(scene, { rung, H, T: platTopY, platLen, glassDepth, uT: uTime, uGust });
   const { railSegments, railPosts } = perch, collisionObjects = perch.solids;
   const city = buildCity({
-    rung, hour: H, offsetZ: offZ, reach: [250, 270, 400, 560, 640][rung],
+    rung, hour: H, offsetZ: offZ, eye: cameraY, reach: [250, 270, 400, 560, 640][rung],
     own: perch.own, pots: perch.pots,
     row: rung < 2 ? { z0: perch.own[0].z0 - offZ, z1: perch.own[0].z1 - offZ, gap: perch.own[0].x1 } : null,
     reserve: rung < 2 ? null : [-halfLen - 1.5, -5, halfLen + 1.5, 30],
   });
   scene.add(city.group);
   const motes = buildMotes(H, low ? 40 : 90); if (rung > 0) scene.add(motes.mesh);
-  const rain = H.wet ? buildRain(low ? 260 : 700) : null; if (rain) scene.add(rain.mesh);
+  const rain = H.rain ? buildRain((low ? 260 : 700) * (rung > 1 ? 1.6 : 1) | 0, rung > 1) : null; if (rain) scene.add(rain.mesh);
   // Looked at from the edge, the fountain is the thing you find far below.
   const fountain = city.fountain;
 
@@ -360,7 +551,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
   // The café terrace's dare: a lantern someone's child chalked below the edge.
   const chalkX = 0.55;
   if (rung === 0) {
-    const chalk = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshStandardMaterial({ map: chalkTex().map, transparent: true, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+    const chalk = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshStandardMaterial({ map: chalkTex().map, transparent: true, opacity: 0.72, color: 0xc9c4ba, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
     chalk.rotation.x = -Math.PI / 2; chalk.position.set(chalkX, PAVE + 0.012, -1.5); chalk.receiveShadow = true; chalk.renderOrder = 1; chalk.userData.noPick = chalk.userData.ssaoSkip = true;
     scene.add(chalk);
   }
@@ -383,10 +574,14 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
 
   // Camera position + tilt — controls take over after this
   camera.fov = 62 + h * 8;
+  // The street is a hundred times further off than the rail. With the usual
+  // 2 cm near plane the depth buffer had no digits left for it, and kerbs and
+  // road paint flickered through each other.
+  camera.near = 0.05;
   camera.updateProjectionMatrix();
 
   // Fence-shake state: which segments are wobbling, and timer
-  let shakeT = 0, railStill = true;
+  let shakeT = 0, railStill = true, _bakedFor = null;
   // Wind-gust state for chaotic (non-sinusoidal) sway, and a reusable vector
   // for driving the FP hands onto the real top rail.
   let _gustT = 0, _gustDur = 0, _gustPeak = 0, _gustDir = 1, _nextGust = 2;
@@ -427,7 +622,8 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
   const coins = [];
   let coinDropAnim = null;   // pending hand-extend beat before the coin exists
   function spawnCoin(x, y, z) {
-    // Bigger than life above the second floor, or it is gone at once.
+    // Bigger than life, or it is gone at once. (It leaves
+    // the hand at its real size and grows as it falls away: see the fall below.)
     const r = DROP > 10 ? 0.14 : 0.035;
     const coin = new THREE.Mesh(
       new THREE.CylinderGeometry(r, r, r * 0.18, 18),
@@ -436,7 +632,8 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
     coin.position.set(x + (Math.random() - 0.5) * 0.05, y, Math.min(z, -0.5));   // always clear of the edge
     coin.userData = { noPick: true, vy: -1.5, vx: (Math.random() - 0.5) * 0.6, vz: -1 - Math.random() * 1.5,
                       spinX: (Math.random() - 0.5) * 6, spinZ: (Math.random() - 0.5) * 4,
-                      landed: false, eng: hCoach.engaged, fallT: 0, watchT: 0 };
+                      landed: false, y0: y, eng: hCoach.engaged, fallT: 0, watchT: 0 };
+    coin.scale.setScalar(DROP > 10 ? 0.17 : 0.4);
     scene.add(coin);
     coins.push(coin);
     // The low ledge's star: at the edge, a coin over it.
@@ -631,7 +828,9 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
     controls: {
       mode: "walkable",
       // Back from the rail, in the middle: you choose when to walk up to it.
-      initialPos: [0, cameraY, Math.max(1.4, platDepth - 2.5)],
+      // Never a long walk: two or three steps, and from the top the glass
+      // already lies in front of your shoes.
+      initialPos: [0, cameraY, [1.7, 2.1, 2.6, 2.8, 3.1][rung]],
       initialYaw: 0,
       // Initial pitch: looking ahead toward the cityscape, not straight down.
       // The user has to actively peer over the edge to trigger vertigo.
@@ -646,10 +845,10 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
       // wants it (and any saved preference still wins).
       preferredCameraMode: "fp",
       // Over-the-shoulder framing (used only if the user toggles to 3rd person).
-      tpShoulder: 0.55, tpDistance: 4.2, tpHeight: 0.5,
+      tpShoulder: 0.5, tpDistance: 2.4, tpHeight: 0.12,
     },
     // What the third-person camera must not pass: the walls behind you.
-    collisionObjects,
+    collisionObjects: collisionObjects.concat(perch.overhead),
     lantern: perch.lantern,
     environment: cityEnvironment(H),
     conditions: { hour: ["morning", "noon", "afternoon", "golden", "night"][rung], weather: H.weather },
@@ -657,7 +856,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
     hands: { skinColor: 0xd4a07a, sleeveColor: 0x2d3a52 },
     surface: "hard",
     groundY: platTopY, // body feet pinned to the platform surface
-    // Wind exposure scales with rung height. The Body's scarf and hair-flutter
+    // Wind exposure scales with rung height. The Body's hair-flutter
     // visibly react so the user sees a tangible "I'm somewhere with real wind"
     // signal even before they look around. Heights amplifies it dynamically
     // when the user steps close to the edge / looks down.
@@ -674,6 +873,8 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
     interact(controls) {
       if (!controls) return null;
       if (controls.position.z >= ((controls.opts.bounds && controls.opts.bounds.minZ) || -0.2) + 0.4) return { gesture: "rest", hint: "" };
+      // Turned away from the drop there is no rail in front of you to hold.
+      if (Math.cos(controls.yaw) < 0.2) return { gesture: "rest", hint: "" };
       // One short line, and only what a click would do right now: aimed at the
       // rail it rattles, aimed below it lets a coin go. Leaning has its button.
       const down = -controls.pitch, dz = (controls.position.z + 0.4) / Math.max(0.3, Math.cos(controls.yaw));
@@ -735,6 +936,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
       shakeT = Math.max(shakeT, 0.4);
     },
     update(t, controls, dt) {
+      if (_bakedFor !== active.renderer) { _bakedFor = active.renderer; city.bakeShadow(active.renderer); }
       // Capture for command-bar handlers
       if (controls) storedActiveControls = controls;
 
@@ -894,11 +1096,12 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
       // small jolt plus a faint underfoot click.
       if (hasGlass && controls) {
         const onGlass = controls.position.z < (-0.5 + glassDepth);
-        controls.opts.surface = onGlass ? "glass" : "hard";
+        controls.opts.surface = onGlass && !grating ? "glass" : "hard";
         if (onGlass && !_wasOnGlass) {
           if (!_glassCrossed) { _glassCrossed = true; hCoach.pulse(0.22, "glass", hLastDist); }
           if (controls.kickShake) controls.kickShake(0.02);
-          try { window.PhobiaAudio?.object?.("glass_floor", { x: controls.position.x, y: platTopY, z: controls.position.z }); } catch {}
+          const at = { x: controls.position.x, y: platTopY, z: controls.position.z };
+          try { if (grating) window.PhobiaAudio?.metalRattle?.(0.5, at); else window.PhobiaAudio?.object?.("glass_floor", at); } catch {}
         }
         _wasOnGlass = onGlass;
       }
@@ -930,6 +1133,10 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
           controls.kickShake(0.02 + _gustPeak * 0.025);
         }
       }
+      // A tall building gives in the wind. It takes you and the rail with it, so
+      // what you see is the town and the horizon tipping by a hair, slowly,
+      // against the rail in front of you.
+      if (rung >= 3) { const a = controls && controls._reduceMotion ? 0 : (rung === 4 ? 0.0036 : 0.0024) * (Math.sin(t * 0.76) + 0.35 * Math.sin(t * 1.19 + 1)); city.sway(a, platTopY); sky.rotation.z = a; }
       const gust = _gustT < _gustDur ? Math.sin((_gustT / _gustDur) * Math.PI) * _gustPeak : 0;
       // Incommensurate sines → no perceptible period (cheap value-noise).
       const nX = Math.sin(t * 1.7) + 0.6 * Math.sin(t * 3.31 + 1.3) + 0.4 * Math.sin(t * 5.13 + 2.7);
@@ -950,7 +1157,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
       // (b) how steeply they're peering down. Both rise from 0 to 1 as the
       // user approaches the cliff edge / tips their head down. We use this
       // single number to drive the heartbeat audio, the wind howl, the
-      // scarf flutter, and a subtle stomach-drop FOV punch.
+      // hair flutter, and a subtle stomach-drop FOV punch.
       let vertigo = 0;
       if (controls) {
         // edgeProx: 1 at the railing (low z), 0 at the back of the platform.
@@ -964,7 +1171,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
         // Smooth like a body, not a meter: real vertigo washes in over a
         // beat and drains slower than it builds. Raw value could step from
         // 0 to 1 in one frame (walk into railing while snapping gaze down),
-        // which popped the FOV, howl cadence and scarf all at once.
+        // which popped the FOV, howl cadence and hair all at once.
         const vk = vertigo > _vertigoSm ? 3.5 : 1.6;
         _vertigoSm += (vertigo - _vertigoSm) * Math.min(1, (dt || 0.016) * vk);
         vertigo = _vertigoSm;
@@ -1101,15 +1308,16 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
       if (controls) {
         const baseFov = 62 + h * 8;
         const isDown = controls.pitch < -0.85;
-        if (isDown && !active._lastWasLookingDown) active._fovPunchT = 0.5;
+        // Once in a while: glancing down again and again pumped the zoom.
+        if (isDown && !active._lastWasLookingDown && t - (active._fovPunchAt ?? -99) > 7) { active._fovPunchT = 0.5; active._fovPunchAt = t; }
         active._lastWasLookingDown = isDown;
         let punch = 0;
         if (active._fovPunchT > 0) {
           const k = active._fovPunchT / 0.5;
-          punch = Math.sin(k * Math.PI) * 5;
+          punch = Math.sin(k * Math.PI) * 3;
           active._fovPunchT -= dt || 0.016;
         }
-        const fovTarget = baseFov + vertigo * 9 + punch;
+        const fovTarget = baseFov + (controls._reduceMotion ? 0 : vertigo * 5 + punch);
         active._fovSm = (active._fovSm == null)
           ? baseFov
           : active._fovSm + (fovTarget - active._fovSm) * Math.min(1, (dt || 0.016) * 5);
@@ -1117,8 +1325,8 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
         camera.updateProjectionMatrix();
       }
 
-      // Sync the body's wind exposure with the vertigo intensity so the scarf
-      // flaps harder + hair flutters more when the user is at the edge.
+      // Sync the body's wind exposure with the vertigo intensity so the hair
+      // flutters more when the user is at the edge.
       if (active.body && active.body.setWindExposure) {
         const exp = (0.20 + h * 0.50) + vertigo * 0.55;
         active.body.setWindExposure(exp);
@@ -1138,12 +1346,18 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
         const edgeProx = Math.max(0, Math.min(1, 1 - (z - minZ) / 1.5));
         // Look-down proximity (0 = horizon, 1 = looking straight down)
         const lookDown = Math.max(0, Math.min(1, (-controls.pitch - 0.10) / 1.3));
-        // Reach for the railing once you're within ~1.5 m of it
-        const reach = edgeProx > 0.4 ? Math.min(1, (edgeProx - 0.4) * 2.5) : 0;
+        // Reach for the railing once it is within an arm's length. (From a step
+        // further back both hands hung in the air in front of it, on nothing.)
+        // And only while you face it: turned round, there is nothing to hold.
+        const atArm = Math.max(0, Math.min(1, (0.37 - controls.position.z) / 0.15));
+        const facing = Math.max(0, Math.min(1, (Math.cos(controls.yaw) - 0.1) * 2.5));
+        const near = edgeProx > 0.4 ? Math.min(1, (edgeProx - 0.4) * 2.5) * atArm : 0, reach = near * facing;
         // Lean forward steeply when peering over the edge or auto-lean fired
-        const lean = Math.max(_leanEnv, (edgeProx * 0.5 + lookDown * 0.7) * 0.85 * (1 - _leanEnv));
+        const lean = Math.max(_leanEnv, (edgeProx * 0.5 * facing + lookDown * 0.7) * 0.85 * (1 - _leanEnv));
         // Arm spread for high-wind balance (only at scary heights, h > 0.6)
-        const armSpread = h > 0.6 ? Math.min(0.4, vertigo * 0.5) : 0;
+        // Through your own eyes it only put two arms out in the air at the sides
+        // of the view, palms down on nothing, a step short of the rail.
+        const armSpread = h > 0.6 && controls.cameraMode === "tp" ? Math.min(0.4, vertigo * 0.5) : 0;
         active.body.setPosture({
           reach,
           reachHeight: 0.9,        // chest-height grip (railing is at chest)
@@ -1163,9 +1377,12 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
             // grip must not overwrite it, and a rail off both hands doesn't
             // steady anything.
             _gripSteady = 0;
-          } else if (reach > 0.25 && Math.cos(controls.yaw) > 0.2 && z > -0.55) {
-            let gripY = cameraY - 0.5;
-            if (shakeT > 0) {
+          } else if (near > 0.25 && z > -0.55 && (controls.cameraMode !== "tp" || facing > 0.3)) {
+            // (Published however you are turned: the hands judge for themselves
+            // when the rail is behind you and put themselves away at once.
+            // Withdrawing it here left them floating for a second.)
+            let gripY = cameraY - 0.5, gripZ = -0.4;
+            if (!railStill) {
               // Knuckles ride the wobbling segment while the metal visibly
               // moves — pinning them to the static rail height broke the grip.
               let best = null, bestD = Infinity;
@@ -1173,11 +1390,11 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
                 const d = Math.abs(seg.userData.baseX - controls.position.x);
                 if (d < bestD) { bestD = d; best = seg; }
               }
-              if (best) gripY = best.position.y;
+              if (best) { gripY = best.position.y; gripZ = best.position.z; }
             }
             // (The palm lies on TOP of the tube: aimed at its centre, both
             // hands sat inside the metal and only the forearms showed.)
-            _railGrip.set(controls.position.x, gripY + RAIL_R, -0.4);
+            _railGrip.set(controls.position.x, gripY + RAIL_R, gripZ);
             active.hands.setReachTarget(_railGrip, {
               hand: "both", grip: "wrap", normal: _UP, palm: true, spread: 0.24, maxReach: 0.74,
             });
@@ -1189,7 +1406,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
         }
       }
 
-      uTime.value = t; sky.material.uniforms.uP.value.w = t;
+      uTime.value = t; sky.material.uniforms.uP.value.w = t; if (controls) followSun(controls.position.x);
       active.renderer.getDrawingBufferSize(_buf);
       city.update(t, dt || 0.016, _buf.y / (2 * Math.tan(camera.fov * Math.PI / 360)));
       // Goal zone — gentle pulse when user is far, fades when they reach it.
@@ -1219,6 +1436,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
         coin.position.x += coin.userData.vx * dtCoin;
         coin.position.y += coin.userData.vy * dtCoin;
         coin.position.z += coin.userData.vz * dtCoin;
+        { const k = Math.min(1, (coin.userData.y0 - coin.position.y) / (DROP > 10 ? 9 : 1.6)), k0 = DROP > 10 ? 0.17 : 0.4; coin.scale.setScalar(k0 + (1 - k0) * k); }
         coin.rotation.x += coin.userData.spinX * dtCoin;
         coin.rotation.z += coin.userData.spinZ * dtCoin;
         // Watching it fall = eyes down past the rail while it drops.
@@ -1257,42 +1475,28 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
           }, 3000);
         }
       }
-      // Fence-shake animation — segments near the user wobble for 1 s after click
-      if (shakeT > 0) {
-        const dt2 = dt || 0.016;
-        shakeT = Math.max(0, shakeT - dt2 * 1.6);
-        const userX = controls ? controls.position.x : 0;
-        for (const seg of railSegments) {
-          const distFromUser = Math.abs(seg.userData.baseX - userX);
-          // Closer segments shake harder
-          const localAmt = Math.max(0, 1 - distFromUser / 4) * shakeT;
-          const phase = t * 22 + seg.userData.baseX;
-          seg.position.y = seg.userData.baseY + Math.sin(phase) * 0.025 * localAmt;
-          seg.position.z = seg.userData.baseZ + Math.cos(phase * 0.7) * 0.012 * localAmt;
-          seg.rotation.x = Math.sin(phase * 1.1) * 0.035 * localAmt;
+      // The rail moves: it wobbles for a second when you shake it, and from the
+      // tenth floor up it hums under your hands while a gust leans on it.
+      {
+        const dt2 = dt || 0.016, still = controls && controls._reduceMotion;
+        if (shakeT > 0) shakeT = Math.max(0, shakeT - dt2 * 1.6);
+        const hum = rung < 2 || still ? 0 : (0.05 + Math.min(1, uGust.value)) * (rung === 4 ? 0.6 : 1);
+        if (shakeT > 0 || hum > 0.06 || !railStill) {
+          const userX = controls ? controls.position.x : 0; railStill = !(shakeT > 0 || hum > 0.06);
+          for (const seg of railSegments) {
+            const u = seg.userData, amt = Math.max(0, 1 - Math.abs(u.baseX - userX) / 4) * shakeT, ph = t * 22 + u.baseX, q = t * 41 + u.baseX * 2.3;
+            seg.position.y = u.baseY + Math.sin(ph) * 0.025 * amt + Math.sin(q) * 0.0011 * hum;
+            seg.position.z = u.baseZ + Math.cos(ph * 0.7) * 0.012 * amt - (0.004 * hum + Math.sin(q * 0.83) * 0.0022 * hum);
+            seg.rotation.x = Math.sin(ph * 1.1) * 0.035 * amt + Math.sin(q * 0.61) * 0.004 * hum;
+          }
+          for (const post of railPosts) post.position.x = post.userData.baseX + Math.sin(t * 24) * 0.015 * Math.max(0, 1 - Math.abs(post.userData.baseX - userX) / 4) * shakeT;
+          perch.setRail();
         }
-        for (const post of railPosts) {
-          const distFromUser = Math.abs(post.userData.baseX - userX);
-          const localAmt = Math.max(0, 1 - distFromUser / 4) * shakeT;
-          post.position.x = post.userData.baseX + Math.sin(t * 24) * 0.015 * localAmt;
-        }
-        perch.setRail();
-        railStill = false;
-      } else if (!railStill) {
-        // Settle back to base
-        railStill = true;
-        for (const seg of railSegments) {
-          seg.position.y += (seg.userData.baseY - seg.position.y) * 0.2;
-          seg.position.z += (seg.userData.baseZ - seg.position.z) * 0.2;
-          seg.rotation.x += (0 - seg.rotation.x) * 0.2;
-          if (Math.abs(seg.position.y - seg.userData.baseY) > 1e-4) railStill = false;
-        }
-        for (const post of railPosts) post.position.x += (post.userData.baseX - post.position.x) * 0.2;
-        perch.setRail();
       }
     },
     dispose() {
       // (Heartbeat teardown now lives in the global body-feel rig.)
+      try { city.dispose(); perch.noise.dispose(); } catch {}
       try {
         const ev = hCoach.evidence();
         ev.notes.moved = +hState.movedAtEdge.toFixed(1);

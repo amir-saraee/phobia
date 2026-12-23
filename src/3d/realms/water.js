@@ -513,7 +513,7 @@ function setupWater(scene, camera, level) {
       // instead of watching a doll wade. 3rd-person toggle still available.
       preferredCameraMode: "fp",
       // Over-the-shoulder framing (used only if the user toggles to 3rd person).
-      tpShoulder: 0.6, tpDistance: 3.9, tpHeight: 0.45,
+      tpShoulder: 0.5, tpDistance: 2.5, tpHeight: 0.12,
     },
     hands: { skinColor: 0xd4a07a, sleeveColor: 0x4a5d8a },
     bloom: { strength: 0.3, threshold: 0.95 },

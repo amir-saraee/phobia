@@ -4,6 +4,8 @@
 import * as THREE from "three";
 import { DogLegRig } from "./dog-rig.js";
 
+const STEP = { step: true };
+
 // Drives the rigged GLTF dog: a small state machine maps to animation clips,
 // plus grounded locomotion, gaze, and a procedural "alive" bone layer
 // (tail/ears/sit/coil/aggression). Scene hooks: petAmount, headPitch,
@@ -71,6 +73,7 @@ class DogController {
     // off the follow urge for a beat — otherwise it re-issues walkTo the very
     // next frame (resetting _stuckT) and the dog treadmills in place forever.
     this._followSuppressT = 0;
+    this._noGainT = 0; this._bestD = Infinity; this._bestX = 0; this._bestZ = 0;
     // Scene systems (drink, fetch, bark yield) set this to own locomotion so
     // follow/wander don't yank the dog mid-action.
     this._moveLockT = 0;
@@ -517,14 +520,15 @@ class DogController {
   // to room bounds. Dog navigation uses curated CIRCLE obstacles (predictable);
   // optional boxObstacles are a secondary layer. Multi-pass for overlaps.
   // opts.ignorePlayer — resolve against furniture/bounds only (ball nudges).
+  // opts.step — this frame's own step: never jump to a free spot elsewhere.
   _resolve(x, z, opts) {
     const obs = this.obstacles;
     const boxes = this.boxObstacles;
     const ignorePlayer = !!(opts && opts.ignorePlayer);
     const pr = ignorePlayer ? 0 : (this.playerRadius || 0);
     const pp = ignorePlayer ? null : this.playerPos;
-    const r = this.radius;
-    for (let pass = 0; pass < 3; pass++) {
+    const r = this.radius, b = this.bounds, x0 = x, z0 = z;
+    for (let pass = 0; pass < 4; pass++) {
       if (obs) {
         for (const o of obs) {
           const dx = x - o.x, dz = z - o.z;
@@ -571,13 +575,127 @@ class DogController {
           z = pp.z - Math.cos(this.dog.rotation.y) * min;
         }
       }
+      if (b) {
+        x = Math.max(b.minX + r, Math.min(b.maxX - r, x));
+        z = Math.max(b.minZ + r, Math.min(b.maxZ - r, z));
+      }
     }
-    const b = this.bounds;
-    if (b) {
-      x = Math.max(b.minX + r, Math.min(b.maxX - r, x));
-      z = Math.max(b.minZ + r, Math.min(b.maxZ - r, z));
+    // Between a prop and the fence the two pushes undo each other, and what
+    // comes out is a place no dog can stand: it was sent there all the same
+    // and circled it for as long as the errand lasted. Take the nearest spot
+    // that is really free instead.
+    if (!(opts && opts.step) && !this._free(x, z, ignorePlayer)) {
+      for (let q = 1; q <= 12; q++) for (let k = 0; k < 16; k++) {
+        const a = k * Math.PI / 8 + q * 0.2, sx = x0 + Math.sin(a) * q * 0.16, sz = z0 + Math.cos(a) * q * 0.16;
+        if (this._free(sx, sz, ignorePlayer)) return { x: sx, z: sz };
+      }
     }
     return { x, z };
+  }
+  // Can the dog stand here? `slack` lets a route brush past what it may not
+  // stop against.
+  _free(x, z, ignorePlayer, slack = 0.012) {
+    const r = this.radius - slack, b = this.bounds, pp = this.playerPos;
+    if (b && (x < b.minX + r || x > b.maxX - r || z < b.minZ + r || z > b.maxZ - r)) return false;
+    if (this.obstacles) for (const o of this.obstacles) if (Math.hypot(x - o.x, z - o.z) < o.r + r) return false;
+    return ignorePlayer || !pp || !(this.playerRadius > 0) || Math.hypot(x - pp.x, z - pp.z) >= this.playerRadius + r;
+  }
+  // Is the straight line walkable, as far as the props go?
+  _clear(ax, az, bx, bz) {
+    if (!this.obstacles) return true;
+    const ux = bx - ax, uz = bz - az, L2 = ux * ux + uz * uz || 1e-6;
+    for (const o of this.obstacles) {
+      const k = Math.max(0, Math.min(1, ((o.x - ax) * ux + (o.z - az) * uz) / L2));
+      if (Math.hypot(ax + ux * k - o.x, az + uz * k - o.z) < o.r + this.radius - 0.03) return false;
+    }
+    return true;
+  }
+  // How far every spot in the yard is from the goal, on foot: a coarse grid,
+  // filled by sweeping until nothing gets shorter. Worked out only when a prop
+  // stands in the line, and kept until the goal moves to another square.
+  _yardMap(tx, tz) {
+    const G = 0.2, b = this.bounds, nx = Math.ceil((b.maxX - b.minX) / G) + 1, nz = Math.ceil((b.maxZ - b.minZ) / G) + 1, N = nx * nz;
+    let m = this._map;
+    if (!m || m.r !== this.radius || m.N !== N) {
+      m = this._map = { G, nx, nz, N, r: this.radius, open: new Uint8Array(N), d: new Float32Array(N), goal: -1 };
+      for (let q = 0; q < N; q++) m.open[q] = this._free(b.minX + (q % nx) * G, b.minZ + Math.floor(q / nx) * G, true, 0.05) ? 1 : 0;
+    }
+    const goal = Math.round((tx - b.minX) / G) + Math.round((tz - b.minZ) / G) * nx;
+    if (m.goal === goal) return m;
+    m.goal = goal; m.d.fill(1e6);
+    for (let q = 0; q < N; q++) {
+      const e = Math.hypot(b.minX + (q % nx) * G - tx, b.minZ + Math.floor(q / nx) * G - tz);
+      if (m.open[q] && e < 0.45) m.d[q] = e;
+    }
+    const D = m.d, W = G * 1.4142;
+    for (let pass = 0, more = true; more && pass < 24; pass++) {
+      more = false;
+      for (let k = 0; k < N; k++) {
+        const q = pass & 1 ? N - 1 - k : k; if (!m.open[q]) continue;
+        const x = q % nx, l = x > 0, r = x < nx - 1, u = q >= nx, w = q < N - nx;
+        let v = D[q];
+        if (l) v = Math.min(v, D[q - 1] + G); if (r) v = Math.min(v, D[q + 1] + G);
+        if (u) v = Math.min(v, D[q - nx] + G); if (w) v = Math.min(v, D[q + nx] + G);
+        if (l && u) v = Math.min(v, D[q - nx - 1] + W); if (r && u) v = Math.min(v, D[q - nx + 1] + W);
+        if (l && w) v = Math.min(v, D[q + nx - 1] + W); if (r && w) v = Math.min(v, D[q + nx + 1] + W);
+        if (v < D[q] - 1e-4) { D[q] = v; more = true; }
+      }
+    }
+    return m;
+  }
+  // The way round. Walking straight at a goal behind the kennel, the dog slid
+  // along the boards, or stood with its nose against them. With a prop in the
+  // line it heads for the farthest spot on the shortest way it can walk
+  // straight to; you and its bowl (softObstacles: never pushed out of) it
+  // passes on the nearer side, and keeps to that side.
+  _wayRound(tx, tz, dist) {
+    const p = this.dog.position, w = this._way || (this._way = { x: 0, z: 0, o: null, side: 0 });
+    let gx = tx, gz = tz, via = false;
+    if (this.bounds && !this._clear(p.x, p.z, tx, tz)) {
+      const m = this._yardMap(tx, tz), b = this.bounds, G = m.G;
+      const ix = Math.round((p.x - b.minX) / G), iz = Math.round((p.z - b.minZ) / G);
+      let at = -1, best = 1e5;
+      for (let a = -2; a <= 2; a++) for (let c = -2; c <= 2; c++) {
+        const x = ix + a, z = iz + c; if (x < 0 || z < 0 || x >= m.nx || z >= m.nz) continue;
+        const q = x + z * m.nx, v = m.d[q] + Math.hypot(b.minX + x * G - p.x, b.minZ + z * G - p.z);
+        if (v < best) { best = v; at = q; }
+      }
+      for (let k = 0; at >= 0 && k < 60; k++) {
+        const x = b.minX + (at % m.nx) * G, z = b.minZ + Math.floor(at / m.nx) * G;
+        if (k && !this._clear(p.x, p.z, x, z)) break;
+        gx = x; gz = z; via = true;
+        let next = -1, low = m.d[at] - 1e-4;
+        for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) {
+          const nx = at % m.nx + a, nz = Math.floor(at / m.nx) + c; if (nx < 0 || nz < 0 || nx >= m.nx || nz >= m.nz) continue;
+          const q = nx + nz * m.nx; if (m.d[q] < low) { low = m.d[q]; next = q; }
+        }
+        if (next < 0) break;
+        at = next;
+      }
+      dist = Math.max(0.05, Math.hypot(gx - p.x, gz - p.z));
+    }
+    const ux = (gx - p.x) / dist, uz = (gz - p.z) / dist;
+    let hit = null, hitT = Infinity, hitR = 0;
+    const look = (o, R) => {
+      const cx = o.x - p.x, cz = o.z - p.z, t = cx * ux + cz * uz;
+      if (t <= 0 || t > dist || t > hitT || Math.abs(cx * uz - cz * ux) > R - 0.04 || Math.hypot(gx - o.x, gz - o.z) < R + 0.05) return;
+      hit = o; hitT = t; hitR = R;
+    };
+    if (this.softObstacles) for (const o of this.softObstacles) look(o, o.r + this.radius * 0.62);
+    if (this.playerPos && this.playerRadius > 0) look(this.playerPos, this.playerRadius + this.radius);
+    if (!hit) {
+      w.o = null; if (!via) return null;
+      w.x = ux; w.z = uz; return w;
+    }
+    const cx = hit.x - p.x, cz = hit.z - p.z, D = Math.max(1e-3, Math.hypot(cx, cz)), R = hitR + 0.07;
+    const a0 = Math.atan2(cx, cz), off = D > R ? Math.asin(R / D) : Math.PI / 2 + Math.min(0.5, (R - D) * 2);
+    const leg = D > R ? Math.sqrt(D * D - R * R) : 0.35;
+    const open = (s) => this._free(p.x + Math.sin(a0 + s * off) * leg, p.z + Math.cos(a0 + s * off) * leg, true, 0.05);
+    let side = w.o === hit ? w.side : cx * uz - cz * ux > 0 ? -1 : 1;     // the shorter way
+    if (w.o !== hit && !open(side) && open(-side)) side = -side;
+    w.o = hit; w.side = side;
+    w.x = Math.sin(a0 + side * off); w.z = Math.cos(a0 + side * off);
+    return w;
   }
 
   update(t, dt) {
@@ -764,10 +882,12 @@ class DogController {
       // closed directly.
       const arriveR = 0.012;
       if (dist > arriveR) {
-        this.targetYaw = Math.atan2(dx, dz);
+        const way = dist > 0.45 ? this._wayRound(this.followTarget.x, this.followTarget.z, dist) : null;
+        const goX = way ? way.x : dx / dist, goZ = way ? way.z : dz / dist;
+        this.targetYaw = Math.atan2(goX, goZ);
         const prevYaw = this.dog.rotation.y;
         const _hx = Math.sin(prevYaw), _hz = Math.cos(prevYaw);
-        const _align0 = Math.max(0, (_hx * dx + _hz * dz) / dist);
+        const _align0 = Math.max(0, _hx * goX + _hz * goZ);
         // Turn rate rises with speed. At a crawl the body swings round over
         // stepping paws (the leg rig steps them); at pace it carves. A single
         // rate either whip-spun a slow dog (measured up to 12 rad/s) or left
@@ -811,7 +931,7 @@ class DogController {
         const softMul = (!galloping && this._softApproach)
           ? 0.55 + 0.45 * Math.max(0, Math.min(1, (dist - 1.1) / 1.3))
           : 1;
-        const targetUx = dx / dist, targetUz = dz / dist;
+        const targetUx = goX, targetUz = goZ;
         // Travel along the body's current heading while it turns toward the
         // target. Moving directly down the target vector made the paws slide
         // sideways whenever a new goal was behind the dog.
@@ -842,11 +962,11 @@ class DogController {
         let nz = this.dog.position.z + uz * step;
         // Slide: if the full step is blocked, try axis-separated slides so the
         // dog follows walls/furniture instead of freezing and treadmilling.
-        let r = this._resolve(nx, nz);
+        let r = this._resolve(nx, nz, STEP);
         let moved = Math.hypot(r.x - this.dog.position.x, r.z - this.dog.position.z);
         if (moved < step * 0.35) {
-          const rx = this._resolve(this.dog.position.x + ux * step, this.dog.position.z);
-          const rz = this._resolve(this.dog.position.x, this.dog.position.z + uz * step);
+          const rx = this._resolve(this.dog.position.x + ux * step, this.dog.position.z, STEP);
+          const rz = this._resolve(this.dog.position.x, this.dog.position.z + uz * step, STEP);
           const mx = Math.hypot(rx.x - this.dog.position.x, rx.z - this.dog.position.z);
           const mz = Math.hypot(rz.x - this.dog.position.x, rz.z - this.dog.position.z);
           if (mx >= mz && mx > moved) { r = rx; moved = mx; }
@@ -860,7 +980,13 @@ class DogController {
         {
           const stuckLimit = galloping ? 0.45 : 0.55;
           if (moved < Math.min(0.002, step * 0.25)) this._stuckT += d; else this._stuckT = 0;
-          if (this._stuckT > stuckLimit) {
+          // Moving but getting nowhere (round and round a goal it can't
+          // reach) is stuck too: five seconds without coming any closer.
+          if (dist < this._bestD - 0.05 || Math.hypot(this.followTarget.x - this._bestX, this.followTarget.z - this._bestZ) > 0.25) {
+            this._bestD = dist; this._bestX = this.followTarget.x; this._bestZ = this.followTarget.z; this._noGainT = 0;
+          } else this._noGainT += d;
+          if (this._stuckT > stuckLimit || this._noGainT > 5) {
+            this._noGainT = 0; this._bestD = Infinity;
             this.stopMove();
             this._followSuppressT = 1.4;
           }
@@ -904,6 +1030,7 @@ class DogController {
         this.stopMove();
       }
     } else {
+      this._noGainT = 0; this._bestD = Infinity;
       // Not travelling (idle, sat, lying, barking, eating, greeting): the
       // speed bleeds off here, so the next leg starts from rest instead of
       // inheriting whatever pace the dog had when something interrupted it.
@@ -916,7 +1043,7 @@ class DogController {
       if (this._moveSpeed > 0.02 && (this.state === "idle" || this.state === "happy")) {
         const c = Math.min(this._moveSpeed * d, 0.05);
         const r = this._resolve(this.dog.position.x + Math.sin(this.dog.rotation.y) * c,
-                                this.dog.position.z + Math.cos(this.dog.rotation.y) * c);
+                                this.dog.position.z + Math.cos(this.dog.rotation.y) * c, STEP);
         this.dog.position.x = r.x;
         this.dog.position.z = r.z;
         this._moveSpeed = Math.max(0, this._moveSpeed - d * 3.2);
@@ -1593,7 +1720,7 @@ class DogController {
         const step = Math.min(0.10, dist - this.handMeetDist);
         const nx = this.dog.position.x + (dx / dist) * step;
         const nz = this.dog.position.z + (dz / dist) * step;
-        const r = this._resolve(nx, nz);
+        const r = this._resolve(nx, nz, STEP);
         this.dog.position.x = r.x;
         this.dog.position.z = r.z;
         this.tailWag += 2.5;
@@ -1636,6 +1763,23 @@ class DogController {
       this._idleShift += (target - this._idleShift) * Math.min(1, d * 1.5);
       this._rotDog(rig.chest[0], 0, 0, 1, this._idleShift);
       this._rotDog(rig.head, 0, 0, 1, this._idleShift * 0.6);
+    }
+
+    // ---- Mouth and hackles ----
+    // The jaw opens on each bark, hangs a little with the pant, and lifts off
+    // the teeth in a growl. The hair along the back answers the same moods.
+    if (this.parts.gape) {
+      const bp = this._barkPulse;
+      let g = bp > 0.001 ? 0.32 * Math.pow(Math.sin(Math.min(1, (1 - bp) * 1.5) * Math.PI), 0.7) : 0;
+      if (this.state === "bark") g = Math.max(g, 0.28);
+      if (this.state === "eat") g = Math.max(g, 0.10 + 0.09 * Math.sin(t * 15));
+      g = Math.max(g, this._pantSm > 0.02 ? this._pantSm * (0.17 + 0.05 * Math.sin(this._pantPhase)) : 0, this._growlSm * 0.11);
+      this._gape = (this._gape || 0) + (g - (this._gape || 0)) * Math.min(1, d * (g > (this._gape || 0) ? 26 : 14));
+      this.parts.gape.value = this._gape;
+    }
+    if (this.parts.hackle) {
+      const h = Math.min(1, Math.max(agg, this._growlSm, this._coilSm, this.mood === "alert" ? 0.35 : 0));
+      this.parts.hackle.value += (h - this.parts.hackle.value) * Math.min(1, d * 2.2);
     }
 
     // ---- Additive-layer safety net (bookend) ----

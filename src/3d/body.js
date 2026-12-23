@@ -60,8 +60,8 @@ class Body {
       kneeY:      KNEE_Y,
       ankleY:     ANKLE_Y,
       width:      SHOULDER_HALF,   // half torso width (acromion)
-      // Wind exposure — used for hair flutter, scarf flap. Caller can crank this
-      // up in heights / driving / flying for visible cloth motion that sells
+      // Wind exposure — used for hair flutter. Caller can crank this
+      // up in heights / driving / flying for visible motion that sells
       // "I'm somewhere with a real breeze".
       windExposure: 0.0,
     }, opts);
@@ -223,6 +223,26 @@ class Body {
     if (this.head.userData.neckPart) this.head.userData.neckPart.visible = false;
     if (this.rig.hairCurtain) this.rig.hairCurtain.visible = false;
 
+    // In first person the head is not drawn, and neither was its shadow: the
+    // low sun laid a headless figure across the ground in front of the player.
+    // A stand-in that writes no colour and no depth still casts.
+    {
+      const m = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+      m._privRig = true;                      // nothing to light
+      const g = new THREE.SphereGeometry(1, 12, 9);
+      const sh = new THREE.Group();
+      const skull = new THREE.Mesh(g, m); skull.scale.set(0.082, 0.122, 0.100); skull.position.y = 0.075;
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.14, 8), m); neck.position.y = -0.05;
+      sh.add(skull, neck);
+      if (this.rig.hairCurtain) {
+        const hair = new THREE.Mesh(g, m); hair.scale.set(0.105, 0.24, 0.07); hair.position.set(0, -0.02, -0.06); sh.add(hair);
+      }
+      sh.traverse((q) => { if (q.isMesh) { q.castShadow = true; q.userData.ssaoSkip = q.userData.noPick = q.userData.noCollide = q.userData.fpShadow = true; } });
+      this.head.parent.add(sh);
+      sh.position.copy(this.head.position);
+      this.fpHeadShadow = sh;
+    }
+
     // Soft contact shadow under the feet. Now that it actually renders (see
     // makeContactShadow) it sits ON TOP of whatever real shadow the scene's
     // key light casts, so it is tuned as contact occlusion — the darkening
@@ -233,31 +253,6 @@ class Body {
     const shadow = makeContactShadow(0.34, IS_LOW_POWER ? 0.42 : 0.26);
     this.group.add(shadow);
     this.shadow = shadow;
-
-    // ---------- Optional scarf ----------
-    // Rides the chest bone so it moves with the torso. Only shown when the
-    // scene declares wind.
-    const scarfMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(o.shirtColor).multiplyScalar(1.15),
-      roughness: 1.0, side: THREE.DoubleSide,
-    });
-    this.scarf = new THREE.Group();
-    this.scarf.position.set(0, o.neckY - this.rig.dims.chestY - 0.02, 0);
-    this.rig.chest.add(this.scarf);
-    const scarfWrap = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.016, 8, 18), scarfMat);
-    scarfWrap.rotation.x = Math.PI / 2;
-    scarfWrap.scale.set(1, 0.75, 1);
-    this.scarf.add(scarfWrap);
-    const scarfTails = [];
-    for (let i = 0; i < 2; i++) {
-      const tail = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.28 + i * 0.04, 1, 6), scarfMat);
-      tail.position.set((i ? -0.03 : 0.03), -0.16 - i * 0.02, 0.05);
-      tail.rotation.x = -0.10;
-      this.scarf.add(tail);
-      scarfTails.push(tail);
-    }
-    this.scarfTails = scarfTails;
-    this.scarf.visible = o.windExposure > 0;
 
     // Wind / blink phase trackers
     this._windPhase = 0;
@@ -284,6 +279,8 @@ class Body {
     // Long hair is its own skinned mesh on the body, not under the head.
     if (this.rig && this.rig.hairCurtain) this.rig.hairCurtain.visible = (mode === "tp");
     const tp = (mode === "tp");
+    if (this.fpHeadShadow) this.fpHeadShadow.visible = !tp;
+    if (tp && this.arms) for (const a of this.arms) a.root.scale.setScalar(1);
     if (this.keyLight) {
       // Third person only (in first person there is no face to light).
       this._rigOn = tp;
@@ -406,17 +403,24 @@ class Body {
       // hemisphere only: a scene's directional intensity says nothing about how
       // bright it LOOKS (dusk here runs a 3.0 sun through a dark palette and a
       // low exposure), while the sky/ambient term tracks the fill on a face.
-      const rk = this._rigStrength(t);
+      // First person has no face to light: at full strength the key sat 30 cm
+      // over the shirt front and a downward look met a glowing chest in every
+      // dim room. A trace stays, for the figure a mirror shows.
+      const hx = ax, hy = ay + this.opts.headY - 0.05, hz = az;
+      const ldx = cam.position.x - hx, ldz = cam.position.z - hz;
+      const ldl = Math.hypot(ldx, ldz) || 1;
+      const ux = ldx / ldl, uz = ldz / ldl;           // head → camera, on the ground plane
+      // Nor has a back: seen from behind (the usual third-person view) the same
+      // key only made the shirt glow against a dark yard.
+      const yaw = controls ? controls.yaw || 0 : 0;
+      const face = Math.max(0, Math.min(1, (-Math.sin(yaw) * ux - Math.cos(yaw) * uz + 0.35) / 0.75));
+      const rk = this._rigStrength(t) * (this.cameraMode === "tp" ? 0.22 + 0.78 * face : 0.14);
       // Tuned against the untextured (tint-only) face: the photo bake it was
       // first set for averaged well under white, and at these values the bare
       // skin blew out to a featureless glow that bloom then haloed.
       this.keyLight.intensity  = 0.85 * rk;
       this.faceFill.intensity  = 0.26 * rk;
       this.rimLight.intensity  = 0.50 * rk;
-      const hx = ax, hy = ay + this.opts.headY - 0.05, hz = az;
-      const ldx = cam.position.x - hx, ldz = cam.position.z - hz;
-      const ldl = Math.hypot(ldx, ldz) || 1;
-      const ux = ldx / ldl, uz = ldz / ldl;           // head → camera, on the ground plane
       const px = -uz, pz = ux;                        // and its left-hand perpendicular
       // Key: 40° off the viewing axis and above the brow. Off-axis is the whole
       // point — this is the only source that puts a shadow under the nose and
@@ -438,31 +442,24 @@ class Body {
     }
     const dtB = Math.min(0.05, Math.max(0.001, t - (this._lastBodyT || t)));
 
-    // Fade the body out when the TP camera is pulled right up against it, and
-    // when an FP eye-drop crouch sinks the camera into your own chest.
+    // Third person: fade the body out when the boom is pulled right up against
+    // it. First person: the body stays. It used to vanish on any steep look
+    // down, because the eye sat on the body's own axis and stared into the
+    // collar; the eye now rides a neck (see FPControls), so what a downward
+    // look shows is what a person sees — shirt front, legs, their own shoes on
+    // the edge. The one thing cut away is whatever comes closer to the lens
+    // than a hand's width (a crouch sinks the eye toward the chest): the
+    // near-clip in the private rig's shader takes care of that per pixel.
     {
       const fdx = cam.position.x - ax;
       const fdy = cam.position.y - (ay + this.opts.headY * 0.8);
       const fdz = cam.position.z - az;
       const dCam = Math.hypot(fdx, fdy, fdz);
-      let fadeTarget;
-      if (this.cameraMode === "tp") {
-        fadeTarget = Math.max(0, Math.min(1, (dCam - 0.35) / 0.35));
-      } else {
-        const horiz = Math.hypot(fdx, fdz);
-        const sink = (ay + this.opts.headY * 0.97) - cam.position.y;
-        fadeTarget = horiz < 0.4 ? 1 - Math.max(0, Math.min(1, sink / 0.18)) : 1;
-        // Looking steeply down (a spider at your feet, the drop past the
-        // rail) the torso filled a third of the frame as a faceted blob and
-        // hid the very thing the trial asks you to look at. Fade it out.
-        if (horiz < 0.4) {
-          if (!this._fpDir) this._fpDir = new THREE.Vector3();
-          const down = -cam.getWorldDirection(this._fpDir).y;   // sin(−pitch)
-          // Judged by the LOWEST ray in frame, not the pitch alone: on a tall
-          // field of view the chest is in shot long before the look is steep.
-          const low = Math.asin(Math.max(-1, Math.min(1, down))) + (cam.fov || 60) * Math.PI / 360;
-          fadeTarget = Math.min(fadeTarget, 1 - Math.max(0, Math.min(1, (low - 1.0) / 0.2)));
-        }
+      const tpView = this.cameraMode === "tp";
+      const fadeTarget = tpView ? Math.max(0, Math.min(1, (dCam - 0.35) / 0.35)) : 1;
+      if (this._privRig) {
+        this._privRig.uniforms.uPrivNear.value = tpView ? 0 : 0.235;
+        this._privRig.uniforms.uPrivSky.value = tpView ? 1 : 0.42;
       }
       if (this._fadeK == null) this._fadeK = 1;
       this._fadeK += (fadeTarget - this._fadeK) * Math.min(1, dtB * 15);
@@ -472,7 +469,7 @@ class Body {
           this._fadeMats = [];
           const seen = new Set();
           this.group.traverse(ob => {
-            if (!ob.isMesh || !ob.material) return;
+            if (!ob.isMesh || !ob.material || ob.userData.fpShadow) return;
             const mats = Array.isArray(ob.material) ? ob.material : [ob.material];
             for (const m of mats) {
               if (seen.has(m)) continue;
@@ -556,7 +553,22 @@ class Body {
         // quickly once walking so the torso isn't crab-walking.
         this._camYawSm += dYawC * Math.min(1, dtB * (walkAmt > 0.3 ? 13 : 4.8));
       } else {
-        this._camYawSm = controls.yaw;
+        // First person: a glance turns the head, not the shoes. The body holds
+        // its heading until the neck runs out (~40°), then steps round after
+        // it; walking squares it to the view at once.
+        let dYawC = controls.yaw - this._camYawSm;
+        while (dYawC > Math.PI) { dYawC -= Math.PI * 2; this._camYawSm += Math.PI * 2; }
+        while (dYawC < -Math.PI) { dYawC += Math.PI * 2; this._camYawSm -= Math.PI * 2; }
+        const NECK = 0.7;
+        if (walkAmt > 0.25) this._fpTurn = 0.02;
+        else if (Math.abs(dYawC) > NECK) this._fpTurn = 0.10;
+        if (this._fpTurn) {
+          this._camYawSm += dYawC * Math.min(1, dtB * (walkAmt > 0.25 ? 12 : 6));
+          if (Math.abs(controls.yaw - this._camYawSm) < this._fpTurn) this._fpTurn = 0;
+        }
+        // Never further round than a neck can go, however fast the look.
+        const over = Math.abs(controls.yaw - this._camYawSm) - 1.15;
+        if (over > 0) this._camYawSm += Math.sign(controls.yaw - this._camYawSm) * over;
       }
       this.group.rotation.y = this._camYawSm + Math.PI - this._travelOff;
       // Head leads, body follows.
@@ -1350,7 +1362,15 @@ class Body {
     // you lean into it. A fixed lean read as strolling at every pace.
     const walkLean = walkAmt * (0.030 + 0.055 * speedNorm + 0.15 * run);
     const postureLean = (this.cameraMode === "tp" ? ps.lean : 0) * 0.42;
-    const totalLean = walkLean + postureLean;
+    // Seen from inside, the walk's forward lean only pushes the chest up into
+    // the frame, and a head tipped down to look at the feet takes the chest
+    // back out of the way (that is how anyone sees past their own shirt).
+    let fpBack = 0;
+    if (this.cameraMode !== "tp" && controls) {
+      const dn = Math.max(0, Math.sin(-(controls.pitch || 0)));
+      fpBack = 0.13 * dn * dn;
+    }
+    const totalLean = (this.cameraMode === "tp" ? walkLean : walkLean * 0.25) + postureLean - fpBack;
     // Hip hinge for reach assist — applied to the spine chain below so it
     // carries the shoulders forward rather than just tilting the chest.
     // A scene can ask for the same fold directly (`posture.hinge`): leaning
@@ -1383,7 +1403,7 @@ class Body {
     // from the third-person back view).
     const pelvisYaw = -this._hipTwist * 0.085;
     const gaitRoll = rollWalk;
-    const commitLean = this._startLeanSm || 0;
+    const commitLean = (this._startLeanSm || 0) * (this.cameraMode === "tp" ? 1 : 0.25);
     // ---- bank into the turn ----
     // Walk a curve and you lean into it; the faster and tighter the turn, the
     // more. Without it a turning character stays bolt upright and pivots like a
@@ -2079,22 +2099,9 @@ class Body {
       if (arm.hand.userData.setCurl) arm.hand.userData.setCurl(hk.curl, hk.spread);
     }
 
-    // ---------- Wind flutter (hair + scarf) ----------
+    // ---------- Wind flutter (hair) ----------
     const wind = Math.max(0, this.opts.windExposure || 0);
     this._windPhase += (wind > 0 ? (0.06 + wind * 0.10) * dtB * 60 : 0);
-    if (this.scarf) {
-      const visible = wind > 0.001;
-      if (this.scarf.visible !== visible) this.scarf.visible = visible;
-      if (visible && this.scarfTails) {
-        for (let i = 0; i < this.scarfTails.length; i++) {
-          const tail = this.scarfTails[i];
-          const phase = this._windPhase + i * 1.3;
-          tail.rotation.x = -0.10 + Math.sin(phase * 1.4) * 0.30 * wind;
-          tail.rotation.z = Math.sin(phase * 0.9 + 0.4) * 0.45 * wind;
-          tail.position.x = (i ? -0.03 : 0.03) + Math.sin(phase * 0.7) * 0.04 * wind;
-        }
-      }
-    }
     if (this.hairFlutter) {
       // Long hair / a pony tail sway with the head's motion even indoors —
       // perfectly rigid hair is one of the loudest "this is a doll" cues.
@@ -2313,6 +2320,17 @@ class Body {
         }
       }
     }
+    // ---- First person: one pair of arms ----
+    // The hands that act (a reach, a match, a torch) are the camera's own pair;
+    // the body's arms are the ones that hang and swing at the edge of the view.
+    // Whichever side the camera pair is showing, the body's arm folds away.
+    if (this.cameraMode !== "tp") {
+      for (const arm of this.arms) {
+        const h = hands && hands.group && hands.group.visible ? (arm.side > 0 ? hands.left : hands.right) : null;
+        const s = h && h.visible && h.userData._showK > 0.03 ? 0.0001 : 1;
+        if (arm.root.scale.x !== s) arm.root.scale.setScalar(s);
+      }
+    }
   }
 
   // Spawn a small dust puff at the planted foot. Surface determines the
@@ -2404,7 +2422,6 @@ class Body {
 
   setWindExposure(amount) {
     this.opts.windExposure = Math.max(0, Math.min(1.4, amount || 0));
-    if (this.scarf) this.scarf.visible = this.opts.windExposure > 0.001;
   }
   // Set posture targets — the body smoothly lerps toward these in update().
   // Pass any subset of { lean, crouch, armSpread, reach, reachHeight }.

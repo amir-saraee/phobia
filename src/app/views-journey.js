@@ -58,7 +58,7 @@ const PRIMERS = {
   snakes: {
     ns: "primer.sn",
     aria: "How a fear of snakes works",
-    kicker: "🧭 One minute before the clearing",
+    kicker: "🧭 One minute before the trail",
     title: "How a fear of snakes works — and how it unwinds",
     lede: "Humans come primed to notice snakes fast — that part is ancient and useful. A phobia is when the alarm won't stand down, even for a harmless one far away.",
     trap: [["🐍", "t1", "A snake — or a rope, or a hose — appears"], ["💭", "t2", "“It'll strike. It'll come after me.”"], ["💓", "t3", "The alarm fires: freeze, then run"],

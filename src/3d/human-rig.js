@@ -3,7 +3,7 @@
 // soft sunbeam.
 
 import * as THREE from "three";
-import { surfaceDetail, weldParts, _hsat, _sstep, SkinGeom, _sweep, BODY_TYPES_3D, pbrMat } from "./human-base.js";
+import { surfaceDetail, clothFolds, skinDetail, wornCloth, weldParts, _hsat, _sstep, SkinGeom, _sweep, BODY_TYPES_3D, pbrMat } from "./human-base.js";
 import { _hairReach, getHairStrandTex, HEAD_LIFT, buildHead } from "./human-head.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -253,7 +253,7 @@ function blendSeamNormals(geom, radius = 0.024, cosLimit = 0.42) {
 const MAT = { SKIN: 0, SHIRT: 1, PANTS: 2, SHOE: 3, DARK: 4, SOLE: 5 };
 
 // Builds the whole character: skeleton, one continuous skinned body mesh,
-// sculpted head, articulated hands, optional scarf.
+// sculpted head, articulated hands.
 //
 // `dims` carries the landmark heights the rest of the app already agrees on
 // (headY is the EYE height and a scene contract — never silently change it).
@@ -845,8 +845,8 @@ function buildHumanRig(o = {}) {
   const geo = sg.toGeometry();
   blendSeamNormals(geo, 0.012);   // soften where the swept tubes meet
   const skinCol = new THREE.Color(o.skinColor ?? 0xd4a07a);
-  const shirtCol = new THREE.Color(o.shirtColor ?? 0x2c9d96);
-  const pantsCol = new THREE.Color(o.pantsColor ?? 0x2c3a52);
+  const shirtCol = wornCloth(new THREE.Color(o.shirtColor ?? 0x2c9d96));
+  const pantsCol = wornCloth(new THREE.Color(o.pantsColor ?? 0x2c3a52));
   const shoeCol = new THREE.Color(o.shoeColor ?? 0xe9e5de);
   const mSkin = pbrMat(o.lowDetail, {
     color: skinCol, roughness: 0.64, metalness: 0,
@@ -857,7 +857,7 @@ function buildHumanRig(o = {}) {
   // Cloth reads as cloth when it has a little fuzz (sheen) and no metal.
   const mShirt = pbrMat(o.lowDetail, {
     color: shirtCol, roughness: 0.92, metalness: 0,
-    sheen: 0.5, sheenRoughness: 0.9, sheenColor: shirtCol.clone().lerp(new THREE.Color(0xffffff), 0.35),
+    sheen: 0.28, sheenRoughness: 0.9, sheenColor: shirtCol.clone().lerp(new THREE.Color(0xffffff), 0.22),
     envMapIntensity: 0.35,
   });
   const mPants = pbrMat(o.lowDetail, {
@@ -871,7 +871,7 @@ function buildHumanRig(o = {}) {
   // Canvas sneakers (the reference turnaround), not patent leather: the old
   // glossy near-black read as a pair of clogs at every distance.
   const mShoe = pbrMat(o.lowDetail, {
-    color: shoeCol, roughness: 0.78, metalness: 0, sheen: 0.25, sheenRoughness: 0.9,
+    color: shoeCol.clone().lerp(new THREE.Color(0x8a7d6c), 0.42),   // walked in, not boxed roughness: 0.78, metalness: 0, sheen: 0.25, sheenRoughness: 0.9,
     sheenColor: shoeCol.clone().lerp(new THREE.Color(0xffffff), 0.3), envMapIntensity: 0.45,
   });
   const mSole = new THREE.MeshStandardMaterial({
@@ -885,6 +885,9 @@ function buildHumanRig(o = {}) {
       material.bumpMap = surfaceDetail("cloth", 12); material.bumpScale = 0.00028;
       material.addEventListener("dispose", () => material.bumpMap.dispose());
     }
+    skinDetail(mSkin, { warm: 0.06, pore: 0.0002 });
+    clothFolds(mShirt);
+    clothFolds(mPants, { along: [24, 6, 24], across: [9, 26, 9], depth: 0.0075, shade: 0.14 });
   }
   const mats = [mSkin, mShirt, mPants, mShoe, mDark, mSole];
 
@@ -1195,6 +1198,16 @@ function makePrivateRig() {
       uPrivPosW: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
       uPrivCol: { value: [new THREE.Color(0, 0, 0), new THREE.Color(0, 0, 0), new THREE.Color(0, 0, 0)] },
       uPrivDist: { value: [1, 1, 1] },
+      // Pixels nearer to the lens than this are not drawn (first person: the
+      // eye must never see the inside of its own collar). 0 = off.
+      uPrivNear: { value: 0 },
+      // First person: sky light reaching the player's own chest and shoulders,
+      // which their head and shoulders mostly block (1 = open sky). It eases
+      // back to open by the feet.
+      uPrivSky: { value: 1 },
+      // How pale the traveler's skin and clothes are beside this place's own
+      // surfaces (1 = as painted). See travelerTone in engine.js.
+      uPrivTone: { value: 1 },
     },
     // Slot i ← world position, colour × intensity, cutoff distance.
     set(i, pos, color, intensity, dist) {
@@ -1220,7 +1233,14 @@ function applyPrivateRig(root, rig) {
           .replace("#include <common>", `#include <common>
 uniform vec3 uPrivPosW[${PRIVATE_RIG_N}];
 uniform vec3 uPrivCol[${PRIVATE_RIG_N}];
-uniform float uPrivDist[${PRIVATE_RIG_N}];`)
+uniform float uPrivDist[${PRIVATE_RIG_N}];
+uniform float uPrivNear;
+uniform float uPrivSky;
+uniform float uPrivTone;`)
+          .replace("#include <color_fragment>", `#include <color_fragment>
+diffuseColor.rgb *= uPrivTone;`)
+          .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
+if (uPrivNear > 0.0 && dot(vViewPosition, vViewPosition) < uPrivNear * uPrivNear) discard;`)
           .replace("#include <lights_fragment_begin>", `#include <lights_fragment_begin>
 #if defined( RE_Direct )
 for (int pi = 0; pi < ${PRIVATE_RIG_N}; pi++) {
@@ -1233,11 +1253,17 @@ for (int pi = 0; pi < ${PRIVATE_RIG_N}; pi++) {
   privL.visible = true;
   RE_Direct( privL, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
 }
-#endif`);
+#endif`)
+          .replace("#include <aomap_fragment>", `#include <aomap_fragment>
+if (uPrivSky < 1.0) {
+  float psk = mix(uPrivSky, 1.0, smoothstep(0.35, 1.7, length(vViewPosition)));
+  reflectedLight.indirectDiffuse *= psk;
+  reflectedLight.indirectSpecular *= psk;
+}`);
       };
       const prevKey = m.customProgramCacheKey;
       m.customProgramCacheKey = function () {
-        return (prevKey ? prevKey.call(this) : "") + "|privRig" + PRIVATE_RIG_N;
+        return (prevKey ? prevKey.call(this) : "") + "|privRigN" + PRIVATE_RIG_N;
       };
       m.needsUpdate = true;
     }

@@ -90,7 +90,7 @@ const PHOBIAS = {
     // distinct encounter (skitter cadence, whether it approaches/pounces,
     // the on-wall apex) instead of differing by `size` alone.
     levels: [
-      { title: "A tiny dot, far",     desc: "A warm old cellar. Something small on the pale stones.", size: 0.15, intensity: "calm", minHold: 12,
+      { title: "A tiny dot, far",     desc: "An old cellar, daylight through a dirty window. Something small on the floor.", size: 0.15, intensity: "calm", minHold: 12,
         behavior: { skitter: false, approach: false, pounce: false, homeRadius: 0.25, inZoneDist: 2.4, fearMul: 0.35, firstSkitterAt: Infinity, still: true } },
       { title: "Small spider, near",  desc: "A small spider on the flagstones. It shifts, then stills.", size: 0.35, intensity: "calm", minHold: 15,
         behavior: { skitter: true, approach: false, pounce: false, homeRadius: 0.35, inZoneDist: 1.7, fearMul: 0.55, firstSkitterAt: 6, skitterEvery: [3.0, 5.5], skitterSpeed: 0.34, jagAmt: 0.6, approachBias: 0.0, guardDist: 0.35 } },
@@ -154,13 +154,13 @@ const PHOBIAS = {
     label: "Snakes",
     icon: snakeIcon(),
     blurb: "Fear of snakes — sudden movement, the way they slide.",
-    // One coherent warm clearing for all rungs; the snake gets closer + bolder.
+    // One dry trail through long grass for all rungs, later in the day each time; the snake gets closer + bolder.
     // `intensity` (calm/alert/apex) drives credit thresholds + the narrator threat
     // gate; `behavior` re-parameterizes the (preserved) snakeCtl brain per rung so
     // rungs differ by behavior, not raw size. The therapeutic core is kept: calm/
     // stillness makes the snake LEAVE; rushing the apex snake makes it strike short.
     levels: [
-      { title: "A snake, basking far off", desc: "On a warm rock across the clearing. Coiled, still, sunning itself.", size: 0.20, intensity: "calm", minHold: 12,
+      { title: "A snake, basking far off", desc: "On a warm rock beside the trail. Coiled, still, sunning itself.", size: 0.20, intensity: "calm", minHold: 12,
         behavior: { still: true, wander: false, cross: false, rear: false, strike: false, homeRadius: 0.6, baskDur: [5.0, 9.0], watchDist: 2.4, retreatStill: 0.35, inZoneDist: 5.0, fearMul: 0.42, tongueEvery: [4.0, 7.0] } },
       { title: "It shifts in its patch",   desc: "A little closer. Now and then it slides a short way, then settles again.", size: 0.40, intensity: "calm", minHold: 15,
         behavior: { still: false, wander: true, cross: false, rear: false, strike: false, homeRadius: 1.4, baskDur: [3.5, 7.0], wanderSpeed: 0.40, watchDist: 2.8, retreatStill: 0.30, inZoneDist: 4.2, fearMul: 0.58, tongueEvery: [3.0, 5.5] } },
@@ -295,7 +295,7 @@ const REALMS = {
     ]
   },
   snakes: {
-    realmName: "The Sunlit Clearing",
+    realmName: "The Dry Trail",
     epithet: "where the grass moves",
     line: "A rope on a path once stopped my heart. I want my heart back.",
     clearedLine: "The grass moves. Sometimes it's just the wind. You can tell now.",
@@ -565,7 +565,7 @@ function spiderRealityFor(fear, ev, name, early) {
       return { happened: false, line: tf("rc.sp.biteNo", "No bite.{c} House spiders almost never bite people, and when cornered their first choice is always to run.", { c: closest }) };
     case "lose":
       return darts > 0
-        ? { happened: true, line: tf("rc.sp.loseYes", "It dashed {k} time(s) — and every time it stopped again a few steps on, in plain view. Fast is not the same as gone.", { k: darts }) }
+        ? { happened: true, line: tf("rc.sp.loseYes", "It dashed {k} time(s) — and every time it stopped again a few steps on. Fast is not the same as gone.", { k: darts }) }
         : { happened: false, line: t("rc.sp.loseNo", "It never vanished. It stayed where you could see it the whole time.") };
     case "panic":
       return early
@@ -637,7 +637,7 @@ function snakeRealityFor(fear, ev, name, early) {
     case "panic":
       return early
         ? { happened: true, line: tf("rc.panicYes", "You stepped out — always allowed. Your alarm had reached {p}; next time, see if you can stay one breath past the top.", { p: ev.peak }) }
-        : { happened: false, line: tf("rc.sn.panicNo", "Your alarm peaked at {p} and came down to {e} — and you were still in the clearing when it did.", { p: ev.peak, e: ev.end }) };
+        : { happened: false, line: tf("rc.sn.panicNo", "Your alarm peaked at {p} and came down to {e} — and you were still on the trail when it did.", { p: ev.peak, e: ev.end }) };
     default:
       return { happened: false, line: "" };
   }

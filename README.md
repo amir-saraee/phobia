@@ -18,7 +18,7 @@ Six realms, five 3D trials each. Three have animals that read how you move; thre
 |---|---|---|
 | 🐕 The Meadow Yard | Dogs (cynophobia) | a small dog busy across the yard → a big, loud, excited one that bounds over |
 | 🕷 The Old Cellar | Spiders (arachnophobia) | a house spider far off → a huntsman on the wall at eye level (real sizes, 8–26 cm; hold **Z** to look closer) |
-| 🐍 The Sunlit Clearing | Snakes (ophidiophobia) | a grass snake basking far off → close, coiled and alert on the path |
+| 🐍 The Dry Trail | Snakes (ophidiophobia) | a grass snake basking far off → close, coiled and alert on the path |
 | 🏙 The Summit | Heights (acrophobia) | a knee-high ledge over a square → a glass skywalk 165 m up at night |
 | 🌙 The House at Night | The dark (nyctophobia) | your bedroom with the lamp on → total dark, only the house's sounds (hold **F** for a flashlight — the coach counts what it does) |
 | 🚪 The Narrow Passage | Tight spaces (claustrophobia) | a small room, door closed behind you → a phone booth → a lift → a storage closet → lying in an MRI scanner |

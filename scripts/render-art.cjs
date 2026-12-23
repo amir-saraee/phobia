@@ -23,14 +23,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // plays before it is held still. `subject`: x and z are measured from the
 // animal (it wanders), not from the middle of the room.
 const SHOTS = {
-  dogs:     { rung: 0, subject: true, at: [-0.70, -0.34, 2.5], look: [0.22, -0.80, -1.2], fov: 54, wait: 2500 },
+  dogs:     { rung: 2, at: [-0.10, 0.50, 2.7], look: [0.35, -0.45, -2.6], fov: 52, wait: 2500 },
   // (Home is the first thing a frightened person sees: the place leads, the
   // animal stays small. The close-up is the trial's to give, when they choose.)
   spiders:  { rung: 1, subject: true, at: [0.70, -0.22, 1.9], look: [-0.10, -0.72, -1.2], fov: 54, wait: 2500 },
-  snakes:   { rung: 3, at: [0.80, -0.05, 0.55], look: [0.10, -0.60, -2.2], fov: 46, wait: 2500 },
+  snakes:   { rung: 2, at: [-0.10, 0.45, 1.5], look: [0.05, -0.35, -3.2], fov: 54, wait: 2500 },
   // (y from the eye up here: the platforms stand at their real heights.)
   heights:  { rung: 3, eye: true, at: [0.30, 0.10, 0.55], look: [-0.15, -0.65, -3.0], fov: 56, wait: 2500 },
-  dark:     { rung: 1, at: [0.6, 0.6, 1.6],  look: [0, 0.0, -3.0],   fov: 58, wait: 2500 },
+  dark:     { rung: 0, at: [0.25, 0.55, 0.2],  look: [0.15, 0.0, -3.4],   fov: 60, wait: 2500 },
   enclosed: { rung: 1, at: [0.4, 0.6, 1.8],  look: [0, 0.1, -2.6],   fov: 60, wait: 2500 },
 };
 // Try a framing without editing the table: --shot='{"at":[…]}' (one realm).

@@ -832,7 +832,7 @@ function makeCreatureCoach(opts) {
       h = Math.min(1, h + 0.14);          // relief without learning: it'll be back
       closeRead();                        // a question about the moment you just left
       mark("escape");
-      teach("escape", K.texts.escape(), 7000, true);
+      teach("escape", (o.escapeText || K.texts.escape)(), 7000, true);
       retireStayPraise();
     }
 
@@ -923,7 +923,7 @@ function makeCreatureCoach(opts) {
     ev.escapes++;
     h = Math.min(1, h + 0.12);
     mark("escape");
-    teach("escape", K.texts.escape(), 7000, true);
+    teach("escape", (o.escapeText || K.texts.escape)(), 7000, true);
     retireStayPraise();
   }
   // A creature with no bond to track (spider, snake) shows its mood instead.

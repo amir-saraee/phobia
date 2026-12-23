@@ -167,8 +167,8 @@ Done in this pass (verified in the preview on the forced low, medium and high ti
   `assets/vendor/three/addons/libs/meshopt_decoder.module.js`.
 - **Rapier split**: `scripts/split-rapier.cjs` turns the 2 MB base64 bundle into a 126 KB script plus
   `rapier.wasm` (520 KB gzipped against 755 KB). `physics.js` hands the wasm URL over as `__rapierWasmUrl`.
-- **Sky**: `assets/env/meadow_512.hdr` (381 KB, `scripts/downsample-hdr.cjs`) lights the low tier; other tiers
-  keep the 1k the snake meadow shows as its dome.
+- **Sky**: the snake trail and the yard now bake their own sky for each level, so the downloaded
+  `meadow_*.hdr` skies (and the HDR loader) are gone.
 - **KTX2 coats**: `scripts/encode-coats-ktx2.cjs` (needs a native gltfpack, `GLTFPACK=`; the npm build has no
   Basis encoder) writes ETC1S `.ktx2` copies of the six coat maps with full mip chains; `loadDogCoatTextures`
   takes them below the high tier (`ktx2: true` in `DOG_COAT_MAPS`, `fobia.noKtx2=1` forces the JPEGs). A breed is

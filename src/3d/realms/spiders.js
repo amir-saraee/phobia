@@ -1,12 +1,13 @@
-// The Old Cellar — spiders (arachnophobia): SpiderController and the scene.
+// The Old Cellar — spiders (arachnophobia): the animal and the scene.
 
 import * as THREE from "three";
-import { CREATURE_MODELS, buildCreature } from "../assets.js";
-import { IS_COARSE_POINTER, sceneQuality } from "../renderer.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { IS_COARSE_POINTER, sceneQuality, texAniso } from "../renderer.js";
 import { angleGap } from "../human-rig.js";
 import { sceneContext } from "../scene-context.js";
 import { buildCellar, CELLAR_ROOM, CELLAR_PIER } from "../cellar.js";
-import { makeFurMaps, ensureBoxUV, coatFor, _hexMix, SPIDER_COATS } from "../creature-kit.js";
+import { coatFor, _hexMix, SPIDER_COATS } from "../creature-kit.js";
+import { rng, heightCanvasToNormal } from "../textures.js";
 import { makeCreatureCoach } from "../coach.js";
 import { active } from "../live.js";
 
@@ -16,265 +17,330 @@ import { active } from "../live.js";
 // the scenes never run concurrently.
 const _threatPos = { x: 0, y: 0, z: 0 };
 
-// ---------- Procedural spider "alive" layer ----------
-// Mirrors DogController._bodyLife: after the mixer writes each clip pose, we
-// READ the bones and ADD small deltas (never accumulate) — 8-leg micro-twitch,
-// a breathing bob, front-leg feelers, an alert stilt-stand when the player is
-// close, a coil-load before a pounce, and a fangs-first rear at the apex.
-// Scene-scoped (spiders only); the scene owns locomotion + the pounce machine.
-class SpiderController {
-  constructor(spider, scene, camera) {
-    this.spider = spider; this.scene = scene; this.camera = camera;
-    this.parts = spider.userData.parts;
-    this.baseY = spider.position.y;
-    this.height = (this.parts && this.parts.height) || 0.3;
-    this.span = (this.parts && this.parts.span) || 0.9;
-    this.walkAmt = 0; this._walkAmtSm = 0;      // scene sets 1 while skittering
-    this.alert = 0; this._alertSm = 0;          // drawn-up defensive posture
-    this.coil = 0; this._coilSm = 0;            // pounce load telegraph
-    this.pounceImpulse = 0; this._pounceSm = 0; // one-shot rear at the apex
-    this._legPhase = 0; this._breathPhase = 0;
-    this._twitchT = []; for (let i = 0; i < 8; i++) this._twitchT.push(Math.random() * Math.PI * 2);
-    this._twitchClock = 0.8 + Math.random() * 2.2; this._flickLeg = 0; this._flickT = 0;
-    this._poseYOff = 0;
-    this._rig = null;
-    this.suspend = false;    // scene sets true during jar / removed states (skips whole layer)
-    this.suspendY = false;   // scene sets true when it owns y (wall-pounce parabola)
-    this.calm = false;       // scene sets true under the jar: breath + faint twitch only
-  }
-  setAlert(a) { this.alert = Math.max(0, Math.min(1, a)); }
-  setCoil(c) { this.coil = Math.max(0, Math.min(1, c)); }
-  pounceRear(a = 1) { this.pounceImpulse = Math.max(this.pounceImpulse, a); }
-  update(t, d) {
-    const p = this.parts;
-    if (!p || !p.mixer) return;
-    // Zero-dt frames must skip entirely: the mixer may not re-write the clip
-    // pose, but the additive layer would still stack — same ratchet the dog
-    // scene shook from (see DogController.update).
-    if (d != null && d < 0.0015) return;
-    p.mixer.update(d);
-    if (this.suspend) return;
-    this._bodyLife(t, d);
-  }
-  _bodyLife(t, d) {
-    const model = this.parts.model;
-    if (!model) return;
-    if (!this._rig) {
-      const find = (n) => { let r = null; model.traverse(o => { if (!r && o.isBone && o.name === n) r = o; }); return r; };
-      // Quaternius spider bone names carry NO dot: FrontLegL / FrontLeg2L /
-      // FrontLeg3L (femur / tibia / tarsus), sides L|R.
-      const bases = ["FrontLeg", "MidFrontLeg", "MidBackLeg", "BackLeg"];
-      const legs = [];
-      for (const base of bases) for (const side of ["L", "R"]) {
-        const up = find(base + side), mid = find(base + "2" + side), tip = find(base + "3" + side);
-        if (up || mid || tip) legs.push({ up, mid, tip, isFeeler: base === "FrontLeg" });
-      }
-      this._rig = { body: find("Body") || find("Thorax"), legs };
-      if (!this._rig.body && !legs.length) { this._rig = { body: null, legs: [] }; }
-    }
-    const rig = this._rig;
-    const legs = rig.legs;
-    // ---- Additive-layer safety net (see DogController._bodyLife) ----
-    // three.js PropertyMixer skips re-writing bones on flat keyframe spans,
-    // so "read pose, ADD delta" compounds on those frames. Restore the clean
-    // pre-delta base when the mixer skipped a bone; re-capture when it wrote.
-    if (!this._lifeBones) {
-      const set = new Set();
-      if (rig.body) set.add(rig.body);
-      for (const L of legs) { if (L.up) set.add(L.up); if (L.mid) set.add(L.mid); if (L.tip) set.add(L.tip); }
-      this._lifeBones = [...set].map(b => ({ b, base: { x: b.rotation.x, y: b.rotation.y, z: b.rotation.z }, fin: { x: NaN, y: NaN, z: NaN } }));
-    }
-    for (const r of this._lifeBones) {
-      const rot = r.b.rotation;
-      if (rot.x === r.fin.x && rot.y === r.fin.y && rot.z === r.fin.z) {
-        rot.set(r.base.x, r.base.y, r.base.z);
+// ---------- The animal ----------
+// Built, not loaded: the old model was a low-poly prop whose feet skated. Three
+// real spiders, by proportion and marking — a long-legged house spider for the
+// first trials, a wolf spider for the big fast one, a flat crab-legged huntsman
+// for the wall. Lengths are in leg spans, so a kind is the same animal at any
+// size; head is +z, back is +y, and the surface it stands on is y = 0.
+const SPIDER_KINDS = {
+  house: {
+    car: [0.078, 0.046, 0.104], abd: [0.086, 0.078, 0.138], hip: 0.066, r: 0.0088, legs: [1.08, 1.0, 0.88, 1.12], F: 0.176, T: 0.172, M: 0.222,
+    feet: [[0.25, 0.45], [0.42, 0.20], [0.39, -0.13], [0.28, -0.47]], tilt: 0.25, light: 0.256, hair: 0.020, bands: 0.30, eyes: "house",
+  },
+  wolf: {
+    car: [0.118, 0.076, 0.150], abd: [0.122, 0.106, 0.178], hip: 0.082, r: 0.0142, legs: [1.02, 0.98, 0.92, 1.16], F: 0.182, T: 0.172, M: 0.210,
+    feet: [[0.27, 0.43], [0.42, 0.19], [0.41, -0.12], [0.31, -0.46]], tilt: 0.30, light: 0.262, hair: 0.026, bands: 0.42, eyes: "wolf",
+  },
+  huntsman: {
+    car: [0.122, 0.050, 0.118], abd: [0.114, 0.070, 0.158], hip: 0.046, r: 0.0138, legs: [1.06, 1.12, 0.96, 0.98], F: 0.186, T: 0.186, M: 0.214,
+    feet: [[0.30, 0.42], [0.47, 0.18], [0.44, -0.11], [0.33, -0.41]], tilt: 1.02, light: 0.244, hair: 0.022, bands: 0.55, eyes: "hunts",
+  },
+};
+const SPIDER_KIND_AT = ["house", "house", "house", "wolf", "huntsman"];
+
+const _spSkins = new Map();
+// One sheet per kind and coat: abdomen, carapace, a leg from hip to claw, and
+// plain hide for the rest. Every hair is painted lying the way it grows.
+function spiderSkin(kindId, coat) {
+  const low = sceneQuality() === "low", key = kindId + coat.id + low;
+  if (!_spSkins.has(key)) {
+    const S = low ? 512 : 1024, H = S / 2, N = low ? 256 : 512, K = SPIDER_KINDS[kindId], r = rng(kindId.length * 97 + coat.id.length);
+    const mk = (w) => { const c = document.createElement("canvas"); c.width = c.height = w; return c; };
+    const cc = mk(S), a = cc.getContext("2d"), hc = mk(N), h = hc.getContext("2d", { willReadFrequently: true }); h.scale(N / S, N / S);
+    const L0 = K.light * (0.55 + coat.lMul * 0.55), css = (l, al = 1, s = 0.75) => `hsla(${coat.h * 360},${Math.min(60, coat.s * 100 * s)}%,${Math.max(1.5, l * 100)}%,${al})`;
+    a.fillStyle = css(L0); a.fillRect(0, 0, S, S); h.fillStyle = "#808080"; h.fillRect(0, 0, S, S);
+    const blot = (x, y, rx, ry, l, al, rot = 0) => { a.save(); a.translate(x, y); a.rotate(rot); a.scale(rx, ry); const g = a.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, css(l, al)); g.addColorStop(0.55, css(l, al * 0.7)); g.addColorStop(1, css(l, 0)); a.fillStyle = g; a.fillRect(-1, -1, 2, 2); a.restore(); };
+    const clip = (x, y, w, q, fn) => { for (const c of [a, h]) { c.save(); c.beginPath(); c.rect(x, y, w, q); c.clip(); } fn(); a.restore(); h.restore(); };
+    const hairs = (n, at, lens, shade) => { for (let i = 0; i < n; i++) { const [x, y, dx, dy] = at(), l = lens * (0.5 + r()), v = L0 * (0.45 + r() * 1.5) * shade(x, y); a.strokeStyle = css(v, 0.35 + r() * 0.5); a.lineWidth = S / 1024 * (0.7 + r()); a.beginPath(); a.moveTo(x, y); a.lineTo(x + dx * l, y + dy * l); a.stroke(); h.strokeStyle = r() < 0.6 ? "rgba(225,225,225,.5)" : "rgba(30,30,30,.45)"; h.lineWidth = S / 1024 * 1.5; h.beginPath(); h.moveTo(x, y); h.lineTo(x + dx * l, y + dy * l); h.stroke(); } };
+    const m = H / 2;
+    // Abdomen: across = round the body (the back's midline in the middle), down = toward the spinnerets.
+    clip(0, 0, H, H, () => {
+      blot(0, m, H * 0.3, H * 0.9, L0 * 1.25, 0.5); blot(H, m, H * 0.3, H * 0.9, L0 * 1.25, 0.5);
+      blot(m, m, H * 0.30, H * 0.62, L0 * 0.62, 0.9);
+      for (let i = 0; i < 60; i++) blot(r() * H, r() * H, H * (0.01 + r() * 0.05), H * (0.01 + r() * 0.05), L0 * (0.4 + r() * 1.7), 0.35);
+      if (kindId === "huntsman") {
+        for (let i = 0; i < 26; i++) { const s = r() < 0.5 ? -1 : 1; blot(m + s * H * (0.03 + r() * 0.17), H * (0.12 + r() * 0.75), H * 0.018, H * 0.014, L0 * 0.25, 0.9); }
+        for (const s of [-1, 1]) { blot(m + s * H * 0.07, H * 0.76, H * 0.09, H * 0.022, L0 * 0.2, 0.95, s * 0.5); blot(m + s * H * 0.05, H * 0.71, H * 0.07, H * 0.016, L0 * 2.2, 0.6, s * 0.5); }
       } else {
-        r.base.x = rot.x; r.base.y = rot.y; r.base.z = rot.z;
+        const pale = L0 * (kindId === "wolf" ? 2.0 : 2.4);
+        blot(m, H * 0.2, H * 0.028, H * 0.16, kindId === "wolf" ? L0 * 0.25 : pale, 0.85);
+        for (const s of [-1, 1]) { blot(m + s * H * 0.05, H * 0.2, H * 0.016, H * 0.17, kindId === "wolf" ? pale : L0 * 0.3, 0.8, s * -0.12); for (let i = 0; i < 6; i++) { const y = H * (0.36 + i * 0.092), w = H * (0.085 - i * 0.009); blot(m + s * w * 0.75, y + w * 0.45, w, H * 0.013, pale, 0.85, s * 0.62); blot(m + s * w * 1.0, y + w * 0.05, w * 0.8, H * 0.02, L0 * 0.22, 0.8, s * 0.55); } }
       }
+      hairs(low ? 900 : 2400, () => { const x = r() * H, y = r() * H; return [x, y, (x - m) / H * 0.5 + (r() - 0.5) * 0.35, 1]; }, S * 0.016, () => 1);
+    });
+    // Carapace: head at the top of the sheet.
+    clip(H, 0, H, H, () => {
+      const cx = H + m, hub = H * 0.56;
+      if (kindId !== "huntsman") { for (const s of [-1, 1]) blot(cx + s * H * 0.12, H * 0.5, H * 0.075, H * 0.48, L0 * 0.42, 0.9); blot(cx, H * 0.5, H * 0.045, H * 0.5, L0 * (kindId === "wolf" ? 2.3 : 1.8), 0.7); }
+      else { blot(cx, H * 0.4, H * 0.2, H * 0.4, L0 * 0.75, 0.6); blot(cx, H * 0.03, H * 0.3, H * 0.035, L0 * 2.6, 0.8); }
+      for (let i = 0; i < 14; i++) { const an = (i / 14) * 6.28 + 0.2, l = H * (0.15 + r() * 0.12); for (const [c, st, w] of [[a, css(L0 * 0.25, 0.5), 3], [h, "rgba(20,20,20,.5)", 5]]) { c.strokeStyle = st; c.lineWidth = S / 1024 * w; c.beginPath(); c.moveTo(cx + Math.sin(an) * H * 0.02, hub + Math.cos(an) * H * 0.03); c.lineTo(cx + Math.sin(an) * l * 0.8, hub + Math.cos(an) * l); c.stroke(); } }
+      h.fillStyle = "rgba(0,0,0,.8)"; h.fillRect(cx - H * 0.006, hub - H * 0.04, H * 0.012, H * 0.08); blot(cx, hub, H * 0.012, H * 0.05, L0 * 0.12, 1);
+      hairs(low ? 380 : 1000, () => { const x = H + r() * H, y = r() * H, dx = x - cx, dy = y - hub, l = Math.hypot(dx, dy) || 1; return [x, y, dx / l, dy / l * 0.6 + 0.4]; }, S * 0.009, () => 1);
+    });
+    // Leg: along = hip to claw, down = round it (its upper side in the middle).
+    clip(0, H, S * 0.75, H, () => {
+      const W = S * 0.75;
+      for (const [u, w, l] of [[0.02, 0.05, 0.6], [0.165, 0.045, 0.45], [0.32, 0.035, 0.3], [0.405, 0.02, 0.35], [0.52, 0.045, 0.45], [0.62, 0.025, 0.3], [0.755, 0.05, 0.5], [0.875, 0.02, 0.4], [0.965, 0.07, 0.3]]) blot(u * W, H * 1.5, w * W, H * 0.8, L0 * l, 0.55 + K.bands * 0.7);
+      for (const u of [0.09, 0.245, 0.46, 0.575, 0.69, 0.82]) blot(u * W, H * 1.5, 0.035 * W, H * 0.7, L0 * 1.9, K.bands);
+      hairs(low ? 900 : 2200, () => [r() * W, H + r() * H, 1, (r() - 0.5) * 0.5], S * 0.015, () => 1);
+    });
+    clip(S * 0.75, H, S * 0.25, H, () => { for (let i = 0; i < 20; i++) blot(S * (0.75 + r() * 0.25), H + r() * H, S * 0.05, S * 0.05, L0 * (0.4 + r()), 0.4); hairs(low ? 300 : 800, () => [S * (0.75 + r() * 0.25), H + r() * H, (r() - 0.5) * 0.5, 1], S * 0.014, () => 0.9); });
+    const map = new THREE.CanvasTexture(cc), normalMap = new THREE.CanvasTexture(heightCanvasToNormal(hc, 2.4));
+    map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = normalMap.anisotropy = texAniso();
+    _spSkins.set(key, { map, normalMap, light: L0 });
+  }
+  const t = _spSkins.get(key);
+  return { map: t.map.clone(), normalMap: t.normalMap.clone(), light: t.light };
+}
+
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3(), _v6 = new THREE.Vector3();
+const _m1 = new THREE.Matrix4(), _q1 = new THREE.Quaternion(), _e1 = new THREE.Euler();
+const lerp = (a, b, k) => a + (b - a) * k, sat = (x) => Math.max(0, Math.min(1, x)), ease = (x) => { const k = sat(x); return k * k * (3 - 2 * k); };
+
+// A spider: one skinned hide on a skeleton that is posed directly, a coat of
+// bristles that is only drawn when it is close enough to see, and eyes. The
+// legs are solved from the feet: a claw that is down stays exactly where it was
+// put while the body goes over it, and is only lifted to take the next step.
+class Spider {
+  constructor(kindId, span, coat) {
+    const K = this.K = SPIDER_KINDS[kindId], low = sceneQuality() === "low", r = rng(40 + kindId.length);
+    this.span = span; this.height = (K.hip + K.abd[1] * 0.5 + 0.02) * span; this.baseY = -1;
+    this.group = new THREE.Group();
+    const model = this.model = new THREE.Group(); model.scale.setScalar(span); this.group.add(model);
+    this.bones = []; const bone = () => { const b = new THREE.Bone(); model.add(b); this.bones.push(b); return this.bones.length - 1; };
+    const skin = spiderSkin(kindId, coat), hide = [], hard = [], fuzz = { p: [], n: [], c: [], b: [] };
+    const RA = [0, 0, 0.5, 0.5], RC = [0.5, 0, 0.5, 0.5], RL = [0, 0.5, 0.75, 0.5], RP = [0.75, 0.5, 0.25, 0.5];
+
+    // ---- one closed skin from a function of (round, along) ----
+    const P = new THREE.Vector3(), DU = new THREE.Vector3(), DV = new THREE.Vector3(), NN = new THREE.Vector3(), Z = new THREE.Vector3();
+    const normalAt = (fn, u, v, sgn, out) => {
+      const e = 0.004; fn(u + e, v, DU); fn(u - e, v, Z); DU.sub(Z);
+      fn(u, Math.min(1, v + e), DV); fn(u, Math.max(0, v - e), Z); DV.sub(Z);
+      out.crossVectors(DU, DV).multiplyScalar(sgn); const l = out.length(); return l > 1e-12 ? out.divideScalar(l) : null;
+    };
+    const skinOf = (bi, nu, nv, fn, reg, o = {}) => {
+      const W = nu + 1, n = W * (nv + 1), p = new Float32Array(n * 3), q = new Float32Array(n * 3), t = new Float32Array(n * 2), I = [];
+      fn(0.5, 0.5, P); fn(0, 0.5, Z); const mid = P.clone().add(Z).multiplyScalar(0.5); fn(0.5, 0.5, P);
+      const sgn = normalAt(fn, 0.5, 0.5, 1, NN) && NN.dot(P.sub(mid)) < 0 ? -1 : 1;
+      for (let j = 0, k = 0; j <= nv; j++) for (let i = 0; i <= nu; i++, k++) {
+        const u = i / nu, v = o.vs ? o.vs(j / nv) : j / nv; fn(u, v, P); P.toArray(p, k * 3);
+        if (!normalAt(fn, u, Math.max(0.012, Math.min(0.988, v)), sgn, NN)) NN.set(0, 0, v < 0.5 ? 1 : -1);
+        NN.toArray(q, k * 3);
+        const s = o.u0 != null ? lerp(o.u0, o.u1, v) : null;
+        t[k * 2] = reg[0] + reg[2] * (s != null ? s : lerp(0.01, 0.99, u)); t[k * 2 + 1] = 1 - (reg[1] + reg[3] * (s != null ? lerp(0.01, 0.99, u) : lerp(0.01, 0.99, v)));
+      }
+      for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * W + i, b = a + 1, c = a + W, d = c + 1; if (sgn > 0) I.push(a, b, c, b, d, c); else I.push(a, c, b, b, c, d); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.BufferAttribute(q, 3)); g.setAttribute("uv", new THREE.BufferAttribute(t, 2)); g.setIndex(I);
+      hide.push([g, bi]);
+      // Bristles: single thin triangles leaning the way the hair lies.
+      const count = Math.round((o.hair || 0) * (low ? 0.34 : 1));
+      for (let i = 0; i < count; i++) {
+        const u = r(), v = o.hv0 != null ? lerp(o.hv0, 1, r()) : 0.03 + r() * 0.94; fn(u, v, P); if (!normalAt(fn, u, v, sgn, NN)) continue;
+        const L = K.hair * (o.long || 1) * (r() < 0.12 ? 1.7 : 0.45 + r() * 0.7), w = (low ? 0.0013 : 0.00095) * (0.7 + r() * 0.7), lean = o.lean || 1;
+        Z.set((r() - 0.5) * 0.5, (r() - 0.5) * 0.5, (o.dir || 1) * lean).add(NN).normalize();
+        DU.crossVectors(Z, NN); if (DU.lengthSq() < 1e-9) DU.set(1, 0, 0); DU.normalize().multiplyScalar(w);
+        P.addScaledVector(NN, -0.001);
+        fuzz.p.push(P.x - DU.x, P.y - DU.y, P.z - DU.z, P.x + DU.x, P.y + DU.y, P.z + DU.z, P.x + Z.x * L, P.y + Z.y * L, P.z + Z.z * L);
+        const c = Math.pow(skin.light, 2.0) * (0.35 + r() * r() * 3.2) * 0.9; for (let e = 0; e < 3; e++) { fuzz.n.push(NN.x, NN.y, NN.z); fuzz.c.push(c * 1.12, c * 0.94, c * 0.72); fuzz.b.push(bi); }
+      }
+    };
+    const nub = (bi, x, y, z, rx, ry, rz, col, seg = 8) => { const g = new THREE.SphereGeometry(1, seg, Math.max(5, seg - 2)); g.scale(rx, ry, rz); g.translate(x, y, z); hard.push([g, bi, col]); };
+
+    // ---- body ----
+    const [cw, ch, cl] = K.car, [aw, ah, al] = K.abd;
+    const B0 = this.iTrunk = bone(), B1 = this.iAbd = bone();
+    const prof = (v, pts) => { let i = 1; while (i < pts.length - 1 && pts[i][0] < v) i++; const [a0, b0] = pts[i - 1], [a1, b1] = pts[i]; return lerp(b0, b1, ease((v - a0) / (a1 - a0))); };
+    const wide = [[0, 0.0], [0.05, 0.42], [0.22, 0.60], [0.36, 0.70], [0.62, 1.0], [0.86, 0.74], [0.97, 0.36], [1, 0]], tall = [[0, 0.0], [0.05, 0.62], [0.22, 0.98], [0.36, 0.92], [0.56, 0.98], [0.86, 0.60], [1, 0]];
+    const dome = (w, h, l, W, T, z0, flat, yc) => (u, v, out) => { const th = (u - 0.5) * 6.2832, c = Math.cos(th), a = prof(v, W), b = prof(v, T); return out.set(Math.sin(th) * w / 2 * a, (c > 0 ? c : c * flat) * h * 0.62 * b + (yc ? yc(v) : 0), z0 - v * l); };
+    skinOf(B0, low ? 12 : 18, low ? 12 : 18, dome(cw, ch, cl, wide, tall, cl * 0.5, 0.55), RC, { hair: 420, dir: -1, long: 0.55 });
+    const fat = [[0, 0.0], [0.05, 0.34], [0.22, 0.78], [0.52, 1.0], [0.78, 0.82], [0.94, 0.38], [1, 0]];
+    skinOf(B1, low ? 14 : 22, low ? 12 : 20, dome(aw, ah, al, fat, fat, 0, 0.8, (v) => 0.010 * Math.sin(v * 3.14)), RA, { hair: 1250, dir: -1, long: 0.9 });
+    for (const [x, y, s] of [[-0.007, 0, 1], [0.007, 0, 1], [-0.004, 0.006, 0.8], [0.004, 0.006, 0.8]]) skinOf(B1, 6, 3, (u, v, out) => { const an = u * 6.2832, q = 0.0042 * s * Math.sqrt(1 - v * 0.96); return out.set(x + Math.cos(an) * q, y + Math.sin(an) * q - 0.002, -al * 0.965 - v * 0.018 * s); }, RP);
+    // Eyes: eight, each kind's own arrangement, wet black.
+    const ez = cl * 0.5, ey = ch * 0.62, EY = {
+      house: [[0.0065, 0.30, -0.004, 0.0034], [0.0165, 0.34, -0.008, 0.0036], [0.0075, 0.66, -0.009, 0.0034], [0.0195, 0.62, -0.014, 0.0036]],
+      wolf: [[0.005, 0.18, -0.002, 0.0030], [0.013, 0.20, -0.004, 0.0028], [0.0125, 0.58, -0.006, 0.0082], [0.0235, 0.92, -0.026, 0.0066]],
+      hunts: [[0.0065, 0.36, -0.003, 0.0044], [0.0185, 0.34, -0.007, 0.0054], [0.0095, 0.82, -0.011, 0.0032], [0.0250, 0.74, -0.014, 0.0046]],
+    }[K.eyes];
+    for (const [x, y, z, s] of EY) for (const sd of [-1, 1]) nub(B0, sd * x, ey * y, ez + z, s, s, s, 0x040303, low ? 7 : 10);
+    // Jaws: two stout blocks with the fangs folded under them.
+    this.iJaw = [-1, 1].map((sd) => {
+      const b = bone(), jl = ch * 0.95, jr = cw * 0.135;
+      skinOf(b, 8, 6, (u, v, out) => { const an = u * 6.2832, q = jr * prof(v, [[0, 0.6], [0.3, 1.08], [0.75, 0.86], [1, 0.12]]); return out.set(Math.cos(an) * q, -v * jl, Math.sin(an) * q + jr * 0.35 * Math.sin(v * 3)); }, RP, { hair: 60, long: 0.5, lean: 0.1 });
+      const f = new THREE.CylinderGeometry(jr * 0.05, jr * 0.30, jl * 0.55, 6, 3), p = f.attributes.position; for (let i = 0; i < p.count; i++) { const k = (p.getY(i) / (jl * 0.55) + 0.5); p.setX(i, p.getX(i) - sd * k * k * jr * 1.2); }
+      f.rotateZ(Math.PI); f.translate(sd * jr * 0.15, -jl * 1.08, jr * 0.35); f.computeVertexNormals(); hard.push([f, b, 0x160604]);
+      return { b, x: sd * cw * 0.13, y: -ch * 0.02, z: cl * 0.44, sd };
+    });
+    // Feelers either side of them.
+    const rod = (len, pts, bow) => (u, v, out) => { const an = (u - 0.5) * 6.2832, q = prof(v, pts); return out.set(Math.sin(an) * q * 0.92, Math.cos(an) * q + bow(v), v * len); };
+    this.palps = [-1, 1].map((sd) => {
+      const R = K.r * 0.74, l0 = cl * 0.50, l1 = cl * 0.62;
+      const b0 = bone(); skinOf(b0, 6, 6, rod(l0, [[0, R * 0.8], [0.4, R * 1.1], [0.85, R], [1, R * 0.7]], () => 0), RL, { u0: 0.02, u1: 0.3, hair: 40, long: 0.7 });
+      const b1 = bone(); skinOf(b1, 6, 8, rod(l1, [[0, R * 0.8], [0.3, R], [0.5, R * 0.75], [0.8, R * 1.05], [1, 0]], (v) => -0.004 * v), RL, { u0: 0.5, u1: 1, hair: 60, long: 0.8 });
+      return { b0, b1, l0, sd, ph: r() * 6, on: r() * 2 };
+    });
+
+    // ---- legs ----
+    this.legs = [];
+    for (let row = 0; row < 4; row++) for (const sd of [-1, 1]) {
+      const k = K.legs[row], F = K.F * k, T = K.T * k, M = K.M * k, R = K.r * (row === 2 ? 0.94 : 1), nu = low ? 6 : 8;
+      const bF = bone(), bT = bone(), bM = bone();
+      const hip = new THREE.Vector3(sd * cw * [0.33, 0.42, 0.42, 0.33][row], -ch * 0.10, cl * [0.27, 0.10, -0.09, -0.26][row]);
+      skinOf(bF, nu, low ? 7 : 9, rod(F, [[0, R * 0.95], [0.12, R * 1.25], [0.45, R * 1.22], [0.88, R * 1.0], [0.97, R * 0.86], [1, R * 0.5]], (v) => F * 0.055 * Math.sin(v * 3.14)), RL, { u0: 0, u1: 0.33, hair: 120 });
+      // Kneecap and shin on one bone: the kneecap is the short bulge at the top.
+      skinOf(bT, nu, low ? 8 : 11, rod(T, [[0, R * 0.62], [0.06, R * 0.98], [0.2, R * 0.96], [0.26, R * 0.74], [0.36, R * 0.92], [0.7, R * 0.84], [0.95, R * 0.72], [1, R * 0.4]], (v) => T * 0.05 * Math.sin(Math.min(1, v * 1.6) * 3.14)), RL, { u0: 0.33, u1: 0.62, hair: 120, long: 1.05 });
+      skinOf(bM, nu, low ? 8 : 11, rod(M, [[0, R * 0.55], [0.05, R * 0.70], [0.5, R * 0.58], [0.64, R * 0.5], [0.67, R * 0.42], [0.72, R * 0.52], [0.93, R * 0.44], [1, 0]], (v) => -M * 0.075 * Math.sin(Math.pow(v, 1.4) * 3.14)), RL, { u0: 0.62, u1: 1, hair: 110, long: 0.75 });
+      // Hip joint: a short thick root out from under the body.
+      skinOf(B0, 6, 3, (u, v, out) => { const an = u * 6.2832, q = R * lerp(1.35, 1.15, v); return out.set(hip.x * lerp(0.45, 1.06, v) + Math.cos(an) * q * 0.4, hip.y + Math.sin(an) * q, hip.z * lerp(0.7, 1.02, v) + Math.cos(an) * q); }, RP);
+      const rest = new THREE.Vector3(sd * K.feet[row][0], 0, K.feet[row][1]);
+      this.legs.push({ row, sd, bF, bT, bM, F, T, M, hip, rest, plant: new THREE.Vector3(), foot: rest.clone(), from: new THREE.Vector3(), t: 1, dur: 0.1, act: 0, actDur: 0, actKind: "", down: false, ph: r() * 6 });
     }
-    const poseYPrev = this._poseYOff || 0;
-    this._poseYOff = 0;
 
-    // ---- Breath ---- (abdomen swell faked on the Body bone)
-    this._breathPhase += d * (this._coilSm > 0.3 ? 2.5 : 1.9);
-    const br = Math.sin(this._breathPhase);
-    if (rig.body) rig.body.rotation.x += br * 0.010;
+    // ---- meshes ----
+    const n = this.bones.length, skel = this.skeleton = new THREE.Skeleton(this.bones, Array.from({ length: n }, () => new THREE.Matrix4()));
+    const bind = (g, mat) => { const m = new THREE.SkinnedMesh(g, mat); m.bind(skel, new THREE.Matrix4()); m.frustumCulled = false; model.add(m); return m; };
+    const rig = (g, bi) => { const c = g.attributes.position.count, si = new Uint16Array(c * 4), sw = new Float32Array(c * 4); for (let i = 0; i < c; i++) { si[i * 4] = bi; sw[i * 4] = 1; } g.setAttribute("skinIndex", new THREE.BufferAttribute(si, 4)); g.setAttribute("skinWeight", new THREE.BufferAttribute(sw, 4)); return g; };
+    const merged = (list) => { const g = mergeGeometries(list); list.forEach((q) => q.dispose()); return g; };
+    this.hide = bind(merged(hide.map(([g, b]) => rig(g, b))), new THREE.MeshStandardMaterial({ map: skin.map, normalMap: skin.normalMap, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.6, envMapIntensity: 0.28 }));
+    this.hide.castShadow = this.hide.receiveShadow = true;
+    const col = new THREE.Color();
+    this.hard = bind(merged(hard.map(([g, b, c]) => { col.set(c); const q = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < q.length; i += 3) col.toArray(q, i); g.setAttribute("color", new THREE.BufferAttribute(q, 3)); return rig(g, b); })), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.09, envMapIntensity: 1.0 }));
+    {
+      const g = new THREE.BufferGeometry(), c = fuzz.b.length, si = new Uint16Array(c * 4), sw = new Float32Array(c * 4); fuzz.b.forEach((b, i) => { si[i * 4] = b; sw[i * 4] = 1; });
+      g.setAttribute("position", new THREE.Float32BufferAttribute(fuzz.p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(fuzz.n, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(fuzz.c, 3));
+      g.setAttribute("skinIndex", new THREE.BufferAttribute(si, 4)); g.setAttribute("skinWeight", new THREE.BufferAttribute(sw, 4));
+      this.fuzz = bind(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide, envMapIntensity: 0.3 })); this.fuzz.userData.ssaoSkip = true;
+    }
+    // A finger is wider than a spider: the thing you tap is a little bigger.
+    const pick = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.055, span * 0.46), 10, 6), new THREE.MeshBasicMaterial()); pick.visible = false; pick.position.y = this.height * 0.5; this.group.add(pick);
 
-    // ---- Walk cadence + body bob ----
-    this._walkAmtSm += ((this.walkAmt || 0) - this._walkAmtSm) * Math.min(1, d * 8);
-    this._legPhase += d * (6 + this._walkAmtSm * 22);   // idle ~1Hz → dart ~4.5Hz
-    const bobP = this._legPhase;
+    this.alert = 0; this.coil = 0; this._al = 0; this._co = 0; this._rear = 0; this.rearK = 0; this._calm = 0;
+    this.calm = false; this.suspend = false; this.air = false; this.still = false;
+    this._vel = new THREE.Vector3(); this._prev = null; this._prevF = new THREE.Vector3(); this._yawRate = 0; this._pitch = 0; this._dy = 0; this._phase = 0;
+    this._feelAt = 2 + Math.random() * 3; this._flickAt = 1.5 + Math.random() * 3; this._flickT = 0; this._drum = 0; this._drumAt = 1; this.steps = 0;
+  }
+  setAlert(a) { this.alert = sat(a); }
+  setCoil(c) { this.coil = sat(c); }
+  pounceRear(a = 1) { this.rearK = Math.max(this.rearK, a); }
+  // One front leg up, testing the air.
+  feel(sec = 2.2) { const L = this.legs[Math.random() < 0.5 ? 0 : 1]; if (!L.act && !this.air) { L.act = 0.0001; L.actDur = sec; L.actKind = "feel"; } }
+  // One leg shaken out and put back.
+  flick() { const L = this.legs[2 + Math.floor(Math.random() * 6)]; if (!L.act && !this.air) { L.act = 0.0001; L.actDur = 0.34; L.actKind = "flick"; this._flickT = 0.34; } }
 
-    // ---- Gait leg swing (alternating tetrapod, only while moving) ----
-    // Phase groups are L1+R2+L3+R4 anti-phase to R1+L2+R3+L4 (the old i%2
-    // split rowed each whole side in unison), plus a small front-to-back
-    // metachronal lag. Swing legs also fold slightly so the tarsi arc clear
-    // instead of skating.
-    if (this._walkAmtSm > 0.01) {
-      for (let i = 0; i < legs.length; i++) {
-        const row = i >> 1, sd = i & 1;   // legs built base-major: L,R per row
-        const off = ((row + sd) & 1) * Math.PI + row * 0.18;
-        const sw = Math.sin(bobP + off);
-        if (legs[i].mid) legs[i].mid.rotation.z += sw * 0.18 * this._walkAmtSm;
-        if (legs[i].tip) legs[i].tip.rotation.z += sw * 0.12 * this._walkAmtSm;
-        if (legs[i].up)  legs[i].up.rotation.y += Math.cos(bobP + off) * 0.06 * this._walkAmtSm;
-        if (sw > 0) {
-          const lift = sw * sw * this._walkAmtSm;
-          if (legs[i].mid) legs[i].mid.rotation.x -= lift * 0.16;
-          if (legs[i].tip) legs[i].tip.rotation.x += lift * 0.10;
+  update(t, d) {
+    if (this.suspend || d < 0.0004) return;
+    const g = this.group, K = this.K, S = this.span; g.updateWorldMatrix(true, false);
+    const inv = _m1.copy(g.matrixWorld).invert(), shrunk = g.scale.x < 0.995;
+    // ---- how the body is moving, in its own frame and in spans ----
+    const fwd = _v1.set(0, 0, 1).transformDirection(g.matrixWorld);
+    if (!this._prev) { this._prev = g.position.clone(); this._prevF.copy(fwd); this.settle(); }
+    _v2.copy(g.position).sub(this._prev).divideScalar(d); if (_v2.lengthSq() > 64) _v2.set(0, 0, 0); if (this.ride) _v2.set(0, 0, 0);
+    _q1.copy(g.quaternion).invert(); _v2.applyQuaternion(_q1).divideScalar(S);
+    const ax = _v2.z - this._vel.z; this._vel.lerp(_v2, Math.min(1, d * 26));
+    _v3.copy(this._prevF).applyQuaternion(_q1); const yr = -Math.atan2(_v3.x, _v3.z) / d; this._yawRate = lerp(this._yawRate, Math.abs(yr) < 40 ? yr : 0, Math.min(1, d * 20));
+    this._prev.copy(g.position); this._prevF.copy(fwd);
+    const vx = this._vel.x, vz = this._vel.z, w = this._yawRate, sp = Math.hypot(vx, vz), pace = sp + Math.abs(w) * 0.42;
+
+    // ---- moods ----
+    this._al = lerp(this._al, this.calm ? 0 : this.alert, Math.min(1, d * 7)); this._co = lerp(this._co, this.calm ? 0 : this.coil, Math.min(1, d * 9)); this._calm = lerp(this._calm, this.calm ? 1 : 0, Math.min(1, d * 2));
+    this.rearK = Math.max(0, this.rearK - d * 2.4); this._rear = lerp(this._rear, this.rearK, Math.min(1, d * 16));
+    const quiet = !this.calm && !this.air && pace < 0.25 && this._co < 0.2;
+    this._feelAt -= d; if (quiet && !this.still && this._feelAt < 0) { this.feel(1.4 + Math.random() * 1.8); this._feelAt = 2.5 + Math.random() * 5; }
+    this._flickAt -= d; if (quiet && !this.still && this._flickAt < 0) { this.flick(); this._flickAt = 3 + Math.random() * 5; }
+    this._flickT = Math.max(0, this._flickT - d);
+
+    // ---- body ----
+    this._phase += d * Math.min(14, 2.5 + sp * 2.6) * 6.2832 * (sp > 0.2 ? 0.5 : 0);
+    const walk = Math.min(1, sp / 2), breath = Math.sin(t * 2.3), T = this.bones[this.iTrunk];
+    this._pitch = lerp(this._pitch, Math.max(-0.16, Math.min(0.16, -ax * 0.035)), Math.min(1, d * 10));
+    const dy = this._al * 0.040 - this._co * K.hip * 0.42 - this._calm * K.hip * 0.18 + walk * 0.004 * Math.sin(this._phase * 2) + breath * 0.0007 - (this.under || 0) * K.hip * 0.35;
+    this._dy = lerp(this._dy, dy, Math.min(1, d * 18));
+    T.position.set(walk * 0.004 * Math.sin(this._phase), K.hip + this._dy, -this._co * 0.03);
+    T.quaternion.setFromEuler(_e1.set(this._pitch - this._rear * 0.62 - this._al * 0.10 + this._co * 0.08, Math.sin(this._phase) * 0.025 * walk, Math.cos(this._phase) * 0.02 * walk));
+    T.updateMatrix();
+    const A = this.bones[this.iAbd]; A.position.set(0, K.car[1] * 0.04, -K.car[2] * 0.44).applyMatrix4(T.matrix);
+    A.quaternion.copy(T.quaternion).multiply(_q1.setFromEuler(_e1.set(0.10 + this._rear * 0.35 - this._co * 0.12, Math.max(-0.3, Math.min(0.3, -w * 0.035)), 0)));
+    A.scale.setScalar(1 + breath * 0.007);
+
+    // ---- feet ----
+    const wide = 1 - this._co * 0.22 - this._al * 0.10 - this._calm * 0.10, lead = Math.min(0.09, 0.17 / Math.max(0.001, pace));
+    const reach = 0.055 + 0.13 * sat(pace / 2.2), swing = Math.max(0.042, 0.17 - pace * 0.034);
+    for (const L of this.legs) {
+      const want = _v4.set(L.rest.x * wide, 0, L.rest.z * wide); want.x += (vx + w * L.rest.z) * lead; want.z += (vz - w * L.rest.x) * lead;
+      if (this.ride) { /* on the card: it goes where the card goes */ }
+      else if (this.air || shrunk) {
+        // Off the ground: front legs thrown forward, the rest trailing.
+        if (this.air) want.set(L.rest.x * (L.row < 2 ? 0.8 : 0.9), (L.row < 2 ? 0.17 : -0.02) + 0.02 * Math.sin(t * 20 + L.ph), L.rest.z * (L.row < 2 ? 1.05 : 1.12)); else want.set(L.rest.x, 0, L.rest.z);
+        L.foot.lerp(want, Math.min(1, d * 20)); L.down = false; L.act = 0;
+      } else {
+        if (!L.down && L.t >= 1) { L.from.copy(L.foot); L.t = 0; L.dur = 0.05 + Math.random() * 0.03; }   // just landed
+        const at = _v5.copy(L.plant).applyMatrix4(inv).divideScalar(S); at.y = 0;
+        if (L.t < 1) {
+          L.t += d / L.dur; const k = Math.min(1, L.t), e = ease(k);
+          L.foot.lerpVectors(L.from, want, e); L.foot.y = lerp(L.from.y, 0, k) + Math.sin(k * Math.PI) * (0.030 + 0.030 * walk);
+          if (L.t >= 1) { L.foot.y = 0; L.plant.copy(L.foot).multiplyScalar(S).applyMatrix4(g.matrixWorld); L.down = true; this.steps++; }
+        } else if (L.act > 0) {
+          L.act += d; const k = L.act / L.actDur, env = ease(Math.min(k / 0.25, (1 - k) / 0.25, 1));
+          if (L.actKind === "feel") want.set(L.rest.x * 0.92 + Math.sin(t * 2.7 + L.ph) * 0.05, 0.13 + Math.sin(t * 3.9 + L.ph) * 0.045, L.rest.z + 0.05 + Math.sin(t * 2.1) * 0.035);
+          else want.set(at.x * 0.93, 0.075 + Math.sin(t * 46) * 0.012, at.z * 0.93);
+          L.foot.lerpVectors(at, want, env);
+          if (k >= 1 || pace > 0.6) { L.act = 0; L.from.copy(L.foot); L.t = 0; L.dur = 0.09; }
+        } else {
+          L.foot.copy(at);
+          const err = Math.hypot(at.x - want.x, at.z - want.z);
+          if (err > reach) {
+            const i = this.legs.indexOf(L), busy = (j) => j >= 0 && j < 8 && this.legs[j].t < 1;
+            if ((!busy(i - 2) && !busy(i + 2) && !busy(i ^ 1)) || err > 0.36) { L.from.copy(at); L.t = 0; L.dur = swing * (0.9 + Math.random() * 0.2); }
+          }
         }
       }
+      this.solve(L, T);
     }
 
-    // ---- Idle micro-twitch + isolated single-leg flick (the "it's alive" tell) ----
-    // Under the jar (calm) the twitch halves but never stops — a fully frozen
-    // additive layer read as a dead prop at point-blank range.
-    const calmMul = this.calm ? 0.5 : 1;
-    const stillness = (1 - Math.min(1, this._coilSm + this._pounceSm)) * calmMul;   // no fidget while loaded
-    for (let i = 0; i < legs.length; i++) {
-      const ph = this._twitchT[i] + t * (2.2 + (i % 3) * 0.6);
-      if (legs[i].tip) legs[i].tip.rotation.x += Math.sin(ph) * 0.03 * (1 - 0.6 * this._walkAmtSm) * stillness;
-      if (legs[i].mid) legs[i].mid.rotation.x += Math.sin(ph * 0.7) * 0.015 * stillness;
-    }
-    this._twitchClock -= d;
-    if (this._twitchClock <= 0 && stillness > 0.5) {
-      this._twitchClock = 0.8 + Math.random() * 2.2;
-      this._flickLeg = Math.floor(Math.random() * Math.max(1, legs.length));
-      this._flickT = 0.22;
-    }
-    if (this._flickT > 0) {
-      this._flickT -= d;
-      const f = Math.sin((1 - this._flickT / 0.22) * Math.PI) * calmMul;
-      const L = legs[this._flickLeg];
-      if (L) { if (L.tip) L.tip.rotation.x += f * 0.35; if (L.mid) L.mid.rotation.x += f * 0.18; }
-    }
-
-    // ---- Feeler wave (the two front legs paw the air) ----
-    if (!this.calm) {
-      const feelDamp = 1 - 0.7 * this._coilSm;
-      const feelP = t * 3.4;
-      let fi = 0;
-      for (const L of legs) {
-        if (!L.isFeeler) continue;
-        const side = (fi++) * Math.PI;
-        if (L.up)  L.up.rotation.x  -= (0.12 + Math.sin(feelP + side) * 0.14) * feelDamp;
-        if (L.mid) L.mid.rotation.x -= 0.10 * feelDamp;
-        if (L.tip) L.tip.rotation.x += Math.sin(feelP * 1.3 + side) * 0.10 * feelDamp;
-      }
-    }
-
-    // ---- Alert posture (hikes up on its legs, front legs raise) ----
-    this._alertSm += ((this.calm ? 0 : this.alert) - this._alertSm) * Math.min(1, d * 6);
-    if (this._alertSm > 0.01) {
-      const a = this._alertSm;
-      this._poseYOff += 0.08 * a * this.height;
-      for (let i = 0; i < legs.length; i++) {
-        const L = legs[i];
-        // De-phased per-leg tremor with a slow wax/wane envelope — a unison
-        // 30 Hz sine across all eight legs read as a render glitch, not an
-        // aroused animal.
-        const quiver = Math.sin(t * (26 + (i % 3) * 5) + this._twitchT[i]) * 0.012 * a * (0.6 + 0.4 * Math.sin(t * 1.7 + i));
-        if (L.up)  L.up.rotation.x  -= 0.18 * a + (L.isFeeler || i < 4 ? 0.22 * a : 0);
-        if (L.mid) L.mid.rotation.x += 0.28 * a + quiver;
-        if (L.tip) L.tip.rotation.x -= 0.10 * a;
-      }
-    }
-
-    // ---- Coil telegraph (hunkers + gathers legs, loading the spring) ----
-    this._coilSm += ((this.calm ? 0 : this.coil) - this._coilSm) * Math.min(1, d * 8);
-    if (this._coilSm > 0.01) {
-      const c = this._coilSm;
-      this._poseYOff -= 0.06 * c * this.height;
-      for (let i = 0; i < legs.length; i++) {
-        const L = legs[i];
-        if (L.up)  L.up.rotation.x  += 0.30 * c + (L.isFeeler ? 0.15 * c : 0);
-        if (L.mid) L.mid.rotation.x -= 0.40 * c - (L.isFeeler ? 0.10 * c : 0);
-        if (L.tip) L.tip.rotation.x += 0.20 * c;
-      }
-    }
-
-    // ---- Pounce rear (one-shot at the apex: body pitches up, front legs throw up) ----
-    this.pounceImpulse = Math.max(0, this.pounceImpulse - d * 2.2);
-    this._pounceSm += (this.pounceImpulse - this._pounceSm) * Math.min(1, d * 14);
-    if (this._pounceSm > 0.01) {
-      const r = this._pounceSm;
-      this._poseYOff += 0.10 * r * this.height;
-      if (rig.body) rig.body.rotation.x -= 0.45 * r;
-      for (let i = 0; i < legs.length; i++) {
-        const L = legs[i];
-        if (L.isFeeler || i < 4) { if (L.up) L.up.rotation.x -= 0.55 * r; if (L.tip) L.tip.rotation.x -= 0.30 * r; }
-      }
-    }
-
-    // ---- Body bob applied through the ABSOLUTE y write (poseY accumulator) ----
-    // Skipped when the scene owns y (the wall-rung pounce parabola).
-    // sin² instead of |sin| — the |sin| kink put a sharp V into every gait
-    // beat (same vibration source the dog bob had).
-    if (!this.suspendY && !this.calm) {
-      const bobK = Math.sin(bobP * 0.5);
-      const bob = this._walkAmtSm > 0.01
-        ? bobK * bobK * 0.010 * this.height * this._walkAmtSm : 0;
-      if (this._walkAmtSm > 0.01) {
-        this.spider.position.y = this.baseY + poseYPrev + bob;
-      } else {
-        this.spider.position.y += (this.baseY + poseYPrev - this.spider.position.y) * Math.min(1, d * 6);
-      }
-    }
-
-    // ---- Additive-layer safety net (bookend) ----
-    for (const r of this._lifeBones) {
-      r.fin.x = r.b.rotation.x; r.fin.y = r.b.rotation.y; r.fin.z = r.b.rotation.z;
+    // ---- jaws and feelers ----
+    const open = this._rear * 0.5 + this._al * 0.12 + 0.03 * Math.max(0, Math.sin(t * 1.3)) * (1 - this._calm);
+    for (const j of this.iJaw) { const b = this.bones[j.b]; b.position.set(j.x, j.y, j.z).applyMatrix4(T.matrix); b.quaternion.copy(T.quaternion).multiply(_q1.setFromEuler(_e1.set(-0.28 - open * 0.9, 0, j.sd * (0.05 + open * 0.35)))); }
+    this._drumAt -= d; if (this._drumAt < 0) { this._drum = this._drum ? 0 : 1; this._drumAt = this._drum ? 0.6 + Math.random() * 1.3 : 0.8 + Math.random() * 2.6; }
+    for (const p of this.palps) {
+      p.on = lerp(p.on, this._drum * (1 - this._calm * 0.8) * (1 - this._co), Math.min(1, d * 6));
+      const s = Math.sin(t * 13 + p.ph) * p.on, b0 = this.bones[p.b0], b1 = this.bones[p.b1];
+      b0.position.set(p.sd * K.car[0] * 0.25, -K.car[1] * 0.16, K.car[2] * 0.42).applyMatrix4(T.matrix);
+      b0.quaternion.copy(T.quaternion).multiply(_q1.setFromEuler(_e1.set(-0.34 + s * 0.12 - this._rear * 0.6, p.sd * 0.46, 0, "YXZ")));
+      _v5.set(0, 0, p.l0).applyQuaternion(b0.quaternion); b1.position.copy(b0.position).add(_v5);
+      b1.quaternion.copy(b0.quaternion).multiply(_q1.setFromEuler(_e1.set(0.98 - s * 0.26 - p.on * 0.12, -p.sd * 0.5, 0, "YXZ")));
     }
   }
+  // Hip to claw through two knees, bulging up (and, for a crab-legged spider,
+  // mostly sideways, so it lies as flat as the wall it is on).
+  solve(L, T) {
+    const H = _v1.copy(L.hip).applyMatrix4(T.matrix), c = _v2.copy(L.foot).sub(H), sum = L.F + L.T + L.M;
+    let D = c.length(); c.divideScalar(D || 1); D = Math.min(D, sum * 0.985);
+    const b = _v3.set(L.sd * Math.sin(this.K.tilt), Math.cos(this.K.tilt), 0); b.addScaledVector(c, -b.dot(c)).normalize();
+    const be = 1.55 * Math.sqrt(Math.max(0.004, 1 - D / sum)), ax = D - L.M * Math.cos(be), ay = L.M * Math.sin(be);
+    const dA = Math.max(Math.abs(L.F - L.T) + 1e-4, Math.min(L.F + L.T - 1e-5, Math.hypot(ax, ay)));
+    const a1 = Math.atan2(ay, ax) + Math.acos(Math.max(-1, Math.min(1, (L.F * L.F + dA * dA - L.T * L.T) / (2 * L.F * dA))));
+    const kx = Math.cos(a1) * L.F, ky = Math.sin(a1) * L.F, a2 = Math.atan2(ay - ky, ax - kx), qx = kx + Math.cos(a2) * L.T, qy = ky + Math.sin(a2) * L.T, a3 = Math.atan2(-qy, D - qx);
+    this.lay(L.bF, H, c, b, 0, 0, a1); this.lay(L.bT, H, c, b, kx, ky, a2); this.lay(L.bM, H, c, b, qx, qy, a3);
+  }
+  lay(i, H, c, b, x, y, a) {
+    const o = this.bones[i], z = _v4.copy(c).multiplyScalar(Math.cos(a)).addScaledVector(b, Math.sin(a)), up = _v5.copy(c).multiplyScalar(-Math.sin(a)).addScaledVector(b, Math.cos(a));
+    o.position.copy(H).addScaledVector(c, x).addScaledVector(b, y);
+    o.quaternion.setFromRotationMatrix(_m2.makeBasis(_v6.crossVectors(up, z), up, z));
+  }
+  // Every foot down where it belongs, now (mount, or put somewhere new).
+  settle() { this.group.updateWorldMatrix(true, false); for (const L of this.legs) { L.foot.copy(L.rest); L.t = 1; L.act = 0; L.down = true; L.plant.copy(L.rest).multiplyScalar(this.span).applyMatrix4(this.group.matrixWorld); } }
+  dispose() { this.group.traverse((o) => { if (o.isSkinnedMesh || o.isMesh) { o.geometry.dispose(); for (const k of ["map", "normalMap"]) if (o.material[k]) o.material[k].dispose(); o.material.dispose(); } }); this.skeleton.dispose(); if (this.group.parent) this.group.parent.remove(this.group); }
+  // How many pixels it covers decides whether the bristles are worth drawing.
+  lod(px) { this.fuzz.visible = px > 90; }
 }
+const _m2 = new THREE.Matrix4();
 
-// The claws are NOT on the leg chain. Spider.glb skins the last ~60 vertices
-// of every leg (the pointed tarsus end) to a *Foot* IK bone parented straight
-// to Root — FrontFootL, MidFrontFootL, …, FrontFoot2R — the same split the
-// dog pack's paws had. Anything that measures or plants the feet has to read
-// these vertices; the Leg3 bones are a joint a tarsus-length higher.
-function spiderClawVerts(model) {
-  const out = [];
-  model.traverse((o) => {
-    if (!o.isSkinnedMesh) return;
-    const si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight;
-    if (!si || !sw) return;
-    const foot = new Set();
-    o.skeleton.bones.forEach((b, i) => { if (/Foot/.test(b.name)) foot.add(i); });
-    if (!foot.size) return;
-    const idx = [];
-    for (let i = 0; i < si.count; i++) {
-      let wm = 0, im = -1;
-      for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > wm) { wm = w; im = si.getComponent(i, k); } }
-      if (foot.has(im)) idx.push(i);
-    }
-    if (idx.length) out.push({ mesh: o, idx });
-  });
-  return out;
-}
 // Wall pose for a spider on a face whose outward normal is world +z: local up
 // (+y, its back) → +z, local forward (+z, head) → +y, local +x → −x.
 const SPIDER_WALL_Q = new THREE.Quaternion().setFromRotationMatrix(
   new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0)));
-// Lowest claw coordinate along world "y" or "z" for the current pose.
-const _clawV = new THREE.Vector3();
-function spiderClawMin(claws, axis, root) {
-  // getVertexPosition reads bone.matrixWorld as it stands, and the armature is
-  // a SIBLING of the skinned mesh — refreshing the mesh alone leaves the bones
-  // wherever the last render (or buildCreature's pre-scale pass) put them.
-  if (root) root.updateMatrixWorld(true);
-  let lo = Infinity;
-  for (const c of claws) {
-    c.mesh.updateMatrixWorld(true);
-    for (const i of c.idx) {
-      c.mesh.getVertexPosition(i, _clawV);
-      c.mesh.localToWorld(_clawV);
-      if (_clawV[axis] < lo) lo = _clawV[axis];
-    }
-  }
-  return lo;
-}
-
 // ---------- Spiders ----------
 // Spider temperaments. Bounded the same way the dog's are, and the same fields
 // are off limits: guardDist, inZoneDist, fearMul, approachBias, skitterSpeed and
@@ -306,15 +372,18 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   const sceneTimers = [];
   const liveAudio = [];
 
-  // ---- Per-rung cellar MOOD: a warm, late afternoon on the first visit, the
-  // last of the dusk by the fifth. The bulb stays the key throughout and the
-  // stone stays readable: the difficulty is the spider, never the dark.
+  // ---- Per-rung cellar MOOD ----
+  // The first visit has daylight: a low sun through the filthy window, falling
+  // right where the spider sits. After that it is the bulb, tireder each time,
+  // hung past the spider so it is lit from behind and the side: its legs catch
+  // the edge of the light and its shadow comes toward you. The dark is in the
+  // corners; what you came to look at can always be seen.
   const MOODS = [
-    { bg: 0x1a1511, bulbC: 0xffc98c, spotI: 9.5, pointI: 1.9, fillC: 0xbfcbd6, groundC: 0x7a6248, fillI: 0.42, day: 0xffe6bd, dayI: 1.0,  sky: ["#f6e2b4", "#fff3d6"], paneI: 1.5 },
-    { bg: 0x181410, bulbC: 0xffc586, spotI: 9.3, pointI: 1.8, fillC: 0xb8c5d2, groundC: 0x74603f, fillI: 0.41, day: 0xffdcaa, dayI: 0.92, sky: ["#eccf98", "#ffe6bc"], paneI: 1.35 },
-    { bg: 0x16130f, bulbC: 0xffc180, spotI: 9.1, pointI: 1.7, fillC: 0xaebdcd, groundC: 0x6e573f, fillI: 0.40, day: 0xf4cfa8, dayI: 0.84, sky: ["#d9a97c", "#f7cf9c"], paneI: 1.2 },
-    { bg: 0x14120f, bulbC: 0xffbd7a, spotI: 8.9, pointI: 1.6, fillC: 0xa2b4c8, groundC: 0x68533d, fillI: 0.40, day: 0xc9cede, dayI: 0.78, sky: ["#8e93b4", "#e0ae93"], paneI: 1.05 },
-    { bg: 0x12110f, bulbC: 0xffb974, spotI: 4.3, pointI: 1.5, fillC: 0x98adc6, groundC: 0x624f3b, fillI: 0.40, day: 0xaebfe0, dayI: 0.72, sky: ["#5f74a6", "#a9a4bd"], paneI: 0.95 },
+    { bg: 0x0d0c0a, fog: 0.035, fromWindow: true, bulbC: 0xffb870, bulbE: 0.9, spotI: 3.5, pointI: 1.36, fillC: 0xb4bfc6, groundC: 0x8f8170, fillI: 1.2, day: 0xf1e4cb, dayI: 1.0, sky: ["#cfc6ac", "#efe7d2"], paneI: 1.5 },
+    { bg: 0x0b0a09, fog: 0.05, bulbC: 0xffca94, bulbE: 2.4, spotI: 10.03, pointI: 1.05, fillC: 0x93a1ab, groundC: 0x8c7d6a, fillI: 0.78, day: 0xb9c2c6, dayI: 0.55, sky: ["#8d9594", "#b9bdb6"], paneI: 0.8 },
+    { bg: 0x0a0908, fog: 0.06, bulbC: 0xffc58c, bulbE: 2.2, spotI: 10.62, pointI: 0.99, fillC: 0x8093a3, groundC: 0x877867, fillI: 0.68, day: 0x8ea0b4, dayI: 0.34, sky: ["#5b6878", "#8c8a86"], paneI: 0.5 },
+    { bg: 0x080807, fog: 0.07, bulbC: 0xffbe82, bulbE: 2.0, spotI: 11.21, pointI: 0.93, fillC: 0x70859a, groundC: 0x806f5f, fillI: 0.58, day: 0x6f86a8, dayI: 0.2, sky: ["#2b3546", "#4b5566"], paneI: 0.3 },
+    { bg: 0x070707, fog: 0.08, bulbC: 0xffb97c, bulbE: 1.9, spotI: 8.26, pointI: 0.84, fillC: 0x667b92, groundC: 0x786a5d, fillI: 0.5, day: 0x5f78a0, dayI: 0.16, sky: ["#1b2433", "#333e50"], paneI: 0.2 },
   ];
   const baseMood = MOODS[rung];
   // Between visits it's the bulb that changes: a swapped or dustier one. Kept
@@ -327,7 +396,8 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     dayI: baseMood.dayI * V.range(0.86, 1.12),
   });
   scene.background = new THREE.Color(mood.bg);
-  // No fog — a real enclosed cellar shell; cameraFar tightens depth precision.
+  // Not weather: the dust that hangs in still air. It takes the far wall.
+  scene.fog = new THREE.FogExp2(mood.bg, mood.fog);
   const _coolKey = new THREE.Color(0x8fa4bd);
   let _fearGrade = 0;
 
@@ -351,30 +421,21 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     // palette — PhobiaAudio.startEnvironment — with the trial's audio.)
   }
 
-  // Build spider — real rigged GLTF (Quaternius, CC0), at a REAL spider's
-  // size. It used to be 0.9–1.7 m across (knee-high to the traveller): a
-  // horror prop, not the thing people are afraid of in their bathroom, and
-  // exposure to a monster doesn't carry over to the real animal. Now the
-  // ladder climbs house spider → large house spider → wolf spider → a
-  // tarantula-sized huntsman on the wall at eye level (8–26 cm leg span).
-  // Hold Z (or hold 🔍) to look closer — you have to look to see one.
+  // The spider, at a REAL spider's size: a house spider, a bigger one, one
+  // bigger still, a wolf spider, and a hand-wide huntsman on the wall at eye
+  // level (8–26 cm across the legs). Exposure to a monster doesn't carry over to
+  // the animal in your bathroom. Hold Z (or hold 🔍) to look closer.
   const SP_SPAN = [0.08, 0.12, 0.16, 0.21, 0.26][rung];
   const SP_Z = [-2.2, -1.2, -0.6, -0.1, 0][rung];            // floor rungs: where it sits (you start at z 4)
-  const spiderSpan = SP_SPAN;                                // leg span, m (buildCreature axis "max")
-  const spider = buildCreature(CREATURE_MODELS.spider, {
-    targetSize: spiderSpan,
-    axis: "max",
-    coat: coatFor("spider", SPIDER_COATS),
-  });
-  const GROUND_NUDGE = 0.03;
+  const spiderSpan = SP_SPAN;                                // leg span, m
+  const spiderCtrl = new Spider(SPIDER_KIND_AT[rung], spiderSpan, coatFor("spider", SPIDER_COATS));
+  const spider = spiderCtrl.group;
   const onWall = !!B.onWall;
   const PIER = CELLAR_PIER, ROOM = CELLAR_ROOM;
   if (onWall) {
-    // Flat on the pier's front face at eye level: belly to the whitewash, back
-    // to the viewer, head up. z is set properly once the claws can be measured
-    // (grounding in the update loop). The pier (1 m) is the spider's span plus
-    // its climb either way.
-    spider.position.set(PIER.x, -1 + (B.wallEyeY ?? 0.5) + 1.0, PIER.z + 0.02);
+    // Flat on the pier's front face at eye level: belly to the limewash, back
+    // to the viewer, head up. The arch bricks stand 3 mm proud of that face.
+    spider.position.set(PIER.x, -1 + (B.wallEyeY ?? 0.5) + 1.0, PIER.z + 0.003);
     spider.quaternion.copy(SPIDER_WALL_Q);
   } else {
     // Somewhere else on the floor each visit. Radial distance still belongs to
@@ -390,16 +451,25 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   // the right, a phone's coach card covers it.)
   const stand = onWall
     ? { kind: "keg", x: PIER.x - 0.27, z: PIER.z + 0.24 }
-    : { kind: "crate", x: homeAnchor.x - 0.4, z: homeAnchor.z - Math.max(0.78, Math.min(1.05, (B.homeRadius ?? 0.3) + 0.42)), ry: V.range(-0.35, 0.35) };
-  // The bulb hangs short of the spider on your side of it, so it lights the
-  // face it shows you and your own shadow falls behind you; at the pier it
-  // rakes the stone from the left.
+    : { kind: "crate", x: homeAnchor.x - (rung === 0 ? 0.58 + (homeAnchor.x + 1.475) * 0.3 : 0.4), z: homeAnchor.z - Math.max(0.78, Math.min(1.05, (B.homeRadius ?? 0.3) + 0.42)), ry: V.range(-0.35, 0.35) };
+  // The bulb hangs behind the spider and to its side, so the light rakes the
+  // stone toward you; at the pier it comes across the wall from the left.
   const lampAt = onWall
-    ? { x: -0.15, y: 1.0, z: -1.25, tx: PIER.x - 0.1, ty: 0.05, tz: PIER.z }
-    : { x: homeAnchor.x * 0.5 - 0.35, y: 1.02, z: homeAnchor.z - 0.1, tx: homeAnchor.x, ty: -1, tz: homeAnchor.z };
-  const cellar = buildCellar({ mood, lamp: lampAt, home: onWall ? null : homeAnchor, stand, seed: V.seed });
+    ? { x: -0.55, y: 1.0, z: -1.95, tx: PIER.x, ty: 0.4, tz: PIER.z }
+    : { x: homeAnchor.x + 1.0, y: 1.0, z: homeAnchor.z - 0.8, tx: homeAnchor.x - 0.05, ty: -1, tz: homeAnchor.z + 0.15 };
+  // From the third trial on there is something for it to run under.
+  const cover = rung === 2 || rung === 3
+    ? { x: homeAnchor.x + 0.62, z: homeAnchor.z - 0.10 + V.range(-0.08, 0.08), ry: V.range(-0.35, 0.35) } : null;
+  const cellar = buildCellar({ mood, rung, lamp: lampAt, home: onWall ? null : homeAnchor, stand, cover, beam: rung === 0 ? { x: homeAnchor.x + 0.42, z: homeAnchor.z + 0.42 } : null, seed: V.seed });
   scene.add(cellar.group);
-  const lightBase = { spotI: mood.spotI, pointI: mood.pointI, bulbC: new THREE.Color(mood.bulbC), fillI: mood.fillI };
+  // Less of everything that scurries, dips or swings.
+  const calmMotion = (() => { try { return localStorage.getItem("fobia.reducedMotion") === "1" || matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } })();
+  cellar.onBrush = (x, y, z) => {
+    const A = window.PhobiaAudio;
+    if (A && A.webPluck) try { A.webPluck({ x, y, z }, { intensity: 0.3 }); } catch {}
+    if (window.PhobiaFX && window.PhobiaFX.haptic) try { window.PhobiaFX.haptic(12); } catch {}
+  };
+  const lightBase = { spotI: mood.spotI, pointI: mood.pointI, bulbC: new THREE.Color(mood.bulbC), keyC: new THREE.Color(mood.fromWindow ? mood.day : mood.bulbC), fillI: mood.fillI };
   let lampTuned = false;
   // Its feet stay out of the crates: push a point clear of every solid thing
   // that reaches the floor.
@@ -412,50 +482,10 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   }
   // The mood this visit rolled is named in the coach card's footer (below).
   let moodChipOff = null;
-  const spiderCtrl = new SpiderController(spider, scene, camera);
+  let spZoomHeld = false;
   spider.userData.ctrl = spiderCtrl;   // observability for scene-verification hooks
-  let spiderClaws = null;              // claw vertices (spiderClawVerts), set on ready
-  // Ground speed the Walk clip implies at timeScale 1. A fixed 0.9 m/s served
-  // every rung, but the clip's stride is in model units, so it scales with the
-  // spider. Measured by driving the clip at constant speed and minimising the
-  // planted claws' slip: best at 0.9 m/s for the 1.27 m rung-3 spider → 0.71
-  // per metre of span. Even there the claws slip ~25 % of body speed — the
-  // pack's eight feet sweep at 0.56–0.97 m/s, so no single rate fits them all.
-  const walkRef = 0.71 * spiderSpan;
-  const spPrevPos = new THREE.Vector3(); let spPrevOk = false;
-  spiderCtrl.suspend = true;   // stays suspended until the model is ready
-  spider.userData.onReady = () => {
-    try {
-      const pp = spider.userData.parts;
-      // Dark chitinous material pass — a slightly-glossy near-black carapace so
-      // the cold key + rim catch every leg edge sharply against the cellar.
-      const model = pp.model;
-      let furNrm = null;
-      try { furNrm = makeFurMaps().normal; } catch {}
-      model.traverse(o => {
-        if (!o.isMesh || !o.material) return;
-        if (o.geometry && typeof ensureBoxUV === "function") { try { ensureBoxUV(o.geometry, pp.span || 1); } catch {} }
-        const mats = Array.isArray(o.material) ? o.material : [o.material];
-        mats.forEach(m => {
-          if (!m || !m.color) return;
-          m.color.multiplyScalar(0.42);
-          m.color.lerp(new THREE.Color(0x4a3a2b), 0.55);
-          m.metalness = 0;
-          m.roughness = 0.42;
-          m.envMapIntensity = 0.35;
-          if (furNrm) { const n = furNrm.clone(); n.repeat.set(4, 4); n.needsUpdate = true; m.normalMap = n; if (m.normalScale) m.normalScale.set(0.35, 0.35); }
-          m.needsUpdate = true;
-        });
-      });
-      pp.play("Idle");
-      spiderCtrl.height = pp.height || 0.3;
-      spiderCtrl.span = pp.span || 0.9;
-      spiderCtrl.baseY = spider.position.y;
-      spiderClaws = spiderClawVerts(model);
-      spiderCtrl._needsGround = true;   // self-calibrate the claws onto floor / pillar face
-      spiderCtrl.suspend = false;
-    } catch (e) { console.warn("[spiders] onReady:", e); }
-  };
+  spider.userData.parts = { model: spiderCtrl.model, height: spiderCtrl.height, span: spiderSpan };
+  spider.userData.ready = true;
   scene.add(spider);
 
   // Camera framing (eye = groundY+1.62; mount overrides initialPos.y).
@@ -488,6 +518,41 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   let wallSpin = 0;                   // wall rung: heading spin about the wall normal
   let recoilTgt = null;               // where this recoil is heading (fixed at entry)
   let wallDetach = 0;                 // wall rung: 0 flat on the face, 1 turned to the player mid-leap
+  let turnTo = null, turnWait = 1;    // at rest it turns in one go, then sits again
+  let hideAt = 13 + Math.random() * 6, hideDur = 2;   // third and fourth trials: when it next runs under the board
+  let leaving = false;                // on its way out from under it
+  const inCover = () => skitterState === "toCover" || skitterState === "hidden" || leaving;
+  // The way out from under the board, `r` clear of it — null when it is clear.
+  // It only ever goes under to hide: left to stop there it was a spider you
+  // couldn't see, and the glass came down through the planks to cover it.
+  const boardC = cover ? Math.cos(cover.ry) : 1, boardS = cover ? Math.sin(cover.ry) : 0, BOARD_CLEAR = 0.17;
+  function boardPush(p, r) {
+    if (!cover) return null;
+    const dx = p.x - cover.x, dz = p.z - cover.z, lx = dx * boardC - dz * boardS, lz = dx * boardS + dz * boardC;
+    const a = lx + 0.34 + r, b = 0.44 + r - lx, f = lz + 0.35 + r, n = 0.13 + r - lz, m = Math.min(a, b, f, n);
+    if (m <= 0) return null;
+    const ox = m === a ? -m : m === b ? m : 0, oz = ox ? 0 : m === n ? m : -m;
+    return { x: ox * boardC + oz * boardS, z: -ox * boardS + oz * boardC };
+  }
+  // Which side it comes out: the one nearest home, unless you're standing there.
+  function boardExit(px, pz) {
+    let best = null, bs = Infinity;
+    for (const [lx, lz] of [[-0.56, 0.02], [0.05, 0.35], [0.66, -0.05]]) {
+      const x = cover.x + lx * boardC + lz * boardS, z = cover.z - lx * boardS + lz * boardC;
+      const q = Math.hypot(x - homeAnchor.x, z - homeAnchor.z) + (Math.hypot(x - px, z - pz) < GUARD + 0.15 ? 3 : 0);
+      if (q < bs) { bs = q; best = { x, z }; }
+    }
+    return best;
+  }
+  let hopX = 0, hopY = 0, hopZ = 0, coilLandY = 0, stillUntil = 0, dipAt = 9 + Math.random() * 8;
+  // The safety line a leaping spider leaves behind it: it's what brings the
+  // big one back to the wall.
+  let dragline = null;
+  if (onWall) {
+    dragline = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0x8f8574, transparent: true, opacity: 0.55 }));
+    dragline.frustumCulled = false; dragline.visible = false; dragline.userData.noPick = dragline.userData.noCollide = true;
+    scene.add(dragline);
+  }
   const _spWallQ = new THREE.Quaternion(), _spFaceQ = new THREE.Quaternion();
   const _spWallAxis = new THREE.Vector3(0, 0, 1), _spYAxis = new THREE.Vector3(0, 1, 0);
   let spPrevPlayer = null, spApproachSpeed = 0, startleCd = 0;  // player's radial rush (m/s)
@@ -606,24 +671,24 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   const JAR_Y = Math.max(0.2, Math.min(0.5, jarScale * 1.1));   // 17–42 cm tall
   function buildJar() {
     const g = new THREE.Group();
-    // Clear enough to look THROUGH (a dare asks for exactly that): the walls
-    // barely tint (in linear light a pale 15% already turned the spider grey),
-    // and the rims are what draw it.
-    const glassMat = (opacity, color = 0x9dbcb8) => new THREE.MeshStandardMaterial({
-      color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, roughness: 0.22, metalness: 0,
-    });
-    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.40, 0.85, 40, 1, true), glassMat(0.05));
-    glass.position.y = 0.42;
-    g.add(glass);
-    const top = new THREE.Mesh(new THREE.CircleGeometry(0.45, 40), glassMat(0.03, 0x3c4a4a));
-    top.rotation.x = -Math.PI / 2;
-    top.position.y = 0.85;
-    g.add(top);
-    for (const [r, y, tube, a] of [[0.40, 0.0, 0.009, 0.42], [0.45, 0.85, 0.010, 0.3], [0.425, 0.78, 0.005, 0.2]]) {
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 6, 44), glassMat(a, 0xe4f2f0));
-      rim.rotation.x = Math.PI / 2; rim.position.y = y;
-      g.add(rim);
-    }
+    // Glass is what it does at its edges: almost nothing where you look
+    // straight through it, brighter where the wall turns away from you. (The
+    // rims used to be solid white rings, like a drawing of a glass.)
+    const glassMat = (lo, hi, k) => {
+      const m = new THREE.MeshStandardMaterial({ color: 0x8fa39c, transparent: true, side: THREE.DoubleSide, depthWrite: false, roughness: 0.09, envMapIntensity: 0.22 });
+      m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", `float gE = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), ${k.toFixed(1)}); diffuseColor.a = mix(${lo.toFixed(3)}, ${hi.toFixed(3)}, gE); diffuseColor.a = max(diffuseColor.a, min(0.5, dot(reflectedLight.directSpecular, vec3(0.25)))); outgoingLight = min(outgoingLight, vec3(0.85));
+#include <opaque_fragment>`); };
+      m.customProgramCacheKey = () => "glass" + lo + hi + k;
+      return m;
+    };
+    // A tumbler: heavy base (up here, it's upside down), thin lip, a bubble-thin
+    // wall with a second skin inside it.
+    const P = (a) => a.map(([r, y]) => new THREE.Vector2(r, y));
+    g.add(new THREE.Mesh(new THREE.LatheGeometry(P([[0.400, 0.004], [0.408, 0], [0.416, 0.004], [0.418, 0.02], [0.450, 0.80], [0.444, 0.84], [0.42, 0.85], [0, 0.85]]), 48), glassMat(0.03, 0.42, 2.6)));
+    g.add(new THREE.Mesh(new THREE.LatheGeometry(P([[0.400, 0.004], [0.426, 0.70], [0.40, 0.755], [0, 0.765]]), 48), glassMat(0.02, 0.26, 2.2)));
+    // The card you slide under it to carry it out.
+    const card = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.008, 1.0), new THREE.MeshStandardMaterial({ color: 0x6d6450, roughness: 0.95, envMapIntensity: 0.15 }));
+    card.position.y = 0.002; card.visible = false; card.castShadow = true; g.userData.card = card; g.add(card);
     // Wider, not longer: the spider is flat, so only the rim has to grow. A
     // uniform scale made the apex rung's jar 1.9 m long, its glass end 0.7 m
     // from your eye — the whole view washed out through it.
@@ -645,7 +710,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   const jarNormal = new THREE.Vector3();
   function jarRest() {
     if (onWall) return { x: spider.position.x, y: spider.position.y, z: PIER.z + 0.004 };
-    return { x: spider.position.x, y: -0.95, z: spider.position.z };
+    return { x: spider.position.x, y: -0.992, z: spider.position.z };
   }
   function placeJar(rest, k) {   // k: 0 = start (away), 1 = seated
     const e = 1 - Math.pow(1 - k, 2);
@@ -659,7 +724,13 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     }
   }
   function dropJarAt(x, z) {
-    if (jarPhase !== "idle") return;
+    if (jarPhase !== "idle") return false;
+    // Nothing to put a glass over while it's under the board.
+    if (inCover()) {
+      if (window.PhobiaVoice) window.PhobiaVoice.speak(window.t("sc.s.moved", "It moved — try again when it settles."));
+      jarMode = false; return false;
+    }
+    if (skitterState === "skittering") { skitterState = "lurking"; skitterT = 0; }
     // A catch mid-pounce MISSES (the spider has left its spot) — timing the
     // jar between pounces is the skill, parallel to the dog's coil-cancel.
     const staleMiss = pounceState === "pouncing";
@@ -677,16 +748,32 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     // The alarm as the glass comes down (before its own startle): held there
     // while the spider is contained.
     spHeldFear = spCoach.alarm;
-    // The spider sees it coming — a rear-up startle (the rig's Jump clip)
-    // right before the glass lands. A creature that REACTS feels real.
-    const pp = spider.userData.parts;
-    if (pp && pp.play && spider.position.y > -10) {
-      pp.play("Jump", 0.06, { once: true });
-      spiderCtrl.pounceRear(0.6);
+    // The spider sees it coming: up on its back legs before the glass lands.
+    if (spider.position.y > -10) {
+      spiderCtrl.pounceRear(0.7);
       const A = window.PhobiaAudio;
       if (A && A.chitinTik) try { A.chitinTik({ x: spider.position.x, y: spider.position.y, z: spider.position.z }, { intensity: 0.6 }); } catch {}
       if (window.PhobiaFear) window.PhobiaFear.pulseEvent(0.25);
     }
+    return true;
+  }
+  // Carried out: the card goes under, and glass, card and spider come up
+  // together and away past your side. (It used to shrink to nothing.)
+  const carry = { jp: new THREE.Vector3(), jq: new THREE.Quaternion(), rp: new THREE.Vector3(), rq: new THREE.Quaternion(), to: new THREE.Vector3() };
+  function beginCarry() {
+    carry.jp.copy(jar.position); carry.jq.copy(jar.quaternion);
+    const inv = carry.jq.clone().invert();
+    carry.rp.copy(spider.position).sub(jar.position).applyQuaternion(inv); carry.rq.copy(inv).multiply(spider.quaternion);
+    jar.userData.card.visible = true; spiderCtrl.ride = true;
+  }
+  function carryStep(k) {
+    const c = spiderControls, up = clamp01((k - 0.24) / 0.76), e = up * up * (3 - 2 * up);
+    jar.userData.card.position.x = -1.25 * (1 - Math.min(1, k / 0.24));
+    if (c) { const cy = Math.cos(c.yaw), sy = Math.sin(c.yaw); carry.to.set(c.position.x + cy * 0.34 + sy * 0.30, -0.42, c.position.z - sy * 0.34 + cy * 0.30); } else carry.to.copy(carry.jp).setY(0.2);
+    jar.position.lerpVectors(carry.jp, carry.to, e); jar.position.y += Math.sin(e * Math.PI) * 0.12;
+    jar.quaternion.copy(carry.jq).slerp(_spWallQ.identity(), e);
+    spider.position.copy(carry.rp).applyQuaternion(jar.quaternion).add(jar.position);
+    spider.quaternion.copy(jar.quaternion).multiply(carry.rq);
   }
 
   // ----- Click-on-spider / click-on-floor (mouse / touch) -----
@@ -739,8 +826,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     if (jarMode || hitSpider) {
       const tx = hitSpider ? spider.position.x : hit.point.x;
       const tz = hitSpider ? spider.position.z : hit.point.z;
-      dropJarAt(tx, tz);
-      if (window.PhobiaVoice) window.PhobiaVoice.speak(window.t("sc.s.jarDown", "Jar down. It's contained. Slow breath."));
+      if (dropJarAt(tx, tz) && window.PhobiaVoice) window.PhobiaVoice.speak(window.t("sc.s.jarDown", "Jar down. It's contained. Slow breath."));
       jarMode = false;
     }
   }
@@ -830,9 +916,9 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
               const dx = spider.position.x - c.position.x;
               const dz = spider.position.z - c.position.z;
               if (Math.hypot(dx, dz) < 4) {
-                dropJarAt(spider.position.x, spider.position.z);
+                const down = dropJarAt(spider.position.x, spider.position.z);
                 jarMode = false;
-                if (window.PhobiaVoice) window.PhobiaVoice.speak(window.t("sc.s.jarDown", "Jar down. It's contained. Slow breath."));
+                if (down && window.PhobiaVoice) window.PhobiaVoice.speak(window.t("sc.s.jarDown", "Jar down. It's contained. Slow breath."));
               } else if (window.PhobiaVoice) {
                 window.PhobiaVoice.speak(IS_COARSE_POINTER ? window.t("sc.s.tapJar", "Tap the spider to lower the jar.") : window.t("sc.s.clickJar", "Click the spider to lower the jar."));
               }
@@ -926,7 +1012,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   }
   // Look closer: a held lean-in — the field of view narrows onto it. Tap 🔍
   // still turns you to face it.
-  let spZoomHeld = false, spBaseFov = null, spFovMode = null;
+  let spBaseFov = null, spFovMode = null;
   // A hold that began in third person: the shot goes through the traveler's
   // eyes for as long as it's held (see the update loop), then comes back out.
   let spZoomFromTp = false, spZoomTpSynced = false, spBendT = 0;
@@ -992,7 +1078,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
       // behind your own back it would be a speck.
       preferredCameraMode: "fp",
       cameraModeLocked: rung === 4 ? "fp" : undefined,
-      tpShoulder: 0.6, tpDistance: 3.6, tpHeight: 0.5,
+      tpShoulder: 0.48, tpDistance: 2.1, tpHeight: 0.10,
       // Embodiment opt-ins (mirror dogs): captured-mouse look, smoothing, and
       // fear-modulated gait (approach slows/trembles at high fear, retreat never).
       pointerLock: true,
@@ -1011,19 +1097,22 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
       },
     },
     collisionObjects: cellar.blockers,
-    lantern: { x: stand.x, y: cellar.standTop, z: stand.z, mount: "ground", ry: 0.5, scale: 1, maxI: onWall ? 0.4 : 0.9 },
+    lantern: { x: stand.x, y: cellar.standTop, z: stand.z, mount: "ground", ry: 0.5, scale: 1, maxI: onWall ? 0.26 : 0.55 },
     bloom: { strength: 0.16, threshold: 0.97 },   // only the bulb and the window bloom
     fearGradePass: true,
     cameraFar: 30,
     hands: { skinColor: 0xc99a72, sleeveColor: 0x2b2e38 },
+    travelerTone: 0.80, travelerEnv: 0.15,   // soot-black flagstones: the room is exposed for those
     messageQueue: true,
     surface: "hard",   // flagstones
     groundY: -1,       // feet + eye line anchored to the floor
     interact(controls, hands) {
       if (jar && (jarPhase === "falling" || jarPhase === "lifting")) {
-        jar.localToWorld(jarGrip.set(0, 0.85, 0));
+        // Laid against the wall the closed end faces you: a palm on it would
+        // hide the spider, so the hand takes the low right side instead.
+        jar.localToWorld(onWall ? jarGrip.set(0.30, 0.55, 0.32) : jarGrip.set(0, 0.85, 0));
         if (Math.hypot(jarGrip.x - controls.position.x, jarGrip.z - controls.position.z) < 0.95) {
-          jarNormal.set(0, 1, 0).transformDirection(jar.matrixWorld);
+          (onWall ? jarNormal.set(0.68, 0, 0.73) : jarNormal.set(0, 1, 0)).transformDirection(jar.matrixWorld);
           hands.setReachTarget(jarGrip, { grip: "wrap", palm: true, normal: jarNormal, maxReach: 0.88 });
         } else hands.clearReachTarget();
       } else hands.clearReachTarget();
@@ -1126,40 +1215,37 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
         const target = fear01 * (window.__rungHoldComplete ? 0.35 : 1);
         _fearGrade += (target - _fearGrade) * Math.min(1, d * 2.5);
         const g = _fearGrade;
-        // Bulb flicker + sway (motivated, grows with dread)
-        const flick = Math.max(0.75, 1 - (0.02 + g * 0.06) * (0.5 + 0.5 * Math.sin(t * 37.0) * Math.sin(t * 13.3)));
-        const k = (1 - g * 0.18) * flick;
-        cellar.spot.color.copy(lightBase.bulbC).lerp(_coolKey, g * 0.22);
-        cellar.point.color.copy(cellar.spot.color);
-        cellar.spot.intensity = lightBase.spotI * k;
-        cellar.point.intensity = lightBase.pointI * k;
+        // A tired bulb: every so often it sinks, slowly, and comes back. (It
+        // used to shimmer six times a second.)
+        if (elapsed > dipAt + 1.6) dipAt = elapsed + (rung > 2 ? 7 : 11) + Math.random() * 12;
+        const dt1 = elapsed - dipAt, dip = calmMotion || dt1 < 0 ? 0 : clamp01(dt1 / 0.5) * clamp01((1.6 - dt1) / 0.8) * [0, 0.12, 0.18, 0.28, 0.34][rung];
+        const k = 1 - g * 0.18, glow = 1 - dip;
+        cellar.spot.color.copy(lightBase.keyC).lerp(_coolKey, g * 0.22);
+        cellar.point.color.copy(lightBase.bulbC).lerp(_coolKey, g * 0.22);
+        cellar.spot.intensity = lightBase.spotI * k * (cellar.sunny ? 1 : glow);
+        cellar.point.intensity = lightBase.pointI * k * glow;
         cellar.hemi.intensity = lightBase.fillI * (1 - g * 0.12);
-        cellar.bulbMat.emissiveIntensity = 3.2 * flick;
-        cellar.lamp.rotation.set(Math.cos(t * 0.55) * 0.02, 0, Math.sin(t * 0.7) * 0.025);
+        cellar.bulbMat.emissiveIntensity = mood.bulbE * glow;
+        if (!calmMotion) cellar.lamp.rotation.set(Math.cos(t * 0.55) * 0.02, 0, Math.sin(t * 0.7) * 0.025);
         if (!lampTuned) {
           // The engine biases every soft shadow 4 cm along the normal at
           // mount — more than this spider is tall, so it cast none.
           lampTuned = true;
-          cellar.spot.shadow.normalBias = 0.004; cellar.spot.shadow.radius = 2.2;
+          // (The phone's coarse map needs a little more, or it hatches the wall.)
+          const rough = sceneQuality() === "low";
+          cellar.spot.shadow.normalBias = rough ? 0.009 : 0.003; cellar.spot.shadow.radius = 1.8;
+          if (rough) cellar.spot.shadow.bias = -0.0005;
         }
       }
-      // The pool: a little extra light on the stone it's standing on, from
-      // above and just behind it, so the eye finds a 3 cm animal at six metres.
-      if (spider.position.y > -10 && controls) {
-        const rdx = spider.position.x - controls.position.x, rdz = spider.position.z - controls.position.z;
-        const rd = Math.hypot(rdx, rdz) || 1;
-        if (onWall) cellar.pool.position.set(spider.position.x - 0.35, spider.position.y + 0.45, PIER.z + 0.95);
-        else cellar.pool.position.set(spider.position.x + rdx / rd * 0.12, -0.1, spider.position.z + rdz / rd * 0.12);
-        const far = clamp01((rd - 1.5) / 3);
-        cellar.pool.intensity = (onWall ? 0.3 : 0.55) + 0.35 * far;
-        // Wider and softer the higher it is off the stone (mid-leap: gone).
+      // Contact shade: softer and wider the higher it is off the stone.
+      {
         const gap = Math.max(0, onWall ? spider.position.z - homeAnchor.z : spider.position.y - spiderCtrl.baseY);
-        if (onWall) cellar.blob.position.set(spider.position.x + 0.012, spider.position.y - 0.02, PIER.z + 0.003);
-        else cellar.blob.position.set(spider.position.x, -0.997, spider.position.z);
-        cellar.blob.scale.setScalar(spiderSpan * (1.15 + 0.25 * far) * spider.scale.x + gap * 0.6 + 0.001);
-        cellar.blob.material.opacity = spider.userData.ready ? (0.5 + 0.35 * far) * Math.max(0, 1 - gap / 0.35) : 0;
-      } else { cellar.pool.intensity = 0; cellar.blob.material.opacity = 0; }
-      cellar.tick(t, d);
+        if (onWall) cellar.blob.position.set(spider.position.x + 0.012, spider.position.y - 0.012, PIER.z + 0.0035);
+        else cellar.blob.position.set(spider.position.x, -0.998, spider.position.z);
+        cellar.blob.scale.setScalar(spiderSpan * 0.72 + gap * 0.6 + 0.001);
+        cellar.blob.material.opacity = spider.position.y > -10 && !spiderCtrl.ride ? 0.62 * Math.max(0, 1 - gap / 0.35) : 0;
+      }
+      cellar.tick(t, d, controls ? controls.position : null, calmMotion);
 
       // ---- Glass jar physics ----
       if (jar && jarPhase === "falling") {
@@ -1184,9 +1270,6 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
             pounceState = "idle";
             // Step one of the glass rung's star: it's under the glass.
             if (spCoach.engaged) spCoach.goalCount("glassLift", 1);
-            // Under the glass it settles — breath and a faint twitch, never a
-            // frozen prop (SpiderController.calm), back on its Idle clip.
-            if (spider.userData.parts && spider.userData.parts.play) spider.userData.parts.play("Idle", 0.25);
           }
         }
       } else if (jar && jarPhase === "held") {
@@ -1198,24 +1281,20 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
         if (jarLifeT > 25 && !canRelease()) { jar.userData.autoLift = true; liftJar(); }
       } else if (jar && jarPhase === "lifting") {
         jarLifeT += d;
-        const k = Math.min(1, jarLifeT / 0.6);
-        placeJar(jar.userData.rest, 1 - k);
-        // Only shrink the spider when it's carried out; a lift or a miss
-        // leaves it in place.
         const release = !jar.userData.staleMiss && jar.userData.release;
-        if (release) spider.scale.setScalar(1 - k);
+        const k = Math.min(1, jarLifeT / (release ? 1.7 : 0.6));
+        if (release) { if (!spiderCtrl.ride) beginCarry(); carryStep(k); }
+        else placeJar(jar.userData.rest, 1 - k);
         if (k >= 1) {
           scene.remove(jar);
           jar.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
           const missed = jar.userData.staleMiss, auto = jar.userData.autoLift;
           jar = null; jarPhase = "idle";
           if (release) {   // released — gone for the rung
-            spider.position.set(0, -50, 0); spiderReleased = true;
+            spider.position.set(0, -50, 0); spiderReleased = true; spider.visible = false;
             if (spCoach.dareOpen) spCoach.dareDone?.();
           }
           else {
-            spider.scale.setScalar(1);
-            if (spider.userData.parts && spider.userData.parts.play) spider.userData.parts.play("Idle", 0.2);
             if (!missed) {
               // Uncovered: it's right there again, a fresh (smaller) wave.
               spPulse(0.22, "uncover", spLastDist);
@@ -1225,8 +1304,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
         }
       }
 
-      const p = spider.userData.parts;
-      if (p && p.mixer) {
+      {
         const dxp = controls ? controls.position.x - spider.position.x : 0;
         const dzp = controls ? controls.position.z - spider.position.z : 0;
         const distP = Math.hypot(dxp, dzp) || 0.0001;
@@ -1252,7 +1330,8 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
           if (pounceState === "coiling") { pounceState = "idle"; pounceT = 0; spiderCtrl.setCoil(0); }
           if (B.pounce) nextPounceAt = Math.max(nextPounceAt, elapsed + SP_GROUND_GRACE + 2 + Math.random() * 2);
           // A dart in flight stops where it is; the next waits a full gap.
-          if (skitterState === "skittering") { skitterState = "lurking"; skitterT = 0; dartClock = 0; if (p.play) p.play("Idle", 0.12); }
+          if (skitterState === "skittering") { skitterState = leaving ? "hidden" : "lurking"; leaving = false; skitterT = 0; dartClock = 0; }
+          hideAt = Math.max(hideAt, elapsed + 10);
         }
         const spCalm = elapsed < spCalmUntil;
 
@@ -1261,7 +1340,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
         // keeps facing you while it shoots away — accurate, and more relieving
         // than a turn-and-run.
         startleCd = Math.max(0, startleCd - d);
-        if (B.skitter && loose && controls && pounceState === "idle" && startleCd <= 0 && !spCalm
+        if (B.skitter && loose && controls && pounceState === "idle" && !inCover() && startleCd <= 0 && !spCalm
             && elapsed > (B.firstSkitterAt ?? 0) && spApproachSpeed > 0.7 && distP < 1.8) {
           startleCd = 2.2 + Math.random() * 1.5;
           skitterState = "skittering"; skitterT = 0;
@@ -1270,7 +1349,6 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
           const m = Math.hypot(vx, vz) || 1;
           skitterDir = { x: vx / m, z: vz / m };
           skitterTargetYaw = Math.atan2(dxp, dzp);   // face the player; retreat backward
-          if (p.play) p.play("Walk", 0.05);
           if (A && A.skitterTicks) try { A.skitterTicks({ x: spider.position.x, y: spider.position.y + 0.1, z: spider.position.z }, { duration: skitterDur, intensity: 0.7, legRate: 55 }); } catch {}
           spPulse(0.3, "startle", distP);
           spDartToward = -1;
@@ -1284,7 +1362,33 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
           const baseSpd = (B.skitterSpeed ?? 1.2) * (1 + 0.4 * esc);
           const evr = B.skitterEvery ?? [2.5, 4.5];
           if (skitterState !== "skittering") dartClock += d;
-          if (skitterState === "lurking") {
+          if (skitterState === "lurking" && cover && elapsed > hideAt && distP < 4.5 && !spZoomHeld
+              && !window.__rungHoldComplete && !(B.pounce && nextPounceAt - elapsed < 7)) {
+            // Into the dark under the board. For a couple of seconds you know
+            // where it went and can't see it.
+            skitterState = "toCover"; skitterT = 0; dartClock = 0;
+            hideAt = elapsed + 18 + Math.random() * 10; hideDur = 1.7 + Math.random() * 1.6;
+            spDartToward = 0;
+            if (A && A.bristleRustle) try { A.bristleRustle({ x: spider.position.x, y: spider.position.y + 0.1, z: spider.position.z }, { intensity: 0.6 }); } catch {}
+            if (A && A.skitterTicks) try { A.skitterTicks({ x: spider.position.x, y: spider.position.y + 0.1, z: spider.position.z }, { duration: 0.5, intensity: 0.7, legRate: 44 }); } catch {}
+          } else if (skitterState === "toCover") {
+            const cx = cover.x + 0.07 - spider.position.x, cz = cover.z - spider.position.z, cl = Math.hypot(cx, cz), go = Math.max(0.85, baseSpd) * d;
+            skitterTargetYaw = Math.atan2(cx, cz);
+            if (cl <= go + 0.004 || skitterT > 2.5) { skitterState = "hidden"; skitterT = 0; }
+            else { spider.position.x += cx / cl * go; spider.position.z += cz / cl * go; }
+          } else if (skitterState === "hidden") {
+            if (skitterT > hideDur) {
+              // …and out again, all the way.
+              const to = boardExit(controls.position.x, controls.position.z), hx = to.x - spider.position.x, hz = to.z - spider.position.z, m = Math.hypot(hx, hz) || 1;
+              leaving = true;
+              skitterDir = { x: hx / m, z: hz / m }; skitterTargetYaw = Math.atan2(hx, hz);
+              skitterState = "skittering"; skitterT = 0; skitterSpeedMul = 1; dartClock = 0;
+              skitterDur = m / baseSpd + 0.05;
+              spDartToward = (skitterDir.x * dxp + skitterDir.z * dzp) / distP;
+              if (distP < 4) spPulse(0.18 + 0.16 * clamp01(1 - distP / 3), "dart", distP);
+              if (A && A.skitterTicks) try { A.skitterTicks({ x: spider.position.x, y: spider.position.y + 0.1, z: spider.position.z }, { duration: skitterDur, intensity: 0.6, legRate: 40 }); } catch {}
+            }
+          } else if (skitterState === "lurking") {
             // Darts run on their own clock. The shuffle used to reset the one
             // shared timer, so a dart only ever fired when the shuffle delay
             // happened to exceed 0.8 × the dart gap: with you further than
@@ -1298,7 +1402,6 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
               microShuffleAt = 1.5 + Math.random() * 2.5;
               spDartToward = 0;
               if (Math.random() < 0.3) spSignal("wander");
-              if (p.play) p.play("Walk", 0.06);
               if (A && A.skitterTicks) try { A.skitterTicks({ x: spider.position.x, y: spider.position.y + 0.1, z: spider.position.z }, { duration: 0.10, intensity: 0.22, legRate: 26 }); } catch {}
             } else if (dartClock > nextSkitter) {
               skitterState = "skittering"; skitterT = 0; dartClock = 0;
@@ -1334,7 +1437,6 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
                 spSignal("dart");
               } else if (spDartToward < -0.3) spSignal("turnAway");
               else if (Math.random() < 0.5) spSignal("dart");
-              if (p.play) p.play("Walk", 0.06);
               if (A && A.bristleRustle) try { A.bristleRustle({ x: spider.position.x, y: spider.position.y + 0.1, z: spider.position.z }, { intensity: 0.5 + size * 0.4 }); } catch {}
               if (A && A.skitterTicks) try { A.skitterTicks({ x: spider.position.x, y: spider.position.y + 0.1, z: spider.position.z }, { duration: skitterDur, intensity: 0.5 + size * 0.5, legRate: 34 + Math.min(26, baseSpd * 12) }); } catch {}
             }
@@ -1348,24 +1450,27 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
               // Keep the whole animal on the face: −0.4…1.0 let a 1.7 m spider's
               // legs through the floor and the 1.6 m ceiling.
               spider.position.y = Math.max(-1 + spHalfSpan * 0.9, Math.min(ROOM.ceilY - spHalfSpan * 0.9, spider.position.y));
-            } else if (distP > Math.max(spObstR + 0.32, B.pounce ? GUARD * 1.2 + 0.05 : 0)
+            } else if (leaving || distP > Math.max(spObstR + 0.32, B.pounce ? GUARD * 1.2 + 0.05 : 0)
                        || skitterDir.x * dxp + skitterDir.z * dzp < 0) {   // a dart AWAY is always allowed
               spider.position.x += skitterDir.x * speed * d;
               spider.position.z += skitterDir.z * speed * d;
               // Keep home-zone rungs near their spot.
-              if (B.homeRadius != null) {
+              if (B.homeRadius != null && !leaving) {
                 const hdx = spider.position.x - homeAnchor.x, hdz = spider.position.z - homeAnchor.z;
                 const hr = Math.hypot(hdx, hdz);
-                if (hr > B.homeRadius) { spider.position.x = homeAnchor.x + hdx / hr * B.homeRadius; spider.position.z = homeAnchor.z + hdz / hr * B.homeRadius; }
+                // (Only what it just ran outward is taken back: it can come home
+                // from under the board without being pulled there.)
+                const out = hr > B.homeRadius ? skitterDir.x * hdx + skitterDir.z * hdz : 0;
+                if (out > 0 && hr > B.homeRadius + 0.05) { spider.position.x -= skitterDir.x * speed * d; spider.position.z -= skitterDir.z * speed * d; }
+                else if (out > 0) { spider.position.x = homeAnchor.x + hdx / hr * B.homeRadius; spider.position.z = homeAnchor.z + hdz / hr * B.homeRadius; }
               }
             }
             if (skitterT > skitterDur) {
-              skitterState = "pausing"; skitterT = 0;
+              skitterState = "pausing"; skitterT = 0; leaving = false;
               // Rolled ONCE: re-rolling `0.3 + rand·0.7` every frame made the
               // pause a race against a fresh die each tick (median 0.43 s at
               // 60 Hz, shorter at 120 Hz) instead of uniform 0.3–1.0 s.
               pauseDur = 0.3 + Math.random() * 0.7;
-              if (p.play) p.play("Idle", 0.12);
               // Evidence, not a second spike: a dash that came your way and
               // ended close is "it ran at me" — and it stopped.
               if (skitterSpeedMul >= 1 && spDartToward > 0.35 && distP < 2.2) {
@@ -1382,20 +1487,31 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
           }
         }
 
-        // ---- Orientation: dart heading, or slowly FACE the player at rest ----
+        // ---- Orientation: the way it's running, or round to face you ----
         if (loose && !onWall) {
-          if (skitterState === "skittering") {
+          if (skitterState === "skittering" || skitterState === "toCover") {
             let dy = skitterTargetYaw - spider.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-            spider.rotation.y += dy * Math.min(1, d * 14);
-          } else if (controls && distP < 5.0) {
-            const faceYaw = Math.atan2(dxp, dzp);
-            const k = pounceState === "idle" ? d * 2.5 : d * 9;
-            let dy = faceYaw - spider.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-            spider.rotation.y += dy * Math.min(1, k);
+            spider.rotation.y += dy * Math.min(1, d * 14); turnTo = null; turnWait = 0.7 + Math.random() * 1.5;
+          } else if (controls && skitterState !== "hidden" && distP < (rung === 0 ? 2 : 4.5)) {
+            const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), faceYaw = Math.atan2(dxp, dzp), gap = wrap(faceYaw - spider.rotation.y);
+            if (pounceState !== "idle") { spider.rotation.y += gap * Math.min(1, d * 9); turnTo = null; }
+            else {
+              // Not a turret: it sits as it is, then comes round in one go.
+              turnWait -= d;
+              if (turnTo == null && turnWait < 0 && Math.abs(gap) > 0.45) turnTo = faceYaw + (Math.random() - 0.5) * 0.3;
+              if (turnTo != null) {
+                const g = wrap(turnTo - spider.rotation.y); spider.rotation.y += Math.sign(g) * Math.min(Math.abs(g), d * 6.5);
+                if (Math.abs(g) < 0.03) { turnTo = null; turnWait = 1.4 + Math.random() * 3; }
+              }
+            }
           }
           spider.position.x = Math.max(ROOM.x0 + spWallGap, Math.min(ROOM.x1 - spWallGap, spider.position.x));
           spider.position.z = Math.max(ROOM.z0 + spWallGap, Math.min(2.5, spider.position.z));
           keepClear(spider.position, spWallGap);
+          const out = inCover() ? null : boardPush(spider.position, BOARD_CLEAR);
+          if (out) { spider.position.x += out.x; spider.position.z += out.z; }
+          // Never round the back of the lantern, where you couldn't see it.
+          if (!inCover()) spider.position.z = Math.max(stand.z + 0.24 + spHalfSpan * 0.5, spider.position.z);
         } else if (loose && onWall) {
           // Heading spin about the wall normal (world +z). Spin 0 is the
           // head-up watching pose; while climbing, the head (−sin s, cos s in
@@ -1409,7 +1525,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
           // Mid-leap it turns off the face to come at you head-first, and lies
           // back down flat on the way home.
           const detachT = pounceState === "pouncing" ? 1 : 0;
-          wallDetach += (detachT - wallDetach) * Math.min(1, d * (detachT ? 14 : 4));
+          wallDetach += (detachT - wallDetach) * Math.min(1, d * (detachT ? 14 : 11));
           _spWallQ.setFromAxisAngle(_spWallAxis, wallSpin).multiply(SPIDER_WALL_Q);
           if (wallDetach > 0.001) {
             _spFaceQ.setFromAxisAngle(_spYAxis, Math.atan2(dxp, dzp));
@@ -1425,7 +1541,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
         if (B.pounce && loose && controls && spider.userData.ready) {
           if (pounceState === "idle") {
             spiderCtrl.setCoil(0);
-            if (elapsed > nextPounceAt && !spCalm && elapsed > SP_COIL_EARLIEST
+            if (elapsed > nextPounceAt && !spCalm && !inCover() && elapsed > SP_COIL_EARLIEST
                 && distP < (B.inZoneDist ?? 3.4) && distP > GUARD * 1.2) {
               pounceState = "coiling"; pounceT = 0; coilStartDist = distP; pounceFired = false;
               coilSX = spider.position.x; coilSZ = spider.position.z;
@@ -1433,7 +1549,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
               // runs, so a dart left "skittering" kept the Walk loop cycling in
               // place, chased its old heading through the coil (and fought the
               // pounce's own turn), and resumed on the Idle clip after the recoil.
-              if (skitterState === "skittering") { skitterState = "lurking"; skitterT = 0; if (p.play) p.play("Idle", 0.1); }
+              if (skitterState === "skittering") { skitterState = "lurking"; skitterT = 0; }
               const cd = B.coilDur ?? [0.7, 1.1];
               thisCoil = cd[0] + Math.random() * (cd[1] - cd[0]);
               spPulse(0.26, "coil", distP);
@@ -1461,21 +1577,26 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
               if (!retreatPraised && window.PhobiaVoice) { retreatPraised = true; window.PhobiaVoice.speak(window.t("sc.s.backedDown", "It backed down when you did. You control this distance.")); }
             } else if (pounceT > thisCoil) {
               pounceState = "pouncing"; pounceT = 0; spiderCtrl.setCoil(0);
-              if (p.play) p.play("Jump", 0.05, { once: true, timeScale: 1.4 });
+              hopX = spider.position.x; hopY = spider.position.y; hopZ = spider.position.z;
               arousalFloor = Math.max(arousalFloor, 0.5);
             }
           } else if (pounceState === "pouncing") {
             pounceT += d;
-            const aim = Math.max(LENS_FLOOR, GUARD);
+            const aim = Math.max(LENS_FLOOR, GUARD) + (onWall ? 0 : 0.14);
             const tx = controls.position.x - (dxp / distP) * aim;
             const tz = controls.position.z - (dzp / distP) * aim;
             const step = 5.5 * d;
             spider.position.x += (tx - spider.position.x) * Math.min(1, step / (Math.hypot(tx - spider.position.x, tz - spider.position.z) || 1));
             spider.position.z += (tz - spider.position.z) * Math.min(1, step / (Math.hypot(tx - spider.position.x, tz - spider.position.z) || 1));
+            let landed = false;
             if (onWall) {
-              // Parabolic hop off the wall toward eye level, then drop.
+              // Off the wall at the height of your eyes, and already falling.
               const k = Math.min(1, pounceT / 0.35);
-              spider.position.y = (-1 + (B.wallEyeY ?? 0.5) + 1.0) + Math.sin(k * Math.PI) * 0.3 - k * (B.wallEyeY ?? 0.5) * 1.4;
+              spider.position.y = hopY + Math.sin(k * Math.PI) * 0.15 - k * k * 0.26;
+            } else {
+              const gone = Math.hypot(spider.position.x - hopX, spider.position.z - hopZ), left = Math.hypot(tx - spider.position.x, tz - spider.position.z), k = gone / (gone + left + 1e-4);
+              spider.position.y = spiderCtrl.baseY + Math.sin(k * Math.PI) * Math.min(0.15, 0.05 + 0.12 * (gone + left));
+              landed = left < 0.015;
             }
             // Full-3D lens clamp so the front never crosses the near plane.
             const d3 = Math.hypot(spider.position.x - controls.position.x, spider.position.y - controls.position.y, spider.position.z - controls.position.z);
@@ -1490,7 +1611,6 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
               pounceFired = true;
               if (spHoldDoneAt != null) spPouncesAfterHold++;
               const closeness = clamp01((2.0 - distP) / 2.0);
-              if (p.play) p.play("Attack", 0.04, { once: true });
               spiderCtrl.pounceRear(1);
               spPulse(0.62 + 0.2 * closeness, "pounce", distP);
               spCoach.note("jump");
@@ -1505,7 +1625,11 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
               arousalFloor = 1.0;
               if (!holdPraised && window.PhobiaVoice) { holdPraised = true; window.PhobiaVoice.speak(window.t("sc.s.rushed", "It rushed you, and you stayed. Nothing happened. That is the fear letting go.")); }
             }
-            if (pounceT > 0.35 || distP <= aim + 0.2) { pounceState = "recoiling"; pounceT = 0; }
+            if (pounceT > 0.35 || (onWall ? distP <= aim + 0.2 && pounceT > 0.14 : landed)) {
+              pounceState = "recoiling"; pounceT = 0;
+              if (!onWall) spider.position.y = spiderCtrl.baseY;
+              hopX = spider.position.x; hopZ = spider.position.z; const y = spider.position.y; recoilTgt = null; coilLandY = Math.max(0.15, hopY - 0.30); hopY = y;
+            }
           } else if (pounceState === "recoiling") {
             pounceT += d;
             // Target fixed at recoil entry. homeZ used to be "1.2 m back from
@@ -1523,15 +1647,24 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
                   if (or > B.homeRadius) { hx = homeAnchor.x + ox / or * B.homeRadius; hz = homeAnchor.z + oz / or * B.homeRadius; }
                 }
                 hx = Math.max(ROOM.x0 + spWallGap, Math.min(ROOM.x1 - spWallGap, hx));
-                hz = Math.max(ROOM.z0 + spWallGap, Math.min(2.5, hz));
-                recoilTgt = { x: hx, y: spider.position.y, z: hz };
+                hz = Math.max(ROOM.z0 + spWallGap, stand.z + 0.24 + spHalfSpan * 0.5, Math.min(2.5, hz));
+                const off = boardPush({ x: hx, z: hz }, BOARD_CLEAR);
+                recoilTgt = { x: hx + (off ? off.x : 0), y: spider.position.y, z: hz + (off ? off.z : 0) };
               }
             }
-            const kr = Math.min(1, d * 5);
-            spider.position.x += (recoilTgt.x - spider.position.x) * kr;
-            spider.position.z += (recoilTgt.z - spider.position.z) * kr;
-            if (onWall) spider.position.y += (recoilTgt.y - spider.position.y) * kr;
-            if (p.play && pounceT < 0.1) p.play("Walk", 0.06);
+            if (onWall && pounceFired && pounceT < 0.34) {
+              // The line catches it and swings it back onto the wall, below
+              // where it left; it climbs home from there.
+              const k = pounceT / 0.34, e = k * k * (3 - 2 * k);
+              spider.position.set(hopX + (coilSX - hopX) * e, hopY + (coilLandY - hopY) * k - Math.sin(k * Math.PI) * 0.07, hopZ + (homeAnchor.z - hopZ) * e);
+            } else {
+              // It lands, it stops at your feet, and then it runs for it.
+              const wait = !onWall && pounceFired && pounceT < 0.2;
+              const rx = recoilTgt.x - spider.position.x, ry = onWall ? recoilTgt.y - spider.position.y : 0, rz = recoilTgt.z - spider.position.z, rl = Math.hypot(rx, ry, rz) || 1;
+              const s = wait ? 0 : Math.min(rl, Math.min(rl * 6, onWall ? 1.0 : 1.7) * d);
+              spider.position.x += rx / rl * s; spider.position.y += ry / rl * s; spider.position.z += rz / rl * s;
+              if (onWall && pounceT < 0.38) spider.position.z = homeAnchor.z;
+            }
             if (pounceT > 0.9) {
               if (Math.hypot(spider.position.x - controls.position.x, spider.position.z - controls.position.z) < 1.8) heldCycles++;
               // Held it = it really jumped, and you didn't back off from where
@@ -1558,7 +1691,6 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
               if (onWall) spider.position.set(recoilTgt.x, recoilTgt.y, recoilTgt.z);
               recoilTgt = null;
               pounceState = "idle"; pounceT = 0;
-              if (p.play) p.play("Idle", 0.15);
               const pev = B.pounceEvery ?? [10, 16];
               // Never after the completion beat: the beat is accepted during a
               // recoil, and this line used to overwrite its Infinity 0.9 s later
@@ -1631,7 +1763,12 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
           }
           // The lens narrows only once the shot is through the eyes.
           const eyeK = clamp01((0.3 - (controls.tpBlend || 0)) / 0.3);
-          const wantFov = spZoomHeld ? spBaseFov + (Math.min(spBaseFov, 26) - spBaseFov) * eyeK : spBaseFov;
+          // It narrows to the animal, not to a fixed lens: at 26° a house
+          // spider two metres off was still a speck, and there was nothing to
+          // look closer at. (Under the glass the whole glass stays in frame.)
+          const frame = spContained() ? 0.86 * jarScale * 1.9 : SP_SPAN * 4.2;
+          const lens = Math.max(11, Math.min(26, 2 * Math.atan(frame / 2 / Math.hypot(distP, spider.position.y - controls.position.y)) * 57.3));
+          const wantFov = spZoomHeld ? spBaseFov + (Math.min(spBaseFov, lens) - spBaseFov) * eyeK : spBaseFov;
           if (Math.abs(camera.fov - wantFov) > 0.05) { camera.fov += (wantFov - camera.fov) * Math.min(1, d * 7); camera.updateProjectionMatrix(); }
           // (No crouch: the body doesn't crouch with the eye here, so a lowered
           // camera ended up inside your own chest when looking down.)
@@ -1639,8 +1776,12 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
           // middle of the view, ease the gaze onto it (through a narrow lens a
           // 10 cm spider otherwise slides straight out of frame).
           if (spZoomHeld && !spiderReleased && controls._lookTo) {
-            // From the eye, not the boom, when the hold began behind your back.
-            if (spZoomFromTp) _spV.copy(controls.position); else camera.getWorldPosition(_spV);
+            // From the eye, not the boom, when the hold began behind your back
+            // — and from the lens itself once it is through: the few
+            // centimetres between them put the spider off the bottom of a
+            // narrow frame.
+            camera.getWorldPosition(_spV);
+            if (spZoomFromTp) _spV.lerp(controls.position, 1 - eyeK * eyeK);
             const ex = spider.position.x - _spV.x, ez = spider.position.z - _spV.z;
             const ey = spider.position.y + (spiderCtrl.height || 0.05) * 0.4 - _spV.y;
             const wantYaw = Math.atan2(-ex, -ez), wantPitch = Math.atan2(ey, Math.hypot(ex, ez));
@@ -1651,8 +1792,10 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
             // rad below a level gaze, so the first hold zoomed on bare floor
             // and earned nothing. The first moments of a hold reach wider.)
             const gate = spZoomFromTp ? 1.3 : 0.95;
-            if (Math.abs(dyaw) < gate && Math.abs(dp) < Math.max(0.4, gate * 0.8)) {
-              const k = Math.min(1, d * 3.2);
+            // (Standing over it, it's 60° below a level gaze: down needs more
+            // reach than sideways, or the hold zooms in on the far wall.)
+            if (Math.abs(dyaw) < gate && Math.abs(dp) < 1.25) {
+              const k = Math.min(1, d * (3.2 + 2.4 * eyeK));   // the narrower the lens, the less it can lag
               controls._lookTo(controls.yaw + dyaw * k, controls.pitch + dp * k);
             }
           }
@@ -1687,14 +1830,14 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
           const sh = spiderCtrl.height || 0.3;
           camera.updateMatrixWorld();
           _spV.set(spider.position.x, spider.position.y + sh * 0.5, spider.position.z).project(camera);
-          spOnScreen = !spiderReleased && _spV.z < 1 && Math.abs(_spV.x) < 0.92 && Math.abs(_spV.y) < 0.92;
+          spOnScreen = !spiderReleased && skitterState !== "hidden" && _spV.z < 1 && Math.abs(_spV.x) < 0.92 && Math.abs(_spV.y) < 0.92;
           _spV.set(spider.position.x, spider.position.y + sh * 1.3, spider.position.z).project(camera);
           // Your gaze on it (yaw toward, pitch toward, like the fear block).
           const dirTo = Math.atan2(-dxp, -dzp);
           const yawGap = Math.abs(Math.atan2(Math.sin(controls.yaw - dirTo), Math.cos(controls.yaw - dirTo)));
           const gazeK = clamp01(1 - yawGap / 1.0);
           const facing = !onWall && (Math.sin(spider.rotation.y) * dxp + Math.cos(spider.rotation.y) * dzp) / distP > 0.8;
-          if (!onWall) { spSubj.x = spider.position.x; spSubj.z = spider.position.z; controls.tpSubject = spiderReleased ? null : spSubj; }
+          if (!onWall) { spSubj.x = spider.position.x; spSubj.z = spider.position.z; spSubj.y = spider.position.y; controls.tpSubject = spiderReleased ? null : spSubj; }
           spCoach.update(d, {
             dist: spLastDist, gaze: gazeK, dogToward: spToward,
             px: controls.position.x, pz: controls.position.z, dogX: spider.position.x, dogZ: spider.position.z,
@@ -1738,7 +1881,12 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
           // flick, the stilt-stand as you come close.
           if (loose && !spiderReleased && pounceState === "idle") {
             if (skitterState === "lurking") spStillT += d; else spStillT = 0;
-            if (spStillT > 4 && Math.random() < d * 0.25) { if (spSignal(Math.random() < 0.55 ? "still" : "feel")) spStillT = 0; }
+            if (spStillT > 4 && Math.random() < d * 0.25) {
+              // Ask about what it is really doing: it holds dead still for the
+              // one, and lifts a front leg for the other.
+              const id = Math.random() < 0.55 ? "still" : "feel";
+              if (spSignal(id)) { spStillT = 0; if (id === "still") stillUntil = elapsed + 5; else spiderCtrl.feel(3.2); }
+            }
             const fl = spiderCtrl._flickT || 0;
             if (fl > 0 && spFlickPrev <= 0 && Math.random() < 0.35) spSignal("flick");
             spFlickPrev = fl;
@@ -1770,59 +1918,20 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
           }
         }
 
-        // ---- Drive the procedural spider (owns mixer.update + the pose layer) ----
-        // ---- Walk clip rate from the ACTUAL motion, signed ----
-        // One place owns it now. The per-state rates were fixed guesses (2.2
-        // for the startle, 2.0 for the recoil, speed/0.9 for darts), and two of
-        // those states move the spider BACKWARD while it faces you — the legs
-        // walked forward as the body slid back (a moonwalk). The rate is the
-        // body's speed over the clip's own measured stride speed (walkRef),
-        // negative when the motion is against the facing direction.
-        if (d > 0.0015) {
-          if (spPrevOk && p.current && /Walk/i.test(p.current.getClip().name)) {
-            const vx = (spider.position.x - spPrevPos.x) / d;
-            const vy = (spider.position.y - spPrevPos.y) / d;
-            const vz = (spider.position.z - spPrevPos.z) / d;
-            let fwd, spd;
-            if (onWall) { fwd = -Math.sin(wallSpin) * vx + Math.cos(wallSpin) * vy; spd = Math.hypot(vx, vy); }
-            else { fwd = Math.sin(spider.rotation.y) * vx + Math.cos(spider.rotation.y) * vz; spd = Math.hypot(vx, vz); }
-            if (spd > 0.03) {
-              const mag = Math.max(0.6, Math.min(3.4, spd / walkRef));
-              p.current.timeScale = fwd < -0.25 * spd ? -mag : mag;
-            }
-          }
-          spPrevPos.copy(spider.position); spPrevOk = true;
-        }
-        spiderCtrl.walkAmt = skitterState === "skittering" ? 1 : 0;
-        // Under the jar the layer runs CALM (breath + faint twitch) instead of
-        // being suspended — a fully frozen spider read as a dead prop at arm's
-        // length, and a missed jar left it stuck in the Jump pose. `calm` was
-        // never set anywhere before.
+        // ---- The body: everything above only said where it is ----
         spiderCtrl.suspend = spider.position.y < -10;
         spiderCtrl.calm = jarPhase === "held" || (jarPhase === "lifting" && jar && !jar.userData.staleMiss);
-        // On the wall rung the SCENE owns y at all times (climb + pounce hop +
-        // recoil). If the controller's absolute y-write ran, it would snap the
-        // climbing spider back to baseY every frame — a dead vertical skitter.
-        spiderCtrl.suspendY = onWall;
+        spiderCtrl.air = loose && (pounceState === "pouncing" || (onWall && pounceState === "recoiling" && pounceFired && pounceT < 0.34));
+        spiderCtrl.under = inCover() ? 1 : 0;
+        spiderCtrl.still = elapsed < stillUntil || skitterState === "hidden";
+        {
+          const H = spCanvasDom ? spCanvasDom.height : 800, eye = camera.getWorldPosition(_spV).distanceTo(spider.position);
+          spiderCtrl.lod(spiderSpan / Math.max(0.1, eye) * H / (2 * Math.tan(camera.fov * Math.PI / 360)));
+        }
         spiderCtrl.update(t, d);
-        // Self-calibrate grounding once, AFTER the mixer has written the Idle
-        // pose (on the ready frame the bones were still in bind pose). The
-        // bind-pose bbox differs from the animated stance, so measure where the
-        // claws really are and put them on the surface. This used to measure
-        // the Leg3 bones — a joint a tarsus-length above the claws — and add
-        // 4.5 cm "so the gait's dips land at floor level": every claw sat
-        // 3.2–3.5 cm under the floor, idle and walking alike (measured,
-        // rung 2).
-        if (spiderCtrl._needsGround && spiderClaws && spiderClaws.length && !spiderCtrl.suspend) {
-          spiderCtrl._needsGround = false;
-          if (onWall) {
-            const face = PIER.z;
-            const lo = spiderClawMin(spiderClaws, "z", spider);
-            if (isFinite(lo)) { spider.position.z += face + 0.004 - lo; homeAnchor.z = spider.position.z; }
-          } else {
-            const lo = spiderClawMin(spiderClaws, "y", spider);
-            if (isFinite(lo)) { spiderCtrl.baseY = -1 - (lo - spider.position.y); spider.position.y = spiderCtrl.baseY; }
-          }
+        if (dragline) {
+          dragline.visible = spiderCtrl.air;
+          if (spiderCtrl.air) { const q = dragline.geometry.attributes.position; q.setXYZ(0, coilSX, coilLandY + 0.31, PIER.z + 0.004); q.setXYZ(1, spider.position.x, spider.position.y, spider.position.z - 0.02); q.needsUpdate = true; }
         }
         // Observability for scene-verification hooks (nothing in-app reads this).
         spider.userData.spiderDebug = { pounceState, skitterState, elapsed: +elapsed.toFixed(1), nextPounceAt: isFinite(nextPounceAt) ? +nextPounceAt.toFixed(1) : "Inf", distP: +distP.toFixed(2),
@@ -1843,7 +1952,9 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
       try { sceneTimers.forEach(id => { clearTimeout(id); clearInterval(id); }); } catch {}
       try { if (moodChipOff) moodChipOff(); } catch {}
       try { if (spCanvasDom) { spCanvasDom.removeEventListener("pointerdown", onSpDown); spCanvasDom.removeEventListener("pointerup", onSpUp); } } catch {}
-      try { spider.userData.disposed = true; if (spider.userData.parts && spider.userData.parts.mixer) spider.userData.parts.mixer.stopAllAction(); } catch {}
+      try { spiderCtrl.dispose(); } catch {}
+      try { if (dragline) { scene.remove(dragline); dragline.geometry.dispose(); dragline.material.dispose(); } } catch {}
+      try { scene.fog = null; } catch {}
       try { if (spHudEl) { spHudEl.remove(); spHudEl = null; } } catch {}
       // The trial's evidence outlives the scene: the rate and complete screens
       // compare it with the player's own prediction.

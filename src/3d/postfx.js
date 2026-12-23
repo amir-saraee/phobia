@@ -12,8 +12,24 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 // pipeline survives only for scenes that don't (the place realms).
 // The grade itself, shared by the stand-alone pass and the fused output pass
 // below so the two can never drift apart. `col` is display-referred sRGB.
+//
+// Under the fear there is a base look, always on: the lens. Colours straight
+// out of the renderer are cleaner and stronger than any camera records, and a
+// surface with no grain in the shadows is what makes a dark room look drawn.
+// So: a little less colour (least where it is darkest), a soft shoulder, and
+// fine film grain that sits in the darks and also hides the banding a phone
+// screen shows in a night sky.
 const FEAR_GRADE_GLSL = `
-  uniform float uFear; uniform float uBeat;
+  uniform float uFear; uniform float uBeat; uniform float uGrain;
+  float lensHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  vec3 lensLook(vec3 col) {
+    float l = dot(col, vec3(0.299, 0.587, 0.114));
+    col = mix(vec3(l), col, 0.80 + 0.12 * smoothstep(0.05, 0.45, l));
+    col = mix(col, col * col * (3.0 - 2.0 * col), 0.16);
+    vec2 g = gl_FragCoord.xy + vec2(uGrain * 71.0, uGrain * 113.0);
+    float n = lensHash(g) + lensHash(g + 57.3) - 1.0;             // triangular, centred on 0
+    return col + n * mix(0.030, 0.010, smoothstep(0.02, 0.55, l)) * (1.0 + uFear * 0.6);
+  }
   // Radial chromatic pull, edge-weighted, grows with fear + heartbeat
   float fearCA(float r) { return (0.0038 * uFear + 0.0022 * uBeat) * smoothstep(0.15, 0.75, r); }
   vec3 fearGrade(vec3 col, float r) {
@@ -26,10 +42,10 @@ const FEAR_GRADE_GLSL = `
     // the corner term (~0.17) replaces the static .vignette overlay div.
     float vr = r * (1.35 + uFear * 0.50 + uBeat * 0.25);
     float vig = smoothstep(0.68, 1.18, vr);
-    return col * (1.0 - vig * (0.30 + uFear * 0.50));
+    return lensLook(col * (1.0 - vig * (0.30 + uFear * 0.50)));
   }`;
 const FearGradeShader = {
-  uniforms: { tDiffuse: { value: null }, uFear: { value: 0 }, uBeat: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uFear: { value: 0 }, uBeat: { value: 0 }, uGrain: { value: 0 } },
   vertexShader: `
     varying vec2 vUv;
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -95,6 +111,7 @@ function makeOutputGradePass(src) {
   const p = new OutputPass();
   p.uniforms.uFear = src.uniforms.uFear;
   p.uniforms.uBeat = src.uniforms.uBeat;
+  p.uniforms.uGrain = src.uniforms.uGrain;
   p.material.fragmentShader = OUTPUT_GRADE_FRAG;
   p.material.needsUpdate = true;
   return p;

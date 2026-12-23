@@ -3,6 +3,8 @@
 
 import * as THREE from "three";
 import { buildHand, makePrivateRig, applyPrivateRig } from "./human-rig.js";
+import { skinDetail, clothFolds, surfaceDetail, wornCloth } from "./human-base.js";
+import { IS_LOW_POWER } from "./renderer.js";
 
 // ---------- First-person hands ----------
 // Two procedurally built hands attached to the camera. They idle-sway while
@@ -88,9 +90,15 @@ class Hands {
       envMapIntensity: 0.5,
     });
     const sleeve = new THREE.MeshStandardMaterial({
-      color: this.opts.sleeveColor, roughness: 0.9,
+      color: wornCloth(new THREE.Color(this.opts.sleeveColor)), roughness: 0.9,
       emissive: new THREE.Color(this.opts.sleeveColor).multiplyScalar(0.02),
     });
+    if (!IS_LOW_POWER) {
+      skinDetail(skin, { warm: 0.08, pore: 0.00018 });
+      sleeve.bumpMap = surfaceDetail("cloth", 12); sleeve.bumpScale = 0.00028;
+      sleeve.addEventListener("dispose", () => sleeve.bumpMap.dispose());
+      clothFolds(sleeve);
+    }
     this.skin = skin;
     this._forearmMat = this.opts.longSleeve ? sleeve : skin;
     this.left  = this._buildHand(skin, sleeve, -1);
@@ -372,32 +380,46 @@ class Hands {
     // 120 Hz displays).
     this.gestureStrength += (this.gestureTargetStrength - this.gestureStrength) * Math.min(1, d * 7.5);
     this.actionPulse = Math.max(0, this.actionPulse - d * 1.4);
+    // A reach is only a reach while the thing is in front of you. Scenes keep
+    // publishing the rail or the dog for as long as it is in arm's length, so
+    // turning round on a balcony left both arms held straight out behind the
+    // view like a sleepwalker's. Measured against the way the player FACES
+    // (looking down at the rail is still facing it), with a little hysteresis.
+    if (this._reach && controls && typeof controls.yaw === "number") {
+      const rx = this._reachWorld.x - this.camera.position.x, rz = this._reachWorld.z - this.camera.position.z;
+      const rl = Math.hypot(rx, rz);
+      if (rl > 0.16) {
+        const cosA = -(rx * Math.sin(controls.yaw) + rz * Math.cos(controls.yaw)) / rl;
+        this._reachAway = cosA < (this._reachAway ? 0.42 : 0.26);
+      } else this._reachAway = false;
+    } else this._reachAway = false;
+    const liveReach = this._reachAway ? null : this._reach;
     // Ease the world-reach blend in/out so a hand glides to/from a real target.
-    this._reachStrength += ((this._reach ? 1 : 0) - this._reachStrength) * Math.min(1, d * 6);
+    this._reachStrength += ((liveReach ? 1 : 0) - this._reachStrength) * Math.min(1, d * (liveReach ? 6 : 9));
     // Busy = a reach, a gesture, a click squeeze, or something held in a hand.
     const holding = this.left.children.length > this.left.userData._baseKids
       || this.right.children.length > this.right.userData._baseKids;
     if (this._toss) { this._toss.t += d; if (this._toss.t > this._toss.dur + 0.45) this._toss = null; }
     this._holdK += ((this._hold ? 1 : 0) - this._holdK) * Math.min(1, d * (this._hold ? 7 : 5));
-    const busy = !!this._reach || !!this._toss || !!this._hold || this._holdK > 0.05 || this.gestureTargetStrength > 0 || this.actionPulse > 0.02 || holding;
+    const busy = !!liveReach || !!this._toss || !!this._hold || this._holdK > 0.05 || this.gestureTargetStrength > 0 || this.actionPulse > 0.02 || holding;
     this._restT = busy ? 0 : this._restT + d;
-    const wantShow = (!this.hideAtRest || busy || this._restT < 0.9) ? 1 : 0;
+    const wantShow = (!this.hideAtRest || busy || this._restT < (this._reachAway ? 0.05 : 0.9)) ? 1 : 0;
     this._showK += (wantShow - this._showK) * Math.min(1, d * (wantShow > this._showK ? 7 : 2.4));
     // Per hand: a one-handed action (a reach, a toss, something held) brings
     // up THAT hand. The other one used to come up with it and sit in the
     // bottom corner as a pale fist with nothing to do.
-    const twoHanded = this.gestureTargetStrength > 0 || (this._reach && this._reach.hand === "both");
+    const twoHanded = this.gestureTargetStrength > 0 || (liveReach && liveReach.hand === "both");
     for (const h of [this.left, this.right]) {
       const ud = h.userData, sd = ud.side;
       const mine = !this.hideAtRest || twoHanded
-        || (this._reach && (this._reach.hand === (sd > 0 ? "right" : "left")))
+        || (liveReach && (liveReach.hand === (sd > 0 ? "right" : "left")))
         || (this._toss && sd > 0)
         || ((this._hold || (this._holdK > 0.05 && this._holdLast)) && (this._hold || this._holdLast).hand === sd)
         || h.children.length > ud._baseKids
-        || (this.actionPulse > 0.02 && !this._reach && !this._toss && !this._hold);
+        || (this.actionPulse > 0.02 && !liveReach && !this._toss && !this._hold);
       if (mine) ud._mineT = 0; else ud._mineT = (ud._mineT == null ? 99 : ud._mineT) + d;
-      const want = (mine || ud._mineT < 0.9) ? 1 : 0;
-      ud._showK = (ud._showK || 0) + (want - (ud._showK || 0)) * Math.min(1, d * (want > (ud._showK || 0) ? 7 : 2.4));
+      const want = (mine || ud._mineT < (this._reachAway ? 0.05 : 0.9)) ? 1 : 0;
+      ud._showK = (ud._showK || 0) + (want - (ud._showK || 0)) * Math.min(1, d * (want > (ud._showK || 0) ? 7 : this._reachAway ? 7 : 2.4));
     }
 
     // Body-feel inputs: the walk gait (hands counter-sway like real arms),
@@ -408,7 +430,7 @@ class Hands {
     const breathRate = 1.2 + fearK * 1.6;
     const breathAmp = 0.005 + fearK * 0.004;
     // A sleeve moving as a reach engages — touch you can HEAR beginning.
-    if (this._reach && this._reachStrength > 0.45 && !this._reachSounded) {
+    if (liveReach && this._reachStrength > 0.45 && !this._reachSounded) {
       this._reachSounded = true;
       try { window.PhobiaAudio?.object?.("coat", null, 0.35); } catch {}
     } else if (!this._reach && this._reachStrength < 0.1) {
@@ -585,7 +607,7 @@ class Hands {
       // permanently hovered ~20 cm short of the dog's back / the rail while
       // the fingers curled around empty air.
       const reach = this._reach;
-      const rk = this._reachStrength;
+      const rk = this._reachAway ? this._reachStrength * 0.5 : this._reachStrength;
       const reachThisHand = reach && (reach.hand === "both"
         || (reach.hand === "right" && side === 1)
         || (reach.hand === "left"  && side === -1));

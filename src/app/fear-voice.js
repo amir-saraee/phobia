@@ -337,7 +337,7 @@ const PhobiaNarrator = (() => {
     snakes: {
       arrival: [
         "A snake basking in the sun ahead. It's coiled, tongue testing the air.",
-        "Take the clearing in first. Warm light, long grass, one snake sunning itself.",
+        "Take the trail in first. Dry earth, long grass, one snake somewhere ahead.",
       ],
       walking: [
         "You're stepping closer. Slow is the whole point here. Notice your feet.",
@@ -917,7 +917,7 @@ const VOICE_LINES = {
   // Lines describe the real cellar + skitter + jar + on-wall arc — never claim
   // the spider is motionless (it skitters and pounces).
   spiders: [
-    ["A warm old cellar. Something small on the pale stones.", "Just look from here. Notice your feet on the cold floor."],
+    ["An old cellar, daylight through a dirty window. Something small on the floor.", "Just look from here. Notice your feet on the cold floor."],
     ["A small spider on the flagstones. It shifts, then stills.", "Watch the legs. Watch your breath. Both can happen at once."],
     ["It's closer now, and it darts when it moves.", "When it skitters, your body jumps. Let it. Then settle."],
     ["A big one, near your feet. You can see the legs work.", "Step back any time. Or lower the jar over it. You're in control."],
@@ -945,7 +945,7 @@ const VOICE_LINES = {
     ["The injection.", "Less than a second. Then it is over. Notice the relief."],
   ],
   snakes: [
-    ["A snake sunning itself, far across the clearing.", "Just watch from here. Notice your feet on the warm path."],
+    ["A snake sunning itself, a good way down the trail.", "Just watch from here. Notice your feet on the warm path."],
     ["The same snake, nearer now, tongue tasting the air.", "Slow movement reads as safety. Let your shoulders drop."],
     ["It slides across the path ahead of you. Movement, not threat.", "Stay still and it settles. You are larger than it fears."],
     ["Coiled on a warm rock, reared, watching you.", "Hold your pace. Hold still and it will choose to leave."],

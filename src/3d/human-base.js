@@ -349,6 +349,87 @@ function surfaceDetail(kind, repeat = 1) {
   return texture;
 }
 
+// Folds. The shirt and trousers are smooth swept tubes, which is what they
+// looked like: at arm's length — and in first person the shirt front is at
+// arm's length — a T-shirt was a painted balloon. Soft creases are worked out
+// in the garment's own rest pose, so they stay sewn to the cloth as it bends:
+// long drapes running down it, bunching where it gathers at the hem and the
+// knees. They bend the light and darken a little in the valleys; the outline
+// is untouched. (Rides on the bump-map path, which already has the maths.)
+const _NOISE_GLSL = `
+float cfHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float cfNoise(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  return mix(mix(mix(cfHash(i), cfHash(i + vec3(1,0,0)), f.x), mix(cfHash(i + vec3(0,1,0)), cfHash(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(cfHash(i + vec3(0,0,1)), cfHash(i + vec3(1,0,1)), f.x), mix(cfHash(i + vec3(0,1,1)), cfHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}`;
+const _FOLD_GLSL = `${_NOISE_GLSL}
+float cfFold(vec3 p) {
+  vec3 q = p + 0.045 * (vec3(cfNoise(p * 7.0), cfNoise(p * 7.0 + 19.0), cfNoise(p * 7.0 + 41.0)) - 0.5);
+  float a = 1.0 - abs(2.0 * cfNoise(q * FOLD_A) - 1.0);
+  float b = 1.0 - abs(2.0 * cfNoise(q * FOLD_B + 3.7) - 1.0);
+  return a * a * 0.65 + b * b * 0.35;
+}`;
+function clothFolds(material, { along = [27, 6.5, 27], across = [10, 30, 10], depth = 0.010, shade = 0.15 } = {}) {
+  const v = (a) => `vec3(${a.map((n) => n.toFixed(2)).join(", ")})`;
+  const prev = material.onBeforeCompile;
+  material.onBeforeCompile = function (shader, renderer) {
+    if (prev) prev.call(this, shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vCloth;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCloth = position;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>\nvarying vec3 vCloth;\n#define FOLD_A ${v(along)}\n#define FOLD_B ${v(across)}\n${_FOLD_GLSL}`)
+      .replace("#include <map_fragment>", `#include <map_fragment>\nfloat cfH = cfFold(vCloth);\ndiffuseColor.rgb *= 1.0 - ${shade.toFixed(3)} * (1.0 - smoothstep(0.25, 0.86, cfH));`)
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+#ifdef USE_BUMPMAP
+{ vec2 cfD = vec2(dFdx(cfH), dFdy(cfH)) * ${depth.toFixed(5)};
+  normal = perturbNormalArb(-vViewPosition, normal, cfD, faceDirection); }
+#endif`);
+  };
+  const prevKey = material.customProgramCacheKey;
+  const tag = "|fold" + [along, across, depth, shade].join();
+  material.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : "") + tag; };
+}
+
+// Skin is never one colour. Blood shows through it in patches, it dries in
+// places and shines in others, and up close it has a grain. Without that the
+// hands in front of your face are two wax casts of hands.
+// The wardrobe swatches are picked to look good as buttons. As cloth they are
+// far more saturated than anything that has been through a wash, and beside
+// photographed grass and rust the traveler looked pasted in. Same hue, less dye.
+function wornCloth(color) {
+  const hsl = { h: 0, s: 0, l: 0 };
+  color.getHSL(hsl, THREE.SRGBColorSpace);      // as the eye sees it, not in linear light
+  return color.setHSL(hsl.h, hsl.s * 0.72, hsl.l * 0.94, THREE.SRGBColorSpace);
+}
+
+function skinDetail(material, { warm = 0.10, pore = 0.00035 } = {}) {
+  const prev = material.onBeforeCompile;
+  material.onBeforeCompile = function (shader, renderer) {
+    if (prev) prev.call(this, shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vSkinP;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSkinP = position;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>\nvarying vec3 vSkinP;\n${_NOISE_GLSL}`)
+      .replace("#include <map_fragment>", `#include <map_fragment>
+float skA = cfNoise(vSkinP * 58.0) * 0.6 + cfNoise(vSkinP * 145.0) * 0.4;
+float skB = cfNoise(vSkinP * 780.0);
+diffuseColor.rgb *= mix(vec3(1.0), vec3(1.05, 0.80, 0.76), clamp((skA - 0.34) * 2.2, 0.0, 1.0) * ${(warm * 4).toFixed(3)}) * (0.98 + 0.04 * skB);`)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (skA - 0.5) * 0.30, 0.3, 1.0);")
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+{ vec3 skX = dFdx(-vViewPosition), skY = dFdy(-vViewPosition);
+  vec3 skR1 = cross(skY, normal), skR2 = cross(normal, skX);
+  float skDet = dot(skX, skR1) * faceDirection;
+  // Fades out with distance: past half a metre pores are smaller than a pixel.
+  float skK = ${pore.toFixed(6)} * (1.0 - smoothstep(0.35, 0.9, length(vViewPosition)));
+  normal = normalize(abs(skDet) * normal - sign(skDet) * (dFdx(skB) * skR1 + dFdy(skB) * skR2) * skK); }`);
+  };
+  const prevKey = material.customProgramCacheKey;
+  material.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : "") + "|skin" + warm + "," + pore; };
+}
+
 // ---------- one draw per material, joints kept ----------
 // A hand is fifteen capsules, a face is two of everything: 66 draw calls for a
 // person, most of them a centimetre long. This welds the meshes under `root`
@@ -422,4 +503,4 @@ function weldParts(root) {
   return root;
 }
 
-export { surfaceDetail, weldParts, _hsat, _sstep, _falloff, _wob, _GAIT, _track, _solePitch, _legReach, _legIK, SkinGeom, _sweep, WRIST_REST_FOLD, BODY_TYPES_3D, pbrMat };
+export { surfaceDetail, clothFolds, skinDetail, wornCloth, weldParts, _hsat, _sstep, _falloff, _wob, _GAIT, _track, _solePitch, _legReach, _legIK, SkinGeom, _sweep, WRIST_REST_FOLD, BODY_TYPES_3D, pbrMat };

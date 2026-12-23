@@ -5,7 +5,6 @@ import * as THREE from "three";
 // PMREM + RoomEnvironment gives every PBR surface real reflections without
 // loading an HDR file. Drop-in cinematic look upgrade.
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 
 function disposeObject(root) {
   root.traverse((child) => {
@@ -385,41 +384,4 @@ function rebakeEnvMap(renderer, tex) {
   }
 }
 
-// Outdoor equirect HDR for scenes that want real sky/ground reflections rather
-// than the RoomEnvironment studio box. Cached as the DECODED DataTexture, not
-// as a PMREM: the PMREM output lives in a renderer's GL context, so it must be
-// rebuilt (and disposed) per mount, while the 1.4 MB decode is renderer-
-// agnostic and worth keeping. Resolves to null if the file is missing.
-let _meadowHDR = null;
-// Every caller gets its own Texture over the one decoded image: a renderer
-// that draws a texture hangs a dispose listener on that object, and on the
-// shared cached one those listeners kept every past renderer, scene and
-// canvas alive (one per trial, never collected).
-function loadMeadowHDR() {
-  return loadMeadowHDRBase().then((t) => {
-    if (!t) return null;
-    const c = t.clone();
-    c.needsUpdate = true;
-    return c;
-  });
-}
-function loadMeadowHDRBase() {
-  if (_meadowHDR) return _meadowHDR;
-  _meadowHDR = new Promise((resolve) => {
-    try {
-      new RGBELoader().load(
-        // The low tier lights from a 512×256 copy (scripts/downsample-hdr.cjs):
-        // 381 KB instead of 1.4 MB on the phones that pay per megabyte, and a
-        // shorter PMREM pass. Other tiers keep the 1k, which the snake meadow
-        // also shows as its sky.
-        QUALITY === "low" ? "assets/env/meadow_512.hdr" : "assets/env/meadow_1k.hdr",
-        (tex) => resolve(tex),
-        undefined,
-        () => resolve(null),
-      );
-    } catch { resolve(null); }
-  });
-  return _meadowHDR;
-}
-
-export { disposeObject, IS_COARSE_POINTER, IS_MOBILE, resolveQuality, demoteAutoTier, QUALITY, IS_LOW_POWER, syncFxLite, sceneQuality, texAniso, gpuInfo, makeRenderer, halfFloatTargetsOK, getRoomEnvMap, loadMeadowHDR, tierPixelRatio, rebakeEnvMap };
+export { disposeObject, IS_COARSE_POINTER, IS_MOBILE, resolveQuality, demoteAutoTier, QUALITY, IS_LOW_POWER, syncFxLite, sceneQuality, texAniso, gpuInfo, makeRenderer, halfFloatTargetsOK, getRoomEnvMap, tierPixelRatio, rebakeEnvMap };

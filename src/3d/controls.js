@@ -132,14 +132,10 @@ class FPControls {
     let savedMode = "fp";
     try { savedMode = localStorage.getItem("fobia.cameraMode") || "fp"; } catch {}
     this.cameraMode = savedMode === "tp" ? "tp" : "fp";
-    this.tpDistance = 4.5;     // metres behind the head — wider framing so
-                                // the whole character + immediate environment
-                                // both fit in view (was 3.4)
-    this.tpHeight = 0.55;      // metres above head — gentler down-tilt (was 0.95)
-                                // so we look AT the character, not down on top of them
-    this.tpSubject = null;     // {x, z} a scene wants kept in the TP shot (two-shot framing)
-    this.tpShoulder = 0.10;    // tiny over-the-shoulder bias — was 0.45 which
-                                // pushed the character too far left in frame
+    this.tpDistance = 2.5;     // length of the camera's arm behind the shoulder, m
+    this.tpHeight = 0.10;      // pivot above the eye line, m
+    this.tpShoulder = 0.48;    // sideways to the shoulder, m (right is +)
+    this.tpSubject = null;     // {x, z[, y]} a scene wants kept in the TP shot (two-shot framing)
     // Solid obstacles the player can't walk through (props, the dog). Each is
     // {x, z, r}; scenes set them via setObstacles(). The player has its own
     // body radius so it stops a little short rather than overlapping.
@@ -148,8 +144,7 @@ class FPControls {
     this.tpBlend = this.cameraMode === "tp" ? 1 : 0;
     // Smoothed camera position for damped follow — populated lazily on the
     // first TP-mode update so the initial position snaps without lag.
-    this._tpSmoothPos = null;
-    this._tpSmoothLook = null;
+    this._tpPivot = null;
 
     // ---- Pointer Lock (opt-in, desktop only; see enablePointerLock) ----
     // _plArmed gates the actual capture: enablePointerLock() only wires the
@@ -811,9 +806,25 @@ class FPControls {
     // and it fades out in TP where the body's own crouch pose reads instead.
     this._eyeDrop = (this._eyeDrop || 0)
       + (((this._eyeDropTarget || 0)) - (this._eyeDrop || 0)) * Math.min(1, dt * 6);
-    const fpX = this.position.x + rCosY * swayAmt;
-    const fpY = this.position.y + bobY + breathY - this._eyeDrop * (1 - this.tpBlend);
-    const fpZ = this.position.z - rSinY * swayAmt;
+    // ---- The neck ----
+    // `position` is the axis of the traveler's body, and the first-person eye
+    // used to sit exactly on it: a camera on a pole through the crown. Eyes
+    // ride out in front of that axis on a neck that bends. Tip the head down
+    // and they swing forward and dip — which is why looking at the ground
+    // shows a person the front of their shirt and their own two feet, not the
+    // inside of their collar — and nearby things slide against far ones the
+    // way they do when a real head turns. (Seated / lying scenes frame their
+    // own eye and keep the bare point.)
+    let neckF = 0, neckY = 0;
+    if (!isLean && this.opts.neck !== false) {
+      const dn = Math.max(0, -Math.sin(this.pitch)), up = Math.max(0, Math.sin(this.pitch));
+      neckF = 0.085 + 0.135 * dn * dn - 0.05 * up;
+      neckY = -0.055 * dn * dn - 0.015 * up;
+    }
+    this._neckF = neckF;
+    const fpX = this.position.x + rCosY * swayAmt - rSinY * neckF;
+    const fpY = this.position.y + bobY + breathY + neckY - this._eyeDrop * (1 - this.tpBlend);
+    const fpZ = this.position.z - rSinY * swayAmt - rCosY * neckF;
     // Roll target for next frame: yaw-velocity lean + strafe lean + footfall.
     const yawVel = dt > 0 ? (this.yaw - (this._prevYawRoll ?? this.yaw)) / dt : 0;
     this._prevYawRoll = this.yaw;
@@ -826,325 +837,179 @@ class FPControls {
     )) * fpBobScale;
     this._camRoll = (this._camRoll || 0) + (rollTarget - this._camRoll) * Math.min(1, dt * 8);
 
-    // TP target — orbit behind the player. Yaw drives orbit angle; pitch
-    // tilts the camera up/down around the character.
-    const sinY = Math.sin(this.yaw), cosY = Math.cos(this.yaw);
-    const sinP = Math.sin(this.pitch), cosP = Math.cos(this.pitch);
-    // Distance increases when looking up/down so the framing doesn't crunch
-    // against the character. Also pulls in slightly while walking so the
-    // body fills more of the frame (action framing vs idle portrait).
-    const pitchAbs = Math.abs(this.pitch);
-    const walkPull = 1 - 0.08 * (this._walkAmt || 0) * (this._speedNorm || 0);
-    const distScale = (1.0 + pitchAbs * 0.22) * walkPull;
-    const tpDist = this.tpDistance * distScale;
-    // Vertical orbit — when pitch < 0 (looking down) the camera rises so it
-    // looks DOWN at the character; pitch > 0 (looking up) the camera drops.
-    // A touch lower while walking so we see more of the gait.
-    const tpHeight = this.tpHeight - sinP * 1.4 - 0.08 * (this._walkAmt || 0);
-    // Over-the-shoulder lateral offset (player-local right).
-    //
-    // Two-shot framing (opt-in: a scene sets `tpSubject` = {x, z} each frame).
-    // A creature standing in front of the traveler sits exactly behind their
-    // body from a camera straight behind them — in the dog room the dog
-    // vanished behind the avatar's legs at the one moment the whole trial is
-    // about. When the subject is close and near the centre line, the boom
-    // swings out sideways just far enough that the sight line to it clears
-    // the avatar (solved from similar triangles), and eases back when the
-    // way is clear.
-    let subjS = 0;
-    const sj = this.tpSubject;
-    if (sj && this.tpBlend > 0.05) {
-      const ox = sj.x - this.position.x, oz = sj.z - this.position.z;
-      const lz = -(ox * sinY + oz * cosY);            // metres ahead of the traveler
-      const lx = ox * cosY - oz * sinY;               // metres to their right
-      // (From right at the feet, too: a dog sniffing your shoes sat exactly
-      // behind your legs, and the swing only started 25 cm out.)
-      if (lz > -0.05 && lz < 4.2) {
-        const D = this.tpDistance, clear = 0.5, lzc = Math.max(0.35, lz);
-        const side = lx < -0.15 ? -1 : 1;             // swing to the side the subject leans
-        const need = (clear * (D + lzc) - Math.abs(lx) * D) / lzc - this.tpShoulder * side;
-        subjS = side * Math.max(0, Math.min(1.3, need));
-      }
-    }
-    // ...and tilt the aim down toward a close subject, so a dog at your feet
-    // sits in the frame instead of under its bottom edge.
-    // (Also when it's beside you: aim between you and it, so a dog at your
-    // hip isn't framed half out of the picture.)
-    let subjW = 0, subjH = 0;
-    if (sj && this.tpBlend > 0.05) {
-      const ox = sj.x - this.position.x, oz = sj.z - this.position.z;
-      const lz = -(ox * sinY + oz * cosY);
-      const lx = ox * cosY - oz * sinY;
-      const dd = Math.hypot(lx, lz);
-      if (lz > -0.6 && dd < 3.8 && Math.abs(lx) < 2.6) subjW = 0.4 * (1 - 0.5 * dd / 3.8);
-      // A subject within arm's reach: the boom also rises a little, so the
-      // shot looks down over the shoulder at it rather than into your back.
-      if (lz > -0.4 && dd < 1.8) subjH = 0.5 * (1 - dd / 1.8);
-    }
-    this._tpSubjH = (this._tpSubjH || 0) + (subjH - (this._tpSubjH || 0)) * Math.min(1, dt * 1.8);
-    this._tpSubjW = (this._tpSubjW || 0) + (subjW - (this._tpSubjW || 0)) * Math.min(1, dt * 2.2);
-    this._tpSubjS = (this._tpSubjS || 0) + (subjS - (this._tpSubjS || 0)) * Math.min(1, dt * 1.6);
-    let shoulder = this.tpShoulder + this._tpSubjS;
-    // A portrait screen is only ~0.9 m wide at the traveler's distance, and
-    // shoulder + subject swing can add up to nearly 2 m: the avatar slid off
-    // the edge of the phone. On a tall frame the sideways offset is held to
-    // the share of the half-width that keeps the traveler on screen.
-    const asp = this.camera.aspect || 1;
-    if (asp < 1) {
-      const halfW = Math.tan((this.camera.fov || 50) * Math.PI / 360) * asp * tpDist;
-      const maxS = Math.max(0.12, halfW * 0.5);
-      if (shoulder > maxS) shoulder = maxS; else if (shoulder < -maxS) shoulder = -maxS;
-    }
-    const sideX = cosY * shoulder;
-    const sideZ = -sinY * shoulder;
-    // Camera sits behind player along their facing direction (player faces
-    // -z when yaw=0 → camera at +z behind).
-    this._bodyDrop = (this._bodyDrop || 0)
-      + ((this._bodyDropTarget || 0) - (this._bodyDrop || 0)) * Math.min(1, dt * 3);
-    const tpX = this.position.x + sinY * tpDist + sideX;
-    const tpY = this.position.y + tpHeight - this._bodyDrop * 0.55 + (this._tpSubjH || 0);
-    const tpZ = this.position.z + cosY * tpDist + sideZ;
-
-    // ---- TP camera collision ----
-    // Raycast from the player TOWARD the target camera position. If anything
-    // is in the way (wall, penthouse, building edge), pull the camera in to
-    // just before the hit point so we never see through walls or have the
-    // camera land inside geometry. Standard third-person game technique.
-    let safeTpX = tpX, safeTpY = tpY, safeTpZ = tpZ;
-    // (Guard used to require window.THREE — which is never assigned; THREE is
-    // module-scoped here. That single dead check silently disabled ALL camera
-    // collision, letting the TP camera orbit straight through walls.)
-    if (this._collisionScene && this._collisionScene.length > 0
-        && this.tpBlend > 0.05) {
-      try {
-        if (!this._tpRay) this._tpRay = new THREE.Raycaster();
-        const ro = this._tpRay.ray.origin;
-        const rd = this._tpRay.ray.direction;
-        // Origin: a point slightly above the player's hips
-        ro.set(this.position.x, this.position.y - 0.4, this.position.z);
-        // Direction: from player to target camera
-        const dx = tpX - ro.x, dy = tpY - ro.y, dz = tpZ - ro.z;
-        const targetDist = Math.hypot(dx, dy, dz);
-        if (targetDist > 0.05) {
-          rd.set(dx / targetDist, dy / targetDist, dz / targetDist);
-          this._tpRay.far = targetDist;
-          const hits = this._tpHits || (this._tpHits = []);
-          hits.length = 0;
-          this._tpRay.intersectObjects(this._collisionScene, true, hits);
-          if (hits.length > 0) {
-            let closest = targetDist;
-            for (const h of hits) {
-              if (h.distance < closest) closest = h.distance;
-            }
-            // Floor is 0.25, not 0.6: with your back to a wall the wall can
-            // be nearer than 0.6 m, and a larger floor pushed the camera
-            // INSIDE it. Close-ups near walls beat clipping through them.
-            const safeDist = Math.max(0.25, closest - 0.20);
-            safeTpX = ro.x + rd.x * safeDist;
-            safeTpY = ro.y + rd.y * safeDist;
-            safeTpZ = ro.z + rd.z * safeDist;
-            // When the wall behind cuts the boom short, RISE rather than jam.
-            //
-            // These rooms are small and the traveler starts near the back of
-            // one: at z≈4 with the front wall at z≈5.2 there is barely a metre
-            // behind them, so a 3.9 m boom is asking to sit almost three
-            // metres inside the plaster. The clamp above then pins the camera
-            // a hand's width from the back of their head for the entire trial,
-            // showing a skull filling the frame and none of the room — which
-            // is exactly what a "buggy third-person camera" feels like from
-            // the player's seat, even though the collision code is doing its
-            // job correctly.
-            //
-            // Climbing is the standard answer: give up the distance you cannot
-            // have and buy height instead, so the shot looks down over the
-            // traveler's shoulder at the floor ahead. The look target below
-            // is unchanged, so a higher camera simply tilts down onto them.
-            const shortfall = 1 - safeDist / Math.max(0.001, targetDist);
-            if (shortfall > 0.12) {
-              this._tpLift = (this._tpLift || 0)
-                + ((shortfall * tpDist * 0.62) - (this._tpLift || 0)) * 0.12;
-              safeTpY += this._tpLift;
-            } else if (this._tpLift) {
-              // Ease back down when the space opens up, so stepping away from
-              // a wall does not snap the camera.
-              this._tpLift += (0 - this._tpLift) * 0.12;
-              safeTpY += this._tpLift;
-            }
-          } else if (this._tpLift) {
-            this._tpLift += (0 - this._tpLift) * 0.12;
-            safeTpY += this._tpLift;
-          }
-        }
-      } catch {}
-    }
-
-    // ---- Room containment (opt-in: opts.tpContain) ----
-    // Rooms built with the dollhouse trick — a front wall you can see through
-    // from outside, so the opening shot can look in — have nothing to stop
-    // the boom once play starts. A traveler lingering by the door kept the
-    // camera parked outside the room for as long as they stood there, framing
-    // a black void where the floor ended. After a short grace (or the first
-    // step) the camera is held inside the room's box, and whatever boom
-    // length that costs is bought back as height, like the wall climb above.
-    const tc = this.opts.tpContain;
-    if (tc && this.tpBlend > 0.05) {
-      this._tpContainT = (this._tpContainT || 0) + dt;
-      // A scene may also ask to keep the opening shot while the traveler
-      // simply stands and looks ahead (`untilTurn`): the boom then comes
-      // inside on the first step OR the first real turn of the head — turning
-      // is what swings the outside of the room into frame, standing isn't.
-      if (this._tpContainYaw0 == null) this._tpContainYaw0 = this.yaw;
-      let turned = false;
-      if (tc.untilTurn != null) {
-        let dy = (this.yaw - this._tpContainYaw0) % (Math.PI * 2);
-        if (dy > Math.PI) dy -= Math.PI * 2; else if (dy < -Math.PI) dy += Math.PI * 2;
-        turned = Math.abs(dy) > tc.untilTurn;
-      }
-      if (!this._tpContainOn && (this._tpContainT > (tc.after || 0) || (this._walkAmt || 0) > 0.25 || turned)) {
-        this._tpContainOn = true;
-      }
-      const w = this._tpContainW = Math.min(1, (this._tpContainW || 0) + (this._tpContainOn ? dt * 1.2 : 0));
-      if (w > 0) {
-        const cx = Math.max(tc.minX, Math.min(tc.maxX, safeTpX));
-        const cz = Math.max(tc.minZ, Math.min(tc.maxZ, safeTpZ));
-        const lost = Math.hypot(safeTpX - cx, safeTpZ - cz);
-        safeTpX += (cx - safeTpX) * w;
-        safeTpZ += (cz - safeTpZ) * w;
-        let cy = safeTpY + lost * 0.55 * w;
-        if (tc.maxY != null) cy = Math.min(tc.maxY, cy);
-        safeTpY = cy;
-        this._tpContainLost = lost * w;
-      }
-    }
-    // Smoothed, so the look target (below) eases rather than jumps.
-    this._tpContainLostSm = (this._tpContainLostSm || 0)
-      + ((this._tpContainLost || 0) - (this._tpContainLostSm || 0)) * Math.min(1, dt * 3);
-    this._tpContainLost = 0;
-
-    // Damped follow — lag the actual camera position behind the target so
-    // quick yaw turns feel like a real handheld follow shot. Horizontal
-    // tracking is stiffer than vertical (a cameraman keeps pace on XZ, then
-    // eases height). Stiffer still while walking so the avatar doesn't skate.
-    if (!this._tpSmoothPos || this.tpBlend < 0.05) {
-      // (In place: in first person this branch runs every frame.)
-      if (!this._tpSmoothPos) this._tpSmoothPos = new THREE.Vector3();
-      this._tpSmoothPos.set(safeTpX, safeTpY, safeTpZ);
-    } else {
-      const dx = safeTpX - this._tpSmoothPos.x;
-      const dy = safeTpY - this._tpSmoothPos.y;
-      const dz = safeTpZ - this._tpSmoothPos.z;
-      const distGap = Math.hypot(dx, dy, dz);
-      const walkK = (this._walkAmt || 0) * (0.6 + 0.4 * (this._speedNorm || 0));
-      const horizStiff = distGap > 1.0 ? 16 : (8.5 + 6.5 * walkK);
-      const vertStiff  = distGap > 1.0 ? 12 : (5.5 + 3.5 * walkK);
-      this._tpSmoothPos.x += dx * Math.min(1, dt * horizStiff);
-      this._tpSmoothPos.z += dz * Math.min(1, dt * horizStiff);
-      this._tpSmoothPos.y += dy * Math.min(1, dt * vertStiff);
-    }
-    // Hard wall clamp on the SMOOTHED position. The pull-in above only
-    // sanitises the TARGET — the damped follower itself sweeps an arc during
-    // a fast mouse orbit, and that arc can pass straight through a wall even
-    // when both endpoints are clear. Re-cast player→camera every frame and
-    // clamp with no smoothing: the camera never spends a single frame behind
-    // geometry.
-    if (this._collisionScene && this._collisionScene.length > 0 && this.tpBlend > 0.05 && this._tpSmoothPos) {
-      try {
-        if (!this._tpRay) this._tpRay = new THREE.Raycaster();
-        const ro = this._tpRay.ray.origin, rd = this._tpRay.ray.direction;
-        ro.set(this.position.x, this.position.y - 0.4, this.position.z);
-        const dx = this._tpSmoothPos.x - ro.x;
-        const dy = this._tpSmoothPos.y - ro.y;
-        const dz = this._tpSmoothPos.z - ro.z;
-        const dCam = Math.hypot(dx, dy, dz);
-        if (dCam > 0.05) {
-          rd.set(dx / dCam, dy / dCam, dz / dCam);
-          this._tpRay.far = dCam;
-          const hits = this._tpHits || (this._tpHits = []);
-          hits.length = 0;
-          this._tpRay.intersectObjects(this._collisionScene, true, hits);
-          if (hits.length > 0) {
-            let closest = dCam;
-            for (const h of hits) {
-              if (h.distance < closest) closest = h.distance;
-            }
-            const lim = Math.max(0.25, closest - 0.20);
-            if (lim < dCam) {
-              this._tpSmoothPos.x = ro.x + rd.x * lim;
-              this._tpSmoothPos.y = ro.y + rd.y * lim;
-              this._tpSmoothPos.z = ro.z + rd.z * lim;
-            }
-          }
-        }
-      } catch {}
-    }
-
-    // Blend FP and TP positions
-    const cx = fpX + (this._tpSmoothPos.x - fpX) * this.tpBlend;
-    const cy = fpY + (this._tpSmoothPos.y - fpY) * this.tpBlend;
-    const cz = fpZ + (this._tpSmoothPos.z - fpZ) * this.tpBlend;
-    this.camera.position.set(cx, cy, cz);
-
-    // FP head-pitch bob: dip into heel strike. Applied on top of look pitch
-    // only in first person (TP uses lookAt).
+    // First-person dip into heel strike, on top of the look pitch.
     if (this.tpBlend < 0.5 && (this._bobPitch || 0) !== 0) {
       this.camera.rotation.x += this._bobPitch * (1 - this.tpBlend);
     }
-
-    if (this.tpBlend > 0.001) {
-      // Look at a target at roughly the character's chest height. With the
-      // normalized eye line (eye = feet + 1.62, chest ≈ feet + 1.12) the
-      // chest sits ~0.5 m below the eye — the old 0.75 offset was tuned for
-      // the legacy taller eye heights and aimed at the hips. The look-target
-      // also pitches with the user's pitch so they can aim past the character.
-      const lookYBase = this.position.y - 0.48 - (this._bodyDrop || 0) * 0.8;     // approx chest height
-      // Velocity lead: frame where the character is GOING. Stronger at pace,
-      // eased in so a first step doesn't yank the look target.
-      const lvx = (this._vel ? this._vel.x : 0), lvz = (this._vel ? this._vel.z : 0);
-      const spd = Math.hypot(lvx, lvz);
-      const lead = Math.min(0.85, spd * 0.55) * (0.35 + 0.65 * (this._walkAmt || 0));
-      const lspd = spd || 1;
-      // A boom the room has shortened (tpContain) looks PAST the traveler
-      // into the room rather than down at the crown of their head: the aim
-      // moves ahead of them and up by however much distance was lost.
-      // (On a tall, narrow frame the look-ahead is held shorter: aiming far
-      // past the traveler swung them off the side of a phone.)
-      const cl = Math.min((this.camera.aspect || 1) < 1 ? 1.0 : 2.8, this._tpContainLostSm || 0);
-      let lookX = this.position.x + sinY * 0.20 + (lvx / lspd) * lead - sinY * cl * 0.55;
-      let lookY = lookYBase + sinP * tpDist * 0.55 + 0.06 * (this._walkAmt || 0) + cl * 0.12;
-      let lookZ = this.position.z + cosY * 0.20 + (lvz / lspd) * lead - cosY * cl * 0.55;
-      const sw = this._tpSubjW || 0;
-      if (sw > 0.005 && this.tpSubject) {
-        lookX += (this.tpSubject.x - lookX) * sw;
-        lookY += ((this.position.y - 1.15) - lookY) * sw;   // ≈ 0.45 m off the floor
-        lookZ += (this.tpSubject.z - lookZ) * sw;
-      }
-      // Damp the look-target — a touch laggier than position so framing
-      // breathes instead of locking to the spine.
-      if (!this._tpSmoothLook) {
-        this._tpSmoothLook = new THREE.Vector3(lookX, lookY, lookZ);
-      } else {
-        const k = Math.min(1, dt * (5.5 + 3.0 * (this._walkAmt || 0)));
-        this._tpSmoothLook.x += (lookX - this._tpSmoothLook.x) * k;
-        this._tpSmoothLook.y += (lookY - this._tpSmoothLook.y) * k;
-        this._tpSmoothLook.z += (lookZ - this._tpSmoothLook.z) * k;
-      }
-      // Looking at the chest all the way to eye level exposes the open
-      // neckline, then snaps the view forward. Finish turning before the
-      // camera crosses into the first-person body.
-      const aim = THREE.MathUtils.smoothstep(this.tpBlend, 0.12, 0.62);
-      this._fpOrientation ??= new THREE.Quaternion();
-      this._fpOrientation.copy(this.camera.quaternion);
-      this.camera.lookAt(this._tpSmoothLook);
-      this.camera.quaternion.slerp(this._fpOrientation, 1 - aim);
-      this.camera.rotation.order = "YXZ";
-    } else {
-      // Reset smoothing when fully in FP so re-entering TP starts fresh
-      this._tpSmoothPos = null;
-      this._tpSmoothLook = null;
+    if (this.tpBlend > 0.001) this._placeShoulderCamera(dt, fpX, fpY, fpZ, mScale);
+    else {
+      this.camera.position.set(fpX, fpY, fpZ);
+      this._tpPivot = null;                 // re-entering third person starts fresh
     }
     // Event-driven startle (camera flinch + gaze flick), applied last so the
     // per-frame rotation write above doesn't clobber it. FP only.
     this._applyStartle(dt);
+  }
+  // ---- Third person: over the shoulder ----
+  // The camera looks where the traveler looks, from just behind their right
+  // shoulder: they stand in the left of the frame, near enough to be a person
+  // rather than a figure in the distance, and the middle of the picture is
+  // left open for the thing they came to face. (It used to orbit four metres
+  // back and aim at the middle of their spine — so the thing ahead of them was
+  // small, and usually hidden behind them.)
+  //
+  // Everything is worked out along one arm: pivot at the neck → sideways to
+  // the shoulder → back along the view. Walls shorten the arm, never bend it,
+  // so the view direction always is the look direction and never wanders.
+  _placeShoulderCamera(dt, fpX, fpY, fpZ, mScale) {
+    const P = this.position, cam = this.camera;
+    const ease = (rate) => 1 - Math.exp(-dt * rate);
+    const sinY = Math.sin(this.yaw), cosY = Math.cos(this.yaw);   // forward = (−sinY, −cosY), right = (cosY, −sinY)
+    this._bodyDrop = (this._bodyDrop || 0)
+      + ((this._bodyDropTarget || 0) - (this._bodyDrop || 0)) * Math.min(1, dt * 3);
+
+    // Pivot: a hair behind the traveler, so starting and stopping has weight.
+    const py = P.y + this.tpHeight - this._bodyDrop * 0.75;
+    const pv = this._tpPivot || (this._tpPivot = new THREE.Vector3(P.x, py, P.z));
+    const kxz = ease(13);
+    pv.x += (P.x - pv.x) * kxz; pv.z += (P.z - pv.z) * kxz; pv.y += (py - pv.y) * ease(7);
+
+    const asp = cam.aspect || 1, tall = asp < 1;
+    const tanH = Math.tan((cam.fov || 50) * Math.PI / 360);
+    // The opening shot starts wide and high and settles in behind them.
+    const intro = this._tpIntro || 0;
+    if (intro > 0) this._tpIntro = Math.max(0, intro - dt / 1.7);
+    const iq = intro * intro * (3 - 2 * intro);
+    let D = this.tpDistance * (tall ? 1.35 : 1) * (1 + 0.7 * iq) + 0.16 * (this._walkAmt || 0);
+
+    // ---- Keeping the subject in the picture ----
+    // A creature right in front of the traveler is hidden by them from any
+    // camera behind them. A scene that sets `tpSubject` = {x, z[, y]} gets a
+    // two-shot when it is close: the shoulder swings wider, the arm shortens
+    // a little, and the view turns part-way toward it.
+    let S = this.tpShoulder, needS = 0, near = 0;
+    const sj = this.tpSubject;
+    if (sj) {
+      const ox = sj.x - P.x, oz = sj.z - P.z;
+      const lz = -(ox * sinY + oz * cosY), lx = ox * cosY - oz * sinY;
+      const dd = Math.hypot(lx, lz);
+      if (lz > -0.35 && dd < 3.4 && Math.abs(lx) < 2.4) {
+        near = 1 - THREE.MathUtils.smoothstep(dd, 1.0, 3.4);
+        // Stand on the side the subject leans to, wide enough that the line to
+        // it clears the body (similar triangles). It has to be plainly on the
+        // other side before the camera crosses over.
+        if (this._tpSide == null) this._tpSide = 1;
+        if (lx * this._tpSide < -0.28) this._tpSide = -this._tpSide;
+        const k = D / (D + Math.max(0.45, lz));
+        const clearS = Math.max(this.tpShoulder, Math.min(1.45, (0.46 - lx * this._tpSide * k) / (1 - k)));
+        needS = (clearS * this._tpSide - this.tpShoulder) * near;
+      } else this._tpSide = 1;
+    }
+    this._tpSubjS = (this._tpSubjS || 0) + (needS - (this._tpSubjS || 0)) * ease(2.2);
+    this._tpNear = (this._tpNear || 0) + (near - (this._tpNear || 0)) * ease(2.6);
+    S += this._tpSubjS;
+    D *= 1 - 0.10 * this._tpNear;
+    // A phone held upright is under a metre wide at the traveler's distance:
+    // the shoulder is held to what keeps them on the screen.
+    if (tall) { const mx = Math.max(0.1, tanH * asp * D * 0.42); S = Math.max(-mx, Math.min(mx, S)); }
+
+    // ---- Direction ----
+    const view = Math.max(-1.35, Math.min(1.2, this.pitch * 0.96 - 0.085));
+    // The arm follows the look up and down, but stops short of the ground.
+    const arm = Math.max(-1.12, Math.min(0.30, view)) - 0.16 * iq;
+    const ca = Math.cos(arm), sa = Math.sin(arm);
+    const bx = sinY * ca, by = -sa, bz = cosY * ca;               // back along the arm
+    const rx = cosY, rz = -sinY;
+
+    // ---- What is in the way ----
+    const hasGeo = this._collisionScene && this._collisionScene.length > 0;
+    const tc = this.opts.tpContain;
+    let inK = 0;
+    if (tc) {
+      // Rooms whose front wall can be seen through from outside hold the
+      // opening shot until the first step or the first real turn of the head.
+      this._tpContainT = (this._tpContainT || 0) + dt;
+      if (this._tpContainYaw0 == null) this._tpContainYaw0 = this.yaw;
+      let turned = false;
+      if (tc.untilTurn != null) {
+        const dy = this.yaw - this._tpContainYaw0;
+        turned = Math.abs(Math.atan2(Math.sin(dy), Math.cos(dy))) > tc.untilTurn;
+      }
+      if (!this._tpContainOn && (this._tpContainT > (tc.after || 0) || (this._walkAmt || 0) > 0.25 || turned)) this._tpContainOn = true;
+      inK = this._tpContainW = Math.min(1, (this._tpContainW || 0) + (this._tpContainOn ? dt * 1.2 : 0));
+    }
+    // How far a point can travel along a direction before it leaves the box.
+    const roomFor = (x, y, z, dx, dy, dz) => {
+      let t = 99;
+      if (dx > 1e-4) t = Math.min(t, (tc.maxX - x) / dx); else if (dx < -1e-4) t = Math.min(t, (tc.minX - x) / dx);
+      if (dz > 1e-4) t = Math.min(t, (tc.maxZ - z) / dz); else if (dz < -1e-4) t = Math.min(t, (tc.minZ - z) / dz);
+      if (tc.maxY != null && dy > 1e-4) t = Math.min(t, (tc.maxY - y) / dy);
+      return Math.max(0, t);
+    };
+    // Sideways first: a wall beside you brings the camera in behind your head.
+    const sgn = S < 0 ? -1 : 1;
+    let sAbs = Math.abs(S);
+    if (hasGeo) sAbs = Math.min(sAbs, Math.max(0, this._tpCast(pv.x, pv.y, pv.z, rx * sgn, 0, rz * sgn, sAbs + 0.2) - 0.2));
+    if (inK > 0) sAbs += (Math.min(sAbs, roomFor(pv.x, pv.y, pv.z, rx * sgn, 0, rz * sgn)) - sAbs) * inK;
+    const sx = pv.x + rx * sgn * sAbs, sy = pv.y, sz = pv.z + rz * sgn * sAbs;
+    // Then back along the arm: five feelers, so a post or a beam is met by the
+    // edge of the lens before it is met by the middle.
+    let free = D;
+    if (hasGeo) {
+      const pad = 0.2;
+      for (let i = 0; i < 5; i++) {
+        const u = i === 1 ? -0.17 : i === 2 ? 0.17 : 0, v = i === 3 ? -0.13 : i === 4 ? 0.15 : 0;
+        free = Math.min(free, this._tpCast(sx + rx * u, sy + v, sz + rz * u, bx, by, bz, D + pad) - pad);
+      }
+    }
+    if (inK > 0) free += (Math.min(free, roomFor(sx, sy, sz, bx, by, bz)) - free) * inK;
+    // Never into the floor.
+    if (by < -1e-3) free = Math.min(free, (P.y - 1.32 - sy) / by);
+    free = Math.max(0.16, free);
+    // In at once, out gently: stepping past a post must not pump the camera.
+    if (this._tpArm == null || free < this._tpArm || this._tpPivotFresh !== pv) this._tpArm = free;
+    else this._tpArm += (free - this._tpArm) * ease(2.6);
+    this._tpPivotFresh = pv;
+    const d = this._tpArm;
+
+    const bob = Math.sin(2 * (this._walkPhase || 0)) * 0.006 * (this._walkAmt || 0) * mScale;
+    const tx = sx + bx * d, ty = sy + by * d + bob, tz = sz + bz * d;
+
+    // ---- Turning toward the subject ----
+    let yOff = 0, pOff = 0;
+    if (sj && this._tpNear > 0.01) {
+      const dx = sj.x - tx, dz = sj.z - tz, dy = (sj.y != null ? sj.y : P.y - 1.25) - ty;
+      const a = Math.atan2(-dx, -dz) - this.yaw;
+      const da = Math.atan2(Math.sin(a), Math.cos(a));
+      const el = Math.atan2(dy, Math.hypot(dx, dz));
+      // Only what it takes: a subject already well inside the frame is left be.
+      const hv = Math.atan(tanH), hh = Math.atan(tanH * asp);
+      const spare = (v, lim) => Math.sign(v) * Math.max(0, Math.abs(v) - lim);
+      yOff = Math.max(-0.55, Math.min(0.55, spare(da, hh * 0.38))) * this._tpNear;
+      pOff = Math.max(-0.5, Math.min(0.25, spare(el - view, hv * 0.16))) * this._tpNear;
+    }
+    this._tpYOff = (this._tpYOff || 0) + (yOff - (this._tpYOff || 0)) * ease(3);
+    this._tpPOff = (this._tpPOff || 0) + (pOff - (this._tpPOff || 0)) * ease(3);
+
+    const e = this._tpEuler || (this._tpEuler = new THREE.Euler(0, 0, 0, "YXZ"));
+    const q = this._tpQuat || (this._tpQuat = new THREE.Quaternion());
+    q.setFromEuler(e.set(view + this._tpPOff, this.yaw + this._tpYOff, 0, "YXZ"));
+    const b = this.tpBlend;
+    cam.position.set(fpX + (tx - fpX) * b, fpY + (ty - fpY) * b, fpZ + (tz - fpZ) * b);
+    // Finish turning before the lens crosses into the first-person body.
+    cam.quaternion.slerp(q, THREE.MathUtils.smoothstep(b, 0.12, 0.62));
+    cam.rotation.order = "YXZ";
+  }
+  // Distance to the first wall along a ray, or `far` when the way is clear.
+  _tpCast(x, y, z, dx, dy, dz, far) {
+    const r = this._tpRay || (this._tpRay = new THREE.Raycaster());
+    r.ray.origin.set(x, y, z); r.ray.direction.set(dx, dy, dz); r.near = 0; r.far = far;
+    const hits = this._tpHits || (this._tpHits = []);
+    hits.length = 0;
+    try { r.intersectObjects(this._collisionScene, true, hits); } catch { return far; }
+    let d = far;
+    for (const h of hits) if (h.distance < d) d = h.distance;
+    return d;
   }
   // Expose walk state so the Body's gait engine can mirror the real motion:
   // phase/amount drive the stride, fwd/side give the travel direction in
@@ -1293,7 +1158,7 @@ class FPControls {
   // third-person view keeps it across sessions.
   // Optional `instant` flag bypasses the FP↔TP crossfade — used when a scene
   // forces the camera mode at mount so the cinematic intro starts at the
-  // right blend value (otherwise the first few frames reset _tpSmoothPos
+  // right blend value (otherwise the first few frames reset the pivot
   // and the cinematic dolly-in is lost).
   setCameraMode(mode, instant = false, remember = false) {
     if (mode !== "fp" && mode !== "tp") mode = "fp";
