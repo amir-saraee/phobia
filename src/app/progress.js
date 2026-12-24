@@ -23,8 +23,8 @@ const INSIGHT_CARDS = [
     text: "Courage isn't the absence of fear — it's your hands shaking while you stay anyway. If you felt afraid in there, you weren't doing it wrong. You were doing it exactly right." },
   { id: "habituation",icon: "🧠", title: "The body learns by staying",
     text: "Stay near a fear long enough and the alarm quiets on its own. That's habituation — no willpower required, just time in the room. Boredom is the sound of it working." },
-  { id: "gap",        icon: "🎯", title: "The gap is the lesson",
-    text: "Say you guessed an 8 and it came in at a 4. That gap — felt in the body, not read in a book — is your brain rewriting what counts as dangerous." },
+  { id: "gap",        icon: "🎯", title: "Guess, then see",
+    text: "Say how bad you expect it to be, then say how bad it was. Sometimes the two match. When they don't, that gap, felt in the body and not read in a book, is what your brain learns from." },
   { id: "exhale",     icon: "🌬️", title: "The long exhale",
     text: "A slow out-breath presses your body's brake pedal (the vagus nerve). Out longer than in — 4 in, 6 out — and the heart has no choice but to follow." },
   { id: "steps",      icon: "🪜", title: "Small steps beat big leaps",
@@ -236,16 +236,6 @@ function worldstepCount() {
   const cs = activeCharSlice();
   return Object.values(cs.worldsteps || {}).reduce((s, arr) => s + arr.length, 0);
 }
-function completeWorldstep(phobiaKey, step, suds) {
-  const list = getWorldsteps(phobiaKey);
-  if (list.some(w => w.step === step)) return;
-  list.push({ step, suds: Number.isFinite(suds) ? suds : null, ts: Date.now() });
-  saveState();
-  awardCourage(30 + 10 * step, t("courage.real", "a real-world step"));
-  showAchievement(t("ach.real", "A real-world step"), t("ach.realP", "You faced it out there — that's worth more than any trial in here."), "🌍");
-  checkMilestones();
-}
-
 // ---------- The Mirror (fear-severity check-ins) ----------
 // Outcome measurement, not activity measurement: a 5-item self-check rated
 // about REAL LIFE (not the game), covering the dimensions standard fear
@@ -537,6 +527,9 @@ function _cleanArrMap(m, each) {
   }
   return m;
 }
+// (Functions, not consts: the saved state is read while this file is still loading.)
+function _wordId(v) { return typeof v === "string" && /^[A-Za-z]{1,20}$/.test(v); }
+function _said(v) { return v === "yes" || v === "part" || v === "no"; }
 // One session in the log, its numbers coerced: a string "suds" drew NaN into
 // every chart. An entry with no usable fear rating, trial or time is dropped.
 function _cleanEntry(l) {
@@ -549,12 +542,40 @@ function _cleanEntry(l) {
     else delete l.dare;
   }
   if (l.predicted != null) { const n = _num(l.predicted); l.predicted = n == null ? null : n; }
+  // What they feared, and what they said came of it: an id and one of three
+  // answers. (Older entries also carry a belief rating nothing asks for now.)
+  if (l.expect != null) {
+    if (_isObj(l.expect) && _wordId(l.expect.fear)) { if (!_said(l.expect.said)) delete l.expect.said; }
+    else delete l.expect;
+  }
+  if (l.ev != null && !_isObj(l.ev)) delete l.ev;
   return true;
+}
+// One side of a real step, or a plan still waiting: ids, three-way answers, a
+// 0–10 number and the player's own short words. Anything else is dropped.
+function _cleanSaid(p) {
+  if (!_isObj(p)) return null;
+  const out = {};
+  if (p.fear === null || _wordId(p.fear)) out.fear = p.fear;
+  for (const f of ["cope", "happened"]) if (_said(p[f])) out[f] = p[f];
+  for (const f of ["text", "note"]) if (typeof p[f] === "string" && p[f].trim()) out[f] = p[f].trim().slice(0, 140);
+  const g = _num(p.guess), ts = _num(p.ts);
+  if (g != null) out.guess = Math.max(0, Math.min(10, Math.round(g)));
+  if (ts != null) out.ts = ts;
+  return Object.keys(out).length ? out : null;
+}
+function _cleanPlans(list) {
+  const by = new Map();
+  for (const p of list) { const step = _num(p && p.step), said = _cleanSaid(p); if (step != null && said) by.set(step, { step, ...said }); }
+  return [...by.values()];
 }
 function _cleanWorldstep(w) {
   const step = _num(w.step);
   if (step == null) return false;
   w.step = step;
+  // What was said before and after (real-steps.js); older records have neither.
+  if (w.before != null && !(w.before = _cleanSaid(w.before))) delete w.before;
+  if (w.after != null && !(w.after = _cleanSaid(w.after))) delete w.after;
   if (w.suds != null) { const n = _num(w.suds); if (n == null) delete w.suds; else w.suds = n; }
   if (w.ts != null) { const n = _num(w.ts); if (n == null) delete w.ts; else w.ts = n; }
   return true;
@@ -577,6 +598,8 @@ function _cleanSlice(s) {
   if (s.sparks != null) s.sparks = Array.isArray(s.sparks) ? s.sparks.filter((x) => typeof x === "string") : [];
   if (s.milestones != null) s.milestones = Array.isArray(s.milestones) ? s.milestones.filter((x) => typeof x === "string") : [];
   if (s.worldsteps != null) s.worldsteps = _cleanArrMap(s.worldsteps, _cleanWorldstep);
+  if (s.evidence != null) s.evidence = _cleanArrMap(s.evidence);
+  if (s.stepPlans != null) { s.stepPlans = _cleanArrMap(s.stepPlans); for (const k of Object.keys(s.stepPlans)) s.stepPlans[k] = _cleanPlans(s.stepPlans[k]); }
   if (s.checks != null) s.checks = _cleanArrMap(s.checks, _cleanCheck);
   if (s.story != null && !_isObj(s.story)) delete s.story;
   if (s.primer != null && !_isObj(s.primer)) delete s.primer;
@@ -724,7 +747,98 @@ function starsHTML(n, total = 3, cls = "") {
     Array.from({ length: total }, (_, i) => `<i class="${i < n ? "on" : ""}">★</i>`).join("")}</span>`;
 }
 
-let lastAward = null;   // {points, streakAfter, milestones[], badges[], key, ts} — surfaced on the Complete screen
+// ---------- Rounds, visits and coming back ----------
+// One go at a trial is a round. Rounds close together are one visit, by the
+// clock and not the calendar: a late evening doesn't split in two at midnight.
+// Fears ease with repeats, a few close together and then again on other days.
+// All of this only reads the log and suggests. It locks nothing, takes nothing
+// away, and pays the same whatever the ratings were.
+const VISIT_GAP_MS = 3 * 36e5;
+const ROUNDS_ENOUGH = 3;   // finished rounds of one trial that make a good visit
+function sittings() {
+  const out = [];
+  let prev = null;
+  for (const l of state.log) {
+    if (prev == null || Math.abs(l.ts - prev) > VISIT_GAP_MS) out.push([]);
+    out[out.length - 1].push(l);
+    prev = l.ts;
+  }
+  return out;
+}
+// A trial's rounds, grouped by visit, oldest first.
+function trialVisits(phobiaKey, levelIdx) {
+  return sittings().map((s) => s.filter((l) => l.phobia === phobiaKey && l.level === levelIdx)).filter((s) => s.length);
+}
+// The round about to start: 1 on a new visit.
+function roundNow(phobiaKey, levelIdx) {
+  const s = sittings().pop();
+  if (!s || Math.abs(Date.now() - s[s.length - 1].ts) > VISIT_GAP_MS) return 1;
+  return s.filter((l) => l.phobia === phobiaKey && l.level === levelIdx).length + 1;
+}
+// What the player said a round was at its worst: their rating after it, else
+// the highest number they tapped in the room. Not the "right now" rating,
+// which answers another question. null when they said neither.
+function roundFear(l) {
+  const whole = (n) => Math.max(0, Math.min(10, Math.round(n)));
+  if (Number.isFinite(l.peak)) return whole(l.peak);
+  const felt = (l.ev && Array.isArray(l.ev.felt) ? l.ev.felt : []).map((f) => f && f.v).filter(Number.isFinite);
+  return felt.length ? whole(Math.max(...felt)) : null;
+}
+
+// When to come back to a realm: the next day at first, then a little longer
+// each time, as the days add up. A break of three weeks starts it over.
+const BACK_GAPS = [1, 2, 3, 5, 7, 14];
+function dayStart(ts) { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); }
+function daysBetween(a, b) { return Math.round((b - a) / 864e5); }   // of two day starts (a clock change is an hour, not a day)
+function daysPractised(phobiaKey) {
+  const today = dayStart(Date.now());
+  const days = new Set();
+  for (const l of state.log) {
+    if (phobiaKey && l.phobia !== phobiaKey) continue;
+    const d = dayStart(l.ts);
+    if (d > 0 && d <= today) days.add(d);   // (an impossible date is NaN, and fails both)
+  }
+  return [...days].sort((a, b) => a - b);
+}
+// { state, since, wait, level }: practised "today"; "early" (a longer gap would
+// do more, in `wait` days); "due"; or "long" ago. `level` is a trial they have
+// already finished, to start with: the last one, or a step below after a break.
+function comeBack(phobiaKey) {
+  const days = daysPractised(phobiaKey), p = PHOBIAS[phobiaKey];
+  if (!days.length || !p) return null;
+  let run = 1;
+  for (let i = days.length - 1; i > 0 && daysBetween(days[i - 1], days[i]) <= 21; i--) run++;
+  const gap = BACK_GAPS[Math.min(run, BACK_GAPS.length) - 1];
+  // (Just past midnight, the evening's rounds are still today's.)
+  const fresh = state.log.some((l) => l.phobia === phobiaKey && Math.abs(Date.now() - l.ts) < VISIT_GAP_MS);
+  const since = fresh ? 0 : daysBetween(days[days.length - 1], dayStart(Date.now()));
+  const state_ = since < 1 ? "today" : since < gap ? "early" : since < gap + 10 ? "due" : "long";
+  const last = [...state.log].reverse().find((l) => l.phobia === phobiaKey && l.finished !== false && p.levels[l.level]);
+  const level = !last ? null : state_ === "long" ? Math.max(0, last.level - 1) : last.level;
+  return { state: state_, since, wait: Math.max(1, gap - since), level };
+}
+// The one realm home speaks about: where they were last, unless that one is
+// resting and another they've walked is ready.
+function comeBackKey() {
+  const seen = [];
+  for (let i = state.log.length - 1; i >= 0; i--) {
+    const k = state.log[i].phobia;
+    if (!seen.includes(k) && isPhobiaKey(k) && realmOpen(k) && comeBack(k)) seen.push(k);
+  }
+  const here = seen[0];
+  if (!here || comeBack(here).state !== "early") return here || null;
+  return seen.find((k) => comeBack(k).state === "due") || here;
+}
+function inDaysText(n) {
+  return n <= 1 ? t("when.1", "tomorrow") : n < 7 ? tf("when.n", "in {n} days", { n })
+    : n < 14 ? t("when.week", "in about a week") : t("when.weeks", "in about two weeks");
+}
+function agoText(n) {
+  return n < 1 ? t("ago.0", "today") : n === 1 ? t("ago.1", "yesterday") : n < 14 ? tf("ago.n", "{n} days ago", { n })
+    : n < 60 ? tf("ago.w", "{n} weeks ago", { n: Math.round(n / 7) }) : tf("ago.m", "{n} months ago", { n: Math.round(n / 30) });
+}
+
+let lastAward = null;   // {points, milestones[], badges[], key, ts} — surfaced on the Complete screen
 // Finishing a trial used to fire its achievements as toasts — "First rung
 // climbed", the milestone, a rank-up, "Held the line" — stacked over the
 // Complete screen, covering its buttons, saying what the screen already
@@ -801,7 +915,6 @@ function recordCompletion(phobiaKey, levelIdx, suds, predicted, peak, outcome, e
   // motivation moment (the +courage prompt only shows in-scene and only >=20).
   lastAward = {
     points,
-    streakAfter: computeStreak(),
     milestones: newMilestones.map(m => m.title),
     key: `${phobiaKey}.${levelIdx}`,
     ts: Date.now(),
@@ -842,9 +955,14 @@ const MILESTONES = [
   { id: "rung_3",         title: "Mid-ladder",          icon: "🚩",
     desc: "Reached the third rung on a phobia.",
     check: () => Object.values(state.progress).some(p => p.highestCompleted >= 2) },
-  { id: "low_on_high",    title: "Low SUDS on a high rung", icon: "🧘",
+  // Retired: it paid for a low rating, and a rating is only useful while
+  // nothing hangs on it. Whoever has it keeps it; nobody else is shown it.
+  { id: "low_on_high",    title: "Low SUDS on a high rung", icon: "🧘", retired: true,
     desc: "Felt 4 or less on rung 4 or 5 — habituation working.",
-    check: () => state.log.some(l => l.level >= 3 && l.finished !== false && feltFor(l) <= 4) },
+    check: () => false },
+  { id: "three_rounds",   title: "Three rounds",         icon: "🔁",
+    desc: "Went into the same trial three times in one visit.",
+    check: () => sittings().some((s) => { const n = {}; return s.some((l) => l.finished !== false && (n[`${l.phobia}.${l.level}`] = (n[`${l.phobia}.${l.level}`] || 0) + 1) >= ROUNDS_ENOUGH); }) },
   { id: "first_journal",  title: "Reflective journaler", icon: "📓",
     desc: "Wrote a journal note on a session.",
     check: () => state.log.some(l => l.note) },
@@ -864,17 +982,14 @@ const MILESTONES = [
   { id: "five_worldsteps", title: "Walking the real path", icon: "🥾",
     desc: "Five real-world steps faced outside the game.",
     check: () => worldstepCount() >= 5 },
-  { id: "streak_7",       title: "Seven days running",   icon: "🔥",
-    desc: "A 7-day session streak.",
-    check: () => computeStreak() >= 7 },
-  { id: "good_predictor", title: "Steady predictor",     icon: "🎯",
+  // Days, not a run of them: the gaps between visits are part of the practice.
+  { id: "streak_7",       title: "Seven days of practice", icon: "🔥",
+    desc: "Practised on seven different days.",
+    check: () => daysPractised().length >= 7 },
+  // Retired too: it paid for guessing right.
+  { id: "good_predictor", title: "Steady predictor",     icon: "🎯", retired: true,
     desc: "Average over-prediction below 1 — you read your body well.",
-    check: () => {
-      const preds = state.log.filter(l => l.predicted != null);
-      if (preds.length < 5) return false;
-      const avgGap = preds.reduce((s, l) => s + Math.abs(l.predicted - feltFor(l)), 0) / preds.length;
-      return avgGap < 1;
-    } },
+    check: () => false },
 ];
 // Titles and descriptions read through ms.<id>.title|desc at use time, so
 // every consumer (toast, complete page, insights) follows the language.
@@ -883,6 +998,8 @@ MILESTONES.forEach((m) => {
   Object.defineProperty(m, "title", { get: () => t(`ms.${m.id}.title`, title) });
   Object.defineProperty(m, "desc", { get: () => t(`ms.${m.id}.desc`, desc) });
 });
+// The ones to draw: a retired one only for whoever earned it.
+function shownMilestones() { const got = unlockedMilestones(); return MILESTONES.filter((m) => !m.retired || got.includes(m.id)); }
 function unlockedMilestones() {
   const cs = state.byCharacter || {};
   const id = (window.Character && window.Character.activeCharacterId()) || "default";
@@ -914,46 +1031,6 @@ function checkMilestones() {
     newlyUnlocked.forEach((m) => showAchievement(m.title, m.desc, m.icon, "milestone"));
   }
   return newlyUnlocked;
-}
-
-// Modal dialog for self-reporting a real-world bridge step. Same SUDS scale
-// as in-game trials; saving awards the (bigger) worldstep courage and
-// re-renders the realm so the step flips to done.
-function openWorldstepModal(phobiaKey, stepIdx) {
-  const s = bridgeOf(phobiaKey)[stepIdx];
-  if (!s || worldstepDone(phobiaKey, stepIdx)) return;
-  const overlay = document.createElement("div");
-  overlay.className = "goal-modal-overlay";
-  overlay.innerHTML = `
-    <div class="goal-modal ws-modal" role="dialog" aria-label="${t("ws.aria", "Record a real-world step")}">
-      <span class="bridge-invite-kicker">${t("ws.kicker", "🌍 The Real Path")}</span>
-      <h3 style="margin:6px 0 4px">${escapeHtml(s.t)}</h3>
-      <p class="small" style="margin-bottom:12px">${t("ws.p", "You did this out in the world — that's the bravest kind of trial. One honest question:")}</p>
-      <label for="wsSuds" style="font-size:13.5px">${t("ws.q", "How loud was the fear at its peak out there?")}</label>
-      <div class="scale-row" style="margin-top:6px">
-        <span class="small">${t("scale.calm", "0 calm")}</span>
-        <input type="range" id="wsSuds" min="0" max="10" value="5"/>
-        <span class="small">${t("scale.panic", "10 panic")}</span>
-        <div class="value" id="wsSudsValue">${fnum(5)}</div>
-      </div>
-      <div class="actions" style="margin-top:14px">
-        <button class="btn-ghost" id="wsCancel">${t("ws.notYet", "Not yet")}</button>
-        <button class="btn-primary" id="wsSave">${t("ws.save", "🌍 I faced it")}</button>
-      </div>
-    </div>`;
-  document.body.appendChild(overlay);
-  const slider = overlay.querySelector("#wsSuds");
-  // The modal lives outside #app, so the page's Persian-digit pass never
-  // reaches it: write the number in the reader's digits here.
-  slider.oninput = () => { overlay.querySelector("#wsSudsValue").textContent = fnum(slider.value); };
-  const close = () => overlay.remove();
-  overlay.querySelector("#wsCancel").onclick = close;
-  overlay.onclick = (e) => { if (e.target === overlay) close(); };
-  overlay.querySelector("#wsSave").onclick = () => {
-    completeWorldstep(phobiaKey, stepIdx, parseInt(slider.value, 10));
-    close();
-    go("ladder", { phobia: phobiaKey });
-  };
 }
 
 // The Mirror modal: five 0–4 items answered about real life. On submit it

@@ -414,7 +414,7 @@ function generateProgressCard() {
   const avgGap = predicted.length
     ? predicted.reduce((s, l) => s + (l.predicted - feltFor(l)), 0) / predicted.length
     : null;
-  const streak = computeStreak();
+  const days = daysPractised().length;
 
   function drawStat(x, y, val, label) {
     ctx.fillStyle = "#7cd1c5";
@@ -428,9 +428,9 @@ function generateProgressCard() {
   // never sees it: every number goes through fnum here.
   drawStat( 80, 380, fnum(totalSessions),  t("card.sessions", "TOTAL SESSIONS"));
   drawStat(380, 380, fnum(completedRungs), t("card.rungs", "RUNGS CLIMBED"));
-  drawStat(680, 380, streak >= 1 ? `🔥 ${fnum(streak)}` : "—", t("card.streak", "DAY STREAK"));
+  drawStat(680, 380, days >= 1 ? fnum(days) : "—", t("card.days", "DAYS PRACTISED"));
   drawStat( 80, 540, ladders > 0 ? fnum(ladders) : "—", t("card.valleys", "VALLEYS WALKED"));
-  drawStat(380, 540, avgGap == null ? "—" : (isRtl() ? "\u200e" : "") + (avgGap >= 0 ? "+" : "") + fnum(avgGap.toFixed(1)), t("card.over", "AVG OVER-PREDICTION"));
+  drawStat(380, 540, avgGap == null ? "—" : (isRtl() ? "\u200e" : "") + (avgGap >= 0 ? "+" : "") + fnum(avgGap.toFixed(1)), t("card.over", "GUESS MINUS PEAK, AVG"));
 
   // Per-phobia mini chart
   const myPhobias = ch

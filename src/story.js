@@ -137,9 +137,9 @@
       body: { en: "Anxiety is a wave, not a cliff: if you stay, it peaks and falls by itself. Leaving at the peak teaches the brain that escaping is what kept you safe.",
               fa: "اضطراب موج است، نه پرتگاه: اگر بمانی، به اوج می‌رسد و خودش فرو می‌نشیند. رفتن در اوج به مغز یاد می‌دهد که فرار بود که نجاتت داد." } },
     "t.predict": { kind: "way", icon: "🧪",
-      title: { en: "How fears unwind: test the prediction", fa: "ترس چطور فروکش می‌کند: پیش‌بینی را بیازما" },
-      body: { en: "Exposure works best when it surprises the fear. Name what you expect, then watch what really happens. The mismatch is the lesson — therapists call it inhibitory learning.",
-              fa: "مواجهه وقتی بهتر جواب می‌دهد که ترس را غافلگیر کند. بگو انتظار چه چیزی را داری، بعد ببین واقعاً چه می‌شود. همین ناهمخوانی درس است — درمانگرها به آن یادگیریِ بازدارنده می‌گویند." } },
+      title: { en: "How fears unwind: guess, then see", fa: "ترس چطور فروکش می‌کند: حدس بزن، بعد ببین" },
+      body: { en: "Practice teaches most when it surprises the fear. In here the animals and places follow a script, so the fair thing to test is you: “I couldn't stay.” “I couldn't stand it.” Say it first, then see how it goes. When it goes differently, that surprise is the lesson. Therapists call it inhibitory learning.",
+              fa: "تمرین وقتی بیشتر یاد می‌دهد که ترس را غافلگیر کند. این‌جا حیوان‌ها و مکان‌ها از روی فیلم‌نامه رفتار می‌کنند، پس چیزی که منصفانه می‌شود آزمود خودِ تویی: «نمی‌توانم بمانم.» «تحملش را ندارم.» اول بگو، بعد ببین چه می‌شود. وقتی جورِ دیگری پیش برود، همان غافلگیری درس است. درمانگرها به آن یادگیریِ بازدارنده می‌گویند." } },
     "t.safety": { kind: "way", icon: "🛡️",
       title: { en: "How fears unwind: lower the shields", fa: "ترس چطور فروکش می‌کند: سپرها را پایین بیاور" },
       body: { en: "Safety behaviours — checking, gripping, keeping an exit in sight, bringing someone along — take the credit for your safety and keep the fear alive. Drop them gradually.",
@@ -519,8 +519,8 @@
           ] },
         { id: "dogs.a2", lesson: "t.predict",
           title: { en: "Ears up", fa: "گوش‌های تیز" },
-          focus: { en: "Say what your fear expects. Then watch what the dog actually does.", fa: "بگو ترست انتظارِ چه دارد. بعد ببین سگ واقعاً چه می‌کند." },
-          recap: { en: "A bigger dog watched you with its ears up, and your fear's guess was put to the test.", fa: "سگی بزرگ‌تر با گوش‌های تیز نگاهت کرد و حدسِ ترست آزموده شد." },
+          focus: { en: "Say what you fear will happen. Then stay, and see how you do.", fa: "بگو می‌ترسی چه بشود. بعد بمان و ببین خودت چه می‌کنی." },
+          recap: { en: "A bigger dog watched you with its ears up, and Aram told you what he'd have guessed.", fa: "سگی بزرگ‌تر با گوش‌های تیز نگاهت کرد، و آرام گفت که خودش چه حدسی می‌زد." },
           next: { en: "Next: a large dog that follows you closely, and barks now and then.", fa: "بعدی: سگی بزرگ که از نزدیک دنبالت می‌آید، و گاهی پارس می‌کند." },
           panels: [
             P("aram", "Ears up. That's what the other one did. Before.", "گوش‌هایش تیز شد. آن یکی هم همین کار را کرد. قبلش."),
@@ -1815,19 +1815,25 @@
       const realm = (() => { try { return realmOf(last.phobia).realmName; } catch { return ""; } })();
       const trial = (() => { try { return lvTitle(last.phobia, last.level); } catch { return ""; } })();
       const lines = [];
+      const rounds = (trialVisits(last.phobia, last.level).pop() || []).map(roundFear).filter((n) => n != null);
       if (last.finished === false) {
         lines.push(TF("st.noteEarly", "Last time you stepped out of “{trial}” early. That's allowed — and today is a fresh try.", { trial }));
+      } else if (rounds.length > 1) {
+        lines.push(TF("st.noteRounds", "Last time you did {n} rounds of “{trial}”. You rated the fear {a}/10 at its worst in the first, and {b}/10 in the last.", { n: rounds.length, trial, a: rounds[0], b: rounds[rounds.length - 1] }));
       } else if (typeof last.peak === "number" && typeof last.suds === "number" && last.peak > last.suds) {
         lines.push(TF("st.noteDrop2", "Last time, in {realm}, you rated your fear {peak}/10 at its worst and {now}/10 afterwards. You stayed for all of it.", { realm, peak: last.peak, now: last.suds }));
       } else {
         lines.push(TF("st.noteDid", "Last time you faced “{trial}” in {realm}.", { trial, realm }));
       }
-      if (typeof last.predicted === "number" && typeof last.peak === "number" && last.predicted - last.peak >= 2) {
-        lines.push(TF("st.noteGuess", "You'd guessed {p}. Fear guessed high — it usually does.", { p: last.predicted }));
+      // Their two numbers, whichever way they went: one trial says nothing
+      // about what fear "usually" does.
+      if (typeof last.predicted === "number" && typeof last.peak === "number" && Math.abs(last.predicted - last.peak) >= 2) {
+        lines.push(TF("st.noteGuess", "Going in, you'd guessed {p}. At its worst you said {b}.", { p: last.predicted, b: last.peak }));
       }
-      if (days === 1) lines.push(T("st.noteSleep", "Sleep has had a night to settle that learning. One short trial today makes it stronger."));
-      else if (days < 7) lines.push(T("st.noteSpaced", "A few days have passed. Spacing practice out like this protects against fear creeping back."));
-      else lines.push(TF("st.noteBreak", "It's been {n} days. If the fear feels louder, that's normal after a break — one step back on the ladder brings it down faster than the first time.", { n: days }));
+      const plan = comeBack(last.phobia);
+      if (days === 1) lines.push(T("st.noteSleep2", "Sleep has had a night to settle that learning, and whatever you do next builds on it."));
+      else if (plan && plan.state === "long") lines.push(TF("st.noteBreak", "It's been {n} days. If the fear feels louder, that's normal after a break — one step back on the ladder brings it down faster than the first time.", { n: days }));
+      else lines.push(T("st.noteSpaced2", "There's been a gap since then. Spacing practice out like this helps guard against fear creeping back."));
       return { days, lines };
     } catch { return null; }
   }
@@ -2137,9 +2143,10 @@
     "st.noteEarly": "دفعهٔ پیش زودتر از «{trial}» بیرون آمدی. این مجاز است — و امروز فرصتی تازه است.",
     "st.noteDrop2": "دفعهٔ پیش، در {realm}، در بدترین لحظه به ترست {peak} از ۱۰ دادی و بعدش {now} از ۱۰. تمامش را ماندی.",
     "st.noteDid": "دفعهٔ پیش با «{trial}» در {realm} رو‌به‌رو شدی.",
-    "st.noteGuess": "حدس زده بودی {p}. ترس بالا حدس زد — معمولاً همین کار را می‌کند.",
-    "st.noteSleep": "خواب یک شب فرصت داشته آن یادگیری را جا بیندازد. یک آزمونِ کوتاهِ امروز محکم‌ترش می‌کند.",
-    "st.noteSpaced": "چند روزی گذشته. پخش کردنِ تمرین به این شکل جلوی برگشتنِ ترس را می‌گیرد.",
+    "st.noteGuess": "پیش از ورود حدس زده بودی {p}. در اوجش گفتی {b}.",
+    "st.noteRounds": "دفعهٔ پیش {n} دور «{trial}» رفتی. در بدترین لحظهٔ دورِ اول به ترست {a} از ۱۰ دادی و در دورِ آخر {b} از ۱۰.",
+    "st.noteSleep2": "خواب یک شب فرصت داشته آن یادگیری را جا بیندازد و هر چه حالا انجام بدهی روی همان می‌نشیند.",
+    "st.noteSpaced2": "از آن موقع فاصله افتاده. پخش کردنِ تمرین به این شکل کمک می‌کند ترس کم‌تر برگردد.",
     "st.noteBreak": "{n} روز گذشته. اگر ترس بلندتر به نظر می‌رسد، پس از وقفه عادی است — یک پله پایین‌تر شروع کن؛ سریع‌تر از بارِ اول پایین می‌آید.",
     "st.mist": "صفحه‌ای هنوز در مه", "st.lockFin": "وقتی همهٔ فانوس‌ها روشن شوند باز می‌شود",
     "st.lockHut": "پس از {n} آزمونِ تمام‌شده باز می‌شود، هر جای دره که باشد",

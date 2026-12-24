@@ -434,12 +434,8 @@ function makeCreatureCoach(opts) {
     expectNamed = true;
     o.expect = e;
     try {
-      if (K.place) teach("prediction", tf("dc.tPredictPlace",
-        "Your alarm says: <b>“{f}”</b>. Notice what actually happens.",
+      teach("prediction", tf("dc.tExpect", "You said: <b>“{f}”</b>. See what happens.",
         { f: esc(K.fearText(o.expect.fear)) }), 6500);
-      else teach("prediction", tf("dc.tPredict",
-        "Your alarm says: <b>“{f}”</b>. Watch what {dog} actually does.",
-        { f: esc(K.fearText(o.expect.fear)), dog: nameH }), 6500);
     } catch {}
   }
   if (o.expect && o.expect.fear) nameThePrediction(o.expect);

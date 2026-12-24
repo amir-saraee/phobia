@@ -37,6 +37,10 @@
 //      it; a trial in VR (a pretend headset, scripts/fake-headset.js): in
 //      from the opening card, standing where the trial starts, walking,
 //      turning, Calm, and out again
+//   9. rounds and coming back: the results page lines up the player's own
+//      ratings, round by round and against the last visit, in words that hold
+//      whichever way they went; "Another round" sits beside the way on; home
+//      and the realm say when to come back; damaged old logs still render
 // Without a GPU (software WebGL) the high tier crawls at a few fps — too slow
 // to walk anywhere in time — so off macOS the run uses the low graphics tier.
 // Override with SMOKE_QUALITY=auto|low|medium|high.
@@ -98,6 +102,8 @@ async function newPage(browser, { mobile = false } = {}) {
   // the fear when asked, from __fears (the last one again and again; [] never).
   await page.evaluateOnNewDocument(() => {
     window.__fears = [6, 3];
+    // The trial card asks it that way, and its first three fears are about coping.
+    window.__copingFirst = () => [...document.querySelectorAll("#trialIntro .expect-chip")].slice(0, 3).map((c) => c.dataset.fear).join() === "stay,spiral,bear" && /What do you fear will happen/.test(document.querySelector("#trialIntro .ti-q").textContent);
     window.__answer = (realm) => {
       const C = window.__coach; if (!C) return;
       if (C.asking) {
@@ -149,7 +155,7 @@ async function storyPage(page, beat, ms = 3000) {
 async function stepIn(page, v = 6, fear = true) {
   await page.evaluate((fear) => {
     if (!fear) return;
-    const c = document.querySelector('#trialIntro [data-action="pick-fear"][data-fear="bite"]') || document.querySelector("#trialIntro .expect-chip");
+    const c = document.querySelector('#trialIntro [data-action="pick-fear"][data-fear="stay"]') || document.querySelector("#trialIntro .expect-chip");
     c && c.click();
   }, fear);
   await page.evaluate((v) => { const pc = document.querySelector(`#trialIntro .suds-chips[data-for="predictedSuds"] .sc[data-v="${v}"]`); pc && pc.click(); }, v);
@@ -266,7 +272,7 @@ async function firstRunAndTrial(browser, base) {
     !!document.querySelector(".first-next [data-action='open-primer']") && !!document.querySelector(".first-next [data-action='edit-character']")));
   const starInfo = await page.evaluate(() => {
     const l = state.log[state.log.length - 1];
-    return { logged: l && l.stars, goals: l && Array.isArray(l.goals) ? l.goals.length : 0, felt: ((l && l.ev && l.ev.felt) || []).map((f) => f.v).join(), chart: document.querySelectorAll(".wave-card .wave-svg circle").length, said: (document.querySelector(".wave-card") || {}).textContent || "", lit: document.querySelectorAll(".vc-stars i.on").length, cta: !!document.querySelector(".vc-cta [data-action='next-level']") };
+    return { logged: l && l.stars, goals: l && Array.isArray(l.goals) ? l.goals.length : 0, felt: ((l && l.ev && l.ev.felt) || []).map((f) => f.v).join(), chart: document.querySelectorAll(".wave-card .wave-svg circle").length, said: (document.querySelector(".wave-card") || {}).textContent || "", lit: document.querySelectorAll(".vc-stars i.on").length, cta: !!document.querySelector(".vc-cta [data-action='next-level']") && !!document.querySelector(".vc-cta [data-action='start-level'][data-level='0']") };
   });
   check("complete: trial stars logged and shown", typeof starInfo.logged === "number" && starInfo.logged >= 1 && starInfo.goals === 3 && starInfo.lit === starInfo.logged && starInfo.cta, JSON.stringify(starInfo));
   check("complete: the results show the player's own ratings, and nothing guessed", starInfo.felt === "6,3" && starInfo.chart >= 2 && /from 6 to 3/.test(starInfo.said), JSON.stringify({ felt: starInfo.felt, chart: starInfo.chart, said: starInfo.said }));
@@ -347,11 +353,10 @@ async function creatures(browser, base) {
   });
   for (const [realm, rung, stop] of [["spiders", 1, 1.2], ["snakes", 1, 3.0]]) {
     await page.goto(`${base}/?r=${Date.now()}#/${realm}/exposure/${rung}`, { waitUntil: "load" }); await sleep(800);
-    // A traveler's first trial ever asks one question: no "what will it do?"
-    // chips on that card (and so no reality check after it). They join from
-    // the second trial on.
+    // A traveler's first trial ever asks one question: no fears to pick on that
+    // card (and so no verdict after it). They join from the second trial on.
     const novice = await page.evaluate(() => !(state.log && state.log.length));
-    check(`${realm}: ${novice ? "a first-ever card asks only the number" : `the card asks what the ${realm === "spiders" ? "spider" : "snake"} will do`}`, await page.evaluate((nv) => { const n = document.querySelectorAll("#trialIntro .expect-chip").length; return nv ? n === 0 && !!document.querySelector("#trialIntro .sc") : n >= 6; }, novice));
+    check(`${realm}: ${novice ? "a first-ever card asks only the number" : "the card leads with coping fears"}`, await page.evaluate((nv) => { const n = document.querySelectorAll("#trialIntro .expect-chip").length; return nv ? n === 0 && !!document.querySelector("#trialIntro .sc") : __copingFirst(); }, novice));
     await stepIn(page, 6);
     check(`${realm}: scene + coach mount`, await waitFor(page, () => !!(window.__active && window.__active.scene && window.__coach && document.querySelector(".dog-coach")), 15000));
     await sleep(2500);
@@ -389,7 +394,7 @@ async function creatures(browser, base) {
     await sleep(1200);
     await page.evaluate(() => { document.querySelectorAll('input[type="range"]').forEach((r) => { r.value = "3"; r.dispatchEvent(new Event("input", { bubbles: true })); r.dispatchEvent(new Event("change", { bubbles: true })); }); const b = document.getElementById("rateSubmit"); b && b.click(); });
     await sleep(1500);
-    check(`${realm}: ${novice ? "the complete page" : "reality check on the complete page"}`, await page.evaluate((nv) => /\/done\//.test(location.hash) && (nv || !!document.querySelector(".reality-card")), novice), await hash(page));
+    check(`${realm}: ${novice ? "the complete page" : "the complete page says they stayed"}`, await page.evaluate((nv) => /\/done\//.test(location.hash) && (nv || /You expected: “I won't be able to stay”\s+That didn't happen\. (You stayed|You took a break once, and stayed) to the end\./.test((document.querySelector(".reality-card") || {}).innerText || "")), novice), await page.evaluate(() => `${location.hash} ${(document.querySelector(".reality-card") || { innerText: "" }).innerText.replace(/\s+/g, " ")}`));
   }
   check("spider + snake trials: no page errors", page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
   await ctx.close();
@@ -418,11 +423,10 @@ async function playPlaces(browser, base, list, no) {
   });
   for (const [realm, rung, walk] of list) {
     await page.goto(`${base}/?r=${Date.now()}#/${realm}/exposure/${rung}`, { waitUntil: "load" }); await sleep(800);
-    // A traveler's first trial ever asks one question: no "what will it do?"
-    // chips on that card (and so no reality check after it). They join from
-    // the second trial on.
+    // A traveler's first trial ever asks one question: no fears to pick on that
+    // card (and so no verdict after it). They join from the second trial on.
     const novice = await page.evaluate(() => !(state.log && state.log.length));
-    check(`${realm}: ${novice ? "a first-ever card asks only the number" : "the card asks what the alarm predicts"}`, await page.evaluate((nv) => { const n = document.querySelectorAll("#trialIntro .expect-chip").length; return nv ? n === 0 && !!document.querySelector("#trialIntro .sc") : n >= 6 && /alarm predicting/i.test((document.querySelector("#trialIntro .ti-q") || {}).textContent || ""); }, novice));
+    check(`${realm}: ${novice ? "a first-ever card asks only the number" : "the card leads with coping fears"}`, await page.evaluate((nv) => { const n = document.querySelectorAll("#trialIntro .expect-chip").length; return nv ? n === 0 && !!document.querySelector("#trialIntro .sc") : __copingFirst(); }, novice));
     await stepIn(page, 6);
     // Two of them don't answer like the rest: one never rates, one stays at 8.
     // Neither may keep a player in a room.
@@ -465,7 +469,7 @@ async function playPlaces(browser, base, list, no) {
     await sleep(1200);
     await page.evaluate(() => { document.querySelectorAll('input[type="range"]').forEach((r) => { r.value = "3"; r.dispatchEvent(new Event("input", { bubbles: true })); r.dispatchEvent(new Event("change", { bubbles: true })); }); const b = document.getElementById("rateSubmit"); b && b.click(); });
     await sleep(1500);
-    check(`${realm}: ${novice ? "the complete page" : "reality check on the complete page"}`, await page.evaluate((nv) => /\/done\//.test(location.hash) && (nv || !!document.querySelector(".reality-card")), novice), await hash(page));
+    check(`${realm}: ${novice ? "the complete page" : "the complete page says they stayed"}`, await page.evaluate((nv) => /\/done\//.test(location.hash) && (nv || /You expected: “I won't be able to stay”\s+That didn't happen\. (You stayed|You took a break once, and stayed) to the end\./.test((document.querySelector(".reality-card") || {}).innerText || "")), novice), await page.evaluate(() => `${location.hash} ${(document.querySelector(".reality-card") || { innerText: "" }).innerText.replace(/\s+/g, " ")}`));
   }
   check("place trials: no page errors", page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
   await ctx.close();
@@ -599,6 +603,285 @@ async function story(browser, base) {
   check("story: the finale stays shut until every lantern burns", await page.evaluate(() => !Story.finaleNext()));
   check("story: no page errors", page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
   await ctx.close();
+}
+
+// Rounds in a visit and visits over days, from planted logs: no 3D needed, the
+// rating page takes the trial from sessionStorage as it does after a reload.
+async function rounds(browser, base) {
+  const { ctx, page } = await newPage(browser);
+  let n = 0;
+  // log rows: [level, peak, days ago, minutes ago, finished]; `raw` goes in as is.
+  // `slice` adds to the traveler's saved slice; rate.fear and rate.ev are what the
+  // trial left behind, rate.suds the "now" number.
+  const plant = async (log, { go = "#/", rate = null, raw = [], lang = "en", done = 1, slice = {} } = {}) => {
+    await page.goto(base + "/privacy.html", { waitUntil: "load" });   // (a live game would write over what's planted)
+    await page.evaluate((log, rate, raw, lang, done, slice) => {
+      const now = Date.now(), noon = new Date().setHours(12, 0, 0, 0);   // (earlier days at midday, so no hour of night shifts them)
+      const c = { id: "c-r", name: "Smoke", bodyType: "man", skinTone: "tan", hairColor: "black", hairStyle: "short", topColor: "navy", topStyle: "tee", eyeColor: "brown", glasses: "none", facialHair: "none", headwear: "none", primaryPhobia: "dogs", additionalPhobias: [], createdAt: now };
+      const keep = { "fobia.consent.v1": "1", "fobia.travelerMade": "1", "fobia.reducedMotion": "1", "fobia.lang": lang, "fobia.activeCharacter.v1": c.id, "fobia.characters.v2": JSON.stringify([c]) };
+      const q = localStorage.getItem("fobia.quality"); if (q) keep["fobia.quality"] = q;
+      localStorage.clear(); sessionStorage.clear();
+      for (const k in keep) localStorage.setItem(k, keep[k]);
+      const rows = log.map(([level, peak, d, m, fin = true]) => ({ phobia: "dogs", level, peak, suds: 3, predicted: 6, ts: (d ? noon - d * 864e5 : now) - m * 6e4, finished: fin }));
+      localStorage.setItem("fobia.state.v1", JSON.stringify({ _charScoped: true, byCharacter: { "c-r": { progress: { dogs: { highestCompleted: done } }, courage: 40, goals: {}, log: [...raw, ...rows], story: { seen: { prologue: now, "dogs.open": now } }, ...slice } } }));
+      if (rate) sessionStorage.setItem("fobia.trialSnap", JSON.stringify({ o: { heldSec: rate.early ? 6 : 20, minHold: 15, finished: !rate.early, phobia: "dogs", level: rate.level }, p: { phobia: "dogs", level: rate.level, predicted: 6, ts: now }, e: rate.fear ? { phobia: "dogs", level: rate.level, fear: rate.fear, ts: now } : null, ev: rate.ev || null, c: c.id }));
+    }, log, rate, raw, lang, done, slice);
+    await page.goto(`${base}/?r=${++n}${rate ? `#/dogs/rate/${rate.level}` : go}`, { waitUntil: "load" });
+    if (!rate) return waitFor(page, () => !!document.querySelector(".home-next, .realm-view, .stat-tile, .report-view"), 5000);
+    await waitFor(page, () => !!document.querySelector('.suds-chips[data-for="suds"] .sc'), 5000);
+    await page.evaluate((v, now) => {
+      document.querySelector(`.suds-chips[data-for="sudsPeak"] .sc[data-v="${v}"]`).click();
+      document.querySelector(`.suds-chips[data-for="suds"] .sc[data-v="${now}"]`).click();
+      document.getElementById("rateSubmit").click();
+    }, rate.peak, rate.suds == null ? 3 : rate.suds);
+    return waitFor(page, () => !!document.querySelector(".victory-panel .vc-cta"), 5000);
+  };
+  const seen = () => page.evaluate(() => {
+    const gold = document.querySelectorAll(".vc-cta .btn-primary"), g = gold[0];
+    return {
+      row: [...document.querySelectorAll(".rd-row li > b")].map((b) => b.textContent).join(), say: (document.querySelector(".rounds p") || {}).textContent || "",
+      golds: gold.length, lead: g ? g.dataset.action + (g.dataset.level ? ":" + g.dataset.level : "") : "",
+      again: !!document.querySelector('.vc-cta [data-action="start-level"][data-level="1"]'), next: !!document.querySelector('.vc-cta [data-action="next-level"]'),
+      paid: lastAward && lastAward.points,
+    };
+  });
+  const one = (x, lead) => x.golds === 1 && x.lead === lead && x.again && x.next;
+
+  await plant([], { rate: { level: 1, peak: 6 }, done: 0 });
+  const first = await seen();
+  check("rounds: after one loud round another leads, moving on beside it", one(first, "start-level:1") && first.row === "" && /One round is a start/.test(first.say), JSON.stringify(first));
+  await plant([[1, 7, 0, 9], [1, 5, 0, 5]], { rate: { level: 1, peak: 4 } });
+  const down = await seen();
+  check("rounds: 7, 5, 4 side by side; after three, moving on leads", one(down, "next-level:2") && down.row === "7,5,4" && /From 7 to 4 over 3 rounds/.test(down.say) && /come back tomorrow/.test(down.say), JSON.stringify(down));
+  await shot(page, "09-rounds");
+  await click(page, ".vc-replay");
+  check("rounds: Another round opens the same trial, and says which round", await waitFor(page, () => location.hash === "#/dogs/exposure/1" && /round 4/.test((document.querySelector("#trialIntro .ti-kicker") || {}).textContent || ""), 5000), await hash(page));
+  await plant([[1, 5, 0, 9]], { rate: { level: 1, peak: 7 } });
+  const up = await seen();
+  check("rounds: a higher number is said plainly", up.row === "5,7" && /Higher than your first round: 5 then, 7 now/.test(up.say) && one(up, "start-level:1"), JSON.stringify(up));
+  await plant([[1, 5, 0, 9]], { rate: { level: 1, peak: 1 } });
+  const low = await seen();
+  check("rounds: a low rating pays no more than a high one", up.paid > 0 && up.paid === low.paid, `${low.paid} / ${up.paid}`);
+  await plant([[1, 6, 0, 9]], { rate: { level: 1, peak: 6 } });
+  const same = await seen();
+  check("rounds: the same number is called common", same.row === "6,6" && /6 at the start, 6 now\. That's common/.test(same.say), same.say);
+  await plant([[1, 6, 0, 9]], { rate: { level: 1, peak: 5, early: true } });
+  const early = await seen();
+  check("rounds: stepping out early still counts", /stepped out\. That's allowed, and it still counts/.test(early.say) && one(early, "start-level:1"), JSON.stringify(early));
+  await plant([[1, 9, 0, 9], [1, 9, 0, 5]], { rate: { level: 1, peak: 8 } });
+  const hard = await seen();
+  check("rounds: three hard ones lead to stopping for today", one(hard, "go-home") && hard.row === "9,9,8" && /good place to stop/.test(hard.say), JSON.stringify(hard));
+  await plant([[1, 7, 3, 9], [1, 4, 3, 5]], { rate: { level: 1, peak: 5 } });
+  const back = await seen();
+  back.was = await page.evaluate(() => (document.querySelector(".rd-row .was .rd-seq") || { textContent: "" }).textContent);
+  back.visits = await page.evaluate(() => [...document.querySelectorAll(".visits li")].map((l) => l.textContent.trim()).join(" | "));
+  check("rounds: a new visit is set against the last one", back.was === "7→4" && back.row === "5" && /You finished on 4 last visit, and it was 5 this time\. Some of it coming back is normal/.test(back.say) && back.visits === "today5 | 3 days ago7→4", JSON.stringify(back));
+
+  // When to come back, on home and on the realm's page.
+  const strip = () => page.evaluate(() => {
+    const c = document.querySelector(".come-back"), b = c && c.querySelector("[data-action='start-level']");
+    return { say: c ? c.innerText.replace(/\s+/g, " ") : "", go: b ? b.dataset.level : null, on: !!document.querySelector(".home-next .home-btn-primary, .ladder-cta .btn-primary") };
+  });
+  await plant([[1, 7, 0, 9], [1, 5, 0, 5]]);
+  const today = await strip();
+  check("coming back: practised today → tomorrow, and carrying on is open", /come back: tomorrow/.test(today.say) && /Carrying on now is fine/.test(today.say) && today.go === null && today.on, JSON.stringify(today));
+  await plant([[1, 7, 1, 60], [1, 5, 1, 55]]);
+  const due = await strip();
+  check("coming back: the next day it suggests a round of the last trial", /Today is a good day/.test(due.say) && /yesterday/.test(due.say) && due.go === "1" && due.on, JSON.stringify(due));
+  await plant([[1, 7, 1, 60], [1, 5, 1, 55]], { go: "#/dogs" });
+  const realm = await strip();
+  realm.list = await page.evaluate(() => (document.querySelectorAll(".trial")[1].querySelector(".rd-seq") || {}).textContent);
+  check("coming back: the realm's page says it too, with the last visit's numbers", realm.say === due.say && realm.go === "1" && realm.on && realm.list === "7→5", JSON.stringify(realm));
+  await click(page, ".come-back [data-action='start-level']");
+  check("coming back: its button goes straight in", await waitFor(page, () => location.hash === "#/dogs/exposure/1" && !!document.getElementById("trialIntro"), 5000), await hash(page));
+  await plant([[1, 7, 30, 60]]);
+  const long = await strip();
+  check("coming back: after a month, one step easier and nothing lost", /normal after a break/.test(long.say) && long.go === "0" && long.on, JSON.stringify(long));
+  await plant([[1, 7, 5, 60], [1, 5, 1, 55]], { go: "#/profiles" });
+  check("coming back: days are counted, not a streak", await page.evaluate(() => /days practised/.test(document.querySelector(".stat-tile .stat-lbl").textContent) && document.querySelector(".stat-tile .stat-num").textContent === "2" && !/streak/i.test(document.getElementById("app").textContent)));
+
+  // Logs from old builds and hand-edited files: holes, text, wild numbers.
+  const now = Date.now();
+  const junk = [{ phobia: "dogs", level: 1, suds: 4, ts: now - 2 * 864e5 }, { phobia: "dogs", level: 1, peak: 900, suds: -4, ts: now - 2 * 864e5 + 6e4, finished: true }, { phobia: "dogs", level: 1, peak: "x", ev: { felt: "no" }, ts: now - 36e5 },
+    { phobia: "dogs", level: 1, ev: { felt: [null, { t: 1, v: 6 }, { v: "a" }] }, ts: now - 35e5 }, { phobia: "dogs", level: 99, peak: 5, ts: now - 30e5 }, { phobia: "nope", level: 0, peak: 5, ts: now }, { phobia: "dogs", level: 1, peak: 5, ts: "soon" },
+    { phobia: "dogs", level: 1, peak: 5, ts: 1e17 }, { phobia: "dogs", level: 1, peak: 5, ts: -5 }, null, 7];
+  const ok = [];
+  for (const go of ["#/", "#/dogs", "#/profiles"]) ok.push(await plant([], { raw: junk, go }));
+  ok.push(await plant([], { raw: junk, rate: { level: 1, peak: 5 } }));
+  const odd = await seen();
+  check("old logs: damaged entries still render everywhere", ok.every(Boolean) && odd.golds === 1 && !/NaN|undefined|null/.test(await page.evaluate(() => document.getElementById("app").innerText)), JSON.stringify([ok, odd]));
+
+  // Persian on a phone: translated, right to left, nothing off the side.
+  await page.setViewport({ width: 360, height: 640, isMobile: true, hasTouch: true });
+  const fa = [];
+  const look = (q) => page.evaluate((q) => { const el = document.querySelector(q); return { rtl: document.documentElement.dir === "rtl", latin: !el || /[A-Za-z0-9]/.test(el.innerText), side: document.documentElement.scrollWidth - innerWidth }; }, q);
+  await plant([[1, 7, 1, 60], [1, 5, 1, 55]], { lang: "fa" }); fa.push(await look(".come-back"));
+  await plant([[1, 7, 1, 60], [1, 5, 1, 55]], { lang: "fa", go: "#/dogs" }); fa.push(await look(".come-back"));
+  await plant([[1, 8, 0, 30], [1, 7, 0, 25], [1, 7, 0, 20], [1, 5, 0, 15], [1, 5, 0, 9], [1, 5, 0, 5]], { lang: "fa", rate: { level: 1, peak: 4 } }); fa.push(await look(".rounds"), await look(".vc-cta"));
+  check("Persian phone: rounds and the way back, right to left", fa.every((x) => x.rtl && !x.latin && x.side <= 0), JSON.stringify(fa));
+  await shot(page, "09-rounds-fa");
+  await page.setViewport({ width: 1280, height: 720 });
+  await guesses(page, plant);
+  await realSteps(page, plant);
+  check("rounds: no page errors", page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
+  await ctx.close();
+}
+
+// What the player fears will happen, and what the results page says about it.
+async function guesses(page, plant) {
+  // Every card in every realm: coping first, then only what this trial can show.
+  for (const lang of ["en", "fa"]) {
+    await plant([[0, 5, 2, 0]], { lang });
+    const cards = await page.evaluate((lang) => Object.keys(CREATURE_KITS).flatMap((k) => PHOBIAS[k].levels.map((_, i) => {
+      const box = document.createElement("div"); box.innerHTML = trialIntroHTML(k, i);
+      const chips = [...box.querySelectorAll(".expect-chip")];
+      const ok = chips.slice(0, 3).map((c) => c.dataset.fear).join() === "stay,spiral,bear" && chips[chips.length - 1].dataset.fear === "none" && chips.length <= 7
+        && !chips.some((c) => /^(bite|fall|crash|under|someone|air|panic)$/.test(c.dataset.fear)) && chips.every((c) => /[A-Za-z]/.test(c.textContent) === (lang === "en"));
+      return ok ? null : `${k}.${i}: ${chips.map((c) => c.textContent)}`;
+    })), lang);
+    check(`guesses (${lang}): all 45 cards lead with coping, and ask nothing the trial can't answer`, cards.length === 45 && cards.every((c) => !c), cards.filter(Boolean).join(" | "));
+  }
+  // The verdict, from what they did and tapped.
+  await plant([]);
+  const says = await page.evaluate(() => {
+    const at = (key, fear, l = {}, said) => { const v = expectVerdict(key, { finished: true, peak: 5, suds: 2, ev: {}, ...l, expect: { fear, said } }); return v && [v.state, v.line, v.note].filter(Boolean).join(" / "); };
+    return {
+      stayed: at("dogs", "stay"), left: at("dogs", "stay", { finished: false }), stepped: at("water", "stay", { ev: { escapes: 2 } }),
+      high: at("dark", "spiral", { peak: 9, suds: 9 }), eased: at("dark", "spiral", { peak: 9, suds: 4 }), slow: at("dark", "spiral", { peak: 8, suds: 8 }), low: at("dark", "spiral"), none: at("dark", "spiral", { peak: null, suds: null }),
+      bearAsk: at("flying", "bear"), bearNo: at("flying", "bear", {}, "yes"), bearJust: at("flying", "bear", {}, "part"), bearYes: at("flying", "bear", {}, "no"),
+      bark: at("dogs", "bark", { ev: { barks: 2, dog: "Rex" } }), noBark: at("dogs", "bark", { ev: { barks: 0, dog: "Rex" } }), dizzy: at("heights", "swim"), dizzyYes: at("heights", "swim", {}, "yes"),
+      old: at("dogs", "bite"), oldPanic: at("dogs", "panic", { finished: false }), unknown: at("dogs", "zzz"), odd: at("dogs", "near", { ev: { minDist: "<b>x</b>", felt: "no" } }),
+    };
+  });
+  const want = { stayed: /^no \/ You stayed to the end/, left: /^yes \/ You stepped out before the end.*always allowed/, stepped: /^no \/ You took a break twice, and stayed/, high: /^yes \/ You said 9.*a lot to sit through/, eased: /^part \/ You said 9.*and 4.*came down again/, slow: /^part \/ .*still high/, low: /^no \//, none: /^none \/ You didn't rate/,
+    bearAsk: /^ask$/, bearNo: /^yes \/ You said it was too much/, bearJust: /^part \//, bearYes: /^no \/ You said you could stand it/, bark: /^yes \/ Rex barked twice\./, noBark: /^no \/ Rex didn't bark/, dizzy: /^ask$/, dizzyYes: /^yes \//,
+    old: /^none \/ That can't happen in a game/, oldPanic: /^yes \//, odd: /^(yes|no|none)/ };
+  const off = Object.keys(want).filter((k) => !want[k].test(says[k] || "")).map((k) => `${k}: ${says[k]}`);
+  check("guesses: the verdict follows what they did and tapped, either way", !off.length && says.unknown === null && !/<b>/.test(says.odd), off.join(" | ") || String(says.unknown));
+
+  // On the page itself.
+  const card = () => page.evaluate(() => ({ say: (document.getElementById("expectCard") || { innerText: "" }).innerText.replace(/\s+/g, " "), chips: document.querySelectorAll("#expectCard .rc-chip").length, paid: lastAward && lastAward.points, body: document.getElementById("app").innerText }));
+  await plant([], { rate: { level: 1, peak: 6, fear: "stay", early: true } });
+  const left = await card();
+  check("guesses: leaving early says that happened, kindly", /That happened\. You stepped out before the end\. At its worst you said 6 out of 10\. That's always allowed/.test(left.say) && !/fail|wrong|gave up/i.test(left.body), left.say);
+  await plant([], { rate: { level: 1, peak: 9, suds: 9, fear: "spiral" } });
+  const nine = await card();
+  await plant([], { rate: { level: 1, peak: 5, suds: 2, fear: "spiral" } });
+  const five = await card();
+  check("guesses: staying at 9 says it happened, and pays the same as a guess that didn't", /That happened\. You said 9 at its worst, and 9 after/.test(nine.say) && /That didn't happen\./.test(five.say) && nine.paid > 0 && nine.paid === five.paid, JSON.stringify([nine.say, nine.paid, five.say, five.paid]));
+  await plant([], { rate: { level: 1, peak: 6, fear: "bear" } });
+  const asked = await card();
+  await page.evaluate(() => document.querySelectorAll("#expectCard .rc-chip")[1].click());
+  const told = await card();
+  await page.reload({ waitUntil: "load" }); await waitFor(page, () => !!document.getElementById("expectCard"), 5000);
+  const kept = await card();
+  await click(page, "#expectCard .rc-redo");
+  const again = await card();
+  check("guesses: only they can say if they could stand it, and can change it", /Could you stand it\?/.test(asked.say) && asked.chips === 3 && /Partly\. You said you only just could/.test(told.say) && kept.say === told.say && again.chips === 3 && !/Partly/.test(again.say), JSON.stringify([asked.say, told.say, kept.say, again.say]));
+
+  // Another round keeps the fear: no extra tap.
+  const now = Date.now();
+  await plant([], { raw: [{ phobia: "dogs", level: 1, peak: 6, suds: 3, predicted: 6, ts: now - 5 * 6e4, finished: true, expect: { fear: "bark", belief: 80 } }, { phobia: "dogs", level: 1, peak: 6, suds: 3, predicted: 6, ts: now - 3 * 6e4, finished: true, expect: { fear: "bear", said: "part" } }] });
+  await page.evaluate(() => { location.hash = "#/dogs/exposure/1"; });
+  await waitFor(page, () => !!document.querySelector("#trialIntro .sc"), 5000);
+  const round = await page.evaluate(() => ({ line: (document.querySelector("#trialIntro .ti-picked") || {}).innerText, folded: !!document.querySelector("#trialIntro .ti-ask.answered"), sc: document.querySelector("#trialIntro .sc").offsetParent !== null }));
+  check("guesses: a new round keeps the last one's fear, one tap from going in", /Same as last round: “I won't be able to stand the feeling”/.test(round.line) && round.folded && round.sc, JSON.stringify(round));
+
+  // The small in-scene tests: the scene's own behaviour is not a result.
+  await plant([[1, 5, 0, 9]], { go: "#/dogs", slice: { evidence: { dogs: [{ id: "bark", ts: now, rung: 2, predIdx: 0, predicted: "A bark means a bite is next", note: "He barked. No bite came." }, { id: "watch", ts: now, rung: 1, can: "no" }, { id: "gone", ts: now }, null] } } });
+  const tests = await page.evaluate(() => (document.querySelector(".evidence-block") || {}).textContent || "");
+  check("small tests: what they said first is kept, scripted outcomes are not", /Stay through a bark/.test(tests) && /A bark means a bite is next/.test(tests) && /Before it, you said: I don't think so/.test(tests) && !/No bite came|undefined/.test(tests), tests.replace(/\s+/g, " "));
+  // A wild snake is given room: no small test, on any of its trials, may send
+  // anyone closer.
+  const offered = await page.evaluate(() => [0, 1, 2, 3, 4].map((i) => {
+    const box = document.createElement("div");
+    PhobiaExperiments.begin("snakes", i, box); box.querySelector(".exp-head").click();
+    const items = [...box.querySelectorAll(".exp-item")].map((b) => b.textContent);
+    PhobiaExperiments.end();
+    return items;
+  }));
+  check("small tests: with snakes, none asks you to go closer", offered.every((l) => l.length && !l.some((t) => /approach|closer|touch|slowly/i.test(t))) && offered[1].includes("Stand still"), JSON.stringify(offered));
+}
+
+// A step out in the world: a guess before it that waits for them, then what
+// happened, side by side.
+async function realSteps(page, plant) {
+  const step = (sel, i = 0) => page.evaluate((sel, i) => { const el = document.querySelectorAll(sel)[i]; if (el) el.click(); return !!el; }, sel, i);
+  const pick = (name, v) => step(`.ws-chips[data-name="${name}"] .rc-chip[data-v="${v}"]`);
+  const rate = (id, v) => step(`.ws-modal .suds-chips[data-for="${id}"] .sc[data-v="${v}"]`);
+  const type = (id, text) => page.evaluate((id, text) => { const el = document.getElementById(id); el.value = text; el.dispatchEvent(new Event("input", { bubbles: true })); }, id, text);
+  const modal = () => page.evaluate(() => { const m = document.querySelector(".ws-modal"), s = document.getElementById("wsSave"); return { say: m ? m.innerText.replace(/\s+/g, " ") : "", off: !!s && s.disabled }; });
+  const reload = async (go) => { await page.goto(page.url().replace(/#.*/, "") + "1" + go, { waitUntil: "load" }); return waitFor(page, () => !!document.querySelector(".home-next, .realm-view, .report-view"), 5000); };
+  const slice = () => page.evaluate(() => { const c = JSON.parse(localStorage.getItem("fobia.state.v1")).byCharacter["c-r"]; return { courage: c.courage, plans: (c.stepPlans || {}).dogs || [], done: (c.worldsteps || {}).dogs || [] }; });
+
+  await plant([[1, 5, 0, 9]], { go: "#/dogs", done: 2 });
+  await step(".bridge-acts [data-action='plan-worldstep'][data-step='1']");
+  const empty = await modal();
+  await pick("fear", "own"); const blank = await modal();
+  await type("wsOwn", `He'll <img src=x onerror="window.__bad=1"> jump`);
+  await pick("cope", "no"); await rate("wpGuess", 8);
+  const full = await modal();
+  await shot(page, "09-step-before");
+  await step("#wsSave");
+  check("real step: a short guess before going, saved once a fear is named", /What do you fear will happen\? I won't be able to stay/.test(empty.say) && /Do you think you can cope\?/.test(empty.say) && empty.off && blank.off && !full.off && await page.evaluate(() => !document.querySelector(".ws-modal")), JSON.stringify([empty, blank.off, full.off]));
+  await reload("#/");
+  const home = await page.evaluate(() => (document.querySelector(".come-back") || { innerText: "" }).innerText.replace(/\s+/g, " "));
+  check("real step: the guess is still there after closing the app, and home asks", /Your next real step/.test(home) && /You said: “He'll <img/.test(home) && !(await page.evaluate(() => window.__bad)) && (await slice()).done.length === 0, home);
+  await step(".come-back [data-action='do-worldstep']");
+  const after = await modal();
+  await pick("happened", "part"); await pick("cope", "yes"); await rate("wsSuds", 9); await type("wsNote", "He sniffed my hand");
+  await step("#wsSave");
+  const both = await page.evaluate(() => [...document.querySelectorAll(".ws-modal .ws-ba > div")].map((d) => ({ t: d.innerText.replace(/\s+/g, " "), x: Math.round(d.getBoundingClientRect().x), y: Math.round(d.getBoundingClientRect().y) })));
+  const line = await modal();
+  await shot(page, "09-step-after");
+  check("real step: before and after, side by side", /Did that happen\?/.test(after.say) && after.off && both.length === 2 && both[0].y === both[1].y && both[0].x < both[1].x && /Before “He'll .*I can't cope Fear: 8 out of 10/.test(both[0].t) && /After Partly\. “He sniffed my hand” I coped Fear: 9 out of 10/.test(both[1].t) && /You didn't think you could cope, and you did/.test(line.say), JSON.stringify([after.say, both, line.say]));
+  await step(".ws-modal #wsCancel");
+  const good = await slice();
+  await reload("#/dogs");
+  check("real step: both stay on the step, and the guess is used up", good.plans.length === 0 && good.done.length === 1 && await page.evaluate(() => document.querySelectorAll(".bridge-step.done .ws-ba > div").length === 2 && !window.__bad), JSON.stringify(good));
+
+  // Not coping: the same courage, no word of failure, a way on.
+  await plant([[1, 5, 0, 9]], { go: "#/dogs", done: 2, slice: { stepPlans: { dogs: [{ step: 1, ts: Date.now() - 864e5, fear: "stay", cope: "part", guess: 6 }] } } });
+  await step("[data-action='do-worldstep'][data-step='1']");
+  await pick("happened", "yes"); await pick("cope", "no"); await rate("wsSuds", 10); await step("#wsSave");
+  const hard = await modal(), bad = await slice();
+  check("real step: not coping is said kindly and pays the same", /That happened\. I didn't cope/.test(hard.say) && /A smaller version.*doctor or therapist can help/.test(hard.say) && !/fail|wrong/i.test(hard.say) && bad.courage === good.courage, JSON.stringify([hard.say, bad.courage, good.courage]));
+  await step(".ws-modal #wsCancel");
+  // No guess made: the step can still be marked, with the number alone.
+  await step("[data-action='do-worldstep'][data-step='0']");
+  const bare = await modal(); await rate("wsSuds", 4); await step("#wsSave");
+  const went = await modal(); await step(".ws-modal #wsCancel");
+  check("real step: a guess is never required", !/Did that happen/.test(bare.say) && /You went\. That's the step/.test(went.say) && (await slice()).done.length === 2, JSON.stringify([bare.say, went.say]));
+
+  await reload("#/report");
+  const report = await page.evaluate(() => document.querySelector(".report-view").innerText.replace(/\s+/g, " "));
+  check("report: before and after in plain words", /Before: feared “I won't be able to stay”; expected to cope: unsure; expected peak 6/.test(report) && /After: feared outcome occurred: yes; coped: no/.test(report) && !/expectancy violation|undefined|NaN/.test(report), report.slice(0, 1500));
+
+  // Records from old builds and edited files.
+  const now = Date.now();
+  const junk = { worldsteps: { dogs: [{ step: 0, suds: 4, ts: now }, { step: 1, suds: "x", before: "no", after: { cope: "<b>", note: 7, happened: "maybe" } }, null, { step: "2", before: { fear: "bite", guess: 99, text: 5, cope: "no" }, after: { note: "<i>hm</i>" } }], nope: 4 }, stepPlans: { dogs: [null, 5, { step: 3, fear: { a: 1 }, guess: "8" }, { step: 3, fear: "zzz" }, { step: 77, fear: "stay" }], heights: "x" } };
+  const raw = [{ phobia: "dogs", level: 1, suds: 4, peak: 6, ts: now - 9e5, expect: { fear: "bite", belief: 90 }, ev: { minDist: "near", barks: "3" } }, { phobia: "dogs", level: 1, suds: 4, peak: 6, ts: now - 8e5, expect: "bite", ev: 5 }, { phobia: "dogs", level: 1, suds: 4, peak: 6, ts: now - 7e5, expect: { fear: 5, said: "x" } }];
+  const seen = [];
+  for (const go of ["#/", "#/dogs", "#/profiles", "#/report"]) seen.push(await plant([], { go, raw, done: 4, slice: junk }), await page.evaluate(() => !/NaN|undefined|\[object|null/.test(document.getElementById("app").innerText) && !document.querySelector(".bridge-list :is(i, b) b, .ws-ba i")));
+  check("real steps: old and damaged records still render everywhere", seen.every(Boolean), JSON.stringify(seen));
+
+  // Persian on a phone, upright and on its side.
+  const fa = [];
+  const fits = () => page.evaluate(() => { const m = document.querySelector(".ws-modal"), r = m.getBoundingClientRect(); return { latin: (m.innerText.replace(/[“”«»]/g, "").match(/[A-Za-z0-9]+/) || [""])[0], in: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, wide: m.scrollWidth - m.clientWidth, small: [...m.querySelectorAll("button")].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 40).length, rtl: getComputedStyle(m).direction }; });
+  for (const [width, height] of [[360, 640], [740, 360]]) {
+    await page.setViewport({ width, height, isMobile: true, hasTouch: true });
+    await plant([[1, 5, 0, 9]], { go: "#/dogs", done: 2, lang: "fa" });
+    await step("[data-action='plan-worldstep'][data-step='2']"); fa.push(await fits());
+    await pick("fear", "bear"); await pick("cope", "part"); await rate("wpGuess", 7); await step("#wsSave");
+    await step("[data-action='do-worldstep'][data-step='2']"); fa.push(await fits());
+    await pick("happened", "no"); await pick("cope", "part"); await rate("wsSuds", 5); await step("#wsSave"); fa.push(await fits());
+    await shot(page, `09-step-fa-${width}`);
+    fa[fa.length - 1].order = await page.evaluate(() => { const [a, b] = document.querySelectorAll(".ws-modal .ws-ba > div"); return a.getBoundingClientRect().x > b.getBoundingClientRect().x; });
+    await plant([], { lang: "fa", rate: { level: 1, peak: 9, suds: 9, fear: "bear" } });
+    await shot(page, `09-guess-fa-${width}`);
+    fa.push(await page.evaluate(() => { const c = document.getElementById("expectCard"); return { latin: (c.innerText.match(/[A-Za-z0-9]+/) || [""])[0], in: document.documentElement.scrollWidth <= innerWidth, wide: 0, small: [...c.querySelectorAll("button")].filter((b) => b.getBoundingClientRect().height < 44).length, rtl: getComputedStyle(c).direction }; }));
+  }
+  check("Persian phone: the guess, the step and its result, right to left", fa.every((x) => !x.latin && x.in && x.wide <= 0 && !x.small && x.rtl === "rtl" && x.order !== false), JSON.stringify(fa));
 }
 
 // The phone's walking stick, then a trial in VR (a pretend headset, see
@@ -777,7 +1060,7 @@ function staticChecks() {
     // SMOKE_ONLY=creatures,story runs just those flows, so the suite can be
     // split across processes (each flow has its own browser context).
     const only = (process.env.SMOKE_ONLY || "").split(",").filter(Boolean);
-    const flows = [firstRunAndTrial, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, stickAndHeadset, story, heads];
+    const flows = [firstRunAndTrial, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, stickAndHeadset, story, rounds, heads];
     const unknown = only.filter((n) => !flows.some((f) => f.name === n));
     if (unknown.length) check("SMOKE_ONLY names real flows", false, unknown.join(", "));
     for (const flow of only.length ? flows.filter((f) => only.includes(f.name)) : flows) {

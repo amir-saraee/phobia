@@ -1,31 +1,8 @@
-// Streaks, voice presets, the consent gate — and boot().
+// Voice presets, the consent gate — and boot().
 // Classic script: index.html runs src/app/*.js in order, and they share one
 // global scope — a top-level name here is visible to every later file.
 
 "use strict";
-
-// Daily streak: count distinct day-strings in the active character's log,
-// counting backwards from today, stopping at the first gap.
-function computeStreak() {
-  if (!state.log || !state.log.length) return 0;
-  const dayKey = (ts) => {
-    const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime();
-  };
-  const days = new Set(state.log.map(l => dayKey(l.ts)));
-  let n = 0;
-  // Step by CALENDAR day (re-normalising to local midnight each time), not a
-  // fixed 86.4M ms — a DST day is 23 or 25 hours, so the old fixed step landed
-  // an hour off midnight and broke the streak across the transition.
-  const cursor = new Date(dayKey(Date.now()));
-  // Today isn't over: with no trial yet today, the streak still stands from
-  // yesterday back (it read 0 every morning until the day's first trial).
-  if (!days.has(cursor.getTime())) cursor.setDate(cursor.getDate() - 1);
-  while (days.has(dayKey(cursor.getTime()))) {
-    n++;
-    cursor.setDate(cursor.getDate() - 1);
-  }
-  return n;
-}
 
 // Apply the character's saved voice preset to PhobiaVoice on every render
 // so the spoken cues match the user's chosen tone (calm / encouraging / brief).

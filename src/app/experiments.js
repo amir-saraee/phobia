@@ -1,5 +1,5 @@
-// PhobiaExperiments — the in-scene experiments engine (prediction-first decks,
-// detectors, evidence).
+// PhobiaExperiments — the in-scene experiments engine (small optional tests,
+// their detectors, and the record of the ones finished).
 // Classic script: index.html runs src/app/*.js in order, and they share one
 // global scope — a top-level name here is visible to every later file.
 
@@ -10,17 +10,17 @@
 // The gameplay was "stand near it while a timer fills" — waiting, not play.
 // The clinical literature's answer and the game-design answer turn out to be
 // the same feature: BEHAVIOURAL EXPERIMENTS. Pick a small test ("call him
-// over", "look straight down for three breaths"), say what you expect to
-// happen, run it, and let the world answer. The prediction→outcome gap is
-// where the learning lives (expectancy violation), and it is also what gives
-// a scene verbs, goals and feedback — i.e. gameplay.
+// over", "look straight down for three breaths"), say whether you think you
+// can do it, and try. It is also what gives a scene verbs and goals.
 //
 // Contract:
 //  - Experiments are OPTIONAL bonus content. Rung completion stays the hold;
 //    nothing here gates progress, and retreat never fails an experiment — the
 //    run just quietly pauses until conditions resume.
-//  - Prediction comes FIRST (that's the therapeutic point): a run only arms
-//    after the traveller picks one of three expectations.
+//  - The question comes FIRST: a run arms once the traveller has said whether
+//    they think they can. Doing it is the answer, and the only one: what the
+//    animal or the place does in here is scripted, so it proves nothing about
+//    the real one and is never written down as an outcome.
 //  - Detection is passive, from signals the scenes already publish. The
 //    module lives in the classic-script scope (needs t/awardCourage/state);
 //    the 3D module scope feeds it plain numbers via window hooks:
@@ -85,149 +85,145 @@ const PhobiaExperiments = (() => {
     if (ctx.engaged) st.p = f(ctx, st, dt);
     return st.p || 0;
   };
-  const slowApproach = (dist, vmax) => (ctx, st, dt) => {
-    if (ctx.speed > vmax && ctx.dist != null && ctx.dist < dist + 2.5) { st.a = 0; return 0; }
-    if (ctx.dist != null && ctx.dist < dist) return 1;
-    if (ctx.dist != null) return Math.max(0, Math.min(0.9, 1 - (ctx.dist - dist) / 4));
-    return 0;
-  };
-
-  // The decks. minRung gates availability; predictions are the three
-  // expectations offered before arming; out is the factual line written into
-  // evidence when the run completes. Content stays English-with-keys like the
-  // whispers (translatable later); the chrome strings are t()'d at render.
+  // The decks. minRung gates availability. Content stays English-with-keys like
+  // the whispers; the chrome strings are t()'d at render. `predictions` are what
+  // these tests used to ask (exp.<phobia>.<id>.p0–2): not offered any more, kept
+  // so records made then still read in the player's language.
   const DECKS = {
     dogs: [
       { id: "watch", minRung: 0, title: "Watch him for 20 seconds", how: "Stay anywhere in the yard. Just keep him in view.",
         predictions: ["He'll come at me", "He'll mostly ignore me", "I won't manage 20s"],
-        out: "You watched. He did dog things — sniffed, wandered, lay down.", make: () => gaze(8, 20) },
+        make: () => gaze(8, 20) },
       { id: "call", minRung: 1, maxRung: 3, title: "Call him over", how: "Press C (or the Call button), then hold your ground.",
         predictions: ["He'll rush and jump on me", "He'll trot over, easy", "He won't listen"],
-        out: "You called. He came the way dogs come to a friend.", make: () => eventThenNear("dog.call", 2.6, 12) },
+        make: () => eventThenNear("dog.call", 2.6, 12) },
       { id: "bark", minRung: 2, title: "Stay through a bark", how: "When he barks, plant your feet and breathe out slow.",
         predictions: ["A bark means a bite is next", "It'll be loud but end", "I'll have to run"],
-        out: "He barked. You stayed. Loud — and only loud.", make: () => onEvent("dog.barkEndured") },
+        make: () => onEvent("dog.barkEndured") },
       { id: "sniff", minRung: 2, maxRung: 3, title: "Let him sniff your fist", how: "Walk close, click him to offer your hand, then hold still a moment.",
         predictions: ["He'll snap at it", "He'll sniff and move on", "I'll pull back first"],
-        out: "A nose on your knuckles. That's how dogs shake hands.", make: () => contact(0.8) },
+        make: () => contact(0.8) },
       { id: "back", minRung: 3, title: "Turn your back on him", how: "Within a few metres, face away and count five slow seconds.",
         predictions: ["He'll lunge the moment I turn", "Nothing will happen", "I won't be able to"],
-        out: "Five seconds with your back turned. He didn't need watching.", make: () => facingAway(4.5, 5) },
+        make: () => facingAway(4.5, 5) },
       { id: "toss", minRung: 1, title: "Make a sudden noise near him", how: "Take something off the side table and throw it — not at him.",
         predictions: ["The clatter will set him off", "He'll startle, then settle", "He won't even care"],
-        out: "It clattered. He clocked it, then let it go. Noise is information, not danger.", make: () => onEvent("prop.landed") },
+        make: () => onEvent("prop.landed") },
     ],
     spiders: [
       { id: "sight", minRung: 0, title: "Keep it in sight for 15 seconds", how: "Any distance. Watching IS the work.",
         predictions: ["It'll dart at me", "It'll mostly hold still", "I'll look away first"],
-        out: "Fifteen seconds of looking. It kept being a small thing, busy with its own life.", make: () => gaze(6, 15) },
+        make: () => gaze(6, 15) },
       { id: "close", minRung: 1, title: "Stand a step away", how: "Close the distance slowly. Ten seconds there.",
         predictions: ["It'll run up at me", "It'll freeze or retreat", "I'll step back first"],
-        out: "A step away, ten seconds. It wanted nothing to do with you.", make: () => near(1.0, 10) },
+        make: () => near(1.0, 10) },
       { id: "stillMove", minRung: 2, title: "Hold still while it moves", how: "When it stirs, don't step back. Six seconds.",
         predictions: ["Movement means it's coming for me", "It's just relocating", "I'll flinch away"],
-        out: "It moved. You didn't. Its errand had nothing to do with you.", make: () => endureThreat(4, 2.5) },
+        make: () => endureThreat(4, 2.5) },
       { id: "reach", minRung: 3, title: "Half a metre, six seconds", how: "The closest you've ever chosen to stand.",
         predictions: ["It'll jump the gap", "Nothing will change", "My nerve will break"],
-        out: "Half a metre. The gap stayed a gap.", make: () => near(0.6, 6) },
+        make: () => near(0.6, 6) },
     ],
     snakes: [
       { id: "tongue", minRung: 0, title: "Watch the tongue work", how: "Fifteen seconds. The flicker is smell, not threat.",
         predictions: ["Tongue out means a strike", "It's just tasting the air", "I'll back off first"],
-        out: "The tongue read the air and told it nothing about you mattered.", make: () => gaze(4.5, 15) },
-      { id: "slow", minRung: 1, title: "Approach slowly", how: "Close to two metres — slow steps, pause between each.",
-        predictions: ["Any approach triggers it", "Slow reads as calm", "I'll rush and spook it"],
-        out: "You arrived slowly, and it stayed easy. Your pace was the message.", make: () => slowApproach(2.2, 0.85) },
+        make: () => gaze(4.5, 15) },
+      // Retired: it asked for steps towards a wild snake. Never offered; kept so
+      // records made then still have their name.
+      { id: "slow", retired: true, title: "Approach slowly",
+        predictions: ["Any approach triggers it", "Slow reads as calm", "I'll rush and spook it"] },
+      { id: "freeze", minRung: 1, title: "Stand still", how: "Twelve seconds, feet still, right where you are. Let the snake do any moving.",
+        make: () => still(12) },
       { id: "rear", minRung: 2, title: "Stay through the rear-up", how: "If it rises, hold your distance — don't close, don't bolt.",
         predictions: ["Rearing means it will strike", "It's a warning that passes", "I'll run"],
-        out: "It rose, held, and settled. A warning is a conversation, not an attack.", make: () => endureThreat(2.5, 4.5) },
+        make: () => endureThreat(2.5, 4.5) },
       { id: "room", minRung: 3, title: "Two or three metres, and stay", how: "Ten seconds, eyes on it. Near enough to watch, far enough for you both.",
         predictions: ["It will cross the gap", "It will mind its own business", "I won't last ten"],
-        out: "Ten seconds of watching, with room between you. That is how to meet a snake.", make: () => gaze(3.2, 10) },
+        make: () => gaze(3.2, 10) },
     ],
     heights: [
       { id: "down3", minRung: 0, title: "Look straight down, three breaths", how: "At the edge, tip your gaze all the way down and breathe.",
         predictions: ["I'll get pulled toward it", "It'll surge then settle", "I can't look down"],
-        out: "Three breaths looking straight down. The pull was a feeling, not a force.", make: () => inZone(pitchBelow(-0.8, 8)) },
+        make: () => inZone(pitchBelow(-0.8, 8)) },
       { id: "cycles", minRung: 1, title: "Horizon, then down — three times", how: "Look far out, then straight down. Three round trips.",
         predictions: ["Each look down gets worse", "Each one gets easier", "I'll stop at one"],
-        out: "Three round trips. The third was smaller than the first — you felt it.", make: () => inZone(pitchCycles(3)) },
+        make: () => inZone(pitchCycles(3)) },
       { id: "stand", minRung: 2, title: "Stand still at the drop", how: "Twelve seconds, feet planted, no stepping back.",
         predictions: ["My legs will give", "Standing is just standing", "I'll retreat"],
-        out: "Twelve still seconds at the drop. Your legs held — they always were going to.", make: () => inZone(still(12)) },
+        make: () => inZone(still(12)) },
     ],
     dark: [
       { id: "still20", minRung: 0, title: "Stand still in it", how: "Twenty seconds, no walking, hands down.",
         predictions: ["Something will use the dark", "It's the same room, unlit", "I'll bolt for the switch"],
-        out: "Twenty still seconds. The room stayed the room.", make: () => inZone(still(20)) },
+        make: () => inZone(still(20)) },
       { id: "cross", minRung: 1, title: "Cross the dark without stopping", how: "Pick the far side and walk to it.",
         predictions: ["I'll walk into something", "I know this room", "I'll freeze halfway"],
-        out: "You crossed it. Your feet knew the floor the whole way.", make: () => traverse(8) },
+        make: () => traverse(8) },
       { id: "stay", minRung: 2, title: "Give it a full minute", how: "Sixty seconds in the dark, spent however you like.",
         predictions: ["A minute is too long", "A minute is just a minute", "I'll count every second"],
-        out: "A whole minute. Somewhere in the middle, it got boring — that's the win.", make: () => inZone(endure(60)) },
+        make: () => inZone(endure(60)) },
     ],
     enclosed: [
       { id: "still20", minRung: 0, title: "Be still in the small space", how: "Door shut, twenty seconds without moving. Notice the air keeps arriving.",
         predictions: ["The air will run short", "Air doesn't care about walls", "I'll need the door"],
-        out: "Twenty still seconds. The air kept arriving, breath after breath.", make: () => inZone(still(20)) },
+        make: () => inZone(still(20)) },
       { id: "walk", minRung: 0, maxRung: 2, title: "Walk its full length", how: "Door shut, pace the space end to end, unhurried.",
         predictions: ["Moving will make it tighter", "It's bigger than it feels", "I'll cut it short"],
-        out: "You paced it out. It was bigger than your chest said it was.", make: () => inZone(traverse(6)) },
+        make: () => inZone(traverse(6)) },
       { id: "rideTwice", minRung: 2, maxRung: 2, title: "Ride it twice", how: "Two rides, doors shut, one after the other.",
         predictions: ["It'll get stuck", "A lift is a lift", "Once will be enough"],
-        out: "Two rides. The doors opened at every floor it stopped at.", make: () => onEvent("lift.arrive", 2) },
+        make: () => onEvent("lift.arrive", 2) },
       { id: "stay", minRung: 1, title: "Give it a full minute", how: "Sixty seconds inside, door shut, at your own pace.",
         predictions: ["I'll be counting the walls", "It'll fade into background", "I'll leave early"],
-        out: "A full minute, and the walls lost your attention before it ended.", make: () => inZone(endure(60)) },
+        make: () => inZone(endure(60)) },
       { id: "scans", minRung: 4, title: "Stay in through two scans", how: "Lie still while the scanner knocks — twice, start to finish.",
         predictions: ["The noise will be too much", "It's loud, not dangerous", "I'll squeeze the ball"],
-        out: "Two scans, start to finish. Loud — and nothing else.", make: () => onEvent("mri.scan", 2) },
+        make: () => onEvent("mri.scan", 2) },
     ],
     needles: [
       { id: "tense3", minRung: 0, title: "Tense it three times", how: "Use “Tense”: arms, legs and middle, until your face feels warm. Then ease off, and again.",
         predictions: ["It'll make me feel worse", "I'll feel warmer and steadier", "I'll feel nothing"],
-        out: "Three rounds of tensing. That's the skill that keeps blood pressure up, and you can do it in any chair.", make: () => onEvent("needle.tense", 3) },
+        make: () => onEvent("needle.tense", 3) },
       { id: "watch", minRung: 2, title: "Watch instead of looking away", how: "Look straight at the needle, three separate times.",
         predictions: ["Each look will be worse", "Each look will be duller", "I'll look away"],
-        out: "Three looks, straight at it. The real one is smaller than the one in your head.", make: () => onEvent("needle.look", 3) },
+        make: () => onEvent("needle.look", 3) },
       { id: "stay", minRung: 0, title: "Give it a full minute", how: "Sixty seconds with it in the room, spent however you like.",
         predictions: ["I'll feel sick the whole time", "It'll come and go", "I'll leave early"],
-        out: "A full minute. The queasy part came, and it went.", make: () => inZone(endure(60)) },
+        make: () => inZone(endure(60)) },
     ],
     flying: [
       { id: "takeoffs", minRung: 0, maxRung: 0, title: "See two of them off", how: "Stay at the window until two planes have left the ground.",
         predictions: ["One of them will do something wrong", "They'll just go", "I'll look away"],
-        out: "Two take-offs, start to finish. Both of them just went.", make: () => onEvent("plane.up", 2) },
+        make: () => onEvent("plane.up", 2) },
       { id: "aisle", minRung: 1, maxRung: 1, title: "Walk the whole cabin", how: "Up the aisle and back, unhurried.",
         predictions: ["It'll close in on me", "It's a long room with seats", "I'll stop at row three"],
-        out: "You walked it end to end. It was exactly as narrow at the end as at the start.", make: () => inZone(traverse(14)) },
+        make: () => inZone(traverse(14)) },
       { id: "sounds", minRung: 2, maxRung: 3, title: "Name three noises", how: "When you hear something odd, use “Name it”.",
         predictions: ["One of them will be bad news", "They'll all be ordinary", "I won't be able to tell"],
-        out: "Three noises, three names. Not one of them was bad news.", make: () => onEvent("plane.sound", 3) },
+        make: () => onEvent("plane.sound", 3) },
       { id: "loose", minRung: 3, title: "Let go three times", how: "Open your hands on the armrest. Three separate times.",
         predictions: ["It'll feel like falling", "Nothing will change", "My hands won't open"],
-        out: "You let go three times, and it flew exactly the same.", make: () => onEvent("plane.loose", 3) },
+        make: () => onEvent("plane.loose", 3) },
       { id: "minute", minRung: 1, title: "Give it a full minute", how: "Sixty seconds in the cabin, at your own pace.",
         predictions: ["The minute won't end", "A minute is just a minute", "I'll want the door"],
-        out: "A full minute in the cabin. Somewhere in it, you stopped counting.", make: () => inZone(endure(60)) },
+        make: () => inZone(endure(60)) },
     ],
     water: [
       { id: "still20", minRung: 0, maxRung: 2, title: "Stand still in it", how: "Twenty seconds in the water without moving your feet.",
         predictions: ["Something will touch me", "It's cold, and that's all", "I'll step out"],
-        out: "Twenty still seconds. Cold, and then a little less cold.", make: () => inZone(still(20)) },
+        make: () => inZone(still(20)) },
       { id: "cycles", minRung: 1, maxRung: 2, title: "Far shore, then down — three times", how: "Look across the lake, then straight down into it. Three round trips.",
         predictions: ["Each look down gets worse", "Each one gets easier", "I'll stop at one"],
-        out: "Three round trips. The water looked the same every time. You didn't.", make: () => inZone(pitchCycles(3)) },
+        make: () => inZone(pitchCycles(3)) },
       { id: "float", minRung: 3, title: "Let the water hold you, three times", how: "Lie back and let go. Three separate times.",
         predictions: ["I'll sink", "It'll hold me", "I won't let go"],
-        out: "Three times you let go, and three times it held you up.", make: () => onEvent("water.float", 3) },
+        make: () => onEvent("water.float", 3) },
       { id: "under", minRung: 4, title: "Put your face under, twice", how: "One breath out, under the surface, eyes open if you can.",
         predictions: ["I'll swallow water", "It'll be dark and quiet", "I'll come straight up"],
-        out: "Twice under, by choice, and twice back up.", make: () => onEvent("water.under", 2) },
+        make: () => onEvent("water.under", 2) },
       { id: "minute", minRung: 2, title: "Give it a full minute", how: "Sixty seconds in the water, spent however you like.",
         predictions: ["The cold will win", "The cold will fade", "I'll get out early"],
-        out: "A full minute. The first part was the worst part.", make: () => inZone(endure(60)) },
+        make: () => inZone(endure(60)) },
     ],
   };
 
@@ -267,7 +263,7 @@ const PhobiaExperiments = (() => {
     end();
     // maxRung keeps out tests the rung makes impossible (no calling or
     // hand-offering the excited dog on the dogs' top rung).
-    const deck = (DECKS[phobiaKey] || []).filter((x) => levelIdx >= x.minRung && (x.maxRung == null || levelIdx <= x.maxRung));
+    const deck = (DECKS[phobiaKey] || []).filter((x) => !x.retired && levelIdx >= x.minRung && (x.maxRung == null || levelIdx <= x.maxRung));
     if (!deck.length || !stage) return;
     // It lives in the lantern panel (src/app/hud.js): optional, so it's there
     // to be found and never in front of the scene.
@@ -282,7 +278,7 @@ const PhobiaExperiments = (() => {
   }
 
   // Localized field lookup. Content keys follow the whisper convention —
-  // exp.<phobia>.<id>.<title|how|p0|p1|p2|out> with the English inline as
+  // exp.<phobia>.<id>.<title|how|p0|p1|p2> with the English inline as
   // fallback — so the decks read Persian in fa without forking the data.
   function xt(phobiaKey, x, field, fallback) {
     return t(`exp.${phobiaKey}.${x.id}.${field}`, fallback);
@@ -317,21 +313,22 @@ const PhobiaExperiments = (() => {
     const head = el("div", "exp-head", `<span class="exp-t">${escapeHtml(xt(S.phobiaKey, x, "title", x.title))}</span>`);
     S.panel.appendChild(head);
     const pick = el("div", "exp-pick",
-      `<p class="exp-q">${t("exp.predict", "Before you try — what do you expect?")}</p>`);
-    x.predictions.forEach((p, i) => {
-      const c = el("button", "exp-chip", escapeHtml(xt(S.phobiaKey, x, "p" + i, p)));
-      c.addEventListener("click", () => arm(x, i));
+      `<p class="exp-how">${escapeHtml(xt(S.phobiaKey, x, "how", x.how))}</p><p class="exp-q">${t("exp.canQ", "Do you think you can do it?")}</p>`);
+    for (const can of ["yes", "part", "no"]) {
+      const c = el("button", "exp-chip", canText(can));
+      c.addEventListener("click", () => arm(x, can));
       pick.appendChild(c);
-    });
+    }
     const back = el("button", "exp-cancel", t("exp.back", "back"));
     back.addEventListener("click", renderList);
     pick.appendChild(back);
     S.panel.appendChild(pick);
   }
 
-  function arm(x, predIdx) {
+  const canText = (v) => v === "yes" ? t("ans.yes", "Yes") : v === "no" ? t("exp.canNo", "I don't think so") : t("ti.notSure", "Not sure");
+  function arm(x, can) {
     if (!S) return;
-    S.run = { x, predIdx, st: {}, tick: x.make(), progress: 0 };
+    S.run = { x, can, st: {}, tick: x.make(), progress: 0 };
     S.panel.innerHTML = "";
     S.panel.appendChild(el("div", "exp-head", `<span class="exp-t">${escapeHtml(xt(S.phobiaKey, x, "title", x.title))}</span>`));
     const run = el("div", "exp-run",
@@ -349,44 +346,35 @@ const PhobiaExperiments = (() => {
   const say = (text, ms) => { try { window.PhobiaFX && window.PhobiaFX.contextPrompt && window.PhobiaFX.contextPrompt(text, ms, { urgent: true, ttl: 9000 }); } catch {} };
 
   function complete() {
-    const { x, predIdx } = S.run;
+    const { x, can } = S.run;
     S.run = null;
     const first = !doneBefore(S.phobiaKey, x.id);
-    const pts = first ? 18 + 4 * S.levelIdx : 6;
-    // Evidence stores the prediction INDEX plus the canonical English strings:
-    // the live surfaces re-resolve through t() at render (so the log follows
-    // the UI language), while the printable report always uses the stored
-    // English — it is the clinician-facing document and stays clinical-LTR.
-    const line = {
-      id: x.id, ts: Date.now(), rung: S.levelIdx, predIdx,
-      predicted: x.predictions[predIdx], note: x.out,
-    };
-    addEvidence(S.phobiaKey, line);
-    S.results.push({ id: x.id, title: xt(S.phobiaKey, x, "title", x.title),
-      predicted: xt(S.phobiaKey, x, "p" + predIdx, line.predicted),
-      note: xt(S.phobiaKey, x, "out", x.out), pts });
+    const pts = first ? 18 + 4 * S.levelIdx : 6;   // the same whatever they guessed
+    addEvidence(S.phobiaKey, { id: x.id, ts: Date.now(), rung: S.levelIdx, can });
+    const title = escapeHtml(xt(S.phobiaKey, x, "title", x.title));
+    S.results.push({ id: x.id, can, pts });
     try { awardCourage(pts, "experiment"); } catch {}
     try { PhobiaAudio.ui("spark"); } catch {}
     S.panel.innerHTML = "";
-    S.panel.appendChild(el("div", "exp-head", `<span class="exp-t">✓ ${escapeHtml(xt(S.phobiaKey, x, "title", x.title))}</span>`));
+    S.panel.appendChild(el("div", "exp-head", `<span class="exp-t">✓ ${title}</span>`));
     S.panel.appendChild(el("div", "exp-result",
-      `<p class="exp-out">${escapeHtml(xt(S.phobiaKey, x, "out", x.out))}</p>
-       <p class="exp-vs">${tf("exp.vs", "You expected: “{p}” · +{n} courage", { p: escapeHtml(xt(S.phobiaKey, x, "p" + predIdx, line.predicted)), n: pts })}</p>`));
-    if (!TrialHud.open) say(`✓ ${xt(S.phobiaKey, x, "out", x.out)}`, 6500);
+      `<p class="exp-out">${t("exp.did", "You did it.")}</p>
+       <p class="exp-vs">${tf("exp.vsCan", "Could you do it? You said: {a} · +{n} courage", { a: canText(can), n: pts })}</p>`));
+    if (!TrialHud.open) say(`✓ ${title}`, 5000);
     setTimeout(() => { if (S && !S.run) renderList(); }, 9000);
   }
 
-  // Resolve a stored evidence line into display text in the CURRENT language.
-  // Legacy lines (no predIdx) fall back to their stored English strings.
-  function lineText(phobiaKey, l) {
+  // A finished test in words: what it was, and what they had said first. `raw`
+  // is English, for the report. Older records hold one of the three guesses the
+  // deck used to offer, and a canned line about how the scene behaved, which is
+  // not shown.
+  function lineText(phobiaKey, l, raw) {
     const x = (DECKS[phobiaKey] || []).find((d) => d.id === l.id);
-    if (!x) return { note: l.note, predicted: l.predicted };
-    return {
-      note: xt(phobiaKey, x, "out", l.note || x.out),
-      predicted: l.predIdx != null
-        ? xt(phobiaKey, x, "p" + l.predIdx, x.predictions[l.predIdx] || l.predicted)
-        : l.predicted,
-    };
+    const tr = (field, en) => !x || raw ? en : xt(phobiaKey, x, field, en);
+    const title = x ? tr("title", x.title) : "";
+    if (l.can) return { title, said: raw ? ({ yes: "Yes", part: "Not sure", no: "I don't think so" })[l.can] || "" : _said(l.can) ? canText(l.can) : "", old: false };
+    const p = x && l.predIdx != null && (x.predictions || [])[l.predIdx];
+    return { title, said: p ? tr("p" + l.predIdx, p) : String(l.predicted || ""), old: true };
   }
 
   // Called every frame from the 3D module scope with plain numbers.

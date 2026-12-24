@@ -488,7 +488,7 @@ function mountExposure(phobiaKey, levelIdx) {
   // ---- The opening card ----
   // A number tapped is the guess, and stepping in. "Step in without a guess"
   // goes in with none. What the gate page's Enter used to record is recorded
-  // here: the guess, the fear the alarm named (if one was picked), the
+  // here: the guess, what they fear will happen (if they picked one), the
   // chapter's opening page as read.
   function armTrialIntro(kick) {
     let begun = false;
@@ -500,7 +500,7 @@ function mountExposure(phobiaKey, levelIdx) {
       pendingPrediction = { phobia: phobiaKey, level: levelIdx, predicted: Number.isFinite(predicted) ? predicted : null, ts: Date.now() };
       const chip = intro.querySelector(".expect-chip.on");
       pendingExpect = (chip && chip.dataset.fear && chip.dataset.fear !== "none")
-        ? { phobia: phobiaKey, level: levelIdx, fear: chip.dataset.fear, belief: null, ts: Date.now() } : null;
+        ? { phobia: phobiaKey, level: levelIdx, fear: chip.dataset.fear, ts: Date.now() } : null;
       window.__pendingExpect = pendingExpect;
       try { if (pendingExpect && window.__coach && window.__coach.setExpect) window.__coach.setExpect(pendingExpect); } catch {}
       lastRungOutcome = { heldSec: 0, minHold, finished: false, phobia: phobiaKey, level: levelIdx };
@@ -523,7 +523,7 @@ function mountExposure(phobiaKey, levelIdx) {
     };
     window.__trialBegin = begin;
     // A returning player's card asks two things, one after the other: what
-    // the alarm predicts, then how high. The first answer folds to a line
+    // they fear will happen, then how high. The first answer folds to a line
     // (tap it to change it) and the numbers take its place.
     const expect = intro.querySelector(".ti-expect"), ask = intro.querySelector(".ti-ask");
     intro.addEventListener("click", (e) => {

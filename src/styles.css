@@ -2147,19 +2147,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 .expect-chip:hover { border-color: #a5b4fc; }
 .expect-chip.on { border-color: #a5b4fc; background: rgba(90, 105, 214, .35); box-shadow: 0 0 0 1px rgba(165,180,252,.35) inset; }
-.expect-chip.expect-none { color: var(--muted); font-weight: 500; }
-.expect-belief { margin-top: 12px; }
 /* Reality check + the trial's alarm wave on the Complete screen. */
-.reality-card, .wave-card {
+.wave-card {
   margin: 14px 0; padding: 14px 16px; border-radius: 14px;
   background: linear-gradient(180deg, #17203c, #0f1628);
   border: 1px solid rgba(165,180,252,.30);
 }
-.reality-card.rc-no { border-color: rgba(52,211,153,.42); background: linear-gradient(180deg, #15293a, #0e1525); }
-.reality-card .bridge-invite-kicker { color: #c7d0ff; }
-.reality-card.rc-no .bridge-invite-kicker { color: #8fe3c9; }
-.rc-verdict { margin: 12px 0 0; font-weight: 700; font-size: 15px; color: var(--text); }
-.reality-card.rc-no .rc-verdict { color: #a9e8d2; }
 .wave-card .wave-svg { display: block; width: 100%; height: auto; max-height: 150px; margin: 8px 0 4px; }
 .wave-note { margin: 4px 0 0; font-size: 14px; color: #dbe3f0; line-height: 1.5; }
 .wave-note b { color: var(--text); }
@@ -4810,14 +4803,14 @@ html[dir="rtl"] .stage .trial-intro { direction: rtl; }
    they inherited the page's dark ink: unreadable. The small result cards
    stay dark islands with the dark theme's ink; the realm page's big framed
    sections become light ones. */
-body.light-mode :is(.reality-card, .wave-card, .prediction-card, .mirror-invite, .bridge-invite, .ground-gain, .evidence-block) {
+body.light-mode :is(.wave-card, .prediction-card, .mirror-invite, .bridge-invite, .ground-gain, .evidence-block) {
   --text: #e8eef7; --muted: #a8b4c9; --accent: #7cd1c5; --border: #2f3c5c; --border-2: #2f3c5c;
   --panel: #1a2238; --panel-2: rgba(255, 255, 255, .04); --panel-3: #15192c;
   color: var(--text);
 }
-body.light-mode :is(.reality-card, .wave-card) .suds { background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .1); }
+body.light-mode .wave-card .suds { background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .1); }
 body.light-mode .info-card :is(p, ul li) { color: var(--text); }
-body.light-mode :is(.reality-card, .wave-card, .prediction-card, .mirror-invite, .bridge-invite, .ground-gain) .btn-ghost {
+body.light-mode :is(.wave-card, .prediction-card, .mirror-invite, .bridge-invite, .ground-gain) .btn-ghost {
   color: var(--text); border-color: rgba(255, 255, 255, .24);
 }
 body.light-mode :is(.path-block, .bridge-block, .companion-block) {
@@ -5169,11 +5162,27 @@ body.light-mode .db-was { background: rgba(20, 30, 60, .06); }
 .vc-open { margin: 6px 0 0; font-size: 14px; line-height: 1.45; color: #f6dca4; }
 body.light-mode .vc-open { color: #7a5200; }
 .debrief .vc-chips { justify-content: center; flex-wrap: wrap; }
-.debrief .reality-card, .debrief .reality-card.rc-no { padding: 4px 6px; border: 0; background: none; text-align: center; display: flex; flex-direction: column; gap: 4px; }
+.debrief .reality-card { padding: 4px 6px; text-align: center; display: flex; flex-direction: column; gap: 4px; }
 .rc-said, .rc-was, .debrief .rc-verdict { margin: 0; line-height: 1.45; }
 .rc-said { font-size: 14px; color: var(--muted); }
 .rc-was { font-size: 16.5px; font-weight: 650; color: var(--text); text-wrap: balance; }
 .debrief .rc-verdict { font-size: 14px; font-weight: 500; color: var(--muted); }
+/* One tap from the player: a row of pills, here and in the real-step forms.
+   Yes and no look the same, so neither reads as the right answer. */
+.rc-ans, .ws-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.rc-ans { justify-content: center; margin-top: 8px; }
+.rc-chip {
+  min-height: 44px; min-width: 64px; padding: 9px 16px; border-radius: 999px; cursor: pointer; text-align: center;
+  border: 1px solid rgba(150, 168, 204, .6); background: rgba(255, 255, 255, .05); color: var(--text);
+  font: inherit; font-size: 14.5px; font-weight: 600; line-height: 1.35;
+}
+.rc-chip:hover { border-color: #a5b4fc; }
+.rc-chip:focus-visible, .rc-redo:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
+.rc-chip.quiet { color: var(--muted); border-style: dashed; }
+.rc-chip.on { border-color: #a5b4fc; background: rgba(90, 105, 214, .35); box-shadow: 0 0 0 1px rgba(165, 180, 252, .35) inset; color: var(--text); }
+body.light-mode .goal-modal .rc-chip.on { background: rgba(90, 105, 214, .16); border-color: #5a69d6; }
+.rc-redo, .bridge-acts .linklike { min-height: 44px; padding: 0 8px; }
+.rc-redo { background: none; border: 0; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .debrief .story-card { grid-template-columns: auto 1fr auto; padding: 10px 14px; }
 .debrief .story-card:not(.closes) .sc-quote { display: none; }
 .debrief .story-card .sc-read { grid-column: auto; min-height: 44px; }
@@ -5193,6 +5202,68 @@ body.light-mode .vc-open { color: #7a5200; }
 .db-foot { border-top: 0; padding: 0; }
 .db-foot .fb-after { display: inline-flex; }
 .db-link { min-height: 44px; }
+
+/* ---- rounds: the player's own number, each time they went in ---- */
+.nb { white-space: nowrap; }
+.rounds { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.rounds p { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--text); text-wrap: pretty; }
+.rd-k { font-size: 13px; font-weight: 600; color: var(--muted); }
+.rd-row { list-style: none; margin: 0; padding: 0; display: flex; justify-content: center; width: 100%; }
+.rd-row li { position: relative; flex: 1 1 0; min-width: 0; max-width: 92px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.rd-row li > b { display: grid; place-items: center; width: 40px; height: 40px; border: 2px solid var(--c); border-radius: 50%; font-size: 17px; font-weight: 750; color: var(--text); }
+.rd-row li > span:last-child { font-size: 12.5px; line-height: 1.25; color: var(--muted); text-align: center; }
+.rd-row li:last-child > span:last-child { color: var(--text); font-weight: 600; }
+.rd-row li.out > b { border-style: dashed; }
+.rd-row li + li::before { content: "→"; position: absolute; top: 10px; inset-inline-start: 0; transform: translateX(-50%); font-size: 14px; line-height: 20px; color: var(--muted); }
+[dir="rtl"] .rd-row li + li::before { content: "←"; transform: translateX(50%); }
+.rd-row li.was { flex: 0 1 auto; max-width: none; padding-inline-end: 20px; }
+.rd-row li.was > .rd-seq { min-height: 40px; font-size: 16px; }
+.rd-seq { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rd-seq b { font-weight: 700; color: var(--text); }
+.rd-seq i { font-style: normal; color: var(--muted); }
+.visits { display: flex; flex-direction: column; gap: 4px; margin: 12px 0; }
+.visits ul { list-style: none; margin: 0; padding: 0; }
+.visits li { display: flex; justify-content: space-between; align-items: center; gap: 14px; min-height: 34px; font-size: 14px; }
+.visits li > span:first-child::first-letter { text-transform: uppercase; }
+.visits li + li { border-top: 1px solid var(--border); }
+
+/* ---- when to come back: said once, under the way on ---- */
+.come-back { display: flex; align-items: center; gap: 10px 18px; padding: 12px 16px; border: 1px solid var(--border); border-radius: 16px; background: rgba(255, 255, 255, .03); }
+.cb-t { flex: 1 1 auto; min-width: 0; }
+.come-back strong { display: block; font-size: 15px; font-weight: 650; line-height: 1.4; }
+.come-back p { margin: 2px 0 0; font-size: 14px; line-height: 1.5; color: var(--muted); text-wrap: pretty; }
+.come-back .btn-ghost { flex: none; min-height: 44px; padding: 0 18px; border: 1.5px solid rgba(150, 168, 204, .6); border-radius: 999px; background: rgba(255, 255, 255, .05); color: var(--text); font-size: 14.5px; font-weight: 600; }
+.home-sheet .come-back { border: 0; background: rgba(10, 14, 32, .55); }
+.home-sheet .come-back p { color: #c9d2e3; }
+body.light-mode .realm-view .come-back { background: rgba(20, 30, 60, .04); }
+@media (max-width: 480px) {
+  .come-back { flex-wrap: wrap; padding: 12px 14px; }
+  .come-back .cb-t { flex-basis: 100%; }
+  .come-back .btn-ghost { flex: 1 1 100%; }
+}
+
+/* ---- a real step: what they said before it, and after ---- */
+.bridge-plan { color: var(--text); }
+body.light-mode .bridge-step.done .bridge-text strong, body.light-mode .bridge-done-note, body.light-mode .ws-modal .bridge-invite-kicker { color: #1c6b57; }
+.bridge-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 10px; }
+html[dir] .realm-view .bridge-acts .bridge-btn { min-height: 44px; margin: 0; }
+.bridge-acts .linklike { font-size: 14px; }
+.ws-ba { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 10px 0 2px; }
+.ws-ba > div { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: rgba(140, 160, 200, .1); font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.ws-ba b { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.goal-modal.ws-modal { max-width: 540px; max-height: calc(100dvh - 32px); overflow-y: auto; padding: 20px 22px; }
+.ws-modal h3 { font-size: 18px; line-height: 1.35; margin: 4px 0 0; }
+.ws-q { margin-top: 18px; }
+.ws-modal .suds-range { display: none; }
+.ws-l { display: block; margin-bottom: 8px; font-size: 15px; font-weight: 600; line-height: 1.45; color: var(--text); }
+.ws-text { width: 100%; box-sizing: border-box; min-height: 46px; margin-top: 12px; padding: 10px 14px; border: 1px solid rgba(150, 168, 204, .6); border-radius: 12px; background: var(--panel-3); color: var(--text); font: inherit; font-size: 16px; }
+.ws-text[hidden] { display: none; }
+.ws-text:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 1px; }
+.goal-modal .ws-hint { margin: 16px 0 0; font-size: 14px; color: var(--muted); }
+.goal-modal .ws-say { margin: 14px 0 0; font-size: 15px; line-height: 1.55; color: var(--text); }
+.ws-modal .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.ws-modal .actions button { min-height: 46px; }
+#wpDrop { margin-inline-end: auto; }
 
 /* ---- the second choice, on every page: an outline you can see ----
    One gold button is the way on. Anything else that acts has an edge; the

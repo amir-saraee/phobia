@@ -20,7 +20,7 @@ const PRIMERS = {
     trap: [["🐕", "t1", "A dog appears"], ["💭", "t2", "“It's going to bite me.”"], ["💓", "t3", "The alarm fires: heart, breath, legs"],
       ["🏃", "t4", "You cross the street"], ["😮‍💨", "t5", "Relief — the alarm switches off"],
       ["🔁", "t6", "Your brain files it as “escaped just in time”. The next dog sets it off sooner."]],
-    out: [["🐕", "o1", "A dog appears"], ["🧪", "o2", "“It'll bite me?” — a guess, and you test it"], ["💓", "o3", "The alarm fires — and you stay"],
+    out: [["🐕", "o1", "A dog appears"], ["🧪", "o2", "“I can't stay?” — a guess, and you test it"], ["💓", "o3", "The alarm fires — and you stay"],
       ["📉", "o4", "It peaks, then falls on its own"], ["👁", "o5", "You watch what the dog actually does"],
       ["🌱", "o6", "New memory: “dogs are mostly fine.” The next dog hits softer."]],
     simH: "Try it: three dogs in a row. What do you do when the alarm spikes?",
@@ -30,7 +30,7 @@ const PRIMERS = {
     whereH: "Where it comes from",
     where: "A scary moment with a dog, watching someone else's fear, or being told dogs are dangerous — any of these can start it. Many people don't remember how it began. It unlearns the same way either way.",
     practH: "What you'll practise here",
-    pract: "👁 Reading dogs — relaxed, alert, or asking for space.<br>〰 Letting the alarm rise and fall without leaving.<br>🧪 Testing what your fear predicts against what the dog does.",
+    pract: "👁 Reading dogs — relaxed, alert, or asking for space.<br>〰 Letting the alarm rise and fall without leaving.<br>🧪 Saying how you expect to cope, then seeing how you did.",
     foot: "This is practice for curiosity and courage, not therapy — but it's the same method therapists use. If a dog has really hurt you, do this alongside a professional.",
   },
   spiders: {
@@ -42,7 +42,7 @@ const PRIMERS = {
     trap: [["🕷", "t1", "A spider appears"], ["💭", "t2", "“It's coming for me. It'll get on me.”"], ["💓", "t3", "The alarm fires: skin crawls, heart jumps"],
       ["🏃", "t4", "You leave the room — or someone else deals with it"], ["😮‍💨", "t5", "Relief — the alarm switches off"],
       ["🔁", "t6", "Your brain files it as “got away just in time”. The next spider sets it off sooner — even a picture of one."]],
-    out: [["🕷", "o1", "A spider appears"], ["🧪", "o2", "“It'll run at me?” — a guess, and you test it"], ["💓", "o3", "The alarm fires — and you stay"],
+    out: [["🕷", "o1", "A spider appears"], ["🧪", "o2", "“I can't stay?” — a guess, and you test it"], ["💓", "o3", "The alarm fires — and you stay"],
       ["📉", "o4", "It peaks, then falls on its own"], ["👁", "o5", "You watch where it actually goes (mostly: away, or nowhere)"],
       ["🌱", "o6", "New memory: “spiders keep to themselves.” The next one hits softer."]],
     simH: "Try it: three spiders in a row. What do you do when the alarm spikes?",
@@ -52,7 +52,7 @@ const PRIMERS = {
     whereH: "Where it comes from",
     where: "Often it's learned by watching — a parent who screamed at spiders teaches it without a word. Sometimes it's a single startle. The quick, unpredictable movement does the rest. It unlearns the same way however it began.",
     practH: "What you'll practise here",
-    pract: "👁 Reading spiders — resting, on its way somewhere, or startled.<br>〰 Letting the alarm rise and fall without leaving.<br>🧪 Testing what your fear predicts against where the spider actually goes.",
+    pract: "👁 Reading spiders — resting, on its way somewhere, or startled.<br>〰 Letting the alarm rise and fall without leaving.<br>🧪 Saying how you expect to cope, then seeing how you did.",
     foot: "This is practice for curiosity and courage, not therapy — but it's the same method therapists use, and for spider fear it works unusually well.",
   },
   snakes: {
@@ -64,7 +64,7 @@ const PRIMERS = {
     trap: [["🐍", "t1", "A snake — or a rope, or a hose — appears"], ["💭", "t2", "“It'll strike. It'll come after me.”"], ["💓", "t3", "The alarm fires: freeze, then run"],
       ["🏃", "t4", "You avoid the path, the park, the whole trip"], ["😮‍💨", "t5", "Relief — the alarm switches off"],
       ["🔁", "t6", "Your brain files it as “that was close”. Every long thin shape starts setting it off."]],
-    out: [["🐍", "o1", "A snake appears"], ["🧪", "o2", "“It'll strike at me?” — a guess, and you test it"], ["💓", "o3", "The alarm fires — and you stay, at a distance you choose"],
+    out: [["🐍", "o1", "A snake appears"], ["🧪", "o2", "“I can't stay?” — a guess, and you test it"], ["💓", "o3", "The alarm fires — and you stay, at a distance you choose"],
       ["📉", "o4", "It peaks, then falls on its own"], ["👁", "o5", "You watch what the snake actually does (mostly: basks, or leaves)"],
       ["🌱", "o6", "New memory: “snakes want to be left alone.” The next one hits softer."]],
     simH: "Try it: three snakes in a row. What do you do when the alarm spikes?",
@@ -74,7 +74,7 @@ const PRIMERS = {
     whereH: "Where it comes from",
     where: "We're born ready to spot snakes quickly — but not to panic at them. The panic is learned: a scare on a path, a warning repeated as a child, a film. It unlearns the same way however it began.",
     practH: "What you'll practise here",
-    pract: "👁 Reading snakes — at ease, curious, or asking for room.<br>〰 Letting the alarm rise and fall without leaving.<br>🧪 Testing what your fear predicts against what the snake actually does.",
+    pract: "👁 Reading snakes — at ease, curious, or asking for room.<br>〰 Letting the alarm rise and fall without leaving.<br>🧪 Saying how you expect to cope, then seeing how you did.",
     foot: "This is practice for curiosity and courage, not therapy. In real life, respect wild snakes from a distance — watching, not handling, is the skill.",
   },
   heights: {
@@ -86,7 +86,7 @@ const PRIMERS = {
     trap: [["🏔", "t1", "You're somewhere high"], ["💭", "t2", "“I'm going to fall. My legs won't hold.”"], ["💓", "t3", "The alarm fires: jelly legs, a pull, the view swims"],
       ["🏃", "t4", "You back away, grip the rail, look anywhere but down"], ["😮‍💨", "t5", "Relief — the alarm switches off"],
       ["🔁", "t6", "Your brain files it as “that was close”. The next height sets it off sooner — even a step-stool."]],
-    out: [["🏔", "o1", "You're somewhere high"], ["🧪", "o2", "“I'll fall?” — a guess, and you test it"], ["💓", "o3", "The alarm fires — and you stay, rail or no rail"],
+    out: [["🏔", "o1", "You're somewhere high"], ["🧪", "o2", "“I can't stay?” — a guess, and you test it"], ["💓", "o3", "The alarm fires — and you stay, rail or no rail"],
       ["📉", "o4", "It peaks, then falls on its own"], ["👁", "o5", "You notice: the legs held, the pull passed, the rail held"],
       ["🌱", "o6", "New memory: “high isn't the same as falling.” The next height hits softer."]],
     simH: "Try it: three high places in a row. What do you do when the alarm spikes?",
@@ -96,7 +96,7 @@ const PRIMERS = {
     whereH: "Where it comes from",
     where: "A fall or a scare, a parent who was afraid of edges, or no clear start at all — people who lean on their eyes more than their inner ear for balance feel heights more. It unlearns the same way however it began.",
     practH: "What you'll practise here",
-    pract: "💓 Telling your body's alarm from a real danger.<br>〰 Letting the alarm rise and fall without stepping back.<br>🧪 Testing what your fear predicts against what actually happens.",
+    pract: "💓 Telling your body's alarm from a real danger.<br>〰 Letting the alarm rise and fall without stepping back.<br>🧪 Saying how you expect to cope, then seeing how you did.",
     foot: "This is practice for curiosity and courage, not therapy — but it's the same method therapists use, and for heights it's among the most studied. Real-world edges: stay behind real railings.",
   },
   dark: {
@@ -108,7 +108,7 @@ const PRIMERS = {
     trap: [["🌙", "t1", "The lights go off"], ["💭", "t2", "“Something's in here. What was that noise?”"], ["💓", "t3", "The alarm fires: every creak is someone"],
       ["💡", "t4", "You switch the light on, check the corners, keep a lamp lit"], ["😮‍💨", "t5", "Relief — the alarm switches off"],
       ["🔁", "t6", "Your brain files it as “good thing I could see”. Darkness gets scarier, not easier."]],
-    out: [["🌙", "o1", "The lights go off"], ["🧪", "o2", "“Something's here?” — a guess, and you test it"], ["💓", "o3", "The alarm fires — and you stay, light off"],
+    out: [["🌙", "o1", "The lights go off"], ["🧪", "o2", "“I can't stay?” — a guess, and you test it"], ["💓", "o3", "The alarm fires — and you stay, light off"],
       ["📉", "o4", "It peaks, then falls on its own"], ["👁", "o5", "You name what you hear and see: the house, and your own mind"],
       ["🌱", "o6", "New memory: “the dark is just a room without light.” The next night hits softer."]],
     simH: "Try it: three nights in a row. What do you do when the alarm spikes?",
@@ -118,7 +118,7 @@ const PRIMERS = {
     whereH: "Where it comes from",
     where: "Nearly every child is afraid of the dark for a while — it's a normal stage. For some it sticks, often kept alive by never letting a room go fully dark. It unlearns the same way however it began.",
     practH: "What you'll practise here",
-    pract: "🏠 Naming what's really there: the house, or your mind filling the gaps.<br>〰 Letting the alarm rise and fall with the light off.<br>🧪 Testing what your fear predicts against what actually happens.",
+    pract: "🏠 Naming what's really there: the house, or your mind filling the gaps.<br>〰 Letting the alarm rise and fall with the light off.<br>🧪 Saying how you expect to cope, then seeing how you did.",
     foot: "This is practice for curiosity and courage, not therapy — but it's the same method therapists use. If the dark brings back something that really happened, do this alongside a professional.",
   },
   enclosed: {
@@ -130,7 +130,7 @@ const PRIMERS = {
     trap: [["🚪", "t1", "A small space — a lift, a cupboard, a scanner"], ["💭", "t2", "“I can't breathe. I'm trapped.”"], ["💓", "t3", "The alarm fires: tight chest, hot face, the walls feel close"],
       ["🏃", "t4", "You get out, take the stairs, keep the door open"], ["😮‍💨", "t5", "Relief — the alarm switches off"],
       ["🔁", "t6", "Your brain files it as “got out just in time”. The next small space sets it off sooner."]],
-    out: [["🚪", "o1", "A small space"], ["🧪", "o2", "“No air?” — a guess, and you test it"], ["💓", "o3", "The alarm fires — and you stay, door closed"],
+    out: [["🚪", "o1", "A small space"], ["🧪", "o2", "“I can't stay?” — a guess, and you test it"], ["💓", "o3", "The alarm fires — and you stay, door closed"],
       ["📉", "o4", "It peaks, then falls on its own"], ["👁", "o5", "You notice: you're breathing, the walls are still, the door opens"],
       ["🌱", "o6", "New memory: “small isn't the same as trapped.” The next space hits softer."]],
     simH: "Try it: three small spaces in a row. What do you do when the alarm spikes?",
@@ -140,7 +140,7 @@ const PRIMERS = {
     whereH: "Where it comes from",
     where: "Being stuck somewhere as a child, a panic attack in a lift, or no clear start at all. People who keep a lot of personal space around them feel it more. It unlearns the same way however it began.",
     practH: "What you'll practise here",
-    pract: "💓 Telling your body's alarm from a real problem.<br>〰 Letting the alarm rise and fall with the door closed.<br>🧪 Testing what your fear predicts against what actually happens.",
+    pract: "💓 Telling your body's alarm from a real problem.<br>〰 Letting the alarm rise and fall with the door closed.<br>🧪 Saying how you expect to cope, then seeing how you did.",
     foot: "This is practice for curiosity and courage, not therapy — but it's the same method therapists use. If you have a scan coming up, tell the staff; they can help.",
   },
   needles: {
@@ -162,7 +162,7 @@ const PRIMERS = {
     whereH: "Where it comes from",
     where: "A bad blood test as a child, being held down for a jab, a faint nobody explained, or a parent who fainted too: the fainting kind often runs in families. It unlearns the same way however it began.",
     practH: "What you'll practise here",
-    pract: "💪 Tensing your muscles to hold your blood pressure up.<br>👁 Looking at the thing itself, and saying when.<br>🧪 Testing what your fear predicts against what actually happens.",
+    pract: "💪 Tensing your muscles to hold your blood pressure up.<br>👁 Looking at the thing itself, and saying when.<br>🧪 Saying how you expect to cope, then seeing how you did.",
     foot: "This is practice for curiosity and courage, not therapy or medical advice. If you've fainted before, tell the staff first and ask to lie down.",
   },
   flying: {
@@ -174,7 +174,7 @@ const PRIMERS = {
     trap: [["✈️", "t1", "A flight, or even booking one"], ["💭", "t2", "“What was that noise? We're falling.”"], ["💓", "t3", "The alarm fires: locked hands, a dropping stomach"],
       ["🏃", "t4", "You don't go. Or you go, gripping the seat and listening to the engines"], ["😮‍💨", "t5", "Relief. The alarm switches off"],
       ["🔁", "t6", "Your brain files it as “we got away with it”. The next trip frightens you a month early."]],
-    out: [["✈️", "o1", "A cabin, a closed door"], ["🧪", "o2", "“It'll fall?” A guess, and you test it"], ["💓", "o3", "The alarm fires, and you stay in your seat"],
+    out: [["✈️", "o1", "A cabin, a closed door"], ["🧪", "o2", "“I can't stay?” A guess, and you test it"], ["💓", "o3", "The alarm fires, and you stay in your seat"],
       ["🔔", "o4", "Each noise gets its real name: wheels, flaps, a chime"], ["📉", "o5", "You open your hands. The wave peaks, then falls"],
       ["🌱", "o6", "New memory: “it bumped, and it flew.” The next flight hits softer."]],
     simH: "Try it: three flights in a row. What do you do when the alarm spikes?",
@@ -184,7 +184,7 @@ const PRIMERS = {
     whereH: "Where it comes from",
     where: "A rough flight, a crash in the news, a panic that happened to start in a plane seat, or no clear start at all. It often arrives in adulthood, in people who used to fly happily. It unlearns the same way however it began.",
     practH: "What you'll practise here",
-    pract: "🔔 Telling the plane's ordinary noises from your alarm.<br>👐 Letting go of the armrest, one breath at a time.<br>🧪 Testing what your fear predicts against what actually happens.",
+    pract: "🔔 Telling the plane's ordinary noises from your alarm.<br>👐 Letting go of the armrest, one breath at a time.<br>🧪 Saying how you expect to cope, then seeing how you did.",
     foot: "This is practice for curiosity and courage, not therapy. Many airlines run fear-of-flying courses, and crews are glad to be told you're nervous.",
   },
   water: {
@@ -196,7 +196,7 @@ const PRIMERS = {
     trap: [["🌊", "t1", "Dark water, and no bottom in sight"], ["💭", "t2", "“Something's down there. I'll go under.”"], ["💓", "t3", "The alarm fires: a gasp, a tight chest, heavy legs"],
       ["🏃", "t4", "You stay on the shore, or never go at all"], ["😮‍💨", "t5", "Relief. The alarm switches off"],
       ["🔁", "t6", "Your brain files it as “that was close”. Next time a photograph of the sea is enough."]],
-    out: [["🌊", "o1", "Cold water, and you choose how deep"], ["🧪", "o2", "“It'll pull me down?” A guess, and you test it"], ["💓", "o3", "The gasp comes, and you stand still through it"],
+    out: [["🌊", "o1", "Cold water, and you choose how deep"], ["🧪", "o2", "“I can't stay?” A guess, and you test it"], ["💓", "o3", "The gasp comes, and you stand still through it"],
       ["📉", "o4", "It fades in a minute or so, by itself"], ["🛟", "o5", "You loosen, and the water holds you up"],
       ["🌱", "o6", "New memory: “deep, dark, and I floated.” The next water hits softer."]],
     simH: "Try it: three swims in a row. What do you do when the alarm spikes?",
@@ -206,7 +206,7 @@ const PRIMERS = {
     whereH: "Where it comes from",
     where: "A scare in the water as a child, a wave that rolled you over, being thrown in “to learn”, or never being taught to swim. It unlearns the same way however it began.",
     practH: "What you'll practise here",
-    pract: "🥶 Letting the cold gasp pass before you decide anything.<br>👁 Looking down into water you can't see through.<br>🧪 Testing what your fear predicts against what actually happens.",
+    pract: "🥶 Letting the cold gasp pass before you decide anything.<br>👁 Looking down into water you can't see through.<br>🧪 Saying how you expect to cope, then seeing how you did.",
     foot: "A game can't teach you to swim. In real life: never alone, stay where you can stand, wear a float, and learn with an instructor or where there's a lifeguard.",
   },
 };
@@ -391,13 +391,13 @@ function handleRateSubmit(d, params) {
   // Attach the hold outcome (finished vs early exit) written by the hold timer.
   const outcome = lastRungOutcome;
   lastRungOutcome = null;
-  // The feared outcome named at the gate, and what the scene saw happen —
-  // both kept on the log entry so the reality check (and the report) can
-  // compare them, and so the belief re-rate has somewhere to live.
+  // What they feared would happen, and what the scene counted: both kept on
+  // the log entry, so the results page can set one beside the other. What they
+  // say about it there joins it as `expect.said`.
   const extra = {};
   const exp = (pendingExpect && pendingExpect.phobia === phobia && pendingExpect.level === level) ? pendingExpect : null;
   pendingExpect = null; window.__pendingExpect = null;
-  if (exp) extra.expect = { fear: exp.fear, belief: exp.belief, beliefAfter: null };
+  if (exp) extra.expect = { fear: exp.fear };
   const ev = window.__lastTrialEvidence;
   if (ev && ev.phobia === phobia && ev.level === level && Date.now() - (ev.ts || 0) < 45 * 60 * 1000) {
     extra.ev = {
@@ -670,6 +670,7 @@ function viewArrival() {
     </header>
     <div class="home-sheet">
       ${cont}
+      ${waitingPlanHTML() || comeBackHTML(comeBackKey())}
       ${side}
       <h2 class="home-q">${t("home.fearsQ2", "Or choose any fear")}</h2>
       <div class="fear-tiles">${tiles}</div>
@@ -787,8 +788,8 @@ function viewReport() {
     (state.progress[k]?.highestCompleted ?? -1) >= 0 ||
     log.some(l => l.phobia === k) ||
     getWorldsteps(k).length > 0 ||
-    // A realm where only behavioural experiments ran still belongs in the
-    // report — the expectancy-violation record is clinical data on its own.
+    // A realm where only the small in-scene tasks were done still belongs in
+    // the report.
     (window.PhobiaExperiments && PhobiaExperiments.evidenceOf(k).length > 0)
   );
   // Persian dates in the Iranian calendar ("۱۵ آبان ۱۴۰۵"); English ones
@@ -836,8 +837,21 @@ function viewReport() {
       </tr>`).join("");
     const ws = getWorldsteps(k);
     const steps = en ? bridgeRaw(k) : bridgeOf(k);
+    const ANS = { yes: R("rep.aYes", "yes"), part: R("rep.aPart", "partly"), no: R("rep.aNo", "no") };
+    const CAN = { yes: ANS.yes, part: R("rep.aMaybe", "unsure"), no: ANS.no };
+    const DID = { yes: ANS.yes, part: R("rep.aJust", "only just"), no: ANS.no };
+    const quote = (x) => en ? `“<bdi>${escapeHtml(x)}</bdi>”` : `«<bdi>${escapeHtml(x)}</bdi>»`;
+    const sep = en ? "; " : "؛ ";
+    // What the client said before a step and after it, in their own answers.
+    const wsSaid = (w) => {
+      const b = w.before, a = w.after || {};
+      const was = b ? [planFearText(k, b, en) ? RF("rep.wsFeared", "feared {f}", { f: quote(planFearText(k, b, en)) }) : "", CAN[b.cope] ? RF("rep.wsCan", "expected to cope: {a}", { a: CAN[b.cope] }) : "", Number.isFinite(b.guess) ? RF("rep.wsGuess", "expected peak {n}", { n: outOf(b.guess, 10) }) : ""] : [];
+      const is = [ANS[a.happened] ? RF("rep.wsHappened", "feared outcome occurred: {a}", { a: ANS[a.happened] }) : "", DID[a.cope] ? RF("rep.wsDid", "coped: {a}", { a: DID[a.cope] }) : "", a.note ? RF("rep.wsNote", "note: {f}", { f: quote(a.note) }) : ""];
+      const line = (h, l) => l.filter(Boolean).length ? `<br><span class="small">${h} ${l.filter(Boolean).join(sep)}</span>` : "";
+      return line(R("rep.wsBefore", "Before:"), was) + line(R("rep.wsAfter", "After:"), is);
+    };
     const wsRows = ws.slice().sort((a, b) => a.step - b.step).map(w => `
-      <li>${escapeHtml(steps[w.step]?.t || RF("rep.step", "Step {n}", { n: w.step + 1 }))} — ${fmtD(w.ts)}${w.suds != null ? RF("rep.wsPeak", ", peak anxiety {n}", { n: outOf(w.suds, 10) }) : ""}</li>`).join("");
+      <li>${escapeHtml(steps[w.step]?.t || RF("rep.step", "Step {n}", { n: w.step + 1 }))} — ${fmtD(w.ts)}${w.suds != null ? RF("rep.wsPeak", ", peak anxiety {n}", { n: outOf(w.suds, 10) }) : ""}${wsSaid(w)}</li>`).join("");
     const title = en ? p.label : phLabel(k);
     const clin = en ? p.name : [phName(k), p.name].filter(Boolean).join(" · ");
     return `
@@ -852,25 +866,25 @@ function viewReport() {
           </table>` : ""}
         ${ws.length ? `<p class="report-line"><strong>${R("rep.wsH", "Real-world (in-vivo) steps, self-reported:")}</strong></p><ul class="report-ws">${wsRows}</ul>` : ""}
         ${(() => {
-          // Behavioural experiments — stated expectancy vs observed outcome.
-          // For a clinician this is the expectancy-violation record: which
-          // predictions the client tested in-scene and what they observed.
+          // The small in-scene tests the client chose and finished, with what
+          // they had said first. The scene's own behaviour is scripted, so it
+          // is not reported as an outcome.
           const ev = window.PhobiaExperiments ? PhobiaExperiments.evidenceOf(k) : [];
           if (!ev.length) return "";
           const rows3 = ev.map((l) => {
-            const txt = en || !PhobiaExperiments.lineText ? l : PhobiaExperiments.lineText(k, l);
+            const x = PhobiaExperiments.lineText(k, l, en);
             return `
             <tr>
               <td>${fmtD(l.ts)}</td>
-              <td>${l.rung + 1}</td>
-              <td>${escapeHtml(txt.predicted || "")}</td>
-              <td>${escapeHtml(txt.note || "")}</td>
+              <td>${(l.rung | 0) + 1}</td>
+              <td>${escapeHtml(x.title || "—")}</td>
+              <td>${escapeHtml(x.said || "—")}</td>
             </tr>`;
           }).join("");
           return `
-            <p class="report-line"><strong>${R("rep.expH", "Behavioural experiments")}</strong> ${R("rep.expSub", "(in-scene, prediction stated before each test):")}</p>
+            <p class="report-line"><strong>${R("rep.expH2", "In-scene tasks completed")}</strong> ${R("rep.expSub2", "(optional; expectation stated before each one):")}</p>
             <table class="report-table">
-              <thead><tr><th>${R("rep.thDate", "Date")}</th><th>${R("rep.thLv", "Level")}</th><th>${R("rep.thExpect", "Stated expectation")}</th><th>${R("rep.thObserved", "Observed outcome")}</th></tr></thead>
+              <thead><tr><th>${R("rep.thDate", "Date")}</th><th>${R("rep.thLv", "Level")}</th><th>${R("rep.thTask", "Task")}</th><th>${R("rep.thExpect", "Stated expectation")}</th></tr></thead>
               <tbody>${rows3}</tbody>
             </table>`;
         })()}
@@ -922,7 +936,7 @@ function viewReport() {
         ${ch && ch.name ? `${R("rep.name", "Traveler:")} <strong><bdi>${escapeHtml(ch.name)}</bdi></strong> · ` : ""}
         ${summary}
       </p>
-      <p class="report-note">${R("rep.note", "Generated by Lanternwalk, a self-guided graded-exposure practice game. Anxiety ratings are self-reported SUDS (0 calm – 10 panic); \"predicted\" is rated before each exposure, \"reported\" after — the gap reflects expectancy violation. \"Conditions\" records the simulated time of day and weather, which the app varies between repetitions to support generalisation. This is a personal practice record, not a clinical assessment.")}</p>
+      <p class="report-note">${R("rep.note", "Generated by Lanternwalk, a self-guided graded-exposure practice game. Anxiety ratings are self-reported SUDS (0 calm – 10 panic); \"predicted\" is rated before each exposure, the others during or after it. What an animal or place does in the app is scripted and is not evidence about real life. \"Conditions\" records the simulated time of day and weather, which the app varies between repetitions to support generalisation. This is a personal practice record, not a clinical assessment.")}</p>
       ${sections || `<p>${R("rep.none", "No practice recorded yet.")}</p>`}
     </div>`;
 }

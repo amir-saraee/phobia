@@ -35,7 +35,7 @@ Your custom character walks every scene. In the place realms the coach reads you
 Lanternwalk is a game shell around genuine CBT graded-exposure mechanics:
 
 - **Your fear, in your own numbers** — a few seconds in, and every so often after, the scene asks how afraid you are, 0–10. The game never guesses it for you: the chart on the results page, the finish rule and the log use only what you tapped. A trial ends once your number has come down, or, if it stays high, after a longer stay — staying is the skill either way
-- **Predict → face → compare** — name what your fear expects ("it'll run at me", "I'll run out of air", "something is in the room"), then check it against what the scene saw happen (expectancy violation)
+- **Guess → face → see** — say what you fear will happen ("I won't be able to stay", "I won't be able to stand it"), then see how it went. The verdict uses only what you did and what you tapped, and it can say "that happened". A real-life step gets the same two questions, before and after, side by side
 - **Reading the moment** — a dog relaxed / alert / asking for space; a spider resting / going somewhere / startled; a snake at ease / curious / defensive; and in the place realms, telling a body alarm from the building's ordinary noise from a real danger — collected in a field guide per realm
 - **🌍 The Real Path** — every in-game trial unlocks a matching tiny *real-world* step (worth more than any game trial)
 - **🪞 The Mirror** — a 5-item fear-severity self-check (rated about real life) that shows your baseline → now change in numbers

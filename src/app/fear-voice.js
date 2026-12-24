@@ -308,7 +308,7 @@ const PhobiaNarrator = (() => {
         "Take the trail in first. Dry earth, long grass, one snake somewhere ahead.",
       ],
       walking: [
-        "You're stepping closer. Slow is the whole point here. Notice your feet.",
+        "Slow steps. You can stop well back and still see all of it. Notice your feet.",
         "Move gently — a snake reads fast movement as a threat. Your pace is the lesson.",
       ],
       close: [
@@ -327,7 +327,7 @@ const PhobiaNarrator = (() => {
         "The hiss is big. The danger is not. Long breath out, and give it room.",
       ],
       avoidance: [
-        "You gave it space. Good. Try easing a little closer when you're ready.",
+        "You gave it space. Good. When you're ready, come back to where you can see it.",
         "There's no rush. It'll keep to its warm patch of ground.",
       ],
     },
@@ -371,9 +371,9 @@ const PhobiaNarrator = (() => {
   const eventLines = {
     // Something you feared moved toward you and you are still here.
     approach: {
-      dogs:    ["It's coming to you. Let it come — this is the part your fear predicted."],
+      dogs:    ["It's coming to you. You can let it come, or take a step back."],
       spiders: ["It moved toward you. You're still here. That's the whole exercise."],
-      snakes:  ["It's coming closer. Slow is safe. Let it come, or give it room."],
+      snakes:  ["It's coming closer. Stand still, or give it room."],
       _:       ["It's closer now. You're still here."],
     },
     // The hand actually landed. This is the beat the whole scene exists for.

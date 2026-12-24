@@ -49,6 +49,17 @@ function foldHTML(cls, title, note, body, open) {
       </details>`;
 }
 
+// One finished in-scene test: what it was, and what they had said first.
+function testLineHTML(phobiaKey, l, dated) {
+  const x = PhobiaExperiments.lineText(phobiaKey, l), said = escapeHtml(x.said);
+  const was = !said ? "" : x.old ? tf("exp.vs2", "You expected: “{p}”", { p: said }) : tf("exp.canSaid", "Before it, you said: {a}", { a: said });
+  return `
+          <div class="evidence-line">
+            <strong>${escapeHtml(x.title) || t("exp.did", "You did it.")}</strong>
+            <span class="ev-vs">${[was, dated && l.ts ? new Date(l.ts).toLocaleDateString() : ""].filter(Boolean).join(" · ")}</span>
+          </div>`;
+}
+
 function viewLadder(phobiaKey) {
   const p = PHOBIAS[phobiaKey];
   const realm = realmOf(phobiaKey);
@@ -148,7 +159,8 @@ function viewLadder(phobiaKey) {
     const doneT = i <= prog.highestCompleted;
     const current = i === prog.highestCompleted + 1;
     const future = !doneT && !current;
-    const lastSuds = previous.filter(l => l.level === i).slice(-1)[0]?.suds;
+    // The last visit's rounds, in the player's own numbers.
+    const lastVisit = fearSeqHTML(trialVisits(phobiaKey, i).pop() || []);
     const whisper = (doneT || current) && realm.whispers && realm.whispers[i]
       ? `<p class="trial-whisper">${escapeHtml(realm.whispers[i])}</p>` : "";
     // Best stars so far; a played trial with a star still open says which.
@@ -171,7 +183,7 @@ function viewLadder(phobiaKey) {
             ${openGoal ? `<p class="trial-open">${tf("trial.openStar", "☆ Still open: {g}", { g: escapeHtml(openGoal.text) })}</p>` : ""}
             <div class="trial-foot">
               <button class="btn-ghost" data-action="start-level" data-phobia="${phobiaKey}" data-level="${i}">${btn}</button>
-              ${lastSuds != null ? `<span class="trial-stats">${tf("trial.lastFear", "last fear {n}/10", { n: lastSuds })}</span>` : ""}
+              ${lastVisit ? `<span class="trial-stats">${tf("trial.lastVisit", "Last visit, at its worst: {list}", { list: lastVisit })}</span>` : ""}
             </div>
           </div>
         </details>
@@ -402,24 +414,14 @@ function viewLadder(phobiaKey) {
     const read = ids.filter((id) => S.isSeen(id)).length;
     return `<p class="realm-story-line">📖 ${escapeHtml(S.chapterLabel(chap))} · ${tf("rs.read", "{a} of {b} pages read", { a: read, b: ids.length })} · <button type="button" class="linklike" data-action="open-story">${t("rs.open", "open the story")}</button></p>`;
   })();
-  // The evidence log: every experiment run in this realm, newest first.
-  // This is the realm's collected proof — the thing the numbers summarise,
-  // itemised.
+  // The small tests finished in this realm, newest first.
   const evidenceBlock = (() => {
     const ev = window.PhobiaExperiments ? PhobiaExperiments.evidenceOf(phobiaKey) : [];
     if (!ev.length) return "";
-    const rows = ev.slice(-6).reverse().map((l) => {
-      const txt = PhobiaExperiments.lineText(phobiaKey, l);
-      return `
-          <div class="evidence-line">
-            <span class="ev-note">${escapeHtml(txt.note)}</span>
-            <span class="ev-vs">${tf("exp.vs2", "You expected: “{p}”", { p: escapeHtml(txt.predicted) })} · ${new Date(l.ts).toLocaleDateString()}</span>
-          </div>`;
-    }).join("");
     return `
           <section class="evidence-block">
-            <h3>${tf("exp.ladderH", "🧾 Evidence collected here — {n} test{s}", { n: ev.length, s: ev.length === 1 ? "" : "s" })}</h3>
-            ${rows}
+            <h3>${tf("exp.doneH", "🧪 Small tests you finished here: {n}", { n: ev.length })}</h3>
+            ${ev.slice(-6).reverse().map((l) => testLineHTML(phobiaKey, l, true)).join("")}
           </section>`;
   })();
 
@@ -438,6 +440,7 @@ function viewLadder(phobiaKey) {
         </div>
       </header>
       ${heroCta}
+      ${comeBackHTML(phobiaKey)}
       <section class="path-block" aria-label="${escapeHtml(t("realm.trials", "The five trials"))}">
         <ol class="trial-path">${items}</ol>
       </section>
@@ -464,8 +467,8 @@ function viewLadder(phobiaKey) {
 
 // "The Real Path" — the realm's real-world bridge quests. Each finished
 // in-game trial unlocks the matching real step; steps are invitations, never
-// gates (nothing in the game requires them). Completion self-reports on the
-// same SUDS scale via a small modal and pays more courage than game trials.
+// gates (nothing in the game requires them). What is asked before and after
+// one, and what it keeps, is in real-steps.js; it pays more than a trial does.
 function bridgeBlockFor(phobiaKey) {
   const prog = getProgress(phobiaKey);
   const steps = bridgeOf(phobiaKey);
@@ -475,14 +478,14 @@ function bridgeBlockFor(phobiaKey) {
     const rec = done ? getWorldsteps(phobiaKey).find(w => w.step === i) : null;
     return `
       <li class="bridge-step ${done ? "done" : unlocked ? "open" : "locked"}">
-        <span class="bridge-mark">${done ? "🌍" : unlocked ? "☐" : "🔒"}</span>
+        <span class="bridge-mark" aria-hidden="true">${done ? "🌍" : unlocked ? "☐" : "🔒"}</span>
         <div class="bridge-text">
           <strong>${escapeHtml(s.t)}</strong>
           ${unlocked && !done ? `<p>${escapeHtml(s.how)}</p>` : ""}
-          ${done ? `<p class="bridge-done-note">${t("bridge.faced", "Faced")}${rec && rec.suds != null ? ` · ${tf("bridge.fear", "fear {n}/10", { n: rec.suds })}` : ""}${rec ? ` · ${new Date(rec.ts).toLocaleDateString()}` : ""}</p>` : ""}
+          ${done ? `<p class="bridge-done-note">${t("bridge.faced", "Faced")}${rec && rec.suds != null && !rec.before && !rec.after ? ` · ${tf("bridge.fear", "fear {n}/10", { n: rec.suds })}` : ""}${rec && rec.ts ? ` · ${new Date(rec.ts).toLocaleDateString()}` : ""}</p>${rec ? beforeAfterHTML(phobiaKey, rec) : ""}` : ""}
+          ${unlocked && !done ? stepOpenHTML(phobiaKey, i) : ""}
           ${!unlocked ? `<p class="bridge-locked-note">${tf("bridge.locked", "Face trial {n} in the valley to unlock this step.", { n: i + 1 })}</p>` : ""}
         </div>
-        ${unlocked && !done ? `<button class="btn-ghost bridge-btn" data-action="do-worldstep" data-phobia="${phobiaKey}" data-step="${i}">${t("bridge.didThis", "I did this")}</button>` : ""}
       </li>`;
   }).join("");
   return `
@@ -665,7 +668,7 @@ function viewProfiles() {
   }).join("");
   // "Your journey" — a quick, rewarding summary of the ACTIVE character's
   // progress (state.log / state.progress track the active character).
-  const streak = computeStreak();
+  const days = daysPractised().length;
   const totalSessions = state.log.length;
   const rungsClimbed = Object.values(state.progress).reduce((s, p) => s + Math.max(0, (p.highestCompleted ?? -1) + 1), 0);
   // Two different achievements, and calling both "ladders done" hid the one
@@ -678,7 +681,7 @@ function viewProfiles() {
   const stepsTaken = worldstepCount();
   const statStrip = `
     <div class="stat-strip">
-      <div class="stat-tile" style="--i:0"><span class="stat-num">${streak}</span><span class="stat-lbl">${t("profile.streak", "🔥 day streak")}</span></div>
+      <div class="stat-tile" style="--i:0"><span class="stat-num">${days}</span><span class="stat-lbl">${t("profile.days", `day${days === 1 ? "" : "s"} practised`)}</span></div>
       <div class="stat-tile" style="--i:1"><span class="stat-num">${totalSessions}</span><span class="stat-lbl">${t("profile.sessions", `session${totalSessions === 1 ? "" : "s"}`)}</span></div>
       <div class="stat-tile" style="--i:2"><span class="stat-num">${rungsClimbed}</span><span class="stat-lbl">${t("profile.rungs", "rungs climbed")}</span></div>
       <div class="stat-tile" style="--i:3"><span class="stat-num">${stepsTaken}</span><span class="stat-lbl">${t("profile.realSteps", `🌍 real step${stepsTaken === 1 ? "" : "s"}`)}</span></div>
@@ -691,11 +694,11 @@ function viewProfiles() {
   const unlocked = unlockedMilestones();
   const milestonesSection = `
     <h3 style="margin-top:26px">${t("ms.h", "Milestones")}</h3>
-    <p class="small">${tf("ms.earnedP", "{a} of {b} earned — they unlock as you make progress.", { a: unlocked.length, b: MILESTONES.length })}</p>
+    <p class="small">${tf("ms.earnedP", "{a} of {b} earned — they unlock as you make progress.", { a: unlocked.length, b: shownMilestones().length })}</p>
     <div class="milestones-grid">
-      ${MILESTONES.map(m => {
+      ${shownMilestones().map((m, i) => {
         const got = unlocked.includes(m.id);
-        return `<div class="milestone ${got ? "earned" : "locked"}" style="--i:${MILESTONES.indexOf(m)}">
+        return `<div class="milestone ${got ? "earned" : "locked"}" style="--i:${i}">
           <div class="milestone-icon">${got ? m.icon : "🔒"}</div>
           <div class="milestone-text"><strong>${m.title}</strong><span class="small">${m.desc}</span></div>
         </div>`;
@@ -776,7 +779,7 @@ function viewInsights() {
       <div class="stats-row">
         <div class="stat"><div class="stat-num">${totalSessions}</div><div class="stat-lbl">${t("ins.total", "total sessions")}</div></div>
         <div class="stat"><div class="stat-num">${completedRungs}</div><div class="stat-lbl">${t("profile.rungs", "rungs climbed")}</div></div>
-        <div class="stat"><div class="stat-num"><bdi dir="ltr">${avgGap == null ? "—" : (avgGap >= 0 ? "+" : "") + fnum(avgGap.toFixed(1))}</bdi></div><div class="stat-lbl">${t("ins.over", "avg over-prediction")}</div></div>
+        <div class="stat"><div class="stat-num"><bdi dir="ltr">${avgGap == null ? "—" : (avgGap >= 0 ? "+" : "") + fnum(avgGap.toFixed(1))}</bdi></div><div class="stat-lbl">${t("ins.over", "guess minus peak, on average")}</div></div>
       </div>
       ${(avgGap != null && predicted.length >= 2) ? `<p class="hint" style="margin-top:-4px;margin-bottom:16px">${
         avgGap >= 0.8 ? tf("ins.lower", `Your recorded peak ratings averaged <strong>{n} point${avgGap >= 1.5 ? "s" : ""} below</strong> your predictions.`, { n: avgGap.toFixed(1) })
@@ -789,9 +792,9 @@ function viewInsights() {
         const unlocked = unlockedMilestones();
         return `
           <h3 style="margin-top:24px">${t("ms.h", "Milestones")}</h3>
-          <p class="small">${tf("ms.autoP", "Auto-unlocked as you make progress. {a} of {b} earned.", { a: unlocked.length, b: MILESTONES.length })}</p>
+          <p class="small">${tf("ms.autoP", "Auto-unlocked as you make progress. {a} of {b} earned.", { a: unlocked.length, b: shownMilestones().length })}</p>
           <div class="milestones-grid">
-            ${MILESTONES.map(m => {
+            ${shownMilestones().map((m, i) => {
               const got = unlocked.includes(m.id);
               return `<div class="milestone ${got ? "earned" : "locked"}">
                 <div class="milestone-icon">${got ? m.icon : "🔒"}</div>
@@ -818,7 +821,7 @@ function viewInsights() {
 // the realm and the room: the story's beat (when a page belongs here), the
 // trial, and one question — how scared do you expect to be? Tapping a number
 // is stepping in. Creature and place realms also ask, optionally, what the
-// alarm predicts will happen; the debrief checks it against what did.
+// player fears will happen; the results say whether it did (expectVerdict).
 // The trial's three beats as one small indicator — the guess, the room, the
 // look back — on the opening card, the rating and the results alike, so the
 // player always knows which of the three they're on and how many are left.
@@ -849,13 +852,21 @@ function trialIntroHTML(phobiaKey, levelIdx) {
   // room, a number. The "what will it do?" chips and the practice line join
   // from the second trial on, once the loop itself is familiar.
   const novice = !(state.log && state.log.length);
+  const round = roundNow(phobiaKey, levelIdx);
   const kit = hasCreatureKit(phobiaKey) && !novice;
+  // Another round of the same trial keeps the last round's fear, already folded
+  // to its line: one tap to change it, none to go on.
+  const offered = kit ? fearsFor(phobiaKey, levelIdx) : [];
+  const lastRound = kit && round > 1 ? (trialVisits(phobiaKey, levelIdx).pop() || []).slice(-1)[0] : null;
+  const kept = lastRound && lastRound.expect && offered.some((f) => f.id === lastRound.expect.fear) ? lastRound.expect.fear : "";
+  const chip = (id, label, cls = "") => `<button type="button" class="expect-chip${cls}${id === kept ? " on" : ""}" role="radio" aria-checked="${id === kept}" data-action="pick-fear" data-fear="${id}">${label}</button>`;
+  const askFear = t("expect.q4", "What do you fear will happen?");
   const firstTime = (getProgress(phobiaKey).highestCompleted ?? -1) < levelIdx;
   const focus = window.Story && firstTime && !novice ? window.Story.focusFor(phobiaKey, levelIdx) : null;
   const story = window.Story ? window.Story.gateHTML(phobiaKey, levelIdx) : "";
   // The number is what the card is for: it is stepping in. The chapter and
   // today's practice fold to one line under it, and a returning player is
-  // asked one thing at a time — what the alarm predicts, then how high
+  // asked one thing at a time — what they fear will happen, then how high
   // (exposure.js, armTrialIntro, moves from the first to the second).
   const S = window.Story;
   const chap = S && S.chapterOfRealm ? S.chapterOfRealm(phobiaKey) : null;
@@ -867,22 +878,22 @@ function trialIntroHTML(phobiaKey, levelIdx) {
     <div class="trial-intro" id="trialIntro" role="dialog" aria-labelledby="tiTitle">
       <div class="ti-card">
         <div class="ti-head">
-          <span class="ti-kicker">${escapeHtml(realmOf(phobiaKey).realmName)} · ${tf("ti.trialOf", "trial {n} of {m}", { n: levelIdx + 1, m: p.levels.length })}</span>
+          <span class="ti-kicker">${escapeHtml(realmOf(phobiaKey).realmName)} · ${tf("ti.trialOf", "trial {n} of {m}", { n: levelIdx + 1, m: p.levels.length })}${round > 1 ? ` · <span class="nb">${tf("rounds.nLow", "round {n}", { n: round })}</span>` : ""}</span>
           <button type="button" class="ti-x" data-action="go-home" aria-label="${t("ti.leave", "Not now — back home")}">✕</button>
         </div>
         <div class="ti-main">
         <h2 class="ti-title" id="tiTitle" tabindex="-1">${escapeHtml(lvTitle(phobiaKey, levelIdx))}</h2>
         ${p.levels[levelIdx] && p.levels[levelIdx].desc ? `<p class="ti-desc">${escapeHtml(lvDesc(phobiaKey, levelIdx))}</p>` : ""}
         </div>
-        <div class="ti-ask${kit ? " two" : ""}">
+        <div class="ti-ask${kit ? " two" : ""}${kept ? " answered" : ""}">
         ${kit ? `
         <div class="ti-block ti-expect">
-          <div class="ti-q">${expectQ(phobiaKey)}</div>
-          <div class="expect-chips ti-chips" role="radiogroup" aria-label="${escapeHtml(expectQ(phobiaKey))}">
-            ${CREATURE_KITS[phobiaKey].fears.map((f) => `<button type="button" class="expect-chip" role="radio" aria-checked="false" data-action="pick-fear" data-fear="${f.id}">${escapeHtml(kitFearText(phobiaKey, f.id))}</button>`).join("")}
-            <button type="button" class="expect-chip quiet" role="radio" aria-checked="false" data-action="pick-fear" data-fear="none">${t("ti.notSure", "Not sure")}</button>
+          <div class="ti-q">${askFear}</div>
+          <div class="expect-chips ti-chips" role="radiogroup" aria-label="${escapeHtml(askFear)}">
+            ${offered.map((f) => chip(f.id, escapeHtml(fearText(phobiaKey, f.id)))).join("")}
+            ${chip("none", t("ti.notSure", "Not sure"), " quiet")}
           </div>
-          <button type="button" class="ti-picked" data-action="repick-fear" hidden><span></span></button>
+          <button type="button" class="ti-picked" data-action="repick-fear"${kept ? "" : " hidden"}><span>${kept ? tf("ti.same", "Same as last round: “{f}”", { f: escapeHtml(fearText(phobiaKey, kept)) }) : ""}</span></button>
         </div>` : ""}
         <div class="ti-block ti-guess">
           <div class="ti-q" id="lbl-predictedSuds">${t("predict.label2", "How high do you expect your fear to get?")}</div>
@@ -1128,76 +1139,144 @@ function viewBreathe(phobiaKey, levelIdx) {
   `;
 }
 
+// The player's own ratings, one per round, as "7 → 5 → 4". Rounds they never
+// rated are left out; "" when there is nothing to show.
+function fearSeqHTML(rounds) {
+  const v = rounds.map(roundFear).filter((n) => n != null);
+  if (!v.length) return "";
+  const list = v.length > 6 ? [v[0], "…", ...v.slice(-4)] : v;
+  return `<span class="rd-seq" role="img" aria-label="${escapeHtml(v.map((n) => fnum(n)).join(t("list.sep", ", ")))}">${list.map((n) => `<b>${n === "…" ? n : fnum(n)}</b>`).join(`<i>${isRtl() ? "←" : "→"}</i>`)}</span>`;
+}
+// Round against round, on the results page: this visit's numbers, or, on its
+// first round, the last visit's beside today's. Said the same way whether the
+// number fell, stayed or rose: which way it goes in one visit is not a mark.
+function roundsHTML(visits, sug) {
+  const rated = (v) => (v || []).map((l, i) => ({ l, n: i + 1, v: roundFear(l) })).filter((r) => r.v != null);
+  const now = rated(visits[visits.length - 1]), before = rated(visits[visits.length - 2]);
+  const last = now[now.length - 1];
+  let row = "", say = "";
+  const big = (r, label) => `<li${r.l.finished === false ? ' class="out"' : ""}><b style="--c:${sudsColor(r.v)}">${fnum(r.v)}</b><span>${label}</span></li>`;
+  const card = (kicker, items) => `<span class="rd-k">${kicker}</span><ol class="rd-row">${items}</ol>`;
+  if (now.length > 1) {
+    const a = now[0].v, b = last.v, n = visits[visits.length - 1].length;
+    const list = now.length > 5 ? [now[0], ...now.slice(-4)] : now;
+    row = card(t("rounds.k", "Your fear at its worst, round by round"), list.map((r) => big(r, r.l.finished === false ? t("rounds.left", "Left early") : tf("rounds.n", "Round {n}", { n: r.n }))).join(""));
+    say = last.l.finished === false ? tf("rounds.out", "You rated this round {b} and stepped out. That's allowed, and it still counts as practice.", { b })
+      : now.every((r) => r.v <= 2) ? t("rounds.quiet", "It stayed low in every round.")
+      : b < a ? tf("rounds.down", "From {a} to {b} over {n} rounds.", { a, b, n })
+      : b === a ? tf("rounds.same", "{a} at the start, {b} now. That's common: it can take more rounds, or another day.", { a, b })
+      : tf("rounds.up", "Higher than your first round: {a} then, {b} now. That happens, and it doesn't undo anything.", { a, b });
+  } else if (last && before.length) {
+    const a = before[before.length - 1].v, b = last.v;
+    const ago = daysBetween(dayStart(before[before.length - 1].l.ts), dayStart(last.l.ts));
+    row = card(t("rounds.kBack", "Your fear at its worst, last visit and this one"),
+      `<li class="was">${fearSeqHTML(before.map((r) => r.l))}<span>${escapeHtml(ago < 1 ? t("rounds.earlier", "Earlier today") : agoText(ago))}</span></li>${big(last, t("rounds.now", "Now"))}`);
+    say = b > a ? tf("rounds.backUp", "You finished on {a} last visit, and it was {b} this time. Some of it coming back is normal.", { a, b })
+      : tf("rounds.back", "You finished on {a} last visit, and it was {b} this time.", { a, b });
+  }
+  if (!row && !sug) return "";
+  return `<div class="rounds">${row}<p>${[say, sug].filter(Boolean).join(" ")}</p></div>`;
+}
+// Every visit to this trial that was rated, newest first: the long view, kept
+// with the rest of "How it went in there".
+function visitsHTML(phobiaKey, levelIdx) {
+  const rows = trialVisits(phobiaKey, levelIdx).filter((v) => fearSeqHTML(v)).slice(-5).reverse();
+  if (rows.length < 2) return "";
+  const today = dayStart(Date.now());
+  return `
+      <div class="visits">
+        <span class="rd-k">${t("visits.k", "This trial, visit by visit")}</span>
+        <ul>${rows.map((v) => `<li><span>${escapeHtml(agoText(daysBetween(dayStart(v[v.length - 1].ts), today)))}</span>${fearSeqHTML(v)}</li>`).join("")}</ul>
+      </div>`;
+}
+// When to come back, and what to start with. Home and the realm's page show it
+// to anyone who has practised. A suggestion: nothing waits on it or is lost.
+function comeBackHTML(phobiaKey) {
+  const plan = phobiaKey && comeBack(phobiaKey);
+  if (!plan) return "";
+  const realm = escapeHtml(realmOf(phobiaKey).realmName), ago = escapeHtml(agoText(plan.since));
+  const trial = plan.level == null ? "" : escapeHtml(lvTitle(phobiaKey, plan.level));
+  const rest = plan.state === "today" || plan.state === "early";
+  const head = rest ? tf("back.next", "A good time to come back: {when}", { when: escapeHtml(inDaysText(plan.wait)) })
+    : plan.state === "due" ? t("back.due", "Today is a good day for another visit")
+    : t("back.long", "Ready when you are");
+  const body = plan.state === "today" ? tf("back.todayP", "You've practised in {realm} today, and a night's sleep helps it stick. Carrying on now is fine too.", { realm })
+    : plan.state === "early" ? tf("back.earlyP", "You were in {realm} {ago}. A longer gap helps it last. Today is fine too.", { realm, ago })
+    : !trial ? tf("back.plainP", "You were last in {realm} {ago}. Everything you did is still here.", { realm, ago })
+    : plan.state === "due" ? tf("back.dueP", "You were last in {realm} {ago}. Start with a round of “{t}”, then go on if you like.", { realm, ago, t: trial })
+    : tf("back.longP", "You were last in {realm} {ago}. If it feels louder now, that's normal after a break. “{t}” is a good way back in.", { realm, ago, t: trial });
+  return `
+      <section class="come-back${rest ? "" : " ready"}" aria-label="${escapeHtml(t("back.aria", "When to come back"))}">
+        <div class="cb-t"><strong>${head}</strong><p>${body}</p></div>
+        ${rest || !trial ? "" : `<button type="button" class="btn-ghost" data-action="start-level" data-phobia="${phobiaKey}" data-level="${plan.level}">${t("back.go", "↻ Go back in")}</button>`}
+      </section>`;
+}
+
+// What the player feared on the way in, beside what came of it (expectVerdict,
+// realm-data.js). A feeling only they can judge is asked here, in one tap, and
+// can be changed; it is optional, and nothing waits on it.
+function expectCardHTML(entry) {
+  const v = entry && expectVerdict(entry.phobia, entry);
+  if (!v) return "";
+  const at = `data-phobia="${escapeHtml(entry.phobia)}" data-ts="${+entry.ts}"`;
+  const said = tf("exp.vs2", "You expected: “{p}”", { p: escapeHtml(v.text) });
+  if (v.state === "ask") {
+    const q = v.ask === "bear" ? t("rc.bearQ", "Could you stand it?") : t("rc.didQ", "Did that happen?");
+    // For "I won't be able to stand it", yes-I-could means it did not happen.
+    const opts = v.ask === "bear"
+      ? [["no", t("ans.yes", "Yes")], ["part", t("ans.just", "Only just")], ["yes", t("ans.no", "No")]]
+      : [["yes", t("ans.yes", "Yes")], ["part", t("ans.bit", "A bit")], ["no", t("ans.no", "No")]];
+    return `
+      <div class="reality-card" id="expectCard">
+        <p class="rc-said">${said}</p>
+        <p class="rc-was" id="rcQ">${q}</p>
+        <div class="rc-ans" role="group" aria-labelledby="rcQ">${opts.map(([k, l]) => `<button type="button" class="rc-chip" data-action="expect-said" data-v="${k}" ${at}>${l}</button>`).join("")}</div>
+      </div>`;
+  }
+  const head = v.state === "yes" ? t("rc.yes", "That happened.") : v.state === "part" ? t("rc.part", "Partly.") : v.state === "no" ? t("rc.no", "That didn't happen.") : "";
+  return `
+      <div class="reality-card" id="expectCard">
+        <p class="rc-said">${said}${v.ask ? ` <button type="button" class="rc-redo" data-action="expect-said" data-v="" ${at}>${t("rc.change", "Change")}</button>` : ""}</p>
+        <p class="rc-was">${[head, v.line].filter(Boolean).join(" ")}</p>
+        ${v.note ? `<p class="rc-verdict">${v.note}</p>` : ""}
+      </div>`;
+}
+// The tap. It belongs to that one session, so it is written on its log entry.
+function saveExpectSaid(phobiaKey, ts, v) {
+  const entry = state.log.find((l) => l.phobia === phobiaKey && l.ts === ts && l.expect);
+  const card = document.getElementById("expectCard");
+  if (!entry || !card) return;
+  if (_said(v)) entry.expect.said = v; else delete entry.expect.said;
+  saveState();
+  card.outerHTML = expectCardHTML(entry);
+  if (isRtl()) faDigitsIn(document.getElementById("expectCard"));
+  const next = document.querySelector("#expectCard button");
+  if (next) try { next.focus({ preventScroll: true }); } catch {}
+}
+
 function viewComplete(phobiaKey, levelIdx, suds, predicted, peak) {
   const p = PHOBIAS[phobiaKey];
   const isLast = levelIdx === p.levels.length - 1;
   const next = levelIdx + 1;
   const last = [...state.log].reverse().find((entry) => entry.phobia === phobiaKey && entry.level === levelIdx);
   const early = last && last.finished === false;
-  const advice = early ? t("advice.early", "You can try this trial again whenever you’re ready.")
-               : suds <= 3 ? t("advice.low", "You're handling this well. The next rung will be a small bump.")
-               : suds <= 6 ? t("advice.mid", "Solid. Consider repeating this rung once more before climbing.")
-               : t("advice.high", "You can repeat this trial, take an easier step or stop here for today.");
-
   // Prediction comparison block.
   // Scored against the PEAK, not the end-of-trial reading — the prediction
   // asked how loud it would get while you were in there, so that is the only
   // number that can answer it honestly. See handleRateSubmit for why the old
   // predicted-vs-now comparison was systematically flattering.
-  let predictionLesson = "", predictionTone = "";
+  let predictionLesson = "";
   const peakForPrediction = (peak == null || Number.isNaN(+peak)) ? suds : +peak;
   if (predicted != null && !Number.isNaN(predicted)) {
-    const diff = predicted - peakForPrediction;
-    let lesson, tone;
-    if (diff >= 2) {
-      tone = "good";
-      lesson = tf("lesson.quieter", "Your peak rating was <strong>{d} points below</strong> your prediction.", { d: diff });
-    } else if (diff <= -2) {
-      tone = "warn";
-      lesson = t("lesson.higher", "You rated your peak fear higher than you predicted.");
-    } else {
-      tone = "neutral";
-      lesson = t("lesson.close", "Your peak rating was close to your prediction.");
-    }
-    predictionLesson = lesson; predictionTone = tone;
+    // Both numbers, said the same way whichever is bigger: a guess that was
+    // right, or too low, is not a worse result.
+    predictionLesson = tf("lesson.both", "You guessed your fear would reach <strong>{a}</strong>. It reached <strong>{b}</strong>.", { a: predicted, b: peakForPrediction });
   }
 
-  // ---- The reality check (dogs): the feared outcome vs what the dog did ----
-  // The single most useful comparison in the whole flow: not "how anxious
-  // did you feel" but "did the thing your fear predicted actually happen?",
-  // answered from what the scene observed — then the belief, re-rated.
-  let realityBlock = "", waveBlock = "";
+  // ---- What they feared, and whether it happened ----
+  const realityBlock = expectCardHTML(last);
+  let waveBlock = "";
   const ev = last && last.ev;
-  if (ev && last.expect && last.expect.fear) {
-    const X = last.expect;
-    const KIT = CREATURE_KITS[phobiaKey] || CREATURE_KITS.dogs;
-    const r = KIT.reality(X.fear, Object.assign({}, ev, { said: peakForPrediction }), ev.dog, early);
-    const coped = { dogs: ["bark", "stare", "run"], spiders: ["run", "jump", "lose"], snakes: ["come", "strike", "rear"],
-      heights: ["pull", "dizzy"], dark: ["sound", "shape"], enclosed: [], needles: [], flying: ["noise"], water: ["thing", "floor"] }[phobiaKey] || [];
-    const verdict = r.happened
-      ? (coped.includes(X.fear)
-          ? (phobiaKey === "dogs" ? t("rc.vCoped", "It happened — and nothing your fear attached to it did. Loud, close, looked at: and you were fine.")
-            : t(`rc.vCoped.${phobiaKey}`, ({
-              spiders: "It happened — and nothing your fear attached to it did. Fast, close, sudden: and you were fine.",
-              snakes: "It happened — and nothing your fear attached to it did. Close, big, a warning: and you were fine.",
-              heights: "It happened — and nothing your fear attached to it did. You felt it, and you stayed standing where you chose.",
-              dark: "It happened — and every time it was the room, not someone in it.",
-              flying: "It happened — and every one of those noises was the plane doing its job.",
-              water: "It happened — and nothing your fear attached to it did. You stayed on top of the water.",
-            })[phobiaKey] || "It happened — and nothing your fear attached to it did."))
-          : t("rc.vHappened", "That one happened. It's worth trying this trial again — each repeat is new evidence."))
-      : "";   // what happened says it: it didn't
-    realityBlock = `
-      <div class="reality-card ${r.happened ? "rc-happened" : "rc-no"}">
-        <p class="rc-said">${t("rc.predicted", "Your alarm predicted")} ${tf("camp.sayLine", "“{line}”", { line: escapeHtml(kitFearText(phobiaKey, X.fear)) })}</p>
-        <p class="rc-was">${r.line}</p>
-        ${r.happened ? `<p class="rc-verdict">${verdict}</p>` : ""}
-      </div>`;
-    // (A "how sure are you now?" slider used to sit here, re-rating a belief
-    // the trial's card stopped asking for — so it had nothing to compare
-    // against, told the player to rate it "before the next trial" where
-    // nothing asks, and nothing read the answer. The verdict is the lesson.)
-  }
   // What they said it was, while they were in there. Only their own taps: older
   // entries hold a curve the game made up (`wave`), and it is not shown.
   if (ev && Array.isArray(ev.felt)) {
@@ -1234,38 +1313,9 @@ function viewComplete(phobiaKey, levelIdx, suds, predicted, peak) {
       </div>`;
   }
 
-  // Between-session habituation: the proof exposure works. If the user has done
-  // THIS rung before and rated it lower now, show it at the moment of impact —
-  // "last time X, this time Y". Only surfaced on a real drop (>=2), never on an
-  // increase (that would discourage), and never on an early exit.
-  let acrossBlock = "";
-  if (!early) {
-    const sameRung = state.log.filter(l => l.phobia === phobiaKey && l.level === levelIdx);
-    const prev = sameRung.length >= 2 ? sameRung[sameRung.length - 2] : null;
-    if (prev && typeof prev.suds === "number" && (prev.suds - suds) >= 2) {
-      acrossBlock = `
-      <div class="prediction-card prediction-good">
-        <div class="prediction-meters">
-          <div class="meter-row">
-            <span class="meter-label">${t("meter.last", "Last time")}</span>
-            <div class="meter-track"><div class="meter-fill" style="width:${prev.suds * 10}%; background:#94a3b8"></div></div>
-            <span class="meter-value">${prev.suds}/10</span>
-          </div>
-          <div class="meter-row">
-            <span class="meter-label">${t("meter.this", "This time")}</span>
-            <div class="meter-track"><div class="meter-fill" style="width:${suds * 10}%"></div></div>
-            <span class="meter-value">${suds}/10</span>
-          </div>
-        </div>
-        <p class="prediction-lesson">${tf("lesson.across", "After this trial, you rated your fear <strong>{a}/10</strong> last time and <strong>{b}/10</strong> today.", { a: prev.suds, b: suds })}</p>
-      </div>`;
-    }
-  }
-
-  // Concrete reward at the peak-motivation moment — courage earned, streak,
-  // any milestone. Gated to THIS session (key + fresh ts) so a hash re-nav
-  // doesn't replay a stale "+15". Calm strip, not confetti. (day-N only >=2 to
-  // avoid streak-pressure on day 1.)
+  // Concrete reward at the peak-motivation moment — courage earned, any
+  // milestone. Gated to THIS session (key + fresh ts) so a hash re-nav
+  // doesn't replay a stale "+15". Calm strip, not confetti.
   let shadowStrip = "";
   let celebration = "";
   let bridgeInvite = "";
@@ -1405,34 +1455,55 @@ function viewComplete(phobiaKey, levelIdx, suds, predicted, peak) {
         <span class="vc-rank-n">⚡ <b class="vc-courage">${fnum(before)}</b>${rA.next ? ` / ${fnum(rA.next.min)} ${tf("vc.toRank", "to {title}", { title: escapeHtml(rA.next.title) })}` : ""}</span>
       </div>`;
   }
-  // The next step, where the thumb already is. A star still open makes a
-  // replay the obvious second button — coming back is how this works.
-  // With all three stars earned there's nothing left to replay FOR: after a
-  // heavy trial this is the main button, and what it offers is staying here.
-  const allThree = nStars >= 3 || bestStars(phobiaKey, levelIdx) >= 3;
-  const replayBtn = `<button class="btn-ghost vc-replay" data-action="start-level" data-phobia="${phobiaKey}" data-level="${levelIdx}">${early
-    ? t("vc.tryAgain", "↻ Try it again")
-    : allThree ? t("vc.stay", "↻ Stay on this trial")
-    : t("vc.replay", "↻ Replay for ★★★")}</button>`;
-  const nextBtn = !isLast
-    ? `<button class="btn-primary" data-action="next-level" data-phobia="${phobiaKey}" data-level="${next}">${tf("complete.next", "Next trial: {t}", { t: escapeHtml(lvTitle(phobiaKey, next)) })}</button>`
-    : `<button class="btn-primary" data-action="back-ladder" data-open="f-real" data-phobia="${phobiaKey}">${realmStatus(phobiaKey).tamed
-        ? t("complete.tamed", "🕊 The realm is behind you — see it")
-        : t("complete.walked2", "All five faced — see the real steps")}</button>`;
-  // A trial that ran near the top of the scale is not the moment to point at
-  // a harder one: lead with staying here (or a step down), and check in.
+  // The next step, where the thumb already is: another round of this trial and
+  // the way on, side by side. Both are always there; only which one is filled
+  // changes. Another round leads while the fear is still loud, up to three
+  // rounds (ROUNDS_ENOUGH); after that the way on does. A trial that ran near
+  // the top of the scale never points at a harder one: it leads with staying
+  // here, and after three rounds of that, with stopping for today.
   const peakNum = (peak == null || Number.isNaN(+peak)) ? null : +peak;
   const heavy = suds >= 8 || (peakNum != null && peakNum >= 8) || (early && peakNum != null && peakNum >= 7);
-  const easierBtn = levelIdx > 0
-    ? `<button class="btn-ghost" data-action="start-level" data-phobia="${phobiaKey}" data-level="${levelIdx - 1}">${tf("vc.easier", "↓ A step easier: {t}", { t: escapeHtml(lvTitle(phobiaKey, levelIdx - 1)) })}</button>`
-    : "";
-  const heroCta = heavy
-    ? `<div class="actions vc-cta">${replayBtn.replace("btn-ghost vc-replay", "btn-primary vc-replay")}${easierBtn}${nextBtn.replace('class="btn-primary"', 'class="btn-ghost"')}</div>`
-    // Stepped out before the hold was done: the trial isn't faced yet, so
-    // the filled button is "try it again", not a harder room.
-    : early
-    ? `<div class="actions vc-cta">${replayBtn.replace("btn-ghost vc-replay", "btn-primary vc-replay")}${nextBtn.replace('class="btn-primary"', 'class="btn-ghost"')}</div>`
-    : `<div class="actions vc-cta">${nextBtn}${(hasStars && nStars < 3) ? replayBtn : ""}</div>`;
+  const visits = trialVisits(phobiaKey, levelIdx);
+  const live = !!last && Math.abs(Date.now() - last.ts) <= VISIT_GAP_MS;   // not an old results page opened again
+  const nDone = live ? visits[visits.length - 1].filter((l) => l.finished !== false).length : 0;
+  const plenty = nDone >= ROUNDS_ENOUGH;
+  const loud = (peakNum == null ? suds : peakNum) >= 5;
+  const lead = early ? "again" : heavy ? (plenty ? "stop" : "again") : live && loud && !plenty ? "again" : "next";
+  const plan = comeBack(phobiaKey), when = inDaysText(plan ? plan.wait : 1);
+  const sug = early ? t("advice.early", "You can try this trial again whenever you’re ready.")
+    : lead === "stop" ? tf("rounds.hard", "You've gone into a hard one several times. This is a good place to stop, and to come back {when}.", { when })
+    : heavy ? t("advice.high", "You can repeat this trial, take an easier step or stop here for today.")
+    : plenty ? tf("rounds.enough", "That's a good amount for one visit. Move on, or stop here and come back {when}.", { when })
+    : lead === "next" ? ""
+    : nDone === 1 ? t("rounds.one", "One round is a start. A few more while it's fresh teach you more.")
+    : t("rounds.two", "One more round, or move on. Both are good.");
+  const storyCards = (() => {
+    // The page this trial turned — the story moving on is part of the reward.
+    const S = window.Story;
+    if (!S || early) return "";
+    const id = S.pendingAfter(phobiaKey, levelIdx);
+    const out = id ? [S.cardHTML(id)] : [];
+    // The last lantern opens the end of the book; otherwise a page at Mira's
+    // waits for the way home, so two pages never ask for the same tap.
+    const side = S.sideWaiting();
+    if (side && (!id || S.finaleNext())) out.push(S.cardHTML(side));
+    return out.join("");
+  })();
+  // The fifth trial ends on the story, not on a list page: the chapter's
+  // closing page moves up into the hero and becomes the filled button.
+  const finale = isLast && !early && storyCards.includes("story-card closes");
+  const cta = (who, cls, attrs, label) => `<button class="${who === lead && !finale ? "btn-primary" : "btn-ghost"}${cls}" ${attrs}>${label}</button>`;
+  const here = `data-action="start-level" data-phobia="${phobiaKey}"`;
+  const againBtn = cta("again", " vc-replay", `${here} data-level="${levelIdx}"`, early ? t("vc.tryAgain", "↻ Try it again") : t("vc.again", "↻ Another round"));
+  const nextBtn = !isLast
+    ? cta("next", "", `data-action="next-level" data-phobia="${phobiaKey}" data-level="${next}"`, tf("complete.next", "Next trial: {t}", { t: escapeHtml(lvTitle(phobiaKey, next)) }))
+    : cta("next", "", `data-action="back-ladder" data-open="f-real" data-phobia="${phobiaKey}"`, realmStatus(phobiaKey).tamed
+        ? t("complete.tamed", "🕊 The realm is behind you — see it")
+        : t("complete.walked2", "All five faced — see the real steps"));
+  const easierBtn = heavy && levelIdx > 0
+    ? cta("easier", "", `${here} data-level="${levelIdx - 1}"`, tf("vc.easier", "↓ A step easier: {t}", { t: escapeHtml(lvTitle(phobiaKey, levelIdx - 1)) })) : "";
+  const stopBtn = lead === "stop" ? cta("stop", "", `data-action="go-home"`, t("vc.doneToday", "Done for today")) : "";
+  const heroCta = `<div class="actions vc-cta">${(lead === "next" ? [nextBtn, againBtn] : [stopBtn, againBtn, easierBtn, nextBtn]).join("")}</div>`;
   const checkInBlock = heavy ? `
     <div class="mirror-invite vc-checkin" role="note">
       <span class="bridge-invite-kicker">${t("ci.kicker", "🫶 A check-in")}</span>
@@ -1462,33 +1533,13 @@ function viewComplete(phobiaKey, levelIdx, suds, predicted, peak) {
           ${needLook ? `<button class="btn-ghost" data-action="edit-character">${t("first.look", "🎨 Make the traveler yours")}</button>` : ""}
           </div>`)}`;
   })();
-  const storyCards = (() => {
-    // The page this trial turned — the story moving on is part of the reward.
-    const S = window.Story;
-    if (!S || early) return "";
-    const id = S.pendingAfter(phobiaKey, levelIdx);
-    const out = id ? [S.cardHTML(id)] : [];
-    // The last lantern opens the end of the book; otherwise a page at Mira's
-    // waits for the way home, so two pages never ask for the same tap.
-    const side = S.sideWaiting();
-    if (side && (!id || S.finaleNext())) out.push(S.cardHTML(side));
-    return out.join("");
-  })();
-  // The fifth trial ends on the story, not on a list page: the chapter's
-  // closing page moves up into the hero and becomes the filled button.
-  const finale = isLast && !early && storyCards.includes("story-card closes");
   const experiments = (() => {
     const ses = window.PhobiaExperiments && PhobiaExperiments.lastSessionFor(phobiaKey, levelIdx);
     if (!ses || !ses.results.length) return "";
     return `
       <div class="evidence-block">
-        <h3>${t("exp.sessionH", "🧪 What you tested")}</h3>
-        ${ses.results.map((r) => `
-          <div class="evidence-line">
-            <strong>${escapeHtml(r.title)}</strong>
-            <span class="ev-note">${escapeHtml(r.note)}</span>
-            <span class="ev-vs">${tf("exp.vs2", "You expected: “{p}”", { p: escapeHtml(r.predicted) })}</span>
-          </div>`).join("")}
+        <h3>${t("exp.sessionH2", "🧪 Small tests you finished")}</h3>
+        ${ses.results.map((r) => testLineHTML(phobiaKey, r)).join("")}
       </div>`;
   })();
   return `
@@ -1505,21 +1556,21 @@ function viewComplete(phobiaKey, levelIdx, suds, predicted, peak) {
         ${celebration}
         ${starHero}
         ${chipRow}
-        ${realityBlock || (predictionLesson ? `<p class="db-lesson db-${predictionTone}">${predictionLesson}</p>` : "")}
+        ${realityBlock || (predictionLesson ? `<p class="db-lesson">${predictionLesson}</p>` : "")}
+        ${roundsHTML(visits, sug)}
         ${finale ? `<div class="vc-finale">${storyCards}</div>` : ""}
-        ${finale ? heroCta.replace('class="btn-primary" data-action="back-ladder"', 'class="btn-ghost" data-action="back-ladder"') : heroCta}
+        ${heroCta}
       </div>
       ${checkInBlock}
       ${finale ? "" : storyCards}
       <div class="folds">
       ${foldHTML("vc-more", t("vc.inside", "How it went in there"), "", `
         ${statsRow}
-        ${realityBlock && predictionLesson ? `<p class="db-lesson db-${predictionTone}">${predictionLesson}</p>` : ""}
+        ${realityBlock && predictionLesson ? `<p class="db-lesson">${predictionLesson}</p>` : ""}
         ${goalList}
         ${waveBlock}
-        ${acrossBlock}
+        ${visitsHTML(phobiaKey, levelIdx)}
         ${experiments}
-        <p>${advice}</p>
         ${shadowStrip}
         ${rankRow}
         ${mirrorPrompt}

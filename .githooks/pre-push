@@ -21,7 +21,7 @@ out=$(mktemp) || exit 1
 trap 'rm -f "$out"' EXIT
 SMOKE_ONLY=places,newPlaces,stickAndHeadset node scripts/smoke.cjs > "$out" 2>&1 &
 half=$!
-SMOKE_ONLY=firstRunAndTrial,hardestTrial,creatures,phone,phoneTouch,story,heads node scripts/smoke.cjs; a=$?
+SMOKE_ONLY=firstRunAndTrial,hardestTrial,creatures,phone,phoneTouch,story,rounds,heads node scripts/smoke.cjs; a=$?
 wait "$half"; b=$?
 cat "$out"
 [ "$a" -eq 0 ] && [ "$b" -eq 0 ]

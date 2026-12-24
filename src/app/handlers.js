@@ -98,6 +98,7 @@ function attachHandlers(view, params) {
       progress: state.progress,
       sessions: state.log,
       worldsteps: cs.worldsteps || {},
+      worldstepPlans: cs.stepPlans || {},
       fearChecks: cs.checks || {},
       courage: cs.courage || 0,
       sparks: cs.sparks || [],
@@ -478,7 +479,7 @@ function openSettings() {
     <div class="row">
       <div>
         <label>${t("set.nudge", "Daily nudge")}</label>
-        <div class="small">${canNotify ? t("set.nudgeSub", "A short notification once a day so you don't lose the streak.") : t("set.nudgeNo", "Notifications aren't supported in this browser.")}</div>
+        <div class="small">${canNotify ? t("set.nudgeSub2", "A short notification, once a day at most.") : t("set.nudgeNo", "Notifications aren't supported in this browser.")}</div>
       </div>
       <div class="toggle ${remindersOn ? "on" : ""} ${canNotify ? "" : "disabled"}" id="toggleReminders"></div>
     </div>
@@ -1030,6 +1031,7 @@ function handleAction(d, params) {
       });
       break;
     }
+    case "expect-said": saveExpectSaid(d.phobia, +d.ts, d.v); break;
     // (The gate page's "confirm-predict" lived here. The trial's own opening
     // card took over the guess — armTrialIntro in exposure.js.)
     case "to-rate": {
@@ -1163,6 +1165,7 @@ function handleAction(d, params) {
     case "open-report":     go("report"); break;
     case "report-lang":     reportEnglish = !reportEnglish; render("report", {}); break;
     case "do-worldstep":    openWorldstepModal(d.phobia, parseInt(d.step, 10)); break;
+    case "plan-worldstep":  openStepPlanModal(d.phobia, parseInt(d.step, 10)); break;
     case "fear-check":      openFearCheckModal(d.phobia, d.at || "manual"); break;
     case "open-about":      go("about"); break;
     case "show-consent":    showConsent(true); break;

@@ -290,7 +290,7 @@ const REALMS = {
     clearedLine: "The cellar is quiet. It was always mostly quiet.",
     whispers: [
       "A dot in the corner. Your alarm fires anyway — alarms are cheap, danger is rare.",
-      "It moved, then stilled. Notice your prediction ('it will run at me') failing.",
+      "It moved, then stilled. You were there for both.",
       "Darting looks like intent. It isn't — it's how small things stay alive.",
       "Near your feet and… nothing happens. Let 'nothing happens' sink all the way in.",
       "Eye level, on the wall. You've seen the whole truth of it now — and stayed."
@@ -499,63 +499,47 @@ function recordDogRead(id, right) {
   } catch { return false; }
 }
 
-// ---------- What the alarm predicts (the feared OUTCOME, not the feeling) ----
-// The predict screen used to ask only "how anxious will you feel?" — useful,
-// but it never names the catastrophe the phobia is actually built on. Naming
-// it ("it'll run at me"), rating how sure you are, then checking it against
-// what the dog really did — and re-rating — is the core of modern exposure
-// work (expectancy violation). `check(ev)` reads the scene's evidence.
-const DOG_FEARS = [
-  { id: "run",   text: "It'll run at me" },
-  { id: "jump",  text: "It'll jump up on me" },
-  { id: "bite",  text: "It'll bite or snap at me" },
-  { id: "bark",  text: "It'll bark at me" },
-  { id: "stare", text: "It'll stare me down" },
-  { id: "panic", text: "I'll panic and have to leave" },
+// ---------- What the player fears will happen ----------
+// Asked on the trial's opening card, answered on its results page. A scripted
+// room makes some fears untestable: a dog that can't bite proves nothing about
+// biting. So a prediction is on offer only if this trial could show it to be
+// RIGHT, and what the player did and tapped is the only thing that answers it.
+//   COPING_FEARS   about the player, first on every card in every realm.
+//   <REALM>_FEARS  about the place or the animal. `rungs`: the trials where it
+//                  can really happen (none = all). `fact(ev)`: what the scene
+//                  counted, as { yes, line }. No `fact`: a sensation only they
+//                  can judge, so the results page asks in one tap.
+//   <REALM>_OLD    fears no trial can answer. Never offered in here; kept so
+//                  old sessions read right, and for the steps out there
+//                  (real-steps.js), where they can come true.
+const COPING_FEARS = [
+  { id: "stay",   text: "I won't be able to stay" },
+  { id: "spiral", text: "I'll panic, and it won't stop" },
+  { id: "bear",   text: "I won't be able to stand the feeling" },
 ];
-function dogFearText(id) {
-  const f = DOG_FEARS.find((x) => x.id === id);
-  return f ? t(`dogfear.${id}`, f.text) : "";
-}
-let pendingExpect = null;   // { phobia, level, fear, belief, ts } — set at the gate
-// "I'll panic and have to leave": did they leave, and what they themselves said
-// it was at its worst (tapped in the scene, or on the rating page after it).
-function panicReality(ev, early, stayed) {
-  if (early) return { happened: true, line: t("rc.panicOut", "You stepped out — always allowed. Next time, see if you can stay one breath past the top.") };
-  const said = [...((ev && ev.felt) || []).map((f) => f.v), ev && ev.said].filter((v) => Number.isFinite(v));
-  const top = said.length ? Math.max(...said) : 0;
-  return { happened: false, line: (top >= 4 ? tf("rc.panicFelt", "You rated it {p} out of 10 at its worst.", { p: top }) + " " : "") + stayed };
-}
-// What actually happened, in plain words, for one feared outcome. Returns
-// { happened, line }. `name` is the dog's name.
-function dogRealityFor(fear, ev, name, early) {
-  const n = escapeHtml(name || "the dog");
-  const md = ev && ev.minDist != null ? ev.minDist : null;
-  switch (fear) {
-    case "run":
-      return ev.ranAtYou > 0
-        ? { happened: true, line: tf("rc.runYes", "{dog} did run over — {k} time(s). It stopped short every time{md}. Then it did dog things.", { dog: n, k: ev.ranAtYou, md: md != null ? tf("rc.closest", " (closest: {m} m)", { m: md }) : "" }) }
-        : { happened: false, line: tf("rc.runNo", "{dog} never ran at you.{md}", { dog: n, md: md != null ? " " + tf("rc.closestS", "The closest it came was {m} m.", { m: md }) : "" }) };
-    case "jump":
-      return ev.jumped > 0
-        ? { happened: true, line: tf("rc.jumpYes", "{dog} jumped up — and got down again.", { dog: n }) }
-        : { happened: false, line: tf("rc.jumpNo", "{dog} never jumped up. Not once.", { dog: n }) };
-    case "bite":
-      return { happened: false, line: tf("rc.biteNo", "No bite, no snap, no teeth. {extra}", { extra: md != null ? tf("rc.closestS", "The closest it came was {m} m.", { m: md }) : "" }) };
-    case "bark":
-      return ev.barks > 0
-        ? { happened: true, line: tf("rc.barkYes", "It barked — {k} time(s). Loud, and only loud: after every bark you were still standing, and nothing followed it.", { k: ev.barks }) }
-        : { happened: false, line: t("rc.barkNo", "It didn't bark at all.") };
-    case "stare":
-      return ev.stareSec > 6
-        ? { happened: true, line: tf("rc.stareYes", "It looked at you for about {s}s in all — and every time, it looked away again or went back to its business. Watching is how dogs keep track, not a plan.", { s: ev.stareSec }) }
-        : { happened: false, line: t("rc.stareNo", "It barely looked at you. You were not that interesting — which is most encounters with dogs.") };
-    case "panic":
-      return panicReality(ev, early, t("rc.panicStay", "You were still in the room at the end. You didn't have to leave."));
-    default:
-      return { happened: false, line: "" };
-  }
-}
+// How often the scene counted something (an imported file may hold anything).
+const evCount = (ev, kind, from = "notes") => { const n = +((ev && ev[from]) || {})[kind]; return Number.isFinite(n) && n > 0 ? Math.round(n) : 0; };
+const evNearest = (ev) => ev.minDist != null && Number.isFinite(+ev.minDist) ? +ev.minDist : null;
+const nearestLine = (ev) => evNearest(ev) == null ? "" : tf("rc.closestS", "The closest it came was {m} m.", { m: evNearest(ev) });
+const withNearest = (line, ev) => [line, nearestLine(ev)].filter(Boolean).join(" ");
+const DOG_FEARS = [
+  { id: "near",  text: "It'll come right up to me", rungs: [1, 3],
+    fact: (ev, dog) => ({ yes: ev.cameClose > 0, line: evNearest(ev) == null ? "" : tf("rc.near", "At the closest, you and {dog} were {m} m apart.", { dog, m: evNearest(ev) }) }) },
+  { id: "run",   text: "It'll run at me", rungs: [4],
+    fact: (ev, dog) => ev.ranAtYou > 0
+      ? { yes: true, line: withNearest(tf("rc.runYes", "{dog} ran over {k} time(s).", { dog, k: +ev.ranAtYou }), ev) }
+      : { yes: false, line: withNearest(tf("rc.runNo", "{dog} didn't run at you.", { dog }), ev) } },
+  { id: "bark",  text: "It'll bark at me", rungs: [2, 3, 4],
+    fact: (ev, dog) => ev.barks > 0
+      ? { yes: true, line: tf("rc.barkYes", "{dog} barked {k} time(s).", { dog, k: +ev.barks }) }
+      : { yes: false, line: tf("rc.barkNo", "{dog} didn't bark.", { dog }) } },
+  { id: "stare", text: "It'll stare me down", rungs: [0, 1, 2],
+    fact: (ev, dog) => ev.stareSec > 6
+      ? { yes: true, line: tf("rc.stareYes", "{dog} looked your way for about {s}s in all.", { dog, s: +ev.stareSec }) }
+      : { yes: false, line: tf("rc.stareNo", "{dog} hardly looked at you.", { dog }) } },
+];
+const DOG_OLD = { jump: "It'll jump up on me", bite: "It'll bite or snap at me", panic: "I'll panic and have to leave" };
+let pendingExpect = null;   // { phobia, level, fear, ts } — set as the trial begins
 
 // ---------- Spiders: reading the spider, what the alarm predicts ----------
 // Same shape as the dog catalogue: every signal is something the cellar
@@ -586,40 +570,20 @@ const SPIDER_SIGNALS = {
               means: "A crouch means you came fast and it's startled. If it jumps, it jumps to get away — and it stops short." },
 };
 const SPIDER_FEARS = [
-  { id: "run",   text: "It'll run at me" },
-  { id: "jump",  text: "It'll jump at me" },
-  { id: "crawl", text: "It'll crawl on me" },
-  { id: "bite",  text: "It'll bite me" },
-  { id: "lose",  text: "It'll dart off and I won't know where it is" },
-  { id: "panic", text: "I'll panic and have to leave" },
+  { id: "dash", text: "It'll make a sudden dash", rungs: [1, 2],
+    fact: (ev) => evCount(ev, "dart", "kinds")
+      ? { yes: true, line: tf("rc.sp.dashYes", "It dashed {k} time(s), and stopped again each time.", { k: evCount(ev, "dart", "kinds") }) }
+      : { yes: false, line: t("rc.sp.dashNo", "It didn't make a sudden dash.") } },
+  { id: "run",  text: "It'll run at me", rungs: [2, 3],
+    fact: (ev) => ev.ranAtYou > 0
+      ? { yes: true, line: withNearest(tf("rc.sp.runYes", "It came your way {k} time(s).", { k: +ev.ranAtYou }), ev) }
+      : { yes: false, line: withNearest(t("rc.sp.runNo", "It didn't run at you."), ev) } },
+  { id: "jump", text: "It'll jump at me", rungs: [3, 4],
+    fact: (ev) => ev.jumped > 0
+      ? { yes: true, line: tf("rc.sp.jumpYes", "It jumped {k} time(s), and landed short of you.", { k: +ev.jumped }) }
+      : { yes: false, line: t("rc.sp.jumpNo", "It didn't jump.") } },
 ];
-function spiderRealityFor(fear, ev, name, early) {
-  const md = ev && ev.minDist != null ? ev.minDist : null;
-  const closest = md != null ? " " + tf("rc.closestS", "The closest it came was {m} m.", { m: md }) : "";
-  const darts = (ev.kinds && ev.kinds.dart) || 0;
-  switch (fear) {
-    case "run":
-      return ev.ranAtYou > 0
-        ? { happened: true, line: tf("rc.sp.runYes", "It came your way {k} time(s) — and stopped, or turned off, every time.{c}", { k: ev.ranAtYou, c: closest }) }
-        : { happened: false, line: tf("rc.sp.runNo", "It never ran at you. When it moved, it moved somewhere else.{c}", { c: closest }) };
-    case "jump":
-      return ev.jumped > 0
-        ? { happened: true, line: tf("rc.sp.jumpYes", "It jumped {k} time(s) — and landed short of you every time. A startled jump is an escape that points the wrong way, not an attack.", { k: ev.jumped }) }
-        : { happened: false, line: t("rc.sp.jumpNo", "It never jumped. Not once.") };
-    case "crawl":
-      return { happened: false, line: tf("rc.sp.crawlNo", "It never touched you.{c} Spiders avoid big warm bodies — climbing onto one is the last thing it wants.", { c: closest }) };
-    case "bite":
-      return { happened: false, line: tf("rc.sp.biteNo", "No bite.{c} House spiders almost never bite people, and when cornered their first choice is always to run.", { c: closest }) };
-    case "lose":
-      return darts > 0
-        ? { happened: true, line: tf("rc.sp.loseYes", "It dashed {k} time(s) — and every time it stopped again a few steps on. Fast is not the same as gone.", { k: darts }) }
-        : { happened: false, line: t("rc.sp.loseNo", "It never vanished. It stayed where you could see it the whole time.") };
-    case "panic":
-      return panicReality(ev, early, t("rc.sp.panicStay", "You were still in the cellar at the end. You didn't have to leave."));
-    default:
-      return { happened: false, line: "" };
-  }
-}
+const SPIDER_OLD = { crawl: "It'll crawl on me", bite: "It'll bite me", lose: "It'll dart off and I won't know where it is", panic: "I'll panic and have to leave" };
 
 // ---------- Snakes ----------
 // The appraisal for snake fear: at ease vs curious vs defensive. Tongue
@@ -647,44 +611,23 @@ const SNAKE_SIGNALS = {
   sCoil:    { cls: "space",   icon: "🌀", name: "Pulls into an S",        look: "neck drawn back into an S, head level and still",
               means: "An S is a warning: \"too close\". A step back and it relaxes. A strike from here is a warning shot that stops short." },
 };
+// (What the snake does here is only ever a reason to give it room. Nothing on
+// this list, or in its answer, may read as a reward for going closer.)
 const SNAKE_FEARS = [
-  { id: "come",   text: "It'll come at me" },
-  { id: "strike", text: "It'll strike at me" },
-  { id: "bite",   text: "It'll bite me" },
-  { id: "chase",  text: "It'll chase me if I move" },
-  { id: "rear",   text: "It'll rear up at me" },
-  { id: "panic",  text: "I'll panic and have to leave" },
+  { id: "come",   text: "It'll come at me", rungs: [2, 3, 4],
+    fact: (ev) => ev.ranAtYou > 0
+      ? { yes: true, line: withNearest(tf("rc.sn.comeYes", "It crossed close by {k} time(s), and went on past.", { k: +ev.ranAtYou }), ev) }
+      : { yes: false, line: withNearest(t("rc.sn.comeNo", "It didn't come at you."), ev) } },
+  { id: "rear",   text: "It'll rear up at me", rungs: [3, 4],
+    fact: (ev) => evCount(ev, "rear")
+      ? { yes: true, line: tf("rc.sn.rearYes", "It reared up {k} time(s). That's how it asks for room.", { k: evCount(ev, "rear") }) }
+      : { yes: false, line: t("rc.sn.rearNo", "It didn't rear up.") } },
+  { id: "strike", text: "It'll strike at me", rungs: [4],
+    fact: (ev) => evCount(ev, "strike")
+      ? { yes: true, line: tf("rc.sn.strikeYes", "It struck {k} time(s), short of you. That means it wanted more room.", { k: evCount(ev, "strike") }) }
+      : { yes: false, line: t("rc.sn.strikeNo", "It didn't strike.") } },
 ];
-function snakeRealityFor(fear, ev, name, early) {
-  const md = ev && ev.minDist != null ? ev.minDist : null;
-  const closest = md != null ? " " + tf("rc.closestS", "The closest it came was {m} m.", { m: md }) : "";
-  const K = ev.kinds || {}, N = ev.notes || {};
-  const strikes = N.strike || 0, rears = (N.rear || 0), leaves = N.leave || 0;
-  switch (fear) {
-    case "come":
-      return ev.ranAtYou > 0
-        ? { happened: true, line: tf("rc.sn.comeYes", "It moved your way {k} time(s) — crossing, not hunting — and turned off again.{c}", { k: ev.ranAtYou, c: closest }) }
-        : { happened: false, line: tf("rc.sn.comeNo", "It never came at you.{c}{l}", { c: closest, l: leaves ? " " + t("rc.sn.left", "When it moved, it moved away.") : "" }) };
-    case "strike":
-      return strikes > 0
-        ? { happened: true, line: tf("rc.sn.strikeYes", "It struck {k} time(s) — at the air, stopping well short of you, and then pulled back. A strike like that is a warning shot: \"that's close enough\".", { k: strikes }) }
-        : { happened: false, line: tf("rc.sn.strikeNo", "It never struck.{c}", { c: closest }) };
-    case "bite":
-      return { happened: false, line: tf("rc.sn.biteNo", "No bite.{c} Snakes bite people almost only when they're stepped on or grabbed.", { c: closest }) };
-    case "chase":
-      return { happened: false, line: ev.escapes > 0
-        ? tf("rc.sn.chaseEsc", "You stepped back {k} time(s). It never followed — not once.", { k: ev.escapes })
-        : t("rc.sn.chaseNo", "It never followed you. Snakes don't chase people — they can't see much point in us.") };
-    case "rear":
-      return rears > 0
-        ? { happened: true, line: tf("rc.sn.rearYes", "It reared {k} time(s) — and you were still standing after every one. Looking big is how it asks for room.", { k: rears }) }
-        : { happened: false, line: t("rc.sn.rearNo", "It never reared up at you.") };
-    case "panic":
-      return panicReality(ev, early, t("rc.sn.panicStay", "You were still on the trail at the end. You didn't have to leave."));
-    default:
-      return { happened: false, line: "" };
-  }
-}
+const SNAKE_OLD = { bite: "It'll bite me", chase: "It'll chase me if I move", panic: "I'll panic and have to leave" };
 
 // ---------- Place realms: heights, the dark, tight spaces ----------
 // No animal to read here, so the prompts are about what you notice: a
@@ -713,40 +656,10 @@ const HEIGHTS_SIGNALS = {
             means: "That's just how far down it is — the drop is real, and so is the rail between you and it. Height isn't danger; falling is, and nothing here is making you fall." },
 };
 const HEIGHTS_FEARS = [
-  { id: "fall",   text: "I'll fall" },
-  { id: "rail",   text: "The railing will give way" },
-  { id: "pull",   text: "I'll feel pulled over the edge" },
-  { id: "dizzy",  text: "I'll get so dizzy I lose my balance" },
-  { id: "freeze", text: "I'll freeze and won't be able to move" },
-  { id: "panic",  text: "I'll panic and have to leave" },
+  { id: "swim", text: "I'll feel dizzy" },
+  { id: "pull", text: "I'll feel pulled over the edge" },
 ];
-function heightsRealityFor(fear, ev, name, early) {
-  const N = ev.notes || {};
-  const edgeS = ev.engagedSec || 0;
-  switch (fear) {
-    case "fall":
-      return { happened: false, line: tf("rc.h.fall", "You were at the edge for about {s}s. Your feet stayed exactly where you put them.", { s: edgeS }) };
-    case "rail":
-      return N.shake
-        ? { happened: false, line: tf("rc.h.railShook", "You shook it {k} time(s). It rattled, and it held every time — railings are rated for a crowd leaning on them.", { k: N.shake }) }
-        : { happened: false, line: t("rc.h.railHeld", "It held. You didn't test it this time — next time, give it a shake and watch it hold.") };
-    case "pull":
-      return N.lean
-        ? { happened: true, line: t("rc.h.pullYes", "You felt the edge, and you leaned — and your body kept you exactly where you chose to be. The pull is a sensation, not an instruction.") }
-        : { happened: false, line: t("rc.h.pullNo", "Nothing pulled you anywhere. You stood where you chose to stand.") };
-    case "dizzy":
-      return (N.swim || 0) > 0
-        ? { happened: true, line: t("rc.h.dizzyYes", "The view swam — and you stayed standing through it. Dizzy and unbalanced turned out to be two different things.") }
-        : { happened: false, line: t("rc.h.dizzyNo", "You stayed steady on your feet the whole time.") };
-    case "freeze":
-      return (N.moved || 0) > 0.4
-        ? { happened: false, line: tf("rc.h.freezeNo", "You moved about {m} m while you were near the edge. Your legs worked the whole time.", { m: (+N.moved).toFixed(1) }) }
-        : { happened: false, line: t("rc.h.freezeStill", "You stood still — by choice. When you wanted to move, you could.") };
-    case "panic":
-      return panicReality(ev, early, t("rc.h.panicStay", "You were still up there at the end. You didn't have to leave."));
-    default: return { happened: false, line: "" };
-  }
-}
+const HEIGHTS_OLD = { fall: "I'll fall", rail: "The railing will give way", dizzy: "I'll get so dizzy I lose my balance", freeze: "I'll freeze and won't be able to move", panic: "I'll panic and have to leave" };
 
 const DARK_READ_CLASSES = {
   house:  { dot: "🏠", key: "1", label: "The house being a house", tone: "calm" },
@@ -770,41 +683,14 @@ const DARK_SIGNALS = {
              means: "Your side vision is built to catch motion and is poor at detail — in low light it 'sees' movement that isn't there. Look straight at it: nothing." },
 };
 const DARK_FEARS = [
-  { id: "someone", text: "Something is in the room with me" },
-  { id: "sound",   text: "I'll hear something I can't explain" },
-  { id: "shape",   text: "I'll see something I can't explain" },
-  { id: "touch",   text: "Something will touch me" },
-  { id: "lost",    text: "I won't be able to find my way out" },
-  { id: "panic",   text: "I'll panic and have to leave" },
+  { id: "noise", text: "I'll hear a noise in the dark",
+    fact: (ev) => {
+      const k = evCount(ev, "creak") + evCount(ev, "tap") + evCount(ev, "hum");
+      return k ? { yes: true, line: tf("rc.d.noiseYes", "You heard {k} sound(s) from the house.", { k }) } : { yes: false, line: t("rc.d.noiseNo", "The house stayed quiet.") };
+    } },
+  { id: "see",   text: "I'll start seeing things in the dark" },
 ];
-function darkRealityFor(fear, ev, name, early) {
-  const K = ev.kinds || {}, N = ev.notes || {};
-  const sounds = (N.creak || 0) + (N.tap || 0) + (N.hum || 0);
-  const shapes = (N.figure || 0) + (N.eyes || 0) + (N.shadow || 0) + (N.curtain || 0);
-  switch (fear) {
-    case "someone":
-      return { happened: false, line: N.hall
-        ? t("rc.d.someoneHall", "The landing held three doors, a radiator, a coat on a hook — and you. Nothing else, at any point.")
-        : t("rc.d.someone", "The room held a bed, a wardrobe, a chair, a coat on a hook — and you. Nothing else, at any point.") };
-    case "sound":
-      return sounds
-        ? { happened: true, line: tf("rc.d.soundYes", "You heard {k} sound(s) in the dark — and every one had an ordinary cause: the floor, the branch, the fridge.", { k: sounds }) }
-        : { happened: false, line: t("rc.d.soundNo", "The house stayed quiet the whole time.") };
-    case "shape":
-      return shapes
-        ? { happened: true, line: tf("rc.d.shapeYes", "You saw {k} thing(s) your mind didn't like — and each was the room: a coat, a charger light, a curtain, a trick of side vision.", { k: shapes }) }
-        : { happened: false, line: t("rc.d.shapeNo", "Nothing in the dark turned into anything.") };
-    case "touch":
-      return { happened: false, line: t("rc.d.touch", "Nothing touched you. The only thing that moved in that room was you.") };
-    case "lost":
-      return (N.moved || 0) > 1
-        ? { happened: false, line: tf("rc.d.lostNo", "You walked about {m} m in the dark, and the door was right where you left it the whole time.", { m: (+N.moved).toFixed(0) }) }
-        : { happened: false, line: t("rc.d.lostStill", "The door stayed exactly where it was — a few steps behind you the whole time.") };
-    case "panic":
-      return panicReality(ev, early, t("rc.d.panicStay", "You were still in the dark at the end. You didn't have to leave."));
-    default: return { happened: false, line: "" };
-  }
-}
+const DARK_OLD = { someone: "Something is in the room with me", sound: "I'll hear something I can't explain", shape: "I'll see something I can't explain", touch: "Something will touch me", lost: "I won't be able to find my way out", panic: "I'll panic and have to leave" };
 
 const ENCLOSED_READ_CLASSES = {
   body:   { dot: "💓", key: "1", label: "My body's alarm", tone: "calm" },
@@ -830,40 +716,10 @@ const ENCLOSED_SIGNALS = {
             means: "A latch, not a lock. It opens from the inside with one push, the same as it did a minute ago." },
 };
 const ENCLOSED_FEARS = [
-  { id: "air",     text: "I'll run out of air" },
-  { id: "walls",   text: "The walls will close in on me" },
-  { id: "trapped", text: "I'll be trapped and can't get out" },
-  { id: "faint",   text: "I'll faint" },
-  { id: "control", text: "I'll lose control" },
-  { id: "panic",   text: "I'll panic and have to leave" },
+  { id: "tight", text: "It'll get hard to breathe" },
+  { id: "stuck", text: "I'll feel trapped" },
 ];
-function enclosedRealityFor(fear, ev, name, early) {
-  const N = ev.notes || {};
-  const mins = Math.max(1, Math.round((ev.engagedSec || 0) / 6) / 10);
-  switch (fear) {
-    case "air":
-      return { happened: false, line: tf("rc.e.air", "You breathed the whole time — about {s}s in there, in a space that holds hours of air. The air never ran low; the feeling did.", { s: ev.engagedSec || 0 }) };
-    case "walls":
-      return { happened: false, line: N.mri
-        ? t("rc.e.wallsMri", "The bore never moved. If it seemed closer, that was fear narrowing your view — it kept its size every second.")
-        : t("rc.e.walls", "The walls never moved. If they seemed to, that was fear narrowing your view — the room kept its size every second.") };
-    case "trapped":
-      if (N.mri) return (N.out || 0) > 0
-        ? { happened: false, line: tf("rc.e.trappedMriOut", "You asked to come out {k} time(s) — the table slid out every time.", { k: N.out }) }
-        : { happened: false, line: t("rc.e.trappedMriNo", "You stayed in. One squeeze of the ball would have brought you out, any second.") };
-      if (N.lift && (N.floors || 0) > 0) return { happened: false, line: tf("rc.e.trappedLift", "The doors stayed shut between floors, then opened — {f} floor(s), every one.", { f: N.floors }) };
-      return (N.door || 0) > 0
-        ? { happened: false, line: tf("rc.e.trappedOpened", "You opened the door {k} time(s) — it opened every time, first push.", { k: N.door }) }
-        : { happened: false, line: t("rc.e.trappedNo", "The door stayed shut because you left it shut. It would have opened with one push at any moment.") };
-    case "faint":
-      return { happened: false, line: t("rc.e.faint", "You stayed upright and awake. Anxiety pushes blood pressure up, not down — fainting from panic is rare.") };
-    case "control":
-      return { happened: false, line: t("rc.e.control", "You felt the alarm — and you still chose what to do, second by second. That's what control looks like.") };
-    case "panic":
-      return panicReality(ev, early, t("rc.e.panicStay", "You were still inside at the end. You didn't have to leave."));
-    default: return { happened: false, line: "" };
-  }
-}
+const ENCLOSED_OLD = { air: "I'll run out of air", walls: "The walls will close in on me", trapped: "I'll be trapped and can't get out", faint: "I'll faint", control: "I'll lose control", panic: "I'll panic and have to leave" };
 
 // Needles: the one common fear where fainting really happens (blood pressure
 // rises, then drops), so the skill taught here is applied tension.
@@ -891,41 +747,16 @@ const NEEDLES_SIGNALS = {
             means: "The nurse pushes the air out so only the dose goes in. One drop at the tip means it was done right." },
 };
 const NEEDLES_FEARS = [
-  { id: "pain",  text: "It'll hurt more than I can bear" },
-  { id: "faint", text: "I'll faint" },
-  { id: "slip",  text: "It'll slip, or go wrong" },
-  { id: "move",  text: "I'll jerk my arm away" },
-  { id: "rush",  text: "They won't stop if I ask" },
-  { id: "panic", text: "I'll panic and have to leave" },
+  { id: "away",  text: "I won't be able to look at it",
+    fact: (ev) => {
+      const k = evCount(ev, "away");
+      return k ? { yes: true, line: tf("rc.n.awayYes", "You looked away {k} time(s).", { k }) }
+        : (ev.engagedSec || 0) < 5 ? { yes: null, line: t("rc.n.awayShort", "You weren't close to it long enough to tell.") }
+        : { yes: false, line: t("rc.n.awayNo", "You didn't look away for more than a few seconds.") };
+    } },
+  { id: "woozy", text: "I'll feel faint" },
 ];
-function needlesRealityFor(fear, ev, name, early) {
-  const N = ev.notes || {};
-  switch (fear) {
-    case "pain":
-      return { happened: false, line: N.jab
-        ? t("rc.n.painJab", "The needle was in for about two seconds. A screen can't sting; the real one does, sharply and briefly. You stayed in the chair for the part that takes courage: the wait.")
-        : t("rc.n.painNo", "Nothing touched you this time, and your body still sounded the alarm. That's worth knowing: most of this fear happens before the needle.") };
-    case "faint":
-      return { happened: false, line: N.tense
-        ? tf("rc.n.faintTense", "You stayed awake, and you tensed {k} time(s). That's the real skill: it holds your blood pressure up. Use it in the real chair too.", { k: N.tense })
-        : t("rc.n.faintNo", "You stayed awake. If you ever do go grey, tense your arms, legs and middle until your face feels warm. It works because it lifts your blood pressure.") };
-    case "slip":
-      return { happened: false, line: N.jab
-        ? t("rc.n.slipJab", "It went in, it came out, and there was a small round plaster at the end of it. That's how it goes, thousands of times a day in every city.")
-        : t("rc.n.slipNo", "Nothing slipped. Every step was slow, clean and in the same order it always is.") };
-    case "move":
-      return { happened: false, line: N.jab
-        ? t("rc.n.moveJab", "Your arm wanted to pull back, and it stayed where you put it. Wanting to move and moving turned out to be two different things.")
-        : t("rc.n.moveNo", "Your hands did what you asked them to do, the whole time.") };
-    case "rush":
-      return { happened: false, line: (N.stop || 0) > 0
-        ? tf("rc.n.rushStop", "You asked the nurse to wait {k} time(s). The nurse stopped every time.", { k: N.stop })
-        : t("rc.n.rushNo", "Nothing moved until you said so. Asking for a minute works in a real clinic as well.") };
-    case "panic":
-      return panicReality(ev, early, t("rc.n.panicStay", "You were still in the room at the end. You didn't have to leave."));
-    default: return { happened: false, line: "" };
-  }
-}
+const NEEDLES_OLD = { pain: "It'll hurt more than I can bear", faint: "I'll faint", slip: "It'll slip, or go wrong", move: "I'll jerk my arm away", rush: "They won't stop if I ask", panic: "I'll panic and have to leave" };
 
 const FLYING_READ_CLASSES = {
   body:   { dot: "💓", key: "1", label: "My body's alarm", tone: "calm" },
@@ -955,39 +786,17 @@ const FLYING_SIGNALS = {
             means: "The crew asking everyone to sit down. It's housekeeping, not a warning about the plane." },
 };
 const FLYING_FEARS = [
-  { id: "crash",   text: "The plane will fall out of the sky" },
-  { id: "noise",   text: "I'll hear something break" },
-  { id: "trapped", text: "I'll be trapped and can't get out" },
-  { id: "shake",   text: "The shaking will tear it apart" },
-  { id: "scene",   text: "I'll lose control in front of everyone" },
-  { id: "panic",   text: "I'll panic and have to leave" },
+  { id: "odd",   text: "I'll hear strange noises", rungs: [0, 1],
+    fact: (ev) => evCount(ev, "noises")
+      ? { yes: true, line: tf("rc.f.oddYes", "You heard {k} noise(s) from the plane.", { k: evCount(ev, "noises") }) }
+      : { yes: false, line: t("rc.f.oddNo", "There was only the hum of the air.") } },
+  { id: "bump",  text: "It'll shake or drop", rungs: [2, 3, 4],
+    fact: (ev) => evCount(ev, "bumps")
+      ? { yes: true, line: tf("rc.f.bumpYes", "It shook or dropped {k} time(s).", { k: evCount(ev, "bumps") }) }
+      : { yes: false, line: t("rc.f.bumpNo", "It stayed smooth this time.") } },
+  { id: "stuck", text: "I'll feel trapped", rungs: [1, 2, 3, 4] },
 ];
-function flyingRealityFor(fear, ev, name, early) {
-  const N = ev.notes || {}, bumps = N.bumps || 0, noises = N.noises || 0;
-  switch (fear) {
-    case "crash":
-      return { happened: false, line: N.air
-        ? tf("rc.f.crashAir", "It flew. For the {s}s you sat with it, the wings did the same quiet job they do on about a hundred thousand flights a day.", { s: ev.engagedSec || 0 })
-        : t("rc.f.crashGround", "Every plane you watched did the ordinary thing. That's about a hundred thousand times a day, everywhere.") };
-    case "noise":
-      return noises
-        ? { happened: true, line: tf("rc.f.noiseYes", "You heard {k} odd noise(s), and every one was the plane working: wheels, flaps, pumps, a chime.", { k: noises }) }
-        : { happened: false, line: t("rc.f.noiseNo", "Nothing broke. The hum you heard was the air supply.") };
-    case "trapped":
-      return { happened: false, line: N.air
-        ? t("rc.f.trappedAir2", "True: you couldn't get off. And you stayed with it to the end without a door. You never needed one.")
-        : t("rc.f.trappedNo", "You could have turned round at any moment, and you didn't. Staying was your choice.") };
-    case "shake":
-      return bumps
-        ? { happened: false, line: tf("rc.f.shakeYes", "It shook {k} time(s) and held together every time. The wings bend so that nothing breaks.", { k: bumps }) }
-        : { happened: false, line: t("rc.f.shakeNo", "It barely shook this time. Rough air waits in the last trial, and the plane is built for it.") };
-    case "scene":
-      return { happened: false, line: t("rc.f.scene", "Nobody turned round. From the outside, a person with a loud alarm looks like a person sitting down.") };
-    case "panic":
-      return panicReality(ev, early, t("rc.f.panicStay", "You were still in your place at the end. You didn't have to leave."));
-    default: return { happened: false, line: "" };
-  }
-}
+const FLYING_OLD = { crash: "The plane will fall out of the sky", noise: "I'll hear something break", trapped: "I'll be trapped and can't get out", shake: "The shaking will tear it apart", scene: "I'll lose control in front of everyone", panic: "I'll panic and have to leave" };
 
 // Water: the one realm where some of the fear is right. Nothing here may teach
 // that deep water is safe alone or without swimming; respect stays.
@@ -1015,74 +824,50 @@ const WATER_SIGNALS = {
             means: "A slow swell from wind on the far side. It passes under you. You go up, you come down, you're still on top." },
 };
 const WATER_FEARS = [
-  { id: "under",  text: "I'll go under and not come up" },
-  { id: "thing",  text: "Something is down there" },
-  { id: "pull",   text: "The water will pull me down" },
-  { id: "breath", text: "I won't be able to breathe" },
-  { id: "floor",  text: "There'll be nothing under my feet" },
-  { id: "panic",  text: "I'll panic and have to leave" },
+  { id: "tight", text: "It'll get hard to breathe" },
+  { id: "stir",  text: "Something will move in the water", rungs: [0, 1, 4],
+    fact: (ev) => evCount(ev, "ring")
+      ? { yes: true, line: tf("rc.w.stirYes", "A fish came up {k} time(s).", { k: evCount(ev, "ring") }) }
+      : { yes: false, line: t("rc.w.stirNo", "The water stayed still.") } },
+  { id: "touch", text: "Something will touch me", rungs: [2],
+    fact: (ev) => evCount(ev, "weed")
+      ? { yes: true, line: tf("rc.w.touchYes", "Water weed brushed your leg {k} time(s).", { k: evCount(ev, "weed") }) }
+      : { yes: false, line: t("rc.w.touchNo", "Nothing touched you.") } },
 ];
-function waterRealityFor(fear, ev, name, early) {
-  const N = ev.notes || {};
-  const seen = (N.weed || 0) + (N.ring || 0);
-  switch (fear) {
-    case "under":
-      return N.under
-        ? { happened: false, line: tf("rc.w.underYes", "You put your face under {k} time(s), on purpose, and came up each time you chose to.", { k: N.under }) }
-        : { happened: false, line: N.afloat ? t("rc.w.underFloat", "The water held you up the whole time. A resting body with air in its lungs floats.")
-          : t("rc.w.underNo", "You stayed above the water the whole time, on your own two feet.") };
-    case "thing":
-      return seen
-        ? { happened: true, line: tf("rc.w.thingYes", "There was something, {k} time(s): weed, or a fish about as long as your hand. That's what lives in a lake.", { k: seen }) }
-        : { happened: false, line: t("rc.w.thingNo", "Nothing came. The dark below you was only depth.") };
-    case "pull":
-      return { happened: false, line: N.afloat
-        ? t("rc.w.pullFloat", "Nothing pulled. Still water has no hands; it pushed you up the whole time.")
-        : t("rc.w.pullNo", "Nothing pulled. The lake stayed level and you stayed where you stood.") };
-    case "breath":
-      return { happened: false, line: t("rc.w.breath", "You breathed the whole time. The first cold breath was a gasp; the ones after it were just breaths.") };
-    case "floor":
-      return N.afloat
-        ? { happened: true, line: t("rc.w.floorYes", "It happened: nothing under your feet. And you floated on it. The floor was never what held you up.") }
-        : { happened: false, line: t("rc.w.floorNo", "You had something solid under you the whole time. Later trials take it away, slowly.") };
-    case "panic":
-      return panicReality(ev, early, t("rc.w.panicStay", "You were still at the lake at the end. You didn't have to leave."));
-    default: return { happened: false, line: "" };
-  }
-}
+const WATER_OLD = { under: "I'll go under and not come up", thing: "Something is down there", pull: "The water will pull me down", breath: "I won't be able to breathe", floor: "There'll be nothing under my feet", panic: "I'll panic and have to leave" };
 
 // ---------- Creature kits ----------
-// One object per creature realm that the coach, the predict page, the field
-// guide and the reality check all read. Dogs keep their original keys
+// One object per realm that the coach, the trial's card, the field guide and
+// the results page all read. Dogs keep their original keys
 // (dogsig.*, dogcls.*, dogfear.*, cs.dogReads) so nothing already earned or
 // translated moves.
 const CREATURE_KITS = {
-  dogs:    { signals: DOG_SIGNALS, classes: DOG_READ_CLASSES, fears: DOG_FEARS, reality: dogRealityFor,
+  dogs:    { signals: DOG_SIGNALS, classes: DOG_READ_CLASSES, fears: DOG_FEARS, oldFears: DOG_OLD,
              sig: "dogsig", cls: "dogcls", fear: "dogfear", guide: "dogReads",
              noun: "dog", nounPl: "dogs", habKinds: ["bark"], lungeKinds: [] },
-  spiders: { signals: SPIDER_SIGNALS, classes: SPIDER_READ_CLASSES, fears: SPIDER_FEARS, reality: spiderRealityFor,
+  spiders: { signals: SPIDER_SIGNALS, classes: SPIDER_READ_CLASSES, fears: SPIDER_FEARS, oldFears: SPIDER_OLD,
              sig: "spsig", cls: "spcls", fear: "spfear", guide: "spiderReads",
              noun: "spider", nounPl: "spiders", habKinds: ["dart"], lungeKinds: ["pounce"] },
-  snakes:  { signals: SNAKE_SIGNALS, classes: SNAKE_READ_CLASSES, fears: SNAKE_FEARS, reality: snakeRealityFor,
+  snakes:  { signals: SNAKE_SIGNALS, classes: SNAKE_READ_CLASSES, fears: SNAKE_FEARS, oldFears: SNAKE_OLD,
              sig: "snsig", cls: "sncls", fear: "snfear", guide: "snakeReads",
              noun: "snake", nounPl: "snakes", habKinds: ["rear", "hiss"], lungeKinds: ["strike"] },
   // Place realms: `place` switches the shell's wording from "the animal".
-  heights: { signals: HEIGHTS_SIGNALS, classes: HEIGHTS_READ_CLASSES, fears: HEIGHTS_FEARS, reality: heightsRealityFor,
+  heights: { signals: HEIGHTS_SIGNALS, classes: HEIGHTS_READ_CLASSES, fears: HEIGHTS_FEARS, oldFears: HEIGHTS_OLD,
              sig: "hsig", cls: "hcls", fear: "hfear", guide: "heightsReads", place: true,
              noun: "height", nounPl: "heights", habKinds: ["gust", "look"], lungeKinds: [] },
-  dark:    { signals: DARK_SIGNALS, classes: DARK_READ_CLASSES, fears: DARK_FEARS, reality: darkRealityFor,
+  dark:    { signals: DARK_SIGNALS, classes: DARK_READ_CLASSES, fears: DARK_FEARS, oldFears: DARK_OLD,
              sig: "dsig", cls: "dcls", fear: "dfear", guide: "darkReads", place: true,
              noun: "dark", nounPl: "the dark", habKinds: ["sound"], lungeKinds: [] },
-  enclosed:{ signals: ENCLOSED_SIGNALS, classes: ENCLOSED_READ_CLASSES, fears: ENCLOSED_FEARS, reality: enclosedRealityFor,
+  enclosed:{ signals: ENCLOSED_SIGNALS, classes: ENCLOSED_READ_CLASSES, fears: ENCLOSED_FEARS, oldFears: ENCLOSED_OLD,
              sig: "esig", cls: "ecls", fear: "efear", guide: "enclosedReads", place: true,
              noun: "space", nounPl: "tight spaces", habKinds: ["noise"], lungeKinds: [] },
-  needles: { signals: NEEDLES_SIGNALS, classes: NEEDLES_READ_CLASSES, fears: NEEDLES_FEARS, reality: needlesRealityFor,
+  needles: { signals: NEEDLES_SIGNALS, classes: NEEDLES_READ_CLASSES, fears: NEEDLES_FEARS, oldFears: NEEDLES_OLD,
              sig: "nsig", cls: "ncls", fear: "nfear", guide: "needlesReads", place: true,
              noun: "needle", nounPl: "needles", habKinds: ["sight"], lungeKinds: [] },
-  flying:  { signals: FLYING_SIGNALS, classes: FLYING_READ_CLASSES, fears: FLYING_FEARS, reality: flyingRealityFor,
+  flying:  { signals: FLYING_SIGNALS, classes: FLYING_READ_CLASSES, fears: FLYING_FEARS, oldFears: FLYING_OLD,
              sig: "fsig", cls: "fcls", fear: "ffear", guide: "flyingReads", place: true,
              noun: "flight", nounPl: "flights", habKinds: ["bump"], lungeKinds: [] },
-  water:   { signals: WATER_SIGNALS, classes: WATER_READ_CLASSES, fears: WATER_FEARS, reality: waterRealityFor,
+  water:   { signals: WATER_SIGNALS, classes: WATER_READ_CLASSES, fears: WATER_FEARS, oldFears: WATER_OLD,
              sig: "wsig", cls: "wcls", fear: "wfear", guide: "waterReads", place: true,
              noun: "water", nounPl: "deep water", habKinds: ["swell"], lungeKinds: [] },
 };
@@ -1093,11 +878,6 @@ function kitNoun(key, plural) {
   return plural ? t(`noun.${key}.pl`, K.nounPl) : t(`noun.${key}`, K.noun);
 }
 function isPlaceKit(key) { return !!(CREATURE_KITS[key] && CREATURE_KITS[key].place); }
-function expectQ(key) {
-  if (isPlaceKit(key)) return t("expect.q3", "What is your alarm predicting will happen?");
-  return key === "dogs" ? t("expect.q", "What is your alarm predicting the dog will do?")
-    : tf("expect.q2", "What is your alarm predicting the {noun} will do?", { noun: kitNoun(key) });
-}
 function kitSignalText(key, id, field) {
   const K = CREATURE_KITS[key], s = K && K.signals[id];
   return s ? t(`${K.sig}.${id}.${field}`, s[field]) : "";
@@ -1106,9 +886,88 @@ function kitClassLabel(key, cls) {
   const K = CREATURE_KITS[key], c = K && K.classes[cls];
   return c ? t(`${K.cls}.${cls}`, c.label) : cls;
 }
-function kitFearText(key, id) {
-  const K = CREATURE_KITS[key], f = K && K.fears.find((x) => x.id === id);
-  return f ? t(`${K.fear}.${id}`, f.text) : "";
+// A fear's words, wherever it came from: about coping, this realm's own, or one
+// no longer offered (old sessions, and the steps out there). `raw` is the
+// English source, for the English report.
+function fearText(key, id, raw) {
+  const K = CREATURE_KITS[key];
+  const own = K && (K.fears.find((x) => x.id === id) || null);
+  const cope = COPING_FEARS.find((x) => x.id === id);
+  const text = cope ? cope.text : own ? own.text : K && Object.prototype.hasOwnProperty.call(K.oldFears, id) ? K.oldFears[id] : "";
+  return !text || raw ? text : t(cope ? `cope.${id}` : `${K.fear}.${id}`, text);
+}
+// What this trial's card may ask about: coping first, then what can happen here.
+function fearsFor(key, levelIdx) {
+  const K = CREATURE_KITS[key];
+  return K ? [...COPING_FEARS, ...K.fears.filter((f) => !f.rungs || f.rungs.includes(levelIdx))] : [];
+}
+// The player's own numbers for one session: their highest in there, the last one
+// they tapped in there after it (`inRoom`), and the one they gave once out.
+function trialRatings(l) {
+  const num = (v) => (v == null || !Number.isFinite(+v) ? null : +v);
+  const felt = (l.ev && Array.isArray(l.ev.felt) ? l.ev.felt : []).map((f) => num(f && f.v)).filter((v) => v != null);
+  const said = [...felt, num(l.peak)].filter((v) => v != null);
+  const top = said.length ? Math.max(...said) : null, after = num(l.suds);
+  const later = felt.length && Math.max(...felt) === top ? felt.slice(felt.indexOf(top) + 1) : [];
+  const inRoom = later.length ? later[later.length - 1] : null;
+  return { top, after, inRoom };
+}
+// How they coped, from what they did and tapped. True of any session, so it can
+// stand under any prediction, right or wrong.
+function copeLine(l) {
+  // (`escapes`: backing off, but also the light on or the door open.)
+  const { top } = trialRatings(l), back = (l.ev && +l.ev.escapes) || 0;
+  return [l.finished === false ? t("rc.out", "You stepped out before the end.")
+    : back > 0 ? tf("rc.stayedBreak", "You took a break {k} time(s), and stayed to the end.", { k: back })
+    : t("rc.stayed", "You stayed to the end."),
+  top == null ? "" : tf("rc.worst", "At its worst you said {p} out of 10.", { p: top })].filter(Boolean).join(" ");
+}
+// Did what they feared happen? { text, state, line, note, ask }
+//   state: "yes" | "part" | "no" | "none" (this can't be answered) | "ask"
+//   ask:   which question to put, when only they can answer it
+// "Yes" is an ordinary answer: said plainly, never as a mistake, and a wrong
+// guess is never praised. Nothing here is worked out from the scene's intensity.
+const PANIC_FROM = 9;   // "10 panic" is the scale's own top label
+function expectVerdict(key, l) {
+  const id = l && l.expect && l.expect.fear, text = id ? fearText(key, id) : "";
+  if (!text) return null;
+  const K = CREATURE_KITS[key], own = K && K.fears.find((f) => f.id === id);
+  const { top, after, inRoom } = trialRatings(l), cope = copeLine(l), early = l.finished === false;
+  const out = (state, line, note, ask) => ({ id, text, state, line: line || "", note: note || "", ask: ask || null });
+  const allowed = t("rc.allowed", "That's always allowed, and going in still counts.");
+  if (id === "stay") return early ? out("yes", cope, allowed) : out("no", cope);
+  // The old "I'll panic and have to leave": leaving is the part that shows.
+  if (id === "panic") return early ? out("yes", cope, allowed) : out("no", cope);
+  if (id === "spiral") {
+    if (top == null) return out("none", t("rc.noRating", "You didn't rate your fear, so there's no answer here."));
+    // It stopped if the last number they gave had come down. Easing off while
+    // they were still in there says more than relief at the door, so it is the
+    // one that gets shown.
+    const last = after != null ? after : inRoom, eased = last != null && last <= top - 2, worst = Math.max(top, last == null ? 0 : last);
+    const inThere = inRoom != null && (after == null || (eased && inRoom <= top - 2));
+    const line = last == null ? tf("rc.worst", "At its worst you said {p} out of 10.", { p: top })
+      : inThere ? tf("rc.easedIn", "You said {p} at its worst, and {b} later on in there.", { p: top, b: inRoom })
+      : tf("rc.easedOut", "You said {p} at its worst, and {b} after you came out.", { p: top, b: last });
+    if (worst >= PANIC_FROM) return eased
+      ? out("part", line, t("rc.panicEased", "It got that high, and it came down again."))
+      : out("yes", line, t("rc.panicStuck", "That's a lot to sit through."));
+    return worst >= 7 && !eased ? out("part", line, t("rc.panicSlow", "It was still high. Sometimes it takes longer to come down, and that's all right.")) : out("no", line);
+  }
+  const said = l.expect.said;   // "yes" | "part" | "no", tapped on the results page
+  if (id === "bear") {
+    if (!said) return out("ask", "", "", "bear");
+    return said === "yes" ? out("yes", t("rc.bearYes", "You said it was too much."), t("rc.bearYesNote", "That's worth knowing. Go gentler next time, or stop here for today."), "bear")
+      : out(said, said === "part" ? t("rc.bearPart", "You said you only just could.") : t("rc.bearNo", "You said you could stand it."), cope, "bear");
+  }
+  if (!own) return out("none", t("rc.cant", "That can't happen in a game, so this trial couldn't test it."), cope);
+  if (own.fact) {
+    if (!l.ev) return out("none", "", cope);
+    const f = own.fact(l.ev, escapeHtml(l.ev.dog || t("dog.the", "The dog")));
+    return out(f.yes == null ? "none" : f.yes ? "yes" : "no", f.line, cope);
+  }
+  if (!said) return out("ask", "", "", "did");
+  const faint = id === "woozy" && said !== "no" ? t("rc.woozy", "If you feel faint with a real needle: say so, lie down, and tense your arms and legs.") : "";
+  return out(said, cope, faint, "did");
 }
 function kitFieldGuide(key) {
   const K = CREATURE_KITS[key];
@@ -1197,7 +1056,7 @@ function creatureKit(key) {
     })[k] || null,
     signalText: (id, field) => kitSignalText(k, id, field),
     classLabel: (cls) => kitClassLabel(k, cls),
-    fearText: (id) => kitFearText(k, id),
+    fearText: (id) => fearText(k, id),
     recordRead: (id, right) => k === "dogs" ? recordDogRead(id, right) : kitRecordRead(k, id, right),
     texts: T,
   };
