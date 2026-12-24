@@ -508,12 +508,12 @@
         { id: "dogs.a1", lesson: "t.wave",
           title: { en: "A hole in the hedge", fa: "سوراخی در پرچین" },
           focus: { en: "When the alarm peaks, stay where you are and watch it fall.", fa: "وقتی زنگِ خطر به اوج رسید، سرِ جایت بمان و پایین آمدنش را تماشا کن." },
-          recap: { en: "The small dog came right up to you, and your alarm fell while you stayed.", fa: "سگِ کوچک درست کنارت آمد و وقتی ماندی زنگِ خطرت پایین آمد." },
+          recap: { en: "The small dog came right up to you, and you stayed.", fa: "سگِ کوچک درست کنارت آمد و تو ماندی." },
           next: { en: "Next: a bigger dog. Ears up, watching you.", fa: "بعدی: سگی بزرگ‌تر. گوش‌ها تیز، نگاهش به توست." },
           panels: [
             P("aram", "It came right up to you. I cut straight through the hedge. Look at that. There's a hole.", "صاف آمد کنارت. من پرچین را از وسط قیچی کردم. ببین. سوراخ شده."),
-            P("mira", "And your alarm climbed, and stood at the top, and came down. With you still there. If you'd left at the top, your body would have decided that leaving saved you.",
-              "و زنگِ خطرت بالا رفت، آن بالا ایستاد، و پایین آمد. در حالی که تو هنوز آن‌جا بودی. اگر در اوج می‌رفتی، بدنت خیال می‌کرد رفتن نجاتت داده."),
+            P("mira", "And whatever your alarm did when it came, you were still there afterwards. If you'd left at the top, your body would have decided that leaving saved you.",
+              "و زنگِ خطرت هر کاری که وقتی آمد کرد، تو بعدش هنوز آن‌جا بودی. اگر در اوج می‌رفتی، بدنت خیال می‌کرد رفتن نجاتت داده."),
             P("aram", "Forty years I've left at the top.", "چهل سال است که من در اوج می‌روم."),
             P("narrator", "He looks at the hole in the hedge for a while. He doesn't mend it.", "مدتی به سوراخِ پرچین نگاه می‌کند. درستش نمی‌کند."),
           ] },
@@ -1818,7 +1818,7 @@
       if (last.finished === false) {
         lines.push(TF("st.noteEarly", "Last time you stepped out of “{trial}” early. That's allowed — and today is a fresh try.", { trial }));
       } else if (typeof last.peak === "number" && typeof last.suds === "number" && last.peak > last.suds) {
-        lines.push(TF("st.noteDrop", "Last time, in {realm}, your alarm peaked at {peak}/10 and you stayed until it came down to {now}/10.", { realm, peak: last.peak, now: last.suds }));
+        lines.push(TF("st.noteDrop2", "Last time, in {realm}, you rated your fear {peak}/10 at its worst and {now}/10 afterwards. You stayed for all of it.", { realm, peak: last.peak, now: last.suds }));
       } else {
         lines.push(TF("st.noteDid", "Last time you faced “{trial}” in {realm}.", { trial, realm }));
       }
@@ -2135,7 +2135,7 @@
     "st.focusK": "🎯 تمرینِ امروز", "st.focusWhy": "این آزمون را تمام کن تا صفحهٔ بعدیِ داستان ورق بخورد: «{t}»",
     "st.noteK": "✉ یادداشتی از میرا",
     "st.noteEarly": "دفعهٔ پیش زودتر از «{trial}» بیرون آمدی. این مجاز است — و امروز فرصتی تازه است.",
-    "st.noteDrop": "دفعهٔ پیش، در {realm}، زنگِ خطرت تا {peak} از ۱۰ بالا رفت و ماندی تا به {now} از ۱۰ رسید.",
+    "st.noteDrop2": "دفعهٔ پیش، در {realm}، در بدترین لحظه به ترست {peak} از ۱۰ دادی و بعدش {now} از ۱۰. تمامش را ماندی.",
     "st.noteDid": "دفعهٔ پیش با «{trial}» در {realm} رو‌به‌رو شدی.",
     "st.noteGuess": "حدس زده بودی {p}. ترس بالا حدس زد — معمولاً همین کار را می‌کند.",
     "st.noteSleep": "خواب یک شب فرصت داشته آن یادگیری را جا بیندازد. یک آزمونِ کوتاهِ امروز محکم‌ترش می‌کند.",

@@ -1250,15 +1250,15 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
     // throw and treat. The tail says it; the caption was an echo.)
   }
 
-  // ---- The coach: the alarm, this trial's card, reading the dog ----
+  // ---- The coach: check-ins, this trial's card, reading the dog ----
   // Replaces the old trust card (a name, a % bar that sat at 0 for a whole
   // first session, "seems sleepy today") and the fear-weighted hold credit.
-  // See makeDogCoach. The dog's name and your bond live in the card's footer;
-  // the alarm and what this trial asks lead it.
+  // See makeDogCoach. The dog's name and your bond live in the card's footer.
   const COACH_RUNGS = [
-    // sizeMul: how hard this dog hits at arm's length · tau: seconds for the
-    // alarm to lose ~63 % of its excess while you stay · hFloor: how quiet a
-    // fully habituated alarm gets on this rung.
+    // The scene's intensity (what the light, the sound and the body do; never
+    // shown as the player's fear). sizeMul: how hard this dog hits at arm's
+    // length · tau: seconds for it to lose ~63 % of its excess while you stay ·
+    // hFloor: how quiet it gets on this rung.
     { sizeMul: 0.52, tau: 11, hFloor: 0.30 },
     { sizeMul: 0.60, tau: 12, hFloor: 0.32 },
     { sizeMul: 0.72, tau: 14, hFloor: 0.34 },
@@ -1330,14 +1330,13 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
       skillGoal,
       { id: "read", icon: "👁", need: levelIdx < 2 ? 2 : 3,
         text: window.tf("dc.gRead", "Read {dog}'s body language", { dog: dogName }) },
-      { id: "settle", icon: "〰", required: true,
-        text: window.t("dc.gSettle", "Stay until your alarm settles") },
+      { id: "settle", icon: "〰", need: 2, text: window.t("dc.gCheck", "Stay, and rate your fear twice") },
     ],
     dare,
   });
   window.__dogCoach = coach;   // verification handle (scene-scoped, cleared on dispose)
   window.__coach = coach;
-  // The alarm is the coach's now: PhobiaFear keeps the smoothing, peak,
+  // The intensity is the coach's: PhobiaFear keeps the smoothing, peak,
   // grounding and listeners (vignette, grade, haptics); stray pulses from
   // anywhere in the scene land on the coach so they habituate too.
   if (window.PhobiaFear && window.PhobiaFear.setDirect) {
@@ -2421,12 +2420,10 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
         beginPhysics();
       }
 
-      // ---- Feed the coach (the alarm, the trial card, the evidence) ----
-      // The alarm used to be proximity·55 + gaze·25 + duration·20, and the
-      // duration term only ever grew while you stayed: a player standing
-      // quietly beside a sitting dog watched their "fear" climb for the whole
-      // hold. The coach models it the way exposure actually goes — see
-      // makeDogCoach — and PhobiaFear just smooths what it says.
+      // ---- Feed the coach (the intensity, the trial card, the evidence) ----
+      // The coach models how intense the scene is — see makeDogCoach — and
+      // PhobiaFear just smooths what it says. How scared the player is comes
+      // from the player (the check-in), never from here.
       if (controls && window.PhobiaFear) {
         const dx = controls.position.x - dog.position.x;
         const dz = controls.position.z - dog.position.z;
@@ -2550,7 +2547,7 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
         // (The polled narrator is retired here: its generic lines — "the dog
         // is calm", "your body is learning this is safe" — talked over the
         // coach, and were often simply wrong about what was on screen. The
-        // coach's beats are tied to what the alarm and the dog actually do.)
+        // coach's beats are tied to what the player says and the dog does.)
 
         // ---- Body posture: only when YOU choose contact ----
         // The avatar used to crouch, lean and reach for the dog on its own the
@@ -3457,9 +3454,6 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
       // softens, returns to its corner, and stops warning. This is the
       // disconfirming evidence, staged.
       if (window.__rungHoldComplete && !completionBeatDone) {
-        // Only tick "settles" when it did — the hold can also end on the
-        // long-stay fallback, and the card mustn't claim otherwise.
-        if (coach.everSettled) coach.goalDone("settle");
         if (intensity !== "barking") {
           completionBeatDone = true; _completedCalm = true;
           // Never sit a dog mid-chase or mid-carry (it used to check only

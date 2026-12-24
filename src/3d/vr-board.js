@@ -88,9 +88,9 @@ function createBoard(wrap) {
     const ask = $(".dc-read.show");
     if (ask) {
       if (ask.classList.contains("result")) return { card: true, text: parts(ask), corner, buttons: [] };
-      const skip = ask.querySelector(".dc-read-skip");
+      const skip = ask.querySelector(".dc-read-skip"), nums = ask.classList.contains("ask");
       return { card: true, text: words(ask.querySelector(".dc-read-q")), corner, buttons: [
-        ...[...ask.querySelectorAll(".dc-opt")].map((el) => ({ el, text: label(el), role: "blue" })),
+        ...[...ask.querySelectorAll(".dc-opt")].map((el) => ({ el, text: label(el), role: el.classList.contains("on") ? "gold" : "blue", num: nums })),
         ...(skip ? [{ el: skip, text: skip.getAttribute("aria-label") || "✕", role: "dark" }] : []),
       ] };
     }
@@ -146,11 +146,14 @@ function createBoard(wrap) {
     const lines = s.card && s.text ? wrapText(x, s.text, W - PAD * 2 - 20) : [];
     const starH = s.stars && s.stars.length ? 62 : 0, textH = lines.length * 62 + (lines.length ? 20 : 0), ringH = s.breath ? 210 : 0;
     // Answers side by side when they're short; anything longer gets a row.
+    // The eleven numbers of the check-in go six to a row.
     x.font = font(42, true);
     const half = (W - PAD * 2 - GAP) / 2;
     const rows = [];
     for (const b of s.buttons) {
       const short = b.role !== "gold" && x.measureText(b.text).width < half - 60, last = rows[rows.length - 1];
+      if (b.num && last && last.num && last.length < 6) { last.push(b); continue; }
+      if (b.num) { const r = [b]; r.num = true; rows.push(r); continue; }
       if (short && last && last.half && last.length === 1) last.push(b);
       else { const r = [b]; r.half = short; rows.push(r); }
     }

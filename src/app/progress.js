@@ -16,7 +16,7 @@ function realmNum(i) { return isRtl() ? fnum(i + 1) : (ROMAN[i] || String(i + 1)
 // FELT in the scene. Collected cards live in the Journal (#/journal).
 const INSIGHT_CARDS = [
   { id: "wave",       icon: "🌊", title: "Fear is a wave",
-    text: "Anxiety rises, peaks, and falls on its own — even if you do nothing but stay. You just rode one. No wave is endless." },
+    text: "Anxiety rises, peaks, and falls on its own — even if you do nothing but stay. Some take longer than a trial. No wave is endless." },
   { id: "avoidance",  icon: "🍂", title: "Avoidance feeds the shadow",
     text: "Escaping a fear feels great for a minute — and teaches your brain the danger was real. Every detour makes the next one feel more necessary. Facing is the only diet a shadow can't survive." },
   { id: "brave",      icon: "🛡️", title: "Brave is not calm",
@@ -424,11 +424,6 @@ window.addEventListener("character-changed", () => { activateCharacterState(); }
 // Non-persisted prediction (cleared on submit-rate). Drives the post-rung
 // "you expected X, you felt Y" comparison that powers prediction-error learning.
 let pendingPrediction = null;
-// Peak fear (0–100) the body reached during the most recent rung, stashed by
-// the hold timer. Drives the within-rung HABITUATION message ("at its peak you
-// were ~7/10, you stayed, and now you're at 4/10") — the single most motivating
-// feedback in graded exposure, which was previously never surfaced.
-let lastRungPeakFear = 0;
 // Outcome of the most recent hold — written EVERY tick by the hold timer so
 // leaving at any moment captures the honest state: how long they held, what
 // the target was, whether they finished. Makes "finished the hold" and
@@ -458,7 +453,7 @@ function saveTrialSnap() {
   try {
     sessionStorage.setItem(TRIAL_SNAP_KEY, JSON.stringify({
       o: lastRungOutcome, p: pendingPrediction, e: pendingExpect,
-      ev: window.__lastTrialEvidence || null, pk: lastRungPeakFear, c: trialOwner,
+      ev: window.__lastTrialEvidence || null, c: trialOwner,
     }));
   } catch {}
 }
@@ -468,7 +463,7 @@ function clearTrialSnap() { try { sessionStorage.removeItem(TRIAL_SNAP_KEY); } c
 // of to rate, and for one that belongs to another traveler.
 function dropTrialInFlight() {
   lastRungOutcome = null; pendingPrediction = null; pendingExpect = null;
-  window.__pendingExpect = null; window.__lastTrialEvidence = null; lastRungPeakFear = 0;
+  window.__pendingExpect = null; window.__lastTrialEvidence = null;
   clearTrialSnap();
 }
 // A traveler switch (in this tab, or the active id changed in another while
@@ -487,7 +482,6 @@ function syncTrialOwner() {
     if (s.p) pendingPrediction = s.p;
     if (s.e) { pendingExpect = s.e; window.__pendingExpect = s.e; }
     if (s.ev && !window.__lastTrialEvidence) window.__lastTrialEvidence = s.ev;
-    if (s.pk) lastRungPeakFear = s.pk;
   } catch {}
 })();
 

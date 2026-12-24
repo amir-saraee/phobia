@@ -167,7 +167,7 @@ function setupWater(scene, camera, level, levelIdx) {
     holdText: rung === 1 ? { begin: () => T("dc.w.hBeginJetty", "Walk out to the last plank to begin, at your pace"), back: () => T("dc.w.hBackJetty", "Paused. Come back to the last plank to carry on") }
       : STILL ? { begin: () => T("dc.w.hBeginFloat", "You're in. Stay with it, at your pace"), back: () => T("dc.w.hBackFloat", "Paused. Stay with the water to carry on") } : null,
     expect: (() => { const e = W.__pendingExpect; return (e && e.phobia === "water" && e.level === levelIdx) ? e : null; })(),
-    goals: [skill, { id: "read", icon: "👁", need: 2, text: T("dc.w.gRead2", "Name what you feel and hear for what it is") }, { id: "settle", icon: "〰", required: true, text: T("dc.gSettle", "Stay until your alarm settles") }],
+    goals: [skill, { id: "read", icon: "👁", need: 2, text: T("dc.w.gRead2", "Name what you feel and hear for what it is") }, { id: "settle", icon: "〰", need: 2, text: T("dc.gCheck", "Stay, and rate your fear twice") }],
   });
   coach.setFoot(T(`dc.w.foot.${rung}`, ["ankle deep", "end of the jetty", "waist deep", "by the ladder", "by the boat"][rung]));
   W.__coach = coach;
@@ -427,7 +427,6 @@ function setupWater(scene, camera, level, levelIdx) {
         for (let k = 0; k < ORDER.length; k++) { const c = ORDER[(turn + k) % ORDER.length]; if (can(c)) { id = c; turn = turn + k + 1; break; } }
         if (open && id) { happen(id, px, pz, yaw); nextAt = clock + (id === "swell" ? 12 : 8) + Math.random() * 4; } else { if (!open) { if (STILL) lake.swell(0.05 * still, px, pz); else if (Math.random() < 0.5) { const at = pickRing(px, pz, yaw); lake.ring(at[0], at[1], 0.8); snd("fish_rise", { x: at[0], y: 0, z: at[1] }, 0.6); } nextAt = clock + 14 + Math.random() * 8; } else nextAt = clock + 1; }
       }
-      if (W.__rungHoldComplete && coach.everSettled) coach.goalDone("settle");
     },
 
     dispose() {

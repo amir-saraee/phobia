@@ -137,12 +137,12 @@ Wording to avoid in the listing (Bazaar's deceptive-behaviour rule, and words th
 بازی‌ای آرام برای روبه‌رو شدنِ قدم‌به‌قدم با ترس‌ها
 ```
 
-### Full description (792 of 800 characters)
+### Full description (800 of 800 characters)
 
 ```
 «فانوس‌به‌دست» بازی سه‌بعدیِ آرامی است دربارهٔ ترس‌های بزرگ: سگ، عنکبوت، مار، ارتفاع، تاریکی، جای تنگ، سوزن، پرواز و آبِ عمیق.
 
-هر ترس یک قلمرو با پنج آزمون است، از آسان‌ترین قدم تا سخت‌ترین. پیش از هر آزمون پیش‌بینی می‌کنی ترست تا کجا بالا می‌رود، در صحنه می‌مانی تا موجِ ترس خودش فروکش کند، و بعد پیش‌بینی‌ات را با آنچه واقعاً پیش آمد مقایسه می‌کنی. بازی بر اصولِ مواجههٔ تدریجی در روان‌شناسی ساخته شده است.
+هر ترس یک قلمرو با پنج آزمون است، از آسان‌ترین قدم تا سخت‌ترین. پیش از هر آزمون پیش‌بینی می‌کنی ترست تا کجا بالا می‌رود، می‌مانی و به ترست نمره می‌دهی، بعد پیش‌بینی‌ات را با آنچه واقعاً پیش آمد مقایسه می‌کنی. بازی بر اصولِ مواجههٔ تدریجی در روان‌شناسی ساخته شده است.
 
 داستانِ «فانوس‌های دره» با هر آزمون ورق می‌خورد و ۳۸ درسِ کوتاه دربارهٔ آغاز و آرام گرفتنِ ترس‌ها دارد. ستاره‌ها، قدم‌های زندگیِ واقعی، خودسنجی و گزارش پیشرفت هم کنارش هست.
 
@@ -161,12 +161,12 @@ Name `Lanternwalk`; short description (56 characters):
 A gentle game for facing fears, one small step at a time
 ```
 
-Description (796 characters):
+Description (789 characters):
 
 ```
 Lanternwalk is a calm 3D game about big fears: dogs, spiders, snakes, heights, the dark and tight spaces.
 
-Each fear is a realm of five trials, from the easiest step to the hardest. Predict how high your fear will climb, stay in the scene until the wave settles, then compare your guess with what happened. The game is built on graded exposure.
+Each fear is a realm of five trials, from the easiest step to the hardest. Predict how high your fear will climb, stay and rate your fear as you go, then compare your guess with what happened. The game is built on graded exposure.
 
 The story, The Lanterns of the Valley, turns a page with every trial and carries 38 short lessons on how fears start and settle. Stars, real-world steps, a self-check and a progress report sit beside it.
 

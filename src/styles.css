@@ -5530,11 +5530,23 @@ body.light-mode .menu-drawer .menu-list .hi { color: #a86a00; }
 .dc-goals .dc-n { color: #ffd894; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dc-goals .dc-dare { padding-top: 9px; border-top: 1px solid rgba(255, 255, 255, .1); }
 .dc-dare-l { display: block; font-size: 12.5px; color: #ffc45c; }
-/* the alarm line, for whoever wants to watch it */
-.dc-alarm { margin-top: 14px; }
+/* the player's own ratings: the last one, all of them on a line, and the row to tap */
+.dc-felt { margin-top: 14px; }
 .dc-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: rgba(243, 246, 255, .66); }
 .dc-head .dc-word { color: #fff; font-weight: 600; }
-.dc-wave { display: block; width: 100%; height: 44px; margin: 4px 0 2px; }
+.dc-chart { color: #eef2fb; }
+.felt-svg { display: block; width: 100%; height: auto; margin: 6px 0 2px; }
+/* eleven numbers, one tap (the check-in, and the lantern panel) */
+.fear-chips { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 5px; margin-top: 8px; }
+.hud .fc { position: relative; display: grid; place-items: center; min-width: 0; min-height: 46px; padding: 0 0 4px; border-radius: 11px; border: 1.5px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .08); box-shadow: none; color: #fff; font-size: 17px; font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums; }
+.hud .fc::after { content: ""; position: absolute; left: 24%; right: 24%; bottom: 6px; height: 3px; border-radius: 2px; background: var(--c); }
+.hud .fc.on { background: var(--c); border-color: var(--c); color: #0b1020; }
+.hud .fc.on::after { background: rgba(11, 16, 32, .45); }
+.hud .fc:disabled { opacity: .45; }
+@media (hover: hover) { .hud .fc:not(:disabled):hover { border-color: var(--c); background: rgba(255, 255, 255, .16); filter: none; } .hud .fc.on:hover { background: var(--c); } }
+.fc-ends { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12.5px; color: rgba(243, 246, 255, .7); }
+.hud-sheet .fear-chips { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.hud-sheet .fc { min-height: 44px; }
 .dc-foot, .hs-hold .timer { display: none; }
 .hs-hold { display: grid; gap: 6px; margin-top: 4px; font-size: 13px; color: rgba(243, 246, 255, .8); }
 .hs-hold .hold-bar { height: 4px; border-radius: 3px; background: rgba(255, 255, 255, .13); overflow: hidden; }
@@ -5564,6 +5576,10 @@ div.exp-head { background: none; padding: 0; min-height: 32px; }
 }
 .hud .dc-read { border-color: rgba(151, 195, 251, .6); }
 .hud :is(.dc-read, .hud-held).show { visibility: visible; opacity: 1; transform: translate(-50%, 0); pointer-events: auto; transition: opacity .25s ease, transform .34s var(--hud-ease); }
+.hud .dc-read.ask { width: min(600px, calc(100% - 24px)); padding-bottom: 14px; }
+.dc-read.ask .dc-read-q { margin-bottom: 4px; }
+.hud .dc-read.ask .fc { min-height: 54px; padding: 0 0 5px; border-radius: 13px; }
+.dc-read.ask .dc-read-q small { font-size: 13.5px; font-weight: 500; color: rgba(243, 246, 255, .72); }
 .dc-read-q { padding-inline-end: 34px; margin-bottom: 12px; font-size: 16px; line-height: 1.4; }
 .dc-read-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .hud .dc-opt { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 78px; padding: 9px 6px; border-radius: 16px; background: var(--opt, rgba(255, 255, 255, .12)); border: 1.5px solid var(--opt-line, rgba(255, 255, 255, .3)); box-shadow: 0 3px 0 rgba(0, 0, 0, .45); font-size: 14.5px; font-weight: 650; line-height: 1.2; text-align: center; position: relative; }
@@ -5658,6 +5674,9 @@ html.reduce-motion :is(.joystick-thumb, .look-cue i) { animation: none !importan
   .stage-wrap.hud-can:not(:has(.joystick)) .hud-act { right: 66px; }
   .stage-wrap.hud-can:not(:has(.joystick)) .hud-act .up { max-width: calc(100% - 24px); }
   .hud-tray { left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); width: auto; max-width: none; }
+  .dc-read.ask .fear-chips { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  .hud .dc-read.ask .fc { min-height: 48px; }
+  .dc-read.ask .dc-read-q small { display: block; margin-top: 2px; }
   .hud-trayed .hud .hud-do { visibility: hidden; }
   /* the panel comes up from the thumb side, so the scene stays in view above it */
   .hud-sheet { top: auto; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); width: auto; max-width: none; max-height: min(74%, 620px); transform-origin: bottom center; animation-name: hudUp; }

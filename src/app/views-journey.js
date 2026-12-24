@@ -366,8 +366,9 @@ function handleRateSubmit(d, params) {
   const predicted = (pendingPrediction && pendingPrediction.phobia === phobia && pendingPrediction.level === level)
     ? pendingPrediction.predicted : null;
   pendingPrediction = null;
-  // Within-rung PEAK distress (0–10). Self-report wins; the scene's modelled
-  // fear is the fallback for a rating screen that somehow lacks the slider.
+  // Within-rung PEAK distress (0–10), as the player rates it. A rating screen
+  // that somehow lacks the slider falls back on the highest number they tapped
+  // in the scene, or on none: never on a figure the game worked out.
   //
   // This number matters more than it looks. The prediction screen asks how
   // anxious you expect to feel DURING the trial, so the peak is the only
@@ -384,9 +385,9 @@ function handleRateSubmit(d, params) {
   // true peak.
   const peakSlider = document.getElementById("sudsPeak");
   let peak = peakSlider ? parseInt(peakSlider.value, 10) : NaN;
-  if (Number.isNaN(peak)) peak = Math.round(Math.min(100, Math.max(0, lastRungPeakFear)) / 10);
-  // The second rating is after leaving the scene and can exceed the in-scene peak.
-  lastRungPeakFear = 0;
+  // (The second rating is after leaving the scene and can exceed this one.)
+  const seen = window.__lastTrialEvidence;
+  if (Number.isNaN(peak)) peak = seen && seen.phobia === phobia && seen.level === level && Array.isArray(seen.felt) && seen.felt.length ? Math.max(...seen.felt.map((f) => f.v)) : null;
   // Attach the hold outcome (finished vs early exit) written by the hold timer.
   const outcome = lastRungOutcome;
   lastRungOutcome = null;
@@ -402,10 +403,10 @@ function handleRateSubmit(d, params) {
     extra.ev = {
       dog: ev.dog, barks: ev.barks, ranAtYou: ev.ranAtYou, cameClose: ev.cameClose, jumped: ev.jumped, bit: ev.bit,
       minDist: ev.minDist, stareSec: ev.stareSec, escapes: ev.escapes, reads: ev.reads, readsRight: ev.readsRight,
-      signals: (ev.signals || []).slice(0, 16), peak: ev.peak, end: ev.end, settledAt: ev.settledAt,
+      signals: (ev.signals || []).slice(0, 16),
       kinds: ev.kinds || {}, notes: ev.notes || {},
-      engagedSec: ev.engagedSec, dur: Math.round((ev.wave || []).length * 0.5),
-      wave: downsampleWave(ev.wave, 60), marks: (ev.marks || []).filter((m) => m.kind !== "read").slice(-40),
+      engagedSec: ev.engagedSec, dur: ev.dur,
+      felt: (ev.felt || []).slice(-24).map((f) => ({ t: Math.round(f.t), v: f.v })), marks: (ev.marks || []).filter((m) => m.kind !== "read").slice(-40),
     };
     if (Array.isArray(ev.goals) && ev.goals.length) {
       extra.stars = Math.max(0, Math.min(3, ev.stars | 0));

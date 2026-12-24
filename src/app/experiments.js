@@ -141,9 +141,9 @@ const PhobiaExperiments = (() => {
       { id: "rear", minRung: 2, title: "Stay through the rear-up", how: "If it rises, hold your distance — don't close, don't bolt.",
         predictions: ["Rearing means it will strike", "It's a warning that passes", "I'll run"],
         out: "It rose, held, and settled. A warning is a conversation, not an attack.", make: () => endureThreat(2.5, 4.5) },
-      { id: "strike", minRung: 3, title: "Stand at strike distance", how: "Ten seconds inside the range your body says is too close.",
-        predictions: ["It will use the range", "Range isn't intent", "I won't last ten"],
-        out: "Ten seconds in range. Range turned out not to be intent.", make: () => near(1.7, 10) },
+      { id: "room", minRung: 3, title: "Two or three metres, and stay", how: "Ten seconds, eyes on it. Near enough to watch, far enough for you both.",
+        predictions: ["It will cross the gap", "It will mind its own business", "I won't last ten"],
+        out: "Ten seconds of watching, with room between you. That is how to meet a snake.", make: () => gaze(3.2, 10) },
     ],
     heights: [
       { id: "down3", minRung: 0, title: "Look straight down, three breaths", how: "At the edge, tip your gaze all the way down and breathe.",

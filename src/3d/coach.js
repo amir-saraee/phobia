@@ -1,37 +1,43 @@
-// The coach every realm runs on: the live alarm wave, read-the-moment questions
-// and trial stars (makeDogCoach / makeCreatureCoach). It decides WHAT is worth
-// saying or offering now; src/app/hud.js decides how one thing at a time is
-// shown. Nothing here is on screen by default: the goals and the wave are in
-// the lantern panel, a goal's button comes up when it can be done, a question
-// waits behind one small button, and lines share the message lane.
+// The coach every realm runs on: the player's own fear ratings, read-the-moment
+// questions and trial stars (makeDogCoach / makeCreatureCoach). It decides WHAT
+// is worth saying or offering now; src/app/hud.js decides how one thing at a
+// time is shown. The goals and the ratings are in the lantern panel, a goal's
+// button comes up when it can be done, a question about the moment waits behind
+// one small button, and lines share the message lane. Only the check-in ("how
+// scared are you right now?") opens itself: two or three times a trial.
 
 // =============================================================================
-// ---------- The dog coach: the alarm wave, the trial card, reading the dog ----
+// ---------- The coach: check-ins, the trial card, reading the moment ----------
 // =============================================================================
-// The dog realm used to ask one thing of the player — stand near the dog for
-// 6–22 s — while it modelled their fear as a number that only ever CLIMBED
-// the longer they stayed. Exposure teaches the opposite, and the game was
-// saying the right thing in text ("fear is a wave") while showing the wrong
-// thing on screen. The coach owns that loop for the dog scene:
-//   • an honest alarm: it rises as you close the distance, then falls on its
-//     own while you stay (habituation); a step onto new ground brings a fresh,
-//     smaller wave; repeated barks spike less each time; escaping drops it
-//     fast but teaches nothing, so it comes straight back when you return;
-//   • the wave, drawn live, so the player can watch the lesson happen;
+//   • how scared the player is comes from ONE place: what they tap, 0 to 10.
+//     The game can't see it. This file used to model an "alarm" from distance
+//     and time, draw it as "your alarm" and say it had settled: a number the
+//     player never gave, praised as theirs. What they rate now finishes the
+//     trial, draws the chart and writes every line about how it went;
+//   • no number is the right one. A star is for staying and checking in twice,
+//     whatever was tapped, and a high last number never holds anyone back for
+//     long (see holdPolicy);
+//   • the scene's INTENSITY — closeness, size, sudden events, wearing off as
+//     time passes — is still modelled here. It drives the light, the sound, the
+//     traveler's body and the animal through PhobiaFear. It is about the scene:
+//     never show it, log it or speak of it as what the player feels;
 //   • the trial card — what this trial asks, ticked off as it happens;
-//   • reading the dog — the scene reports real body language as it plays and
+//   • reading the moment — the scene reports real body language as it plays and
 //     the player names it (relaxed / alert / uneasy). Telling "alert" from
 //     "attack" is a core part of treating this fear, and it turns time near
 //     the dog into attention ON the dog instead of waiting it out;
 //   • the evidence — what the dog actually did, for the reality check against
 //     the player's own prediction once the trial is over.
-// The same coach runs every creature realm; what differs is the KIT (see
-// creatureKit in the classic script): the body-language catalogue and read
-// classes, the feared outcomes, and the teaching lines that name the animal.
-// `dogName` is the name used in sentences ("the spider" for creatures with
-// no name); `title` (optional) is what the card's footer shows.
+// The same coach runs every realm; what differs is the KIT (see creatureKit in
+// the classic script): the body-language catalogue and read classes, the feared
+// outcomes, and the teaching lines that name the animal. `dogName` is the name
+// used in sentences ("the spider" for creatures with no name); `title`
+// (optional) is what the card's footer shows.
 function makeDogCoach(opts) { return makeCreatureCoach(Object.assign({ kit: creatureKit("dogs") }, opts)); }
 function makeCreatureCoach(opts) {
+  // Eleven numbers, one tap: the check-in and the lantern panel use the same row.
+  const fearChips = (cls) => `<div class="fear-chips" role="group" aria-label="${esc(t("dc.askQ", "How scared are you right now?"))}">${Array.from({ length: 11 }, (_, v) =>
+    `<button type="button" class="${cls} fc" data-v="${v}" style="--c:${window.sudsColor(v)}">${window.fnum(v)}</button>`).join("")}</div>`;
   const o = Object.assign({
     stage: null, levelIdx: 0, intensity: "calm", dogName: "the dog", title: null,
     inZoneDist: 3.0, sizeMul: 0.6, tau: 16, hFloor: 0.35, minHold: 12,
@@ -46,7 +52,7 @@ function makeCreatureCoach(opts) {
   // The lane (engine.js): one transient line on screen at a time.
   const lane = () => (window.PhobiaFX && window.PhobiaFX.lane) || null;
   // A trial the player has already held: the lessons were read last time —
-  // only the moments that matter now (escape, settled) speak.
+  // only the moments that matter now (an escape, a rating that moved) speak.
   const replay = (() => {
     try {
       const m = /#\/(\w+)\/exposure\/(\d+)/.exec(location.hash || "");
@@ -54,41 +60,36 @@ function makeCreatureCoach(opts) {
     } catch { return false; }
   })();
 
-  // ---------------- alarm model ----------------
-  let h = 1;                 // sensitivity: 1 = fresh, falls toward hFloor while you stay
+  // ---------------- the scene's intensity (never the player's fear) ----------------
+  let h = 1;                 // 1 = fresh, wears down toward hFloor while you stay
   let maxTonic = 0;          // the closest/most intense ground reached so far
   let tonic = 0, phasic = 0; // standing trigger vs decaying spikes
-  const evN = {};            // per-kind event counts (barks habituate)
+  const evN = {};            // per-kind event counts (barks land softer each time)
   let alarm = 0;             // what we hand PhobiaFear (0..100 target)
-  let lastPulseT = -99, clock = 0;
-  let fell = false;          // the alarm has come down at least once
-  let peakSinceFall = 0;
-  let baseAtPeak = 0, distAtPeak = 99, fallT = 0;   // closeness + distance at that peak; how long the fall has held
-  // engagement + settle
-  let engaged = false, everEngaged = false, engagedSec = 0, engagedPeak = 0;
-  let settledNow = false;
-  const distHist = [];       // [t, dist] for escape detection
+  let clock = 0;
+  let engaged = false, everEngaged = false, engagedSec = 0;
+  const distHist = [];       // [t, x, z, dist] for escape detection
   let lastEscapeT = -99;
-  let lastAwayT = -99;       // the creature last off on the player's errand (fetch)
-  // Grounding (Esc) drains PhobiaFear toward 0 — the panic stop. That number
-  // is not a reading of the alarm: the peak, the settle, the fall beat and
-  // "nothing to settle" must never come from it, or a player who walked in
-  // mid-exercise got the settle star with the alarm never measured. A
-  // reading counts again once the value has climbed back to the model's.
+  // Grounding (Esc) drains PhobiaFear toward 0 — the panic stop — and the
+  // trial stands still around it.
   let wasGrounding = false, groundEndT = -99;
-  let measuredSec = 0;       // engaged seconds with a trusted reading
-  const CALM_SEC = Math.min(6, o.minHold * 0.5);
-  // Measured and low (not just never measured): the trial had nothing to settle.
-  const calmMeasured = () => engagedPeak < 12 && measuredSec >= CALM_SEC;
+
+  // ---------------- the player's ratings ----------------
+  // felt: { t: scene seconds, v: 0..10, c: clock, esc: step-backs so far }.
+  const felt = [];
+  const topFelt = () => felt.reduce((a, f) => (a && a.v >= f.v ? a : f), null);
+  const lastFelt = () => felt[felt.length - 1] || null;
+  const checkedIn = () => felt.length >= 2;
+  // Quiet enough, by their own numbers, to finish on time: low, or half of
+  // the highest they gave.
+  const eased = () => checkedIn() && lastFelt().v <= Math.max(3, topFelt().v * 0.5);
 
   // ---------------- evidence ----------------
   const ev = {
     level: o.levelIdx, dog: o.dogName, barks: 0, ranAtYou: 0, cameClose: 0, minDist: Infinity,
     jumped: 0, bit: 0, stareSec: 0, escapes: 0, reads: 0, readsRight: 0,
-    signals: [], peak: 0, end: 0, settledAt: null, engagedSec: 0, newGround: 0,
-    wave: [], marks: [], kinds: {}, notes: {},
+    signals: [], engagedSec: 0, newGround: 0, marks: [], kinds: {}, notes: {},
   };
-  let waveAcc = 0;
 
   // ---------------- DOM ----------------
   const stage = o.stage;
@@ -98,24 +99,26 @@ function makeCreatureCoach(opts) {
   root.className = "dog-coach";
   root.innerHTML = `
     <ul class="dc-goals" aria-label="${esc(t("dc.goalsAria", "This trial"))}"></ul>
-    <div class="dc-alarm">
-      <div class="dc-head"><span class="dc-title">${t("dc.alarm", "Your alarm")}</span><span class="dc-level"><b class="dc-word">${t("dc.calm", "calm")}</b></span></div>
-      <canvas class="dc-wave" aria-hidden="true"></canvas>
-      <div class="dc-foot"><span class="dc-legend">${t("dc.settleLine", "settle line")}</span><span class="dc-dog">${esc(o.title || o.dogName)}</span><span class="dc-trust" title="${esc(t("dc.trustTip", "How well you two know each other"))}"></span></div>
+    <div class="dc-felt">
+      <div class="dc-head"><span class="dc-title">${t("dc.felt", "Your fear, as you rate it")}</span><b class="dc-word"></b></div>
+      <div class="dc-chart"></div>
+      ${fearChips("fear-chip")}
+      <div class="fc-ends"><span>${t("scale.calm", "0 calm")}</span><span>${t("scale.panic", "10 panic")}</span></div>
+      <div class="dc-foot"><span class="dc-dog">${esc(o.title || o.dogName)}</span><span class="dc-trust" title="${esc(t("dc.trustTip", "How well you two know each other"))}"></span></div>
     </div>`;
-  const canvas = root.querySelector(".dc-wave");
   const wordEl = root.querySelector(".dc-word");
+  const chartEl = root.querySelector(".dc-chart");
   const goalsEl = root.querySelector(".dc-goals");
   const trustEl = root.querySelector(".dc-trust");
-  const legendEl = root.querySelector(".dc-legend");
+  root.querySelectorAll(".fear-chip").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); rate(+b.dataset.v); }));
   const callout = document.createElement("div");
   callout.className = "dc-callout";
   callout.setAttribute("role", "status"); callout.setAttribute("aria-live", "polite");
   const readBox = document.createElement("div");
   readBox.className = "dc-read";
   readBox.addEventListener("click", () => { if (readResultT > 0) readResultT = Math.min(readResultT, 0.05); });
-  // The question never opens itself: this button comes up in the action spot,
-  // stays a while, and goes.
+  // A question about the moment never opens itself: this button comes up in the
+  // action spot, stays a while, and goes. (The check-in does: see openAsk.)
   const readButton = document.createElement("button");
   readButton.type = "button";
   readButton.className = "dc-read-offer";
@@ -129,13 +132,14 @@ function makeCreatureCoach(opts) {
     hudEl.appendChild(readBox);
   }
   if (stage) stage.appendChild(callout);
-  const onSheet = () => draw();
+  const onSheet = () => drawFelt();
   window.addEventListener("hud-sheet", onSheet);
 
   // ---------------- goals = the trial's stars ----------------
   // Every trial asks three things — this rung's skill, reading the moment,
-  // staying until the alarm settles — and each one met is a star. Stars only
-  // ever reward approach and attention (never speed, never a low rating), and
+  // staying and saying twice how scared you are — and each one met is a star.
+  // Stars only ever reward approach and attention (never speed, never a low
+  // rating: a 9 and a 9 earn the same star as a 9 and a 2), and
   // a trial with a star still open is a reason to come back: repetition is
   // the part of exposure that does the work.
   const goals = (o.goals || []).map((g) => Object.assign({ n: 0, need: 1, done: false }, g));
@@ -191,7 +195,7 @@ function makeCreatureCoach(opts) {
     // steps away: "on the glass, look down" is how you learn to step on it.)
     const due = show || (!!g && !blocked && engaged && inT > 4);
     if (due && shownFor !== g) { shownFor = g; nudge("goal", goalLine(g), 5200); }
-    if (!due || (HUD && (HUD.open || HUD.resting)) || readOpen || readResultT > 0) return;
+    if (!due || (HUD && (HUD.open || HUD.resting)) || asking() || readOpen || readResultT > 0) return;
     stuckT += dt;
     if (reminded < 2 && stuckT > (reminded ? 45 : 24)) { reminded++; stuckT = 0; nudge("goal", goalLine(g), 5200); if (HUD) HUD.ping(); }
   }
@@ -239,25 +243,33 @@ function makeCreatureCoach(opts) {
     retire("dare");
     teach("dareDone", t("dc.tDareDone", "<b>One step further than you had to.</b> Your flame burns gold."), 5000, true);
   }
+  // What the held card says is what they told us, never a guess.
+  function heldLine() {
+    const top = topFelt(), last = lastFelt();
+    if (last && top.v - last.v >= 2 && ev.escapes === top.esc) return tf("hud.cameDown", "<b>You said {a}, then {b}.</b> It came down while you stayed.", { a: window.fnum(top.v), b: window.fnum(last.v) });
+    if (last && last.v >= 5) return t("hud.stayedLoud", "<b>It was still loud, and you stayed.</b> That counts just as much.");
+    return t("hud.stayed", "<b>You stayed.</b> That is the whole of it.");
+  }
   function raiseHeld() {
     const L = lane();
     if (L && !L.claim("read", 20000, null)) return;
-    const star = goals.find((g) => !g.done && isSkill(g)) || goals.find((g) => !g.done && g.id === "read");
+    const star = goals.find((g) => !g.done && isSkill(g)) || goals.find((g) => !g.done);
     const more = star || dare;
     const ok = HUD.held({
       stars: goals.map((g) => g.done),
-      text: everSettled ? t("hud.settled", "<b>It settled.</b> You stayed, and the alarm came down on its own.")
-        : t("hud.stayed", "<b>You stayed.</b> That is the whole of it."),
+      text: heldLine(),
       moreLabel: star ? (goals.filter((g) => !g.done).length > 1 ? t("hud.starsOpen", "Stay for another star") : t("hud.starOpen", "Stay for the last star")) : t("dc.dare", "One step further"),
       more: more ? esc(more.text) : "",
       onClose: (chosen) => {
         const L2 = lane(); if (L2) L2.release("read");
         shownFor = null;                    // the goal's line and button come up again
-        if (chosen && !(more && more.verb)) nudge("goal", goalLine(more), 5200);
+        if (chosen && more && more.id === "settle") askForced = true;
+        else if (chosen && !(more && more.verb)) nudge("goal", goalLine(more), 5200);
       },
     });
     if (!ok) { if (L) L.release("read"); return; }
     heldShown = true;
+    retireStale();
     if (dare) { dareShown = true; renderGoals(); }
   }
   renderGoals();
@@ -291,12 +303,12 @@ function makeCreatureCoach(opts) {
     calloutQueue = calloutQueue.filter((c) => c.key !== key);
     if (calloutKey === key && calloutT > 0.4) calloutT = 0.4;
   }
-  // `urgent` beats (you just escaped; it's falling; it settled) are about
-  // THIS moment — they jump the queue and cut the current tip short rather
+  // `urgent` beats (you just escaped; you rated it lower) are about THIS
+  // moment — they jump the queue and cut the current tip short rather
   // than landing fifteen seconds late behind it.
-  // A later beat makes earlier ones stale: "it's coming down" retires a
-  // still-queued "that rise…".
-  const SUPERSEDES = { fall: ["rise"] };
+  // A later beat makes earlier ones stale: "you said 7, now 4" retires a
+  // still-queued "that's your alarm…".
+  const SUPERSEDES = { fall: ["rise"], loud: ["rise"] };
   // One lesson a trial, none on a replay: the rest is in what you do and in
   // the results afterwards. The urgent beats (you just stepped back, it's
   // coming down) always get through.
@@ -316,8 +328,8 @@ function makeCreatureCoach(opts) {
     if (urgent) {
       calloutQueue.unshift({ key, html, ms, urgent: true });
       // Cut the lesson on screen short — unless it is itself an urgent one
-      // that only just went up: "Settled" cut "See it coming down?" after
-      // under a second (two praise lines, the first lost). It goes next.
+      // that only just went up (two lines of praise, the first lost). It
+      // goes next.
       if (calloutT > 0.4 && !(calloutCur && calloutCur.urgent && clock - calloutShownAt < 3)) calloutT = 0.4;
       // ...and a read's answer card steps aside for it (it held "sliding
       // you out now" ~4.5 s). An open question still goes first.
@@ -336,21 +348,17 @@ function makeCreatureCoach(opts) {
     calloutQueue = calloutQueue.filter((c) => c.key !== key);
     calloutQueue.unshift({ key, html, ms, now: true });
   }
-  // It settled: "that rise…" and "see it coming down?" are old news.
+  // The hold is met: the lessons on the way there are old news.
   function retireStale() {
-    for (const k of ["rise", "fall", "newGround", "tip"]) retire(k);
+    for (const k of ["rise", "fall", "loud", "newGround", "tip"]) retire(k);
   }
-  // An escape (stepping back, the door, the ball) makes a pending "fall"
-  // wrong: it praises staying for a drop that came from leaving, and being
-  // urgent it jumped ahead of the escape lesson itself. Drop a queued one —
-  // unshown, it may still come later — and cut one short that's on screen.
+  // An escape (stepping back, the door, the ball) makes pending praise for
+  // staying wrong, and being urgent it jumped ahead of the escape lesson
+  // itself. Drop a queued one and cut one short that's on screen.
   function retireStayPraise() {
-    if (calloutQueue.some((c) => c.key === "fall")) {
-      calloutQueue = calloutQueue.filter((c) => c.key !== "fall");
-      said.delete("fall");
-      fell = false; peakSinceFall = 0; fallT = 0;
-    }
-    if (calloutCur && calloutCur.key === "fall" && calloutT > 0.4) calloutT = 0.4;
+    const stay = ["fall", "loud"];
+    calloutQueue = calloutQueue.filter((c) => !stay.includes(c.key));
+    if (calloutCur && stay.includes(calloutCur.key) && calloutT > 0.4) calloutT = 0.4;
   }
   // Room to breathe between lessons: back-to-back they kept a text box on
   // screen for most of a trial. The urgent beats skip the wait.
@@ -394,7 +402,7 @@ function makeCreatureCoach(opts) {
       }
       return;
     }
-    if (!calloutQueue.length || readOpen || readResultT > 0) return;
+    if (!calloutQueue.length || asking() || readOpen || readResultT > 0) return;
     if ((exposureBlocked || calloutGap > 0) && !calloutQueue[0].urgent && !calloutQueue[0].now) return;
     if (HUD && HUD.open) return;
     if (document.querySelector(".tour-overlay:not(.dismiss), .countdown")) return;
@@ -446,7 +454,8 @@ function makeCreatureCoach(opts) {
   let readResultT = 0;
   const readStarDone = () => { const g = goals.find((x) => x.id === "read"); return !g || g.done; };
   function signal(id, s = {}) {
-    if (!K.signals[id] || readStarDone() || readOffer || readOpen || readResultT > 0 || readCooldown > 0) return false;
+    // (A fear question that is due goes first: reads kept coming in ahead of it.)
+    if (!K.signals[id] || readStarDone() || readOffer || readOpen || asking() || askDueAt || readResultT > 0 || readCooldown > 0) return false;
     if (window.PhobiaFear && window.PhobiaFear.isGrounding && window.PhobiaFear.isGrounding()) return false;
     if (stage && stage.classList.contains("breathing")) return false;
     if (s.onScreen === false) return false;
@@ -462,9 +471,9 @@ function makeCreatureCoach(opts) {
     readButton.hidden = true;
     if (HUD) HUD.want("read", null);
   }
-  function hideRead() { readBox.classList.remove("show", "result"); if (HUD) HUD.asking(false); }
+  function hideRead() { readBox.classList.remove("show", "result", "ask"); if (HUD) HUD.asking(false); }
   function openRead() {
-    if (!readOffer || readStarDone()) return;
+    if (!readOffer || readStarDone() || asking()) return;
     if (stage?.classList.contains("breathing") || window.PhobiaFear?.isGrounding?.()) return;
     const L = lane();
     // (A tap is never lost: the question waits its turn behind a safety line.)
@@ -486,7 +495,7 @@ function makeCreatureCoach(opts) {
       closeRead();
       readCooldown = 20;
     });
-    readBox.classList.remove("result");
+    readBox.classList.remove("result", "ask");
     readBox.classList.add("show");
     if (HUD) HUD.asking(true);
     try { if (window.PhobiaFX && window.PhobiaFX.haptic) window.PhobiaFX.haptic(8); } catch {}
@@ -501,8 +510,7 @@ function makeCreatureCoach(opts) {
     if (!ev.signals.includes(id)) ev.signals.push(id);
     const isNew = K.recordRead(id, right);
     mark("read");
-    // Reading it right takes the edge off: an accurate appraisal is exactly
-    // how the alarm recalibrates. A "give space" signal read right relieves
+    // Reading it right takes the edge off the scene: a "give space" signal
     // too — knowing what to do IS the safety, not the distance itself.
     if (right) {
       h = Math.max(o.hFloor, h - 0.05);
@@ -529,6 +537,7 @@ function makeCreatureCoach(opts) {
   // it): the spider's crouch warning sat 4.5 s behind "✓ A sudden dash" and
   // the jump came unannounced. An open question is left alone.
   function endReadResult() {
+    if (askOpen) { closeAsk(true); return true; }     // (it asks again once the jump is over)
     if (!(readResultT > 0)) return false;
     readResultT = 0; hideRead();
     const L = lane(); if (L) L.release("read");
@@ -547,6 +556,13 @@ function makeCreatureCoach(opts) {
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
     if (e.target?.closest?.("input, textarea, select, [contenteditable]")) return;
     if (readOffer && e.code === "KeyJ") { e.preventDefault(); openRead(); return; }
+    if (askOpen && /^[0-9]$/.test(e.key)) {
+      e.preventDefault();
+      // 1 then 0 is ten: a 1 waits a moment for it.
+      if (e.key === "1") { askOne = 0.6; return; }
+      rate(e.key === "0" && askOne > 0 ? 10 : +e.key);
+      return;
+    }
     if (!readOpen) return;
     const k = e.key;
     const cls = Object.keys(K.classes).find((c) => K.classes[c].key === k);
@@ -554,92 +570,153 @@ function makeCreatureCoach(opts) {
   }
   window.addEventListener("keydown", onKey);
 
-  // ---------------- wave drawing ----------------
-  const live = [];           // last ~60 s @ 4 Hz
-  const liveMarks = [];      // {i, kind}
-  let liveAcc = 0, liveIdx = 0;
   function mark(kind) {
-    liveMarks.push({ i: liveIdx, kind });
     ev.marks.push({ t: +clock.toFixed(1), kind });
     if (ev.marks.length > 200) ev.marks.shift();
   }
-  function colorFor(v) {
-    // teal → amber → coral
-    const a = Math.max(0, Math.min(1, v / 100));
-    const lerp = (x, y, k) => Math.round(x + (y - x) * k);
-    let r, g, b;
-    if (a < 0.5) { const k = a / 0.5; r = lerp(124, 245, k); g = lerp(209, 176, k); b = lerp(197, 75, k); }
-    else { const k = (a - 0.5) / 0.5; r = lerp(245, 239, k); g = lerp(176, 107, k); b = lerp(75, 91, k); }
-    return `rgb(${r},${g},${b})`;
+
+  // ---------------- the check-in ----------------
+  // "How scared are you right now?", eleven numbers, one tap. Once just after
+  // the exposure begins, once when the time asked for is up, then every dozen
+  // seconds while the player says it is still loud. It folds itself away if
+  // nobody answers, and after two of those it stops asking: the numbers are
+  // always in the lantern panel.
+  let askOpen = null;        // { t0, until }
+  let askFlashT = 0;         // the tapped number stays lit a moment
+  let askOne = 0;            // a "1" typed, waiting to be 10
+  let asked = false, askedAtHold = false, askForced = false;
+  // The gap to the next question and the wait for a good moment are told in
+  // real seconds, like the hold: `clock` runs slow when frames do, and on a
+  // slow phone the hold used to be over before the second question came.
+  let ignored = 0, askDueAt = 0, lastAskEnd = -99;
+  const real = () => performance.now() / 1000;
+  let moveV = 0, lastPX = null, lastPZ = 0;
+  let fell = false;          // they rated it lower than before, without leaving
+  let lastHoldSec = 0;       // the hold timer's own credited seconds (wall clock)
+  const asking = () => !!askOpen || askFlashT > 0;
+  const canRate = () => engaged || (everEngaged && !!window.__rungHoldComplete);
+  function openAsk() {
+    const L = lane(), openFor = o.coarse ? 13 : 11;
+    if (L && !L.claim("read", (openFor + 4) * 1000, null)) return false;
+    asked = true; askForced = false; askDueAt = 0; askOne = 0;
+    // (A first question that comes late is still the first: the second is owed.)
+    if (lastHoldSec >= o.minHold && felt.length) askedAtHold = true;
+    askOpen = { t0: clock, until: clock + openFor };
+    if (readOffer) readOffer.until += openFor;       // (its button is out of sight meanwhile)
+    readBox.innerHTML = `
+      <div class="dc-read-q"><b>${t("dc.askQ", "How scared are you right now?")}</b> <small>${t("dc.askAny", "Any number is right.")}</small></div>
+      ${fearChips("dc-opt")}
+      <div class="fc-ends"><span>${t("scale.calm", "0 calm")}</span><span>${t("scale.panic", "10 panic")}</span></div>
+      <button type="button" class="dc-read-skip" aria-label="${esc(t("dc.readSkip", "Skip"))}">✕</button>
+      <div class="dc-read-timer"><i></i></div>`;
+    readBox.querySelectorAll(".dc-opt").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); rate(+b.dataset.v); }));
+    readBox.querySelector(".dc-read-skip").addEventListener("click", (e) => { e.stopPropagation(); ignored++; closeAsk(); });
+    readBox.classList.remove("result");
+    readBox.classList.add("ask", "show");
+    if (HUD) HUD.asking(true);
+    try { if (window.PhobiaFX && window.PhobiaFX.haptic) window.PhobiaFX.haptic(8); } catch {}
+    return true;
   }
-  function draw() {
-    const W = canvas.clientWidth || 200, H = canvas.clientHeight || 50;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
-      canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  // `again`: the moment took it away (a jump, the grounding exercise, a step
+  // out), not the player. It counts as never asked.
+  function closeAsk(again = false) {
+    if (!asking()) return false;
+    if (again && askOpen) { if (askedAtHold) askedAtHold = false; else if (!felt.length) asked = false; }
+    askOpen = null; askFlashT = 0; askOne = 0; lastAskEnd = real();
+    hideRead();
+    readCooldown = Math.max(readCooldown, 3);
+    const L = lane(); if (L) L.release("read");
+    return true;
+  }
+  function rate(v) {
+    v = Math.max(0, Math.min(10, Math.round(+v)));
+    if (!canRate() || !Number.isFinite(v)) return false;
+    const prev = lastFelt();
+    // Another tap straight after, unasked, is a correction, not a second
+    // reading. (An answer to a question is always a reading of its own.)
+    const fix = !askOpen && !!prev && clock - prev.c < 5;
+    if (fix) prev.v = v; else felt.push({ t: +clock.toFixed(1), v, c: clock, esc: ev.escapes });
+    ignored = 0; askForced = false; lastAskEnd = real();
+    if (askOpen) {
+      askOpen = null; askOne = 0; askFlashT = 0.45;
+      readBox.querySelectorAll(".dc-opt").forEach((b) => b.classList.toggle("on", +b.dataset.v === v));
     }
-    const g = canvas.getContext("2d");
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, W, H);
-    // The window grows with the trial (20 s → 60 s), so the first wave fills
-    // the chart instead of sitting in a sliver at the right edge.
-    const N = Math.max(80, Math.min(240, live.length)), pad = 3;
-    const y = (v) => H - pad - (Math.max(0, Math.min(100, v)) / 100) * (H - pad * 2);
-    const x0 = W - (live.length / N) * W;
-    // settle line
-    if (engagedPeak >= 12 && !settledLatched) {
-      const sy = y(settleLine());
-      g.strokeStyle = "rgba(124,209,197,.55)"; g.setLineDash([3, 3]); g.lineWidth = 1;
-      g.beginPath(); g.moveTo(0, sy); g.lineTo(W, sy); g.stroke(); g.setLineDash([]);
+    drawFelt();
+    const g = goals.find((x) => x.id === "settle");
+    if (g && !g.done) { g.n = Math.min(g.need, felt.length); renderGoals(); }
+    try { if (window.PhobiaFX && window.PhobiaFX.haptic) window.PhobiaFX.haptic(8); } catch {}
+    // What we say back is about the numbers they gave. (When this one finishes
+    // the trial, the held card says it.)
+    if (window.__rungHoldComplete || (lastHoldSec >= o.minHold && eased())) return true;
+    const top = topFelt();
+    if (felt.length === 1) {
+      if (v >= 4 || K.key === "needles") riseLesson();
+    } else if (top.v - v >= 2 && ev.escapes === top.esc) {
+      fell = true;
+      teach("fall", tf("dc.tFell", "You said <b>{a}</b>, now <b>{b}</b>. You didn't escape. You stayed.", { a: window.fnum(top.v), b: window.fnum(v) }), 5500, true);
+    } else if (v >= 4 && !fix) teach("loud", t("dc.tLoud", "Still loud, and you're still here. <b>That counts too.</b>"), 5000, true);
+    return true;
+  }
+  const riseLesson = () => teach("rise", K.texts.rise ? K.texts.rise() : t("dc.tRise2",
+    "That's your alarm doing its job: <b>loud, not necessarily right</b>. Just stay."), 6000);
+  // Is it time to ask, and is this a moment anyone could answer in?
+  function offerAsk(dt, s, grounding) {
+    if (askOne > 0) { askOne -= dt; if (askOne <= 0 && askOpen) rate(1); }
+    if (askFlashT > 0) { askFlashT -= dt; if (askFlashT <= 0) { askFlashT = 0.001; closeAsk(); } return; }
+    const resting = !!(stage && stage.classList.contains("breathing"));
+    if (askOpen) {
+      const bar = readBox._bar && readBox._bar.isConnected ? readBox._bar : (readBox._bar = readBox.querySelector(".dc-read-timer i"));
+      if (bar) bar.style.transform = `scaleX(${Math.max(0, (askOpen.until - clock) / (askOpen.until - askOpen.t0)).toFixed(3)})`;
+      if (resting) askOpen.until += dt;                // it waits out a breath
+      if (clock > askOpen.until) { ignored++; closeAsk(); }
+      return;
     }
-    if (live.length > 1) {
-      // fill
-      const grad = g.createLinearGradient(0, 0, 0, H);
-      grad.addColorStop(0, "rgba(239,107,91,.28)"); grad.addColorStop(0.5, "rgba(245,176,75,.18)"); grad.addColorStop(1, "rgba(124,209,197,.10)");
-      g.beginPath(); g.moveTo(x0, H);
-      for (let i = 0; i < live.length; i++) g.lineTo(x0 + (i / N) * W, y(live[i]));
-      g.lineTo(x0 + ((live.length - 1) / N) * W, H); g.closePath();
-      g.fillStyle = grad; g.fill();
-      // line, coloured by value
-      g.lineWidth = 2; g.lineJoin = "round"; g.lineCap = "round";
-      for (let i = 1; i < live.length; i++) {
-        g.strokeStyle = colorFor(live[i]);
-        g.beginPath(); g.moveTo(x0 + ((i - 1) / N) * W, y(live[i - 1])); g.lineTo(x0 + (i / N) * W, y(live[i])); g.stroke();
-      }
-      // head dot
-      const hx = x0 + ((live.length - 1) / N) * W, hy = y(live[live.length - 1]);
-      g.fillStyle = colorFor(live[live.length - 1]);
-      g.beginPath(); g.arc(hx, hy, 3, 0, Math.PI * 2); g.fill();
+    const due = askForced ? canRate()
+      : window.__rungHoldComplete || !engaged || ignored >= 2 ? false
+      : !asked && !felt.length ? engagedSec > 3
+      : lastHoldSec >= o.minHold && !eased() && real() - lastAskEnd > (askedAtHold ? 12 : felt.length || ignored ? 8 : 4);
+    if (!due) { askDueAt = 0; return; }
+    if (!askDueAt) askDueAt = real();
+    const L = lane();
+    if (!HUD || HUD.open || HUD.resting || HUD.pressing || grounding || resting || groundQuietT > 0
+        || readOpen || readResultT > 0 || s.exposureBlocked || (L && L.busy("safety"))
+        || document.querySelector(".hud-held.show, .tour-overlay:not(.dismiss), .countdown")) return;
+    // Better between things than on top of them: while a line is up, you're
+    // walking or choosing, or the creature is about to spring, it waits — a while.
+    if (real() - askDueAt < 7) {
+      let calmBeat = true;
+      try { calmBeat = !window.__holdCelebrationGate || !!window.__holdCelebrationGate(); } catch {}
+      if (!calmBeat || readOffer || moveV > 0.35 || (L && L.busy("caption")) || document.querySelector(".hud-trayed")) return;
     }
-    // markers
-    const first = liveIdx - live.length;
-    g.font = "9px system-ui, sans-serif"; g.textAlign = "center";
-    for (const m of liveMarks) {
-      const i = m.i - first; if (i < 0) continue;
-      const mx = x0 + (i / N) * W;
-      const glyph = m.kind === "escape" ? "↩" : m.kind === "read" ? "◆" : (m.kind === "run" || m.kind === "lunge") ? "»" : m.kind === "settle" ? "✓" : m.kind === "spike" ? "•" : "·";
-      g.fillStyle = m.kind === "escape" ? "rgba(239,107,91,.95)" : m.kind === "read" ? "rgba(165,180,252,.95)" : m.kind === "settle" ? "rgba(52,211,153,.95)" : "rgba(255,255,255,.75)";
-      g.fillText(glyph, mx, 10);
-    }
+    openAsk();
+  }
+  // The lantern panel's half: the last number, all of them on a line, and the
+  // same row to tap at any time.
+  function drawFelt() {
+    const last = lastFelt();
+    wordEl.textContent = last ? tf("dc.feltOf", "{n} of 10", { n: window.fnum(last.v) }) : t("dc.feltNone", "not rated yet");
+    root.querySelectorAll(".fear-chip").forEach((b) => {
+      b.classList.toggle("on", !!last && +b.dataset.v === last.v);
+      b.disabled = !canRate();
+    });
+    chartEl.innerHTML = felt.length > 1 ? window.feltChart(felt, { W: Math.max(220, chartEl.clientWidth || 300), H: 74, dur: clock }) : "";
   }
 
-  const hudCache = { word: null, col: null, legend: null, sig: null };
-  // ---------------- settle / hold policy ----------------
-  let settledLatched = false, everSettled = false, heldSeen = false;
-  let lastHoldSec = 0;       // the hold timer's own credited seconds (wall clock)
-  function settleLine() { return Math.max(10, engagedPeak * 0.5); }
-  function word(v) {
-    return v < 15 ? t("dc.calm", "calm") : v < 35 ? t("dc.uneasy", "uneasy") : v < 55 ? t("dc.alarmed", "alarmed") : v < 75 ? t("dc.high", "high") : t("dc.peak", "peak");
-  }
+  // ---------------- hold policy ----------------
+  // Time does most of it, the player's own numbers the rest. Two ratings and
+  // the last one low, or half of the highest: done on time. Still loud: stay a
+  // little longer, and done anyway. Not rating at all only takes a little
+  // longer too (rated once, it waits for the second question). Nobody is told
+  // that a low number ends it: it isn't a password.
+  const LIMIT = () => (checkedIn() || (felt.length && !askedAtHold && ignored < 2) ? 2.4 : 1.6);
+  let shown = 0;
   const holdPolicy = {
     engaged: () => engaged,
     ready: (sec, minHold) => {
       lastHoldSec = sec;
-      // Nothing to settle — measured low, not merely unmeasured (a walk-in
-      // under grounding had a "peak" of 0 from the drained value).
-      if (calmMeasured()) return true;
-      if (sec >= minHold * 2.4) return true;       // never hostage to a stubborn wave
-      return settledNow;
+      if (sec < minHold) return false;
+      if (eased()) return true;
+      return sec >= minHold * LIMIT() && (!askOpen || sec >= minHold * 2.4);
     },
     label: (sec, minHold, eng, ready) => {
       const zone = o.inZoneDist.toFixed(1).replace(/\.0$/, "");
@@ -647,15 +724,16 @@ function makeCreatureCoach(opts) {
       if (!everEngaged) return { label: HT ? HT.begin() : tf("dc.hBegin", "Walk within {m} m of {dog} to begin, at your pace", { m: zone, dog: o.dogName }), pill: t("dc.pWalk", "walk in") };
       if (!eng) return { label: HT ? HT.back() : tf("dc.hBack", "Paused — come back within {m} m of {dog} to carry on", { m: zone, dog: o.dogName }), pill: t("dc.pPaused", "paused") };
       if (sec < minHold) return { label: HT ? tf("dc.hStayPlace", "{s} / {n}s · just stay", { s: sec, n: minHold }) : tf("dc.hStay", "{s} / {n}s with {dog} · just stay", { s: sec, n: minHold, dog: o.dogName }), pill: `${window.fnum(sec)}/${window.fsecs(minHold)}` };
-      if (!ready) return { label: t("dc.hSettle", "Stay — let the alarm come down to the line on its own"), pill: t("dc.pSettle", "settling…") };
+      if (!ready) return { label: t("dc.hLonger", "Stay a little longer. It's fine if it's still loud."), pill: t("dc.pLonger", "a little longer") };
       return null;
     },
     progress: (sec, minHold) => {
       const tp = Math.min(1, sec / minHold) * 0.72;
-      if (sec < minHold || engagedPeak < 12) return tp + (sec >= minHold && calmMeasured() ? 0.28 : 0);
-      const line = settleLine();
-      const k = Math.max(0, Math.min(1, (engagedPeak - alarm) / Math.max(1, engagedPeak - line)));
-      return 0.72 + 0.28 * k;
+      if (sec < minHold) return tp;
+      const top = topFelt(), over = (sec - minHold) / (minHold * (LIMIT() - 1));
+      const down = checkedIn() && top.v > 0 ? (top.v - lastFelt().v) / (top.v * 0.5) : 0;
+      // (The lantern never empties: a second, higher number adds time.)
+      return shown = Math.max(shown, 0.72 + 0.28 * (eased() ? 1 : Math.max(0, Math.min(1, Math.max(over, down)))));
     },
   };
 
@@ -688,14 +766,14 @@ function makeCreatureCoach(opts) {
       const jump = (base - maxTonic) * 1.5;
       if (maxTonic > 0.08 && jump > 0.05 && toward < 0.3) {
         ev.newGround++;
-        if (fell) teach("newGround", K.texts.newGround ? K.texts.newGround() : t("dc.tNewGround",
-          "Closer means a fresh wave, smaller than the first. Up, then down again."), 6000);
+        if (fell) teach("newGround", K.texts.newGround ? K.texts.newGround() : t("dc.tNewGround2",
+          "Closer can set it off again. That isn't going backwards, it's new ground."), 6000);
       }
       h = Math.min(1, h + jump);
       maxTonic = base;
     }
     const exposed = tonic > 0.1;
-    if (exposed) h -= (h - o.hFloor) * (d / o.tau);          // habituation while you stay
+    if (exposed) h -= (h - o.hFloor) * (d / o.tau);          // the scene eases while you stay
     else h += (1 - h) * (d / 120);                         // slow drift back while away
     phasic -= phasic * d * 0.42;                           // spikes decay (~2.4 s)
     alarm = Math.max(0, Math.min(100, (tonic * h + phasic) * 100));
@@ -703,11 +781,9 @@ function makeCreatureCoach(opts) {
     // engagement (the hold's definition of being IN the exposure)
     // Hysteresis: in at the zone line, out only a step past it, so a dog
     // pacing at the edge doesn't flicker the hold between "paused" and not.
-    const wasEngaged = engaged;
     // A dog sent after a ball or a treat is away on YOUR errand: you were
     // told to stay put, so the hold doesn't pause ("come back within 3 m")
     // while it runs it back.
-    if (s.dogAway) lastAwayT = clock;
     engaged = !s.exposureBlocked && (engaged ? (dist < o.inZoneDist + 0.6 || !!s.dogAway) : dist < o.inZoneDist);
     if (engaged) {
       engagedSec += d;
@@ -716,40 +792,32 @@ function makeCreatureCoach(opts) {
       if (!everEngaged && stage) { try { stage.dataset.engaged = "1"; } catch {} }
       everEngaged = true;
     }
-    // Back in the zone (from outside, or the spider's glass lifted): the fall
-    // beat measures from this stretch only — a peak from out there (the
-    // glass-drop startle) read as "you stayed, it came down" on re-entry.
-    if (engaged && !wasEngaged) { peakSinceFall = 0; fallT = 0; }
+    // The scene's intensity as it plays now, eased by PhobiaFear.
     const cur = window.PhobiaFear ? window.PhobiaFear.get() : alarm;
-    // Grounding: the drained value is not a reading (see wasGrounding). After
-    // the exercise PhobiaFear climbs back to the model fast (rise rate 4/s);
-    // until it has caught up — or 3 s on — nothing is read from it.
     const grounding = !!(window.PhobiaFear && window.PhobiaFear.isGrounding && window.PhobiaFear.isGrounding());
     // A question under the exercise is hidden by CSS but still answerable
     // by key: close it quietly — the next one comes after.
-    if (grounding && !wasGrounding) closeRead();
+    if (grounding && !wasGrounding) { closeRead(); closeAsk(true); }
     if (!grounding && wasGrounding) {
       groundEndT = clock;
-      // The fall beat starts over: a drop measured across the exercise is
-      // the exercise's, and "you didn't distract yourself" would be untrue.
-      peakSinceFall = 0; fallT = 0;
       // A breath before the next question, too (not a quiz the instant the
       // exercise ends).
       readCooldown = Math.max(readCooldown, 3);
+      lastAskEnd = real();
     }
     wasGrounding = grounding;
-    const trusted = !grounding && (clock - groundEndT > 3 || cur >= alarm - 2);
-    if (engaged && trusted) { engagedPeak = Math.max(engagedPeak, cur); measuredSec += d; }
-    ev.peak = Math.max(ev.peak, Math.round(cur));
-    ev.end = Math.round(cur);
+    const rested = !grounding && clock - groundEndT > 3;
     ev.engagedSec = Math.round(engagedSec);
     if (dist < ev.minDist) ev.minDist = dist;
     if (s.dogGazing && dist < 5) ev.stareSec += d;
 
     // Your own movement over the last moments (+ = away from the animal):
-    // the escape test below, and the settle guard — the zone's hysteresis
-    // keeps you "engaged" a step past the line, so walking out could read
-    // as settling on the way (the alarm drops with every step back).
+    // the escape test below. How fast you're moving at all: a check-in waits
+    // until you stand still.
+    if (s.px != null) {
+      if (lastPX != null) moveV += (Math.min(6, Math.hypot(s.px - lastPX, s.pz - lastPZ) / Math.max(d, 1e-3)) - moveV) * Math.min(1, d * 5);
+      lastPX = s.px; lastPZ = s.pz;
+    }
     if (s.px != null) distHist.push([clock, s.px, s.pz, dist]);
     while (distHist.length && clock - distHist[0][0] > 1.6) distHist.shift();
     let backed = 0, d0 = dist;
@@ -760,38 +828,8 @@ function makeCreatureCoach(opts) {
       backed = ((s.px - h0[1]) * ux + (s.pz - h0[2]) * uz) / ul;   // + = moved away from the dog
     }
 
-    // Settled: well under the in-zone peak, and no spike in the last moments.
-    // Not from a grounding-drained value, and — like the fall beat — not on
-    // the way out (an escape or safety step in the last 8 s, or backing off
-    // right now): that drop is relief, and "You stayed" said the opposite.
-    const line = settleLine();
-    settledNow = engaged && trusted && engagedPeak >= 12 && cur <= line && (clock - lastPulseT) > 2.5
-      && clock - lastSafetyT > 8 && clock - lastEscapeT > 8 && backed < 0.5
-      // ...nor because the dog ran off after the ball: that fall isn't
-      // "same dog, same distance — a quieter alarm".
-      && clock - lastAwayT > 5;
-    if (settledNow && !settledLatched && engagedSec > 5) {
-      settledLatched = true; everSettled = true;
-      // In seconds of staying, the same clock as "You stayed" on the done
-      // screen — scene time (walk-in included) read as settling after you'd left.
-      ev.settledAt = Math.round(engagedSec);
-      if (window.__rungHoldComplete) goalDone("settle");   // settled after a long-stay finish
-      mark("settle");
-      root.classList.add("dc-settled");
-      retireStale();
-    }
-    if (settledLatched && cur > line + 12) { settledLatched = false; root.classList.remove("dc-settled"); }
-    // The hold can also finish on the long-stay fallback (a stubborn alarm).
-    // Staying that long is exactly the thing the star is for — so it lands,
-    // and the goal says honestly how it was earned.
-    if (window.__rungHoldComplete && !heldSeen) {
-      heldSeen = true;
-      const sg = goals.find((x) => x.id === "settle");
-      if (sg && !sg.done && !everSettled && engagedPeak >= 12 && lastHoldSec >= o.minHold * 2.4) {
-        sg.text = t("dc.gStayedLong", "Stayed the long way — a stubborn alarm today");
-        goalDone("settle");
-      }
-    }
+    // Stayed, and said twice how it was: the star, whatever the numbers.
+    if (window.__rungHoldComplete && checkedIn()) goalDone("settle");
 
     // The hold is met: the one moment the trial speaks up (TrialHud.held) —
     // the stars, the way on, and what is still open if you'd like to stay: a
@@ -802,43 +840,24 @@ function makeCreatureCoach(opts) {
       heldWait += d;
       let calmBeat = true;
       try { calmBeat = !window.__holdCelebrationGate || !!window.__holdCelebrationGate(); } catch {}
-      if (heldWait > 1.4 && trusted && !readOpen && readResultT <= 0 && !HUD.open && !HUD.pressing && (calmBeat || heldWait > 7)) raiseHeld();
+      if (heldWait > 1.4 && rested && !asking() && !readOpen && readResultT <= 0 && !HUD.open && !HUD.pressing && (calmBeat || heldWait > 7)) raiseHeld();
     }
 
-    // Rise / fall teaching beats
-    if (engaged && cur > 22) teach("rise", K.texts.rise ? K.texts.rise() : t("dc.tRise",
-      "That rise is your alarm doing its job: <b>loud, not necessarily right</b>. Just stay."), 6000);
-    if (engaged && trusted && cur > peakSinceFall) { peakSinceFall = cur; baseAtPeak = base; distAtPeak = dist; }
-    // Not while they're on the way out: a fall that comes with stepping
-    // back (the MRI ball, the door) is relief, and praising it as "you
-    // stayed" told the player the opposite of what just happened.
-    // And only a fall that is habituation: the closeness that raised the
-    // peak is still there (the dog trotting off after the ball dropped the
-    // alarm too — that's distance, not learning). The model's own target
-    // must agree (the smoothed value lags it on the way back up), and the
-    // drop has to hold for a second.
-    const fallNow = !fell && trusted && engaged && peakSinceFall >= 20
-      && Math.max(cur, alarm) < peakSinceFall * 0.7 && base >= baseAtPeak * 0.85
-      // …and in metres too: closeness carries the gaze term, so 85% of it still
-      // passed with the dog ~1.9 m off, galloping after the ball (verify pass).
-      && dist <= distAtPeak + 0.35
-      && clock - lastSafetyT > 8 && clock - lastEscapeT > 8;
-    fallT = fallNow ? fallT + d : 0;
-    if (fallT > 1) {
-      fell = true;
-      if (!replay) teach("fall", t("dc.tFall", "Feel it coming down? You didn't escape. You <b>stayed</b>."), 5500, true);
-    }
+    // (The needle room's lesson is what to do if you go faint: it doesn't
+    // wait for a number nobody tapped.)
+    if (K.key === "needles" && engagedSec > 14 && !felt.length) riseLesson();
 
-    // Escape: YOU backing off fast out of the zone while the alarm is up —
-    // measured from your own movement (`backed`, above), so a dog trotting
-    // away is not you escaping.
+    // Escape: YOU backing off fast out of the zone while it was intense in
+    // there — measured from your own movement (`backed`, above), so a dog
+    // trotting away is not you escaping. Someone who just said 0, 1 or 2 is
+    // only walking off.
     // (Once the hold is met, leaving is finishing — not an escape to teach.)
-    if (everEngaged && !engaged && backed > 1.1 && d0 < o.inZoneDist + 0.8 && cur > 30 && clock - lastEscapeT > 6
+    if (everEngaged && !engaged && backed > 1.1 && d0 < o.inZoneDist + 0.8 && cur > 30 && !(lastFelt() && lastFelt().v <= 2) && clock - lastEscapeT > 6
         && !window.__rungHoldComplete) {
       lastEscapeT = clock;
       ev.escapes++;
       h = Math.min(1, h + 0.14);          // relief without learning: it'll be back
-      closeRead();                        // a question about the moment you just left
+      closeRead(); closeAsk(true);        // a question about the moment you just left
       mark("escape");
       teach("escape", (o.escapeText || K.texts.escape)(), 7000, true);
       retireStayPraise();
@@ -855,27 +874,6 @@ function makeCreatureCoach(opts) {
     const cc = o.nearD + o.farSpan * 0.07;
     if (dist < cc + 0.4) { if (!ev._close) { ev.cameClose++; ev._close = true; } } else if (dist > cc + 1.0) ev._close = false;
 
-    // waves
-    liveAcc += d;
-    while (liveAcc >= 0.25) {
-      liveAcc -= 0.25; live.push(cur); liveIdx++;
-      if (live.length > 240) live.shift();
-      while (liveMarks.length && liveMarks[0].i < liveIdx - 240) liveMarks.shift();
-    }
-    waveAcc += d;
-    if (waveAcc >= 0.5) { waveAcc -= 0.5; ev.wave.push(Math.round(cur)); if (ev.wave.length > 720) ev.wave.splice(0, 2); }
-
-    // HUD — only what changed. The wave gains a sample every 0.25 s, yet it
-    // was cleared and re-stroked (240 segments) every frame, and the word,
-    // colour and legend were rewritten into the DOM 60 times a second.
-    const hw = word(cur), hc = colorFor(Math.round(cur));
-    if (hw !== hudCache.word) { hudCache.word = hw; wordEl.textContent = hw; }
-    if (hc !== hudCache.col) { hudCache.col = hc; root.style.setProperty("--dc-c", hc); }
-    const legendOn = engagedPeak >= 12 && !settledLatched;
-    if (legendOn !== hudCache.legend) { hudCache.legend = legendOn; legendEl.classList.toggle("on", legendOn); }
-    const sig = liveIdx + "|" + liveMarks.length + "|" + (legendOn ? Math.round(settleLine()) : -1);
-    if (HUD && HUD.open && sig !== hudCache.sig) { hudCache.sig = sig; draw(); }
-
     // read prompt lifetime
     if (readOpen) {
       const k = Math.max(0, (readOpen.until - clock) / (readOpen.until - readOpen.t0));
@@ -885,31 +883,32 @@ function makeCreatureCoach(opts) {
       if (clock > readOpen.until) closeRead();
     }
     if (readResultT > 0) { readResultT -= d; if (readResultT <= 0) { hideRead(); const L = lane(); if (L) L.release("read"); } }
+    offerAsk(d, s, grounding);
+    if (HUD && HUD.open && root.querySelector(".fear-chip").disabled === canRate()) drawFelt();
     offerGoal(d, grounding);
     // Nobody has gone in yet and the opening line is long gone: how to begin,
     // once more, with the zone in it.
     if (!everEngaged && !grounding && beginT >= 0 && (beginT += d) > 42) { beginT = -1; const L = holdPolicy.label(0, o.minHold, false, false); if (L) nudge("goal", esc(L.label), 6000); }
     // Once per device: what the lantern in the corner is.
-    if (tipDue && engagedSec > 9 && !readOpen && readResultT <= 0) {
+    if (tipDue && engagedSec > 9 && !asking() && !readOpen && readResultT <= 0) {
       tipDue = false;
       try { if (localStorage.getItem("fobia.hudTip") !== "1") { teach("tip", t("hud.tip2", "Your lantern fills while you stay. Tap it to see what each star asks."), 6000); if (HUD) HUD.ping(); localStorage.setItem("fobia.hudTip", "1"); } } catch {}
     }
     pumpCallout(d, grounding, s.exposureBlocked);
     if (s.trust != null) setTrust(s.trust);
   }
-  // Discrete spikes, habituated per kind: the fifth bark lands at about a
-  // third of the first. Scaled by distance so a bark across the room is less
+  // Discrete spikes in the scene, softer per kind: the fifth bark lands at
+  // about a third of the first. Scaled by distance so a bark across the room is less
   // than one at arm's length.
   function pulse(strength = 0.3, kind = "event", dist = null) {
     const n = evN[kind] = (evN[kind] || 0) + 1;
     const hab = 1 / (1 + 0.42 * (n - 1));
     const near = dist == null ? 1 : Math.max(0.35, Math.min(1, 1 - (dist - 1) / 7));
     phasic = Math.min(0.85, phasic + strength * 0.95 * hab * near);
-    lastPulseT = clock;
     ev.kinds[kind] = (ev.kinds[kind] || 0) + 1;
     if (kind === "bark") ev.barks++;
     // The kit's repeating trigger (a bark, a dart, a hiss) is marked on the
-    // wave, and the third one names habituation out loud.
+    // chart, and the third one says out loud that it was the same one again.
     if (K.habKinds && K.habKinds.includes(kind)) {
       mark(K.lungeKinds && K.lungeKinds.includes(kind) ? "lunge" : "spike");
       const all = K.habKinds.reduce((a, k2) => a + (evN[k2] || 0), 0);
@@ -924,7 +923,7 @@ function makeCreatureCoach(opts) {
   function safety(kind) {
     if (!everEngaged || clock - lastSafetyT < 4 || window.__rungHoldComplete) return;
     lastSafetyT = clock;
-    closeRead();                          // stale: the door/light/ball changed the moment
+    closeRead(); closeAsk(true);          // stale: the door/light/ball changed the moment
     const cur = window.PhobiaFear ? window.PhobiaFear.get() : alarm;
     ev.notes["safety_" + kind] = (ev.notes["safety_" + kind] || 0) + 1;
     if (cur < 18) return;
@@ -955,6 +954,8 @@ function makeCreatureCoach(opts) {
     delete out._running; delete out._close; delete out._runFrom; delete out._lastRunT; delete out._explicitRuns;
     out.minDist = isFinite(ev.minDist) ? +ev.minDist.toFixed(1) : null;
     out.stareSec = Math.round(ev.stareSec);
+    out.felt = felt.map((f) => ({ t: f.t, v: f.v }));
+    out.dur = Math.round(clock);
     // n/need ride along so the results page can say "1/2" beside a goal
     // that counts — "1/1 read right" next to an unearned read star read as a bug.
     out.goals = goals.map((g) => ({ id: g.id, done: !!g.done, text: g.text, n: g.need > 1 ? Math.min(g.n | 0, g.need) : undefined, need: g.need > 1 ? g.need : undefined }));
@@ -976,17 +977,17 @@ function makeCreatureCoach(opts) {
     // "waiting" covers the couple of seconds between the hold and the offer:
     // a realm must not let the thing the dare needs be used up in them.
     get dareState() { return !dare ? "none" : dare.done ? "done" : dareOpen() ? "open" : "waiting"; },
-    cancelRead: closeRead, endReadResult, setExpect: nameThePrediction,
+    cancelRead: () => { const a = closeAsk(true); return closeRead() || a; }, endReadResult, setExpect: nameThePrediction,
     goalOpen: (id) => { const g = goals.find((x) => x.id === id); return !!g && !g.done; },
-    target: () => alarm, holdPolicy, evidence, dispose,
+    target: () => alarm, holdPolicy, evidence, dispose, rate,
+    // `alarm` is the scene's intensity (0–100); `felt` is what the player said.
     get engaged() { return engaged; }, get alarm() { return alarm; },
-    get reading() { return !!readOpen || readResultT > 0; },
-    get readOpen() { return !!readOpen; }, get settled() { return settledLatched; },
+    get felt() { return felt.map((f) => f.v); },
+    get asking() { return !!askOpen; },
+    get reading() { return !!readOpen || asking() || readResultT > 0; },
+    get readOpen() { return !!readOpen || asking(); },
     get readId() { return readOpen ? readOpen.id : null; },
     get stars() { return starsDone(); }, get starsTotal() { return goals.length; },
-    // Did the alarm genuinely come down (or, measured, never rise far enough
-    // to need to)? A peak of 0 read off a grounding-drained value is neither.
-    get everSettled() { return everSettled || calmMeasured(); },
   };
 }
 

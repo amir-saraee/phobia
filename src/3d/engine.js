@@ -98,21 +98,13 @@ function unmount() {
       active.renderer.domElement.parentNode.removeChild(active.renderer.domElement);
     }
   }
-  // Record this session into the Fear history before tearing down — this
-  // is what powers "you held it 8 seconds longer than last time" feedback
-  // on the next entry. Also speak a one-shot habituation cue if the user
-  // peaked lower than last time (real progress).
+  // Record how the scene ran (its intensity, the hold) before tearing down.
+  // It is the scene's own figure and is never told to the player: "your peak
+  // fear was lower than last time" used to be spoken from it.
   if (window.PhobiaFear) {
     try {
-      const sceneKey = window.PhobiaFear.getScene();
       window.PhobiaFear.recordSession(lastRungOutcome
         ? { completed: !!lastRungOutcome.finished, heldSec: lastRungOutcome.heldSec } : {});
-      // Defer the speech so it doesn't get cut off by the unmount audio teardown
-      if (sceneKey && window.PhobiaNarrator) {
-        setTimeout(() => {
-          try { window.PhobiaNarrator.speakHabituation(sceneKey); } catch {}
-        }, 600);
-      }
     } catch {}
   }
   // Unsubscribe from fear updates so the previous scene's overlay doesn't

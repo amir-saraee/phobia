@@ -632,7 +632,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   // Under the glass it doesn't count as facing it, but the glass's second step
   // (look closer, lift, carry out) is still to do: its button stays up.
   const glassWhen = () => spContained() || spCoach.engaged;
-  let spHeldFear = 0;   // the alarm when the glass came down — held there until it lifts
+  let spHeldFear = 0;   // the scene's intensity when the glass came down — held there until it lifts
   // Release (carry outside) only after the hold — and on the glass rung only
   // once its own star is in (until then the second press just lifts it).
   // And not before the dare has been offered: carried out in the seconds
@@ -739,7 +739,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     placeJar(rest, 0);
     jarPhase = "falling";
     jarLifeT = 0;
-    // The alarm as the glass comes down (before its own startle): held there
+    // The intensity as the glass comes down (before its own startle): held there
     // while the spider is contained.
     spHeldFear = spCoach.alarm;
     // The spider sees it coming: up on its back legs before the glass lands.
@@ -928,12 +928,9 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   window.__holdCelebrationGate = () =>
     !B.pounce || pounceState === "idle" || pounceState === "recoiling";
 
-  // ---- The coach: the alarm, this trial's card, reading the spider ----
-  // Same learning loop as the dog realm (makeCreatureCoach): the alarm rises
-  // as you close in and falls while you stay; repeated dashes habituate; the
-  // trial ends when you've been close long enough AND the alarm came down.
-  // Replaces the fear-weighted credit, whose "duration" input made the fear
-  // CLIMB the longer you stayed.
+  // ---- The coach: check-ins, this trial's card, reading the spider ----
+  // Same learning loop as the dog realm (makeCreatureCoach): you stay close,
+  // say how scared you are, and the trial ends on time and on your own numbers.
   const SP_COACH = [
     { sizeMul: 0.50, tau: 11, hFloor: 0.30 },
     { sizeMul: 0.58, tau: 12, hFloor: 0.32 },
@@ -977,7 +974,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     goals: [
       spSkill,
       { id: "read", icon: "👁", need: rung < 2 ? 2 : 3, text: window.t("dc.sp.gRead", "Read the spider's body language") },
-      { id: "settle", icon: "〰", required: true, text: window.t("dc.gSettle", "Stay until your alarm settles") },
+      { id: "settle", icon: "〰", need: 2, text: window.t("dc.gCheck", "Stay, and rate your fear twice") },
     ],
     dare: spDare,
   });
@@ -1021,15 +1018,14 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   window.__coach = spCoach;
   let spLastDist = 99;
   if (window.PhobiaFear && window.PhobiaFear.setDirect) {
-    // Under the glass the alarm is held where it was, not let fall: relief
-    // behind a shield isn't habituation, and an alarm that dropped there came
-    // back on the lift looking like "it came down while you stayed". Spikes
-    // (the glass's own startle) still pass and fade on top — the coach,
-    // reading it as out of the zone, carries only those while it's covered.
+    // Under the glass the scene's intensity is held where it was, not let
+    // fall: a shield isn't the same as staying. Spikes (the glass's own
+    // startle) still pass and fade on top — the coach, reading it as out of
+    // the zone, carries only those while it's covered.
     window.PhobiaFear.setDirect(() => (spContained() ? Math.min(100, spHeldFear + spCoach.target()) : spCoach.target()), (s) => spCoach.pulse(s, "event", spLastDist));
   }
   // Carried outside under the jar: the spider is gone, and so is the thing to
-  // stay near — the trial finishes on time in the cellar, not on the wave.
+  // stay near — the trial finishes on time in the cellar, without a check-in.
   // Glass down (not carried out): paused — no credit, no finish, and the
   // label says what carries it on.
   const spPolicy = {
@@ -1893,7 +1889,6 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
 
         // ---- Diegetic completion beat ----
         if (window.__rungHoldComplete && !completionBeatDone) {
-          if (spCoach.everSettled) spCoach.goalDone("settle");
           if (spHoldDoneAt == null) spHoldDoneAt = elapsed;
           // Rung 4's star is a jump you stay through and then step toward. The
           // hold often completed between the first jump and the next one, and

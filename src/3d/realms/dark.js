@@ -1128,7 +1128,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
     goals: [
       dSkill,
       { id: "read", icon: "👁", need: 2, text: window.t("dc.d.gRead2", "Read each sound and shape for what it is") },
-      { id: "settle", icon: "〰", required: true, text: window.t("dc.gSettle", "Stay until your alarm settles") },
+      { id: "settle", icon: "〰", need: 2, text: window.t("dc.gCheck", "Stay, and rate your fear twice") },
     ],
   });
   coach.setFoot(window.t(`dc.d.foot.${rung}`, ["lamp on", "night-light only", "moonlight only", "streetlight only", "no light"][rung]));
@@ -1517,8 +1517,6 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
       // Rung goals.
       // (Rungs 1–4's stars land in nameWhatYouSee.)
       void soundsHeard;
-      // Completion beat: the house goes quiet.
-      if (window.__rungHoldComplete && coach.everSettled) coach.goalDone("settle");
     },
     dispose() {
       disposed = true;

@@ -26,7 +26,7 @@ Nine realms, five 3D trials each. Three have animals that read how you move; the
 | ✈️ The Evening Flight | Flying (aviophobia) | watching planes leave from the gate → a night flight through rough air, a cup of water on the tray |
 | 🌊 The Still Lake | Deep water (aquaphobia) | lake water over your feet → the middle of the lake at night, beside Mira's boat |
 
-Every trial has **three stars** — its skill (let the dog come to you, stand on the glass…), reading the moment, and staying until the alarm settles — earned live in the scene and kept as your best on the map, so there's always a reason to go back (repetition is the part of exposure that does the work). Stars only ever reward approach and attention, never speed or a low rating. Face all of a dog's trials and it comes to rest by your campfire.
+Every trial has **three stars** — its skill (let the dog come to you, stand on the glass…), reading the moment, and staying while you rate your own fear, twice — earned live in the scene and kept as your best on the map, so there's always a reason to go back (repetition is the part of exposure that does the work). Stars only ever reward approach and attention, never speed or a low rating. Face all of a dog's trials and it comes to rest by your campfire.
 
 Your custom character walks every scene. In the place realms the coach reads your body and the room instead of an animal: name a tight breath, a creak or a gust as *body*, *place* or *danger*. Nothing in them ever moves toward you — the walls stay put and the door always opens (opening it counts as relief, not learning). The older prototype realms (water, flying…) are still behind `LAUNCH_OPEN` in `src/app/realm-data.js`; add `?all=1` to the URL to play them for QA.
 
@@ -34,7 +34,7 @@ Your custom character walks every scene. In the place realms the coach reads you
 
 Lanternwalk is a game shell around genuine CBT graded-exposure mechanics:
 
-- **An alarm that falls while you stay** — the live wave rises as you close in and comes down on its own if you don't leave; a trial ends when it has settled, not on a timer
+- **Your fear, in your own numbers** — a few seconds in, and every so often after, the scene asks how afraid you are, 0–10. The game never guesses it for you: the chart on the results page, the finish rule and the log use only what you tapped. A trial ends once your number has come down, or, if it stays high, after a longer stay — staying is the skill either way
 - **Predict → face → compare** — name what your fear expects ("it'll run at me", "I'll run out of air", "something is in the room"), then check it against what the scene saw happen (expectancy violation)
 - **Reading the moment** — a dog relaxed / alert / asking for space; a spider resting / going somewhere / startled; a snake at ease / curious / defensive; and in the place realms, telling a body alarm from the building's ordinary noise from a real danger — collected in a field guide per realm
 - **🌍 The Real Path** — every in-game trial unlocks a matching tiny *real-world* step (worth more than any game trial)

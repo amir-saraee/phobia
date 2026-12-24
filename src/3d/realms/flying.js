@@ -585,7 +585,7 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
     holdText: rung === 0 ? null : rung === 1 ? { begin: () => T("dc.f.hBegin1", "Step through the door to begin, at your pace"), back: () => T("dc.f.hBack1", "Paused. Step back inside to carry on") }
       : { begin: () => T("dc.f.hBegin2", "It begins when the engines do"), back: () => T("dc.f.hBack2", "Paused. Open the blind to carry on") },
     expect: (() => { const e = window.__pendingExpect; return (e && e.phobia === "flying" && e.level === levelIdx) ? e : null; })(),
-    goals: [skill, { id: "read", icon: "👁", need: 2, text: T("dc.f.gRead", "Name what you feel and hear") }, { id: "settle", icon: "〰", required: true, text: T("dc.gSettle", "Stay until your alarm settles") }],
+    goals: [skill, { id: "read", icon: "👁", need: 2, text: T("dc.f.gRead", "Name what you feel and hear") }, { id: "settle", icon: "〰", need: 2, text: T("dc.gCheck", "Stay, and rate your fear twice") }],
   });
   coach.setFoot(T(`dc.f.foot.${rung}`, ["gate 14, rain on the glass", "27 rows, one aisle", "doors shut, rolling in the dark", "full power, going up", "inside a cloud, at night"][rung]));
   window.__coach = coach;
@@ -641,7 +641,6 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
       if (window.TrialHud) window.TrialHud.want("spot", rung === 1 && place.nearSeat() && !place.seated ? "sit" : null);
       const px = SEAT ? null : controls.position.x, pz = SEAT ? null : controls.position.z;
       coach.update(d, { dist: lastDist, gaze: 1, dogToward: 0, px: null, pz: null, dogX: null, dogZ: null, onScreen: true, dogGazing: false, trust: null }); void px; void pz;
-      if (window.__rungHoldComplete && coach.everSettled) coach.goalDone("settle");
     },
     dispose() {
       disposed = true; timers.forEach(clearTimeout); queue.length = waiting.length = 0;

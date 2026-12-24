@@ -430,8 +430,9 @@ const _skV = (f) => 1 - (f < 0.1 ? f / 0.1 * SK_HEADV : SK_HEADV + (f - 0.1) / 0
 const SK_U = 0.9;                         // u beyond this is the pink of the mouth
 const SK_ROWS = 12, SK_COLS = 205;         // scales round half the body, and along it
 // Three harmless snakes, each the size its rung needs. The later two are the
-// ones people take for an adder and a rattlesnake: that is the lesson, and it
-// is why holding out a hand can stay a true thing to do.
+// ones people take for an adder and a rattlesnake: that is the lesson. (Told
+// apart or not, the thing to do is the same, and it's all the trial asks for:
+// watch it, hold still, give it room.)
 //   grass — olive, small bars down the flanks, the yellow collar;
 //   dice  — grey-brown with a black zigzag down the back;
 //   bull  — straw with dark saddles, near black toward the head and tail, a
@@ -2073,7 +2074,7 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
     else snake.position.set(pathX(z) + sd * (TR.half + 0.30), -1, z);
   }
   let moodChipOff = null;   // the mood is named in the coach card's footer
-  // Head anchor near the raised head, for the hand-extend proximity check.
+  // Head anchor near the raised head.
   const headAnchor = new THREE.Group();
   snake.add(headAnchor);
   snake.userData.onReady = () => {
@@ -2081,7 +2082,7 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
       const pp = snake.userData.parts;
       pp.play("Idle");
       headAnchor.position.set(0, pp.height * 0.78, pp.span * 0.18);
-      // "Head" for every look-at, hand-sniff anchor, strike clamp and threat
+      // "Head" for every look-at, strike clamp and threat
       // beacon means the FACE — the Mouth bone. The pack's "Head" bone carries
       // only the back of the skull (66 of 3258 vertices), 21 cm below the eyes
       // at rung 4, so all of those aimed behind and under the face.
@@ -2171,7 +2172,6 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
     _lungeFrom: null,     // coil root position — the recoil snaps back here
     jawTarget: 0,
     strikeFired: false,
-    sniffing: false,
     ctrl: null,           // the SnakeController (Package B)
   };
   snakeCtl.ctrl = new SnakeController(snake, scene, camera);
@@ -2270,14 +2270,12 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
   let retreatPraised = false, holdPraised = false;
   const _snkV1 = new THREE.Vector3();
   const _snkHead = new THREE.Vector3();
-  const _snkPalm = new THREE.Vector3();
-  const _snkHead2 = new THREE.Vector3();
 
   // The hold-completion fanfare must never fire mid-strike (apex rung).
   window.__holdCelebrationGate = () =>
     intensity !== "apex" || (snakeCtl.strikePhase === "none" && snakeCtl.state !== "defensive");
 
-  // ---- The coach: the alarm, this trial's card, reading the snake ----
+  // ---- The coach: check-ins, this trial's card, reading the snake ----
   // Same learning loop as the dog and spider realms (makeCreatureCoach).
   const snRung = Math.max(0, Math.min(4, levelIdx || 0));
   const SN_COACH = [
@@ -2289,26 +2287,28 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
   ][snRung];
   const snZone = B.inZoneDist ?? 3.2;
   const snZoneTxt = snZone.toFixed(1).replace(/\.0$/, "");
-  // The skill star is something to do with this rung's snake, on the
-  // hotbar: walk in and drop a leaf for it to taste, hold still while it
-  // slides or crosses your path, hold out your hand while it rears and
-  // watches. Never a retreat: "still" here means staying, not freezing away.
+  // The stars are what you would do about a real snake on a real path: look at
+  // it, hold still, give it a step of room, keep your distance. (They used to
+  // ask for a hand held out to a snake that had reared or hissed, and for
+  // coming in close: the one thing nobody should carry home from here.) Never
+  // a retreat either: a step of room, and you're still there. ROOM is the
+  // nearest any of them pays at; the trial itself counts from further out.
+  const ROOM = 1.9;
   const snSkill = [
-    { id: "leafNear",   icon: "🍃", verb: "leaf",   text: window.t("dc.sn.gLeaf", "Walk in and drop a leaf near it — watch it taste the air") },
-    { id: "stillSlide", icon: "🧘", verb: "still",  text: window.t("dc.sn.gStillSlide", "Hold still while it slides — 3 s, close by") },
-    { id: "stillCross", icon: "🧘", verb: "still",  text: window.t("dc.sn.gStillCross", "Hold still on the path while it crosses") },
-    { id: "handWatch",  icon: "✋", verb: "extend", text: window.t("dc.sn.gHand", "Hold your hand out while it rears and watches you") },
-    { id: "slowHeld",   icon: "🐢", text: window.t("dc.sn.gSlow", "Stay close — slowly, so it settles") },
+    { id: "flicks3",    icon: "👅", need: 3, text: window.t("dc.sn.gFlicks", "From the path, spot 3 tongue flicks") },
+    { id: "stillSlide", icon: "🧘", verb: "still", text: window.t("dc.sn.gStillSlide2", "Hold still while it slides — 3 s") },
+    { id: "stillCross", icon: "🧘", verb: "still", text: window.t("dc.sn.gStillCross", "Hold still on the path while it crosses") },
+    { id: "giveRoom",   icon: "↔", verb: "back-step", when: () => snReared > 0, text: window.t("dc.sn.gRoom", "When it rears, take one slow step back, and stay") },
+    { id: "keepRoom",   icon: "🐢", text: window.t("dc.sn.gKeepRoom", "Stay two metres back, slow and steady, for 8 s") },
   ][snRung];
   // Offered once the hold is met: one step further, never the rung's own star.
   const snDare = [
-    { id: "flicks3",   icon: "👅", need: 3, text: window.t("dare.sn.flicks", "Move in close and spot 3 tongue flicks") },
-    { id: "leafTaste", icon: "🍃", verb: "leaf",   text: window.t("dare.sn.leaf", "Drop a leaf and let it come to taste it") },
-    { id: "handSmell", icon: "✋", verb: "extend", text: window.t("dare.sn.hand", "Hold out a hand and let it smell you") },
-    { id: "stillNear", icon: "🧘", verb: "still",  text: window.t("dare.sn.still", "Go close, hold still and see what it does") },
-    { id: "handSmell", icon: "✋", verb: "extend", text: window.t("dare.sn.hand5", "Offer the snake that hissed an open hand") },
+    { id: "oneStep",  icon: "👣", text: window.t("dare.sn.oneStep", "Take one slow step closer, then stand there 5 s") },
+    { id: "letLeave", icon: "🧘", verb: "still", text: window.t("dare.sn.letLeave", "Hold still and let it slide away on its own") },
+    { id: "eyesOn",   icon: "👁", text: window.t("dare.sn.eyesOn", "Keep your eyes on it for 10 seconds") },
+    { id: "letLeave", icon: "🧘", verb: "still", text: window.t("dare.sn.letLeave4", "It warned you. Hold still and let it leave first") },
+    { id: "eyesOn",   icon: "👁", text: window.t("dare.sn.eyesOn5", "Ten more seconds, two metres back, eyes on it") },
   ][snRung];
-  const leafTasted = () => { if (snDare.id === "leafTaste") snCoach.dareDone?.(); };
   const snCoach = makeCreatureCoach({
     dare: snDare,
     kit: creatureKit("snakes"),
@@ -2321,7 +2321,7 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
     goals: [
       snSkill,
       { id: "read", icon: "👁", need: snRung < 2 ? 2 : 3, text: window.t("dc.sn.gRead", "Read the snake's body language") },
-      { id: "settle", icon: "〰", required: true, text: window.t("dc.gSettle", "Stay until your alarm settles") },
+      { id: "settle", icon: "〰", need: 2, text: window.t("dc.gCheck", "Stay, and rate your fear twice") },
     ],
   });
   snCoach.setFoot(window.t("mood." + (temper.label || temper.id), "seems " + (temper.label || temper.id) + " today"));
@@ -2338,8 +2338,9 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
   }
   function snPulse(strength, kind) { snCoach.pulse(strength, kind, snLastDist); }
   let snToward = 0, snPrevSX = null, snPrevSZ = 0, snPlayerSpeed = 0, snPrevPX = null, snPrevPZ = 0;
+  let snReared = 0, snRoomFrom = 0, snRoomT = 0;   // rung 4: it reared a moment ago; how far off you were; how long you've stayed since the step
   let snRushed = false, snBackedOff = 0;   // rung 5: a rush voids "slowly" until you back off
-  let snStillMoveT = 0, snCrossT = 0, snRearT = 0, snSlowT = 0, snDareT = 0, snDareN = 0, snDareTongue = -1, snCrossNear = false, snTonguePrev = -1, snBaskT = 0, snGlideT = 0;
+  let snStillMoveT = 0, snCrossT = 0, snSlowT = 0, snDareT = 0, snFlicks = 0, snFlickPrev = -1, snDareFrom = null, snCrossNear = false, snTonguePrev = -1, snBaskT = 0, snGlideT = 0;
   const _snV = new THREE.Vector3();
 
   function snakeClampToBounds(p) {
@@ -2480,10 +2481,8 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
       snakeCtl.defenseCooldown = B.strikeCooldown ?? 14;
     }
   }
-  // Per-frame brain + root motion. `sniffing` comes from the extend-hand
-  // mechanic below — while the snake is investigating the hand it is engaged,
-  // so it neither retreats nor wanders off.
-  function snakeUpdate(t, dtN, controls, sniffing) {
+  // Per-frame brain + root motion.
+  function snakeUpdate(t, dtN, controls) {
     const sp = snake.userData.parts;
     const hasRig = sp && sp.mixer && sp.play;
     snakeCtl.stateT += dtN;
@@ -2566,16 +2565,14 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
           if (snakeCtl._leafErrand && snakeCtl.ctrl) {
             snakeCtl.ctrl.requestTongueFlick(true);
             sceneTimers.push(setTimeout(() => { try { snakeCtl.ctrl.requestTongueFlick(true); } catch {} }, 800));
-            snCoach.note("leafTaste"); leafTasted();
+            snCoach.note("leafTaste");
           }
           snakeCtl._leafErrand = false;
           snakeEnter("bask", controls);
         }
       }
     } else if (snakeCtl.state === "watch") {
-      if (sniffing) {
-        // Engaged with the offered hand — hold position, stay reared.
-      } else if (stillness > (B.retreatStill ?? 0.3) && !(snakeCtl._retreatCooldown > 0)) snakeEnter("retreat", controls);
+      if (stillness > (B.retreatStill ?? 0.3) && !(snakeCtl._retreatCooldown > 0)) snakeEnter("retreat", controls);
       else if (!controls || playerDist > (B.watchDist != null ? B.watchDist + 1 : 4.2)) snakeEnter("bask", controls);
       else if (snakeCtl.strikePhase === "none" && snakeCtl.stateT > (snakeCtl._watchFor || (snakeCtl._watchFor = 7 + Math.random() * 5))) {
         // It doesn't watch you forever. Having decided you're not a problem,
@@ -2678,7 +2675,7 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
 
     // --- Warning hiss when looming over it (throttled, per-rung) ---
     if ((snakeCtl.state === "watch") && (B.warnHissDist != null) && controls && playerDist < B.warnHissDist
-        && !sniffing && (t - snakeCtl.lastWarnHiss) > (B.warnHissEvery ?? 9)) {
+        && (t - snakeCtl.lastWarnHiss) > (B.warnHissEvery ?? 9)) {
       snakeCtl.lastWarnHiss = t;
       headAnchor.getWorldPosition(_snkV1);
       if (window.PhobiaAudio) { if (window.PhobiaAudio.snakeHiss) window.PhobiaAudio.snakeHiss(_snkV1, { intensity: 0.55 }); else if (window.PhobiaAudio.hissOnce) window.PhobiaAudio.hissOnce(_snkV1, 0.55); }
@@ -2747,7 +2744,7 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
       sp.current.timeScale = Math.max(0.55, Math.min(2.2, (snakeCtl.speed || 0.001) / SNAKE_REF_SPEED));
     }
 
-    // --- Head anchor follows the actual head bone (the hand-sniff target) ---
+    // --- Head anchor follows the actual head bone (what every look-at aims at) ---
     if (sp && sp.headBone) {
       sp.headBone.getWorldPosition(_snkV1);
       headAnchor.position.copy(snake.worldToLocal(_snkV1));
@@ -2760,19 +2757,19 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
     const slAmp = (st === "wander" || st === "retreat" || st === "defensive" || snakeCtl.striking) ? 1.0 : 0.35;
     snakeCtl.ctrl.setSlither(slAmp * Math.min(1, 0.5 + size * 0.6));
     snakeCtl.ctrl._slitherSpeed = Math.min(1, snakeCtl.speed / SNAKE_REF_SPEED);
-    let rearAmt = (st === "watch" || st === "defensive" || snakeCtl.striking) ? (0.6 + 0.4 * size) : (sniffing ? 0.5 : 0);
+    let rearAmt = (st === "watch" || st === "defensive" || snakeCtl.striking) ? (0.6 + 0.4 * size) : 0;
     // Watching from out past rearDist is a low, alert posture; it lifts fully
     // only when you come within rearDist (the key was never read, so rungs 4–5
     // reared at watchDist, 3.4 / 3.6 m, instead of 2.6 / 3.0 m).
-    if (st === "watch" && B.rearDist != null && playerDist > B.rearDist && !sniffing) rearAmt *= 0.35;
+    if (st === "watch" && B.rearDist != null && playerDist > B.rearDist) rearAmt *= 0.35;
     // Strike recoil visibly RE-COILS: the rear collapses 0.9→0.4 across the
     // beat, so the forebody gathers back before the retreat slither.
     if (snakeCtl.strikePhase === "recoil") rearAmt = 0.9 - 0.5 * Math.min(1, snakeCtl.strikeT / 0.35);
-    snakeCtl.ctrl.setRear(B.rear === false ? Math.min(rearAmt, sniffing ? 0.5 : 0) : rearAmt);
+    snakeCtl.ctrl.setRear(B.rear === false ? 0 : rearAmt);
     // (Without the spine the whole snake rides up onto the rock by its root.)
     snakeCtl.ctrl.surfY = rockLiftAt(snake.position.x, snake.position.z);
     snakeCtl.ctrl.setJaw(snakeCtl.jawTarget || 0);
-    snakeCtl.ctrl._tongueFast = sniffing || st === "watch" || snakeCtl.striking;
+    snakeCtl.ctrl._tongueFast = st === "watch" || snakeCtl.striking;
     // The body's shape for the spine: the state (basking eases it into a
     // coil), the head leading a turn, and the strike — drawn back into the S
     // through the telegraph, unrolling at you through the lunge, gathering
@@ -2801,7 +2798,6 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
       snoutIdx: _snoutIdx ? _snoutIdx.i : null,
       speed: +snakeCtl.speed.toFixed(2), playerDist: +(playerDist || 0).toFixed(2),
       approachSpeed: +(approachSpeed || 0).toFixed(2), crossing: !!snakeCtl.crossing,
-      palmDist: snakeCtl._palmDist != null ? +snakeCtl._palmDist.toFixed(2) : null,
     };
     // Creature readout — strike phrases may override the dwell (a telegraph
     // must never wait 0.9 s behind "it noticed you").
@@ -2877,30 +2873,6 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
     }
   }
 
-  // ----- Extend hand (real human action with a calm snake) -----
-  // The user can press-and-hold to slowly extend a hand toward the snake.
-  // While the hand is close to the snake's head, the snake's tongue flicks
-  // faster (sniffing — this is real snake behaviour) and after a few seconds
-  // a "calm meeting" trust meter fills. Releasing the button retracts the
-  // hand. The user has full agency.
-  let extendHeld = false;
-  let extension = 0;         // 0 = retracted near camera, 1 = fully extended
-  let extensionTarget = 0;
-  let sniffT = 0;            // builds while the hand is near the snake's head
-  let sniffMet = false;      // becomes true once sniffT reaches threshold
-  let _lastSniffFlick = 0;   // throttles the sniff tongue-flick request
-  // The hand is the shared first-person Hands rig (`hands` below), driven by
-  // setReachTarget toward the snake — the same arm that pets the dog. This
-  // scene used to pin its own hand to the camera and slide it straight down
-  // the view axis: seen exactly end-on it was a pale egg at screen centre,
-  // and at rest a fist on the bottom edge. The rig brings an arm in from the
-  // lower right with the back of the hand up, stops at a real arm's length,
-  // and is out of frame when the button isn't held.
-  const _snkReachL = new THREE.Vector3();
-  const _snkReachW = new THREE.Vector3();
-  const _snkUp = new THREE.Vector3(0, 1, 0);
-  const _snkFingers = new THREE.Vector3(0, 0, -1);
-
   function wireSnakesCmds() {
     const bar = document.querySelector('.scene-cmd-bar[data-scene="snakes"]');
     if (!bar || bar.dataset.wired === "1") return;
@@ -2918,27 +2890,6 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
       stillBtn.addEventListener("pointerup", release);
       stillBtn.addEventListener("pointerleave", release);
       stillBtn.addEventListener("pointercancel", release);
-    }
-    const extendBtn = bar.querySelector('[data-cmd="extend"]');
-    if (extendBtn) {
-      const press = (e) => {
-        e.stopPropagation();
-        clearTimeout(latch); downAt = performance.now();
-        extendHeld = true;
-        extensionTarget = 1;
-        extendBtn.classList.add("pressed");
-      };
-      let downAt = 0, latch = 0;
-      const off = () => {
-        extendHeld = false;
-        extensionTarget = 0;
-        extendBtn.classList.remove("pressed");
-      };
-      const release = () => { if (!extendHeld) return; clearTimeout(latch); if (performance.now() - downAt < 400) latch = setTimeout(off, 4000); else off(); };
-      extendBtn.addEventListener("pointerdown", press);
-      extendBtn.addEventListener("pointerup", release);
-      extendBtn.addEventListener("pointerleave", release);
-      extendBtn.addEventListener("pointercancel", release);
     }
     const backBtn = bar.querySelector('[data-cmd="back-step"]');
     if (backBtn) backBtn.onclick = (e) => {
@@ -3034,16 +2985,14 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
       runSpeed: 2.05,
       speed: 1.2,
       lookSpeed: 0.0035,
-      // Snake phobia is intimate — first-person locked (the hand-extend gesture
-      // + DOM command bar rule out pointer lock / third-person). Fear-gait +
+      // Snake phobia is intimate — first-person locked. Fear-gait +
       // look-smoothing still apply; fear-gait's approach-slow reinforces the
       // scene's whole lesson: don't rush the snake.
       cameraModeLocked: "fp",
       lookSmoothing: 10,
       fearGait: true,
     },
-    // The shared first-person hands: the "extend hand" verb drives the right
-    // one with setReachTarget (see the extend-hand block in update).
+    // The shared first-person hands (they toss the leaf).
     hands: { skinColor: 0xd4a07a, sleeveColor: 0x2c9d96 },
     travelerTone: [0.95, 0.95, 0.80, 0.70, 0.62][levelIdx] || 0.8,
     bloom: { strength: 0.24, threshold: 0.95 },
@@ -3057,8 +3006,7 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
     lantern: { x: LAMP.x, y: LAMP.y, z: LAMP.z, mount: "ground", ry: 0.5, scale: 1.1, maxI: rung > 2 ? 1.6 : 1.1 },
     update(t, controls, dt) {
       if (controls) snakesControls = controls;
-      // Small no-overlap collider around the coiled snake — you can still get
-      // close enough to extend a hand, just can't walk through it.
+      // Small no-overlap collider around the snake: you can't walk through it.
       if (controls && controls.setObstacles) {
         const spn = snakeCtl.ctrl && snakeCtl.ctrl._spine;
         if (spn && spn.ok && spn._B) {
@@ -3089,7 +3037,7 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
         const gazeAlign = yawAlign * (0.5 + 0.5 * pitchAlign);
         window.PhobiaFear.setInput("gaze", gazeAlign * (B.fearMul ?? 0.80) * 0.85);
         // Duration: sustained engagement + a post-strike arousal floor.
-        const engaged = distS < (B.inZoneDist ?? 3.2) || snakeCtl.sniffing || snakeCtl.state === "watch" || (intensity === "apex" && yawAlign > 0.35);
+        const engaged = distS < (B.inZoneDist ?? 3.2) || snakeCtl.state === "watch" || (intensity === "apex" && yawAlign > 0.35);
         engageDur = Math.max(0, Math.min(24, engageDur + (engaged ? dtN : -dtN * 0.35)));
         arousalFloor = Math.max(0, arousalFloor - dtN / 12);
         window.PhobiaFear._duration = engageDur;
@@ -3143,14 +3091,28 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
           } else snTonguePrev = -1;
           if (st === "wander" && !snakeCtl.crossing) { snGlideT += dtN; if (snGlideT > 2.5 && Math.random() < dtN * 0.3 && snSignal("glide")) snGlideT = 0; }
           // Rung goals.
-          // (Rung 1's leaf star lands where the leaf does.)
+          if (snRung === 0) {
+            const tt = snakeCtl.ctrl ? snakeCtl.ctrl._tongueT : -1;
+            if (tt >= 0 && snFlickPrev < 0 && inZone && snOnScreen && !snHidden) snCoach.goalCount("flicks3", ++snFlicks);
+            snFlickPrev = tt == null ? -1 : tt;
+          }
           const holdingStill = stillHeld && !(controls && controls.moving);
           if (snRung === 1) { if (holdingStill && st === "wander" && inZone) snStillMoveT += dtN; if (snStillMoveT > 3) snCoach.goalDone("stillSlide"); }
           if (snRung === 2) { if (holdingStill && snakeCtl.crossing && st === "wander" && inZone) snCrossT += dtN; if (snCrossT > 2) snCoach.goalDone("stillCross"); }
-          if (snRung === 3) { if (extendHeld && extension > 0.5 && st === "watch" && distS < (B.rearDist ?? 2.6) + 0.3) snRearT += dtN; if (snRearT > 3) snCoach.goalDone("handWatch"); }
+          if (snRung === 3) {
+            // It is up, and you are inside the room it wants: how near you got
+            // is where the step back is measured from. Half a metre more, at a
+            // walk (the button is one step), and two seconds of staying.
+            const near = (B.rearDist ?? 2.6) + 0.3;
+            if (st === "watch" && distS < near) { if (!(snReared > 0) || distS < snRoomFrom) { snRoomFrom = distS; snRoomT = 0; } snReared = 10; }
+            else snReared = Math.max(0, snReared - dtN);
+            if (snReared > 0 && inZone && distS > snRoomFrom + 0.5 && snPlayerSpeed < 1.4) snRoomT += dtN;
+            if (snRoomT > 2) snCoach.goalDone("giveRoom");
+          }
           if (snRung === 4) {
-            // "Slowly" is the star: close AND not closing in fast (a rush
-            // stops the clock; a strike display resets it).
+            // Room and no hurry is the star: in the trial, not on top of it,
+            // not closing in fast (a rush stops the clock; a strike display
+            // resets it).
             // A rush voids it for this approach: the strike it set off only
             // reset the clock, so standing still afterwards, right where the
             // rush ended, still earned "slowly". It counts again once you've
@@ -3161,17 +3123,15 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
                 || (distS < (B.strikeDist ?? 1.45) && approachSpeed > (B.strikeApproach ?? 0.9))) { snRushed = true; snBackedOff = 0; }
             else if (snRushed) { snBackedOff += Math.max(0, -approachSpeed) * dtN; if (snBackedOff > 0.8) snRushed = false; }
             if (snRushed) snSlowT = 0;
-            else if (distS < (B.strikeDist ?? 1.45) + 0.8 && approachSpeed < 0.3) snSlowT += dtN;
-            if (snSlowT > 8) snCoach.goalDone("slowHeld");
+            else if (inZone && distS >= ROOM && approachSpeed < 0.3) snSlowT += dtN;
+            if (snSlowT > 8) snCoach.goalDone("keepRoom");
           }
         }
 
         // Diegetic completion beat: once the hold is earned, the snake settles
         // for good (no more strikes) — the disconfirming evidence, staged.
         if (window.__rungHoldComplete && !completionBeatDone) {
-          if (snCoach.everSettled) snCoach.goalDone("settle");
           completionBeatDone = true;
-          sniffT = 0; sniffMet = false;      // the dare's hand is a fresh one
           snakeCtl.defenseCooldown = Infinity;
           // If the hold completes mid-strike, the strike branch that clears these
           // stops running the moment we leave "defensive" — reset them here or the
@@ -3180,11 +3140,12 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
           if (snakeCtl.state !== "retreat") snakeEnter(intensity === "apex" && distS < 3 ? "retreat" : "bask", controls);
         }
         if (snCoach.dareOpen) {
-          const tt = snakeCtl.ctrl ? snakeCtl.ctrl._tongueT : -1;
-          if (snDare.id === "flicks3" && tt >= 0 && snDareTongue < 0 && distS < 2.6 && snOnScreen) snCoach.dareCount(++snDareN);
-          snDareTongue = tt;
-          // Begun up close; it may well slip away from someone this still.
-          if (snDare.id === "stillNear") { snDareT = stillHeld && !(controls && controls.moving) && (snDareT > 0 || distS < 1.9) ? snDareT + dtN : 0; if (snDareT > 5) snCoach.dareDone(); }
+          const standing = !(controls && controls.moving);
+          if (snDareFrom == null) snDareFrom = distS;
+          if (snDare.id === "oneStep") { snDareT = standing && distS >= ROOM && distS <= Math.max(ROOM + 0.5, snDareFrom - 0.6) ? snDareT + dtN : 0; if (snDareT > 5) snCoach.dareDone(); }
+          // It goes when you're this still; cornered, it settles where it is.
+          if (snDare.id === "letLeave") { snDareT = stillHeld && standing ? snDareT + dtN : 0; if ((snDareT > 0.8 && snakeCtl.state === "retreat") || snDareT > 8) snCoach.dareDone(); }
+          if (snDare.id === "eyesOn") { snDareT = snOnScreen && gazeAlign > 0.6 && distS >= ROOM && distS < 5.5 ? snDareT + dtN : Math.max(0, snDareT - dtN); if (snDareT > 10) snCoach.dareDone(); }
         }
       }
       // ---- Fear grades the daylight (subtly) ----
@@ -3206,9 +3167,7 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
           snakeCtl.ctrl.requestTongueFlick(true);
           // ...and the tasting is a moment to read: the leaf is a way to
           // ask the snake a question, not just to watch it.
-          sceneTimers.push(setTimeout(() => { try { snakeCtl.ctrl.requestTongueFlick(true); snSignal("flick"); if (!goes) leafTasted(); } catch {} }, 900));
-          // Rung 1's star: you walked in close enough to give it something to read.
-          if (snRung === 0 && snCoach.engaged) snCoach.goalDone("leafNear");
+          sceneTimers.push(setTimeout(() => { try { snakeCtl.ctrl.requestTongueFlick(true); snSignal("flick"); } catch {} }, 900));
         }
         // After the hold, a leaf near it is something to go and taste: it
         // slides over at its own pace (never at you — it stops at the leaf),
@@ -3232,83 +3191,10 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
         stillness = Math.max(0, stillness - dtN * 0.5);
       }
 
-      // ---- Extend hand mechanic ----
-      // Slowly ease extension toward the target (slow on the way out — the
-      // snake is sensitive to fast movement; quicker on the way back).
-      const extKEase = extensionTarget > extension ? 2.5 : 5.0;
-      extension += (extensionTarget - extension) * Math.min(1, dtN * extKEase);
-      // The hand goes out toward the snake's head from the right shoulder:
-      // 0.30 m as it comes up, 0.55 m (a comfortable reach) at full
-      // extension. The aim is held inside the lower-right of the view, so
-      // you always see your own hand go out, wherever you're looking.
-      headAnchor.getWorldPosition(_snkHead2);
-      const hh = active && active.hands;
-      if (hh && hh.setReachTarget && hh.right) {
-        if (extendHeld || extension > 0.04) {
-          camera.updateWorldMatrix(true, false);
-          const L = _snkReachL.copy(_snkHead2);
-          camera.worldToLocal(L);
-          // Direction from the shoulder (camera-local), kept forward.
-          L.x -= 0.17; L.y += 0.22; L.z += 0.02;
-          if (L.z > -0.2) L.z = -0.2;
-          L.normalize();
-          const reach = 0.30 + 0.25 * extension;
-          L.multiplyScalar(reach);
-          L.x += 0.17; L.y -= 0.22; L.z -= 0.02;
-          const halfH = Math.abs(L.z) * Math.tan((camera.fov * Math.PI / 180) / 2);
-          const halfW = halfH * (camera.aspect || 1);
-          L.x = Math.max(Math.min(0.02, halfW * 0.2), Math.min(Math.min(0.20, halfW * 0.62), L.x));
-          L.y = Math.max(-halfH * 0.70, Math.min(-halfH * 0.18, L.y));
-          _snkReachW.copy(L);
-          camera.localToWorld(_snkReachW);
-          // Back of the hand toward you, fingers loosely open and a little
-          // raised: offered to be smelled. (Laid dead flat along the reach it
-          // was seen edge-on — a hook, not a hand.) Held in the air: it never
-          // counts as touching anything.
-          _snkFingers.set(-0.42, 0.38, -0.82).normalize().transformDirection(camera.matrixWorld);
-          _snkUp.set(-0.10, 0.80, 0.55).normalize().transformDirection(camera.matrixWorld);
-          hh.setReachTarget(_snkReachW, { hand: "right", grip: "flat", normal: _snkUp, fingers: _snkFingers, maxReach: 0.72, curl: 0, palm: true, contact: false });
-          (controls?.cameraMode === "tp" && active.body ? active.body : hh).palmPoint(_snkPalm);
-        } else {
-          if (hh._reach) hh.clearReachTarget();
-          (controls?.cameraMode === "tp" && active.body ? active.body : hh).palmPoint(_snkPalm);
-        }
-      } else {
-        // Third person / no rig: an arm's length ahead of the eye.
-        _snkPalm.set(0.1, -0.2, -0.3 - extension * 0.35);
-        camera.localToWorld(_snkPalm);
-      }
-      // A lying snake's head is a long reach below an outstretched palm (a
-      // hand held out while looking down gains little ground): scent drifts
-      // down to it, so the vertical gap counts for a third, and it tastes
-      // the hand from a little further than the old 0.9 m it had reared to.
-      const headWorldDist = Math.hypot(_snkPalm.x - _snkHead2.x, (_snkPalm.y - _snkHead2.y) * 0.35, _snkPalm.z - _snkHead2.z);
-      // Sniff trust builds when the palm is near the snake's head AND the
-      // user is holding the extend button (active gesture, not by accident).
-      // Decays slowly otherwise.
-      const sniffing = extendHeld && extension > 0.6 && headWorldDist < 1.45 && !moving;
-      snakeCtl._palmDist = headWorldDist;
-      snakeCtl.sniffing = sniffing;   // published for the fear feed + tongue cadence
-      if (sniffing) {
-        sniffT = Math.min(1, sniffT + dtN * 0.30);
-        // The snake visibly tongue-tastes the offered hand — the "it's
-        // investigating, not attacking" beat that fills trust.
-        if (snakeCtl.ctrl && t - _lastSniffFlick > 0.6) { _lastSniffFlick = t; snakeCtl.ctrl.requestTongueFlick(true); }
-        if (sniffT >= 0.999 && !sniffMet) {
-          sniffMet = true;
-          if (snDare.id === "handSmell") snCoach.dareDone?.();
-          if (window.PhobiaVoice) {
-            window.PhobiaVoice.speak(window.t("sc.n.hand", "It met your hand. You stayed still. The fear is teachable."));
-          }
-        }
-      } else {
-        sniffT = Math.max(0, sniffT - dtN * 0.10);
-      }
-
       // Drive the locomotion controller — behaviour states, root motion,
       // clip-rate sync, head tracking, slither rustle. The stillness retreat
-      // and the "engaged while sniffing" rule both live inside it now.
-      snakeUpdate(t, dtN, controls, sniffing);
+      // lives inside it.
+      snakeUpdate(t, dtN, controls);
       // The grass bends round the snake, round you, and along whatever else is
       // moving in it; and the breeze seems to drop while the snake looks at you.
       const spn = snakeCtl.ctrl && snakeCtl.ctrl._spine;

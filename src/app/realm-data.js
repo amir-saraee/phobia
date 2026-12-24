@@ -518,6 +518,14 @@ function dogFearText(id) {
   return f ? t(`dogfear.${id}`, f.text) : "";
 }
 let pendingExpect = null;   // { phobia, level, fear, belief, ts } — set at the gate
+// "I'll panic and have to leave": did they leave, and what they themselves said
+// it was at its worst (tapped in the scene, or on the rating page after it).
+function panicReality(ev, early, stayed) {
+  if (early) return { happened: true, line: t("rc.panicOut", "You stepped out — always allowed. Next time, see if you can stay one breath past the top.") };
+  const said = [...((ev && ev.felt) || []).map((f) => f.v), ev && ev.said].filter((v) => Number.isFinite(v));
+  const top = said.length ? Math.max(...said) : 0;
+  return { happened: false, line: (top >= 4 ? tf("rc.panicFelt", "You rated it {p} out of 10 at its worst.", { p: top }) + " " : "") + stayed };
+}
 // What actually happened, in plain words, for one feared outcome. Returns
 // { happened, line }. `name` is the dog's name.
 function dogRealityFor(fear, ev, name, early) {
@@ -543,9 +551,7 @@ function dogRealityFor(fear, ev, name, early) {
         ? { happened: true, line: tf("rc.stareYes", "It looked at you for about {s}s in all — and every time, it looked away again or went back to its business. Watching is how dogs keep track, not a plan.", { s: ev.stareSec }) }
         : { happened: false, line: t("rc.stareNo", "It barely looked at you. You were not that interesting — which is most encounters with dogs.") };
     case "panic":
-      return early
-        ? { happened: true, line: tf("rc.panicYes", "You stepped out — always allowed. Your alarm had reached {p}; next time, see if you can stay one breath past the top.", { p: ev.peak }) }
-        : { happened: false, line: tf("rc.panicNo", "Your alarm peaked at {p} and came down to {e} — and you were still in the room when it did.", { p: ev.peak, e: ev.end }) };
+      return panicReality(ev, early, t("rc.panicStay", "You were still in the room at the end. You didn't have to leave."));
     default:
       return { happened: false, line: "" };
   }
@@ -609,9 +615,7 @@ function spiderRealityFor(fear, ev, name, early) {
         ? { happened: true, line: tf("rc.sp.loseYes", "It dashed {k} time(s) — and every time it stopped again a few steps on. Fast is not the same as gone.", { k: darts }) }
         : { happened: false, line: t("rc.sp.loseNo", "It never vanished. It stayed where you could see it the whole time.") };
     case "panic":
-      return early
-        ? { happened: true, line: tf("rc.panicYes", "You stepped out — always allowed. Your alarm had reached {p}; next time, see if you can stay one breath past the top.", { p: ev.peak }) }
-        : { happened: false, line: tf("rc.sp.panicNo", "Your alarm peaked at {p} and came down to {e} — and you were still in the cellar when it did.", { p: ev.peak, e: ev.end }) };
+      return panicReality(ev, early, t("rc.sp.panicStay", "You were still in the cellar at the end. You didn't have to leave."));
     default:
       return { happened: false, line: "" };
   }
@@ -676,9 +680,7 @@ function snakeRealityFor(fear, ev, name, early) {
         ? { happened: true, line: tf("rc.sn.rearYes", "It reared {k} time(s) — and you were still standing after every one. Looking big is how it asks for room.", { k: rears }) }
         : { happened: false, line: t("rc.sn.rearNo", "It never reared up at you.") };
     case "panic":
-      return early
-        ? { happened: true, line: tf("rc.panicYes", "You stepped out — always allowed. Your alarm had reached {p}; next time, see if you can stay one breath past the top.", { p: ev.peak }) }
-        : { happened: false, line: tf("rc.sn.panicNo", "Your alarm peaked at {p} and came down to {e} — and you were still on the trail when it did.", { p: ev.peak, e: ev.end }) };
+      return panicReality(ev, early, t("rc.sn.panicStay", "You were still on the trail at the end. You didn't have to leave."));
     default:
       return { happened: false, line: "" };
   }
@@ -741,9 +743,7 @@ function heightsRealityFor(fear, ev, name, early) {
         ? { happened: false, line: tf("rc.h.freezeNo", "You moved about {m} m while you were near the edge. Your legs worked the whole time.", { m: (+N.moved).toFixed(1) }) }
         : { happened: false, line: t("rc.h.freezeStill", "You stood still — by choice. When you wanted to move, you could.") };
     case "panic":
-      return early
-        ? { happened: true, line: tf("rc.panicYes", "You stepped out — always allowed. Your alarm had reached {p}; next time, see if you can stay one breath past the top.", { p: ev.peak }) }
-        : { happened: false, line: tf("rc.h.panicNo", "Your alarm peaked at {p} and came down to {e} — and you were still up there when it did.", { p: ev.peak, e: ev.end }) };
+      return panicReality(ev, early, t("rc.h.panicStay", "You were still up there at the end. You didn't have to leave."));
     default: return { happened: false, line: "" };
   }
 }
@@ -801,9 +801,7 @@ function darkRealityFor(fear, ev, name, early) {
         ? { happened: false, line: tf("rc.d.lostNo", "You walked about {m} m in the dark, and the door was right where you left it the whole time.", { m: (+N.moved).toFixed(0) }) }
         : { happened: false, line: t("rc.d.lostStill", "The door stayed exactly where it was — a few steps behind you the whole time.") };
     case "panic":
-      return early
-        ? { happened: true, line: tf("rc.panicYes", "You stepped out — always allowed. Your alarm had reached {p}; next time, see if you can stay one breath past the top.", { p: ev.peak }) }
-        : { happened: false, line: tf("rc.d.panicNo", "Your alarm peaked at {p} and came down to {e} — and you were still in the dark when it did.", { p: ev.peak, e: ev.end }) };
+      return panicReality(ev, early, t("rc.d.panicStay", "You were still in the dark at the end. You didn't have to leave."));
     default: return { happened: false, line: "" };
   }
 }
@@ -862,9 +860,7 @@ function enclosedRealityFor(fear, ev, name, early) {
     case "control":
       return { happened: false, line: t("rc.e.control", "You felt the alarm — and you still chose what to do, second by second. That's what control looks like.") };
     case "panic":
-      return early
-        ? { happened: true, line: tf("rc.panicYes", "You stepped out — always allowed. Your alarm had reached {p}; next time, see if you can stay one breath past the top.", { p: ev.peak }) }
-        : { happened: false, line: tf("rc.e.panicNo", "Your alarm peaked at {p} and came down to {e} — and you were still inside when it did.", { p: ev.peak, e: ev.end }) };
+      return panicReality(ev, early, t("rc.e.panicStay", "You were still inside at the end. You didn't have to leave."));
     default: return { happened: false, line: "" };
   }
 }
@@ -926,9 +922,7 @@ function needlesRealityFor(fear, ev, name, early) {
         ? tf("rc.n.rushStop", "You asked the nurse to wait {k} time(s). The nurse stopped every time.", { k: N.stop })
         : t("rc.n.rushNo", "Nothing moved until you said so. Asking for a minute works in a real clinic as well.") };
     case "panic":
-      return early
-        ? { happened: true, line: tf("rc.panicYes", "You stepped out — always allowed. Your alarm had reached {p}; next time, see if you can stay one breath past the top.", { p: ev.peak }) }
-        : { happened: false, line: tf("rc.n.panicNo", "Your alarm peaked at {p} and came down to {e}, and you were still in the room when it did.", { p: ev.peak, e: ev.end }) };
+      return panicReality(ev, early, t("rc.n.panicStay", "You were still in the room at the end. You didn't have to leave."));
     default: return { happened: false, line: "" };
   }
 }
@@ -981,7 +975,7 @@ function flyingRealityFor(fear, ev, name, early) {
         : { happened: false, line: t("rc.f.noiseNo", "Nothing broke. The hum you heard was the air supply.") };
     case "trapped":
       return { happened: false, line: N.air
-        ? t("rc.f.trappedAir", "True: you couldn't get off. And you noticed the wave rise and fall anyway, without a door. It never needed one.")
+        ? t("rc.f.trappedAir2", "True: you couldn't get off. And you stayed with it to the end without a door. You never needed one.")
         : t("rc.f.trappedNo", "You could have turned round at any moment, and you didn't. Staying was your choice.") };
     case "shake":
       return bumps
@@ -990,9 +984,7 @@ function flyingRealityFor(fear, ev, name, early) {
     case "scene":
       return { happened: false, line: t("rc.f.scene", "Nobody turned round. From the outside, a person with a loud alarm looks like a person sitting down.") };
     case "panic":
-      return early
-        ? { happened: true, line: tf("rc.panicYes", "You stepped out — always allowed. Your alarm had reached {p}; next time, see if you can stay one breath past the top.", { p: ev.peak }) }
-        : { happened: false, line: tf("rc.f.panicNo", "Your alarm peaked at {p} and came down to {e}, and you were still in your place when it did.", { p: ev.peak, e: ev.end }) };
+      return panicReality(ev, early, t("rc.f.panicStay", "You were still in your place at the end. You didn't have to leave."));
     default: return { happened: false, line: "" };
   }
 }
@@ -1054,9 +1046,7 @@ function waterRealityFor(fear, ev, name, early) {
         ? { happened: true, line: t("rc.w.floorYes", "It happened: nothing under your feet. And you floated on it. The floor was never what held you up.") }
         : { happened: false, line: t("rc.w.floorNo", "You had something solid under you the whole time. Later trials take it away, slowly.") };
     case "panic":
-      return early
-        ? { happened: true, line: tf("rc.panicYes", "You stepped out — always allowed. Your alarm had reached {p}; next time, see if you can stay one breath past the top.", { p: ev.peak }) }
-        : { happened: false, line: tf("rc.w.panicNo", "Your alarm peaked at {p} and came down to {e}, and you were still at the lake when it did.", { p: ev.peak, e: ev.end }) };
+      return panicReality(ev, early, t("rc.w.panicStay", "You were still at the lake at the end. You didn't have to leave."));
     default: return { happened: false, line: "" };
   }
 }
@@ -1143,54 +1133,54 @@ function creatureKit(key) {
     dogs: {
       firstRead: () => t("dc.tFirstRead", "Fear reads every dog signal as <b>danger</b>. Most of them say <b>relaxed</b> or <b>curious</b>."),
       escape: () => t("dc.tEscape", "Backing off quiets the alarm fast, but it learns nothing. Step back in when you're ready."),
-      hab: () => t("dc.tBarkHab", "Same bark, and each one lands a little softer. Your alarm is learning."),
+      hab: () => t("dc.tBarkHab2", "Third bark, and all it was is noise. Notice if this one felt different from the first."),
     },
     spiders: {
       firstRead: () => t("dc.sp.tFirstRead", "Fear reads every twitch as <b>coming for you</b>. Mostly it is <b>resting</b>, or <b>going somewhere else</b>."),
       escape: () => t("dc.sp.tEscape", "Backing off quiets the alarm fast, but it learns nothing. Step back in when you're ready."),
-      hab: () => t("dc.sp.tHab", "Same dash, and each one lands a little softer. Fast doesn't mean toward you."),
+      hab: () => t("dc.sp.tHab2", "Same dash again. Fast doesn't mean toward you. Notice if it felt different from the first."),
     },
     snakes: {
       firstRead: () => t("dc.sn.tFirstRead", "Fear reads every flick as <b>a strike coming</b>. Mostly it is <b>at ease</b> or <b>curious</b>."),
       escape: () => t("dc.sn.tEscape", "Backing off quiets the alarm fast, but it learns nothing. Step back in when you're ready."),
-      hab: () => t("dc.sn.tHab", "Same hiss, and each one lands a little softer. It is asking for room."),
+      hab: () => t("dc.sn.tHab2", "Same warning again. It is asking for room, and room is all it wants."),
     },
     heights: {
       firstRead: () => t("dc.h.tFirstRead", "Jelly legs, a gust, a long drop: fear calls all of it <b>falling</b>. You are standing still."),
       escape: () => t("dc.h.tEscape", "Stepping back quiets the alarm fast, but it learns nothing. Come back to the edge when you're ready."),
-      hab: () => t("dc.h.tHab", "Same gust, and each one lands a little softer. High is only high."),
+      hab: () => t("dc.h.tHab2", "Same gust again, and the railing hasn't moved. Notice if it felt different from the first."),
       rise: () => t("dc.h.tRise", "Legs, stomach, the tingle: all of it is your alarm, <b>loud, not necessarily right</b>. Just stay."),
     },
     dark: {
       firstRead: () => t("dc.d.tFirstRead", "Fear fills the dark with <b>someone</b>. What is there is the house."),
       escape: () => t("dc.d.tEscape", "Light quiets the alarm fast, but it learns nothing. Switch it off again when you're ready."),
-      hab: () => t("dc.d.tHab", "Same house, and each noise lands a little softer. Your alarm is learning its sounds."),
-      newGround: () => t("dc.d.tNewGround", "Deeper in means a fresh wave, smaller than the first. Up, then down again."),
+      hab: () => t("dc.d.tHab2", "Another noise, and still only the house. Notice if it felt different from the first."),
+      newGround: () => t("dc.d.tNewGround2", "Deeper in can set it off again. That isn't going backwards, it's new ground."),
     },
     enclosed: {
       firstRead: () => t("dc.e.tFirstRead", "A tight breath, a hum, a closed door: fear calls all of it <b>trapped</b>. It is a feeling, in a room."),
       escape: () => t("dc.e.tEscape", "Opening up quiets the alarm fast, but it learns nothing. Close it again when you're ready."),
-      hab: () => t("dc.e.tHab", "Same knock, and each one lands a little softer. It is only noise."),
-      newGround: () => t("dc.e.tNewGround", "Tighter means a fresh wave, smaller than the first. Up, then down again."),
+      hab: () => t("dc.e.tHab2", "Same knock again, and it is only noise. Notice if it felt different from the first."),
+      newGround: () => t("dc.e.tNewGround2", "Tighter can set it off again. That isn't going backwards, it's new ground."),
     },
     needles: {
       firstRead: () => t("dc.n.tFirstRead", "A cold palm, a glove, a strap: fear calls all of it <b>the needle</b>. Most of it is only the wait."),
       escape: () => t("dc.n.tEscape", "Turning away quiets the alarm fast, but it learns nothing. Look back when you're ready."),
-      hab: () => t("dc.n.tHab", "Same needle, and each look lands a little softer. It is getting smaller."),
+      hab: () => t("dc.n.tHab2", "Same needle, and you looked again. Notice if it felt different from the first look."),
       rise: () => t("dc.n.tRise", "If you go light-headed, <b>tense</b> your arms, legs and middle. It lifts your blood pressure."),
-      newGround: () => t("dc.n.tNewGround", "Closer means a fresh wave, smaller than the first. Up, then down again."),
+      newGround: () => t("dc.n.tNewGround2", "Closer can set it off again. That isn't going backwards, it's new ground."),
     },
     flying: {
       firstRead: () => t("dc.f.tFirstRead", "A thump, a whine, a drop: fear calls all of it <b>falling</b>. It is a machine at work."),
       escape: () => t("dc.f.tEscape", "Shutting it out quiets the alarm fast, but it learns nothing. Open up again when you're ready."),
-      hab: () => t("dc.f.tHab", "Same bump, and each one lands a little softer. It is only a rough road."),
-      newGround: () => t("dc.f.tNewGround", "Each stage is a fresh wave, smaller than the first. Up, then down again."),
+      hab: () => t("dc.f.tHab2", "Same bump again. It is only a rough road. Notice if it felt different from the first."),
+      newGround: () => t("dc.f.tNewGround2", "Each stage can set it off again. That isn't going backwards, it's new ground."),
     },
     water: {
       firstRead: () => t("dc.w.tFirstRead", "Cold, dark, a touch on your leg: fear calls all of it <b>drowning</b>. It is a lake."),
       escape: () => t("dc.w.tEscape", "Backing out quiets the alarm fast, but it learns nothing. Come back in when you're ready."),
-      hab: () => t("dc.w.tHab", "Same swell, and each one lands a little softer. It lifts you and sets you down."),
-      newGround: () => t("dc.w.tNewGround", "Deeper means a fresh wave, smaller than the first. Up, then down again."),
+      hab: () => t("dc.w.tHab2", "Same swell again. It lifts you and sets you down. Notice if it felt different from the first."),
+      newGround: () => t("dc.w.tNewGround2", "Deeper can set it off again. That isn't going backwards, it's new ground."),
     },
   }[k];
   return {

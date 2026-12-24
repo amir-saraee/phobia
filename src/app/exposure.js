@@ -117,7 +117,7 @@ function mountExposure(phobiaKey, levelIdx) {
   const bpm = 68 + levelIdx * 16;
   // Vignette opacity: only really visible on the harder rungs, and even then
   // capped at ~0.55 so it never feels like an alarm. Lower rungs get nothing.
-  // The dog realm draws the alarm itself (the coach's wave + the fear grade);
+  // The dog realm draws its intensity itself (the coach + the fear grade);
   // a second, fixed-tempo pulse on top beat out of step with it.
   const heartIntensity = (heartEnabled && phobiaKey !== "dogs") ? Math.max(0, (levelIdx - 2) / 3) * 0.55 : 0;
 
@@ -429,8 +429,8 @@ function mountExposure(phobiaKey, levelIdx) {
         inactivityFired = true;
         try {
           // A scene with a live coach (the dog realm) already narrates what
-          // the body is doing from the alarm itself — a canned "your body is
-          // learning this is safe" over a wave at its peak was simply false.
+          // is happening — a canned "your body is learning this is safe" to
+          // someone at their peak was simply false.
           if (window.PhobiaVoice && !window.__dogCoach) {
             window.PhobiaVoice.speak(t("vo.still", "Still with it. Look around if you like — your body is learning that this is safe."));
           }
@@ -631,7 +631,6 @@ function mountExposure(phobiaKey, levelIdx) {
     if (document.hidden || !sceneShown || !sceneOnScreen()) return;
     const fear = (window.PhobiaFear && window.PhobiaFear.get) ? window.PhobiaFear.get() : 0;
     peakFearSoFar = Math.max(peakFearSoFar, fear);
-    lastRungPeakFear = peakFearSoFar;   // surfaced as the within-rung drop at completion
     // After 5 seconds, if fear never climbed > 25, this is a look-only scene
     // (driving, flying, speaking, needles, enclosed, storms, dark). Switch
     // to wall-clock crediting so the user can still complete the rung by
@@ -661,11 +660,10 @@ function mountExposure(phobiaKey, levelIdx) {
     const sceneKey = window.PhobiaFear && window.PhobiaFear.getScene && window.PhobiaFear.getScene();
     const hasFearInputs = !!sceneKey;
     if (!hasFearInputs) creditFactor = 1.0;
-    // Scene-owned hold policy (opt-in, the dog realm). Fear-weighted credit
-    // punishes the very thing exposure is for: once the alarm falls while you
-    // stay, "fear > threshold" stops paying. A policy scene says instead what
+    // Scene-owned hold policy (every open realm). A policy scene says what
     // being IN the exposure means (engaged: close enough, really there) and
-    // what finishing means (ready: the alarm has come down on its own), and
+    // what finishing means (ready: long enough, and the player has said how
+    // it is; see holdPolicy in coach.js), and
     // may supply its own label and progress. Everything else — the honest
     // outcome, the celebration gate, the always-live exit — is unchanged.
     const pol = window.__holdPolicy || null;
@@ -719,7 +717,7 @@ function mountExposure(phobiaKey, levelIdx) {
 
       if (!holdMet) {
         if (grounding) {
-          holdLabel.textContent = tf("hold.groundPause", "{a} / {b}s · paused while you rest", { a: facingSec, b: minHold });
+          holdLabel.textContent = tf("hold.groundPause", "{a} / {b}s · paused while you rest", { a: Math.min(facingSec, minHold), b: minHold });
         } else if (polLabel) {
           holdLabel.textContent = polLabel;
         } else if (isLookOnlyScene || !hasFearInputs) {
@@ -756,7 +754,7 @@ function mountExposure(phobiaKey, levelIdx) {
           // Warm full-screen bloom + reward haptic land WITH the voice line, so
           // the resolution has the same physical weight the fear did.
           if (window.PhobiaFX && window.PhobiaFX.celebrate) window.PhobiaFX.celebrate();
-          // Not in a policy scene: its coach says "Settled" in its own words
+          // Not in a policy scene: its coach says it in its own words
           // and the star lands — the same praise as a caption was a third
           // message on the same second.
           if (window.PhobiaVoice && !window.__holdPolicy) {
@@ -778,7 +776,7 @@ function mountExposure(phobiaKey, levelIdx) {
             );
           }
           // A policy scene's coach has just said what happened, in its own
-          // words, off the wave — a third line on top of the caption and the
+          // words — a third line on top of the caption and the
           // toast only buried it.
           if (!window.__holdPolicy && window.PhobiaFX && window.PhobiaFX.contextPrompt) {
             window.PhobiaFX.contextPrompt(

@@ -1173,7 +1173,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     goals: [
       eSkill,
       { id: "read", icon: "👁", need: 2, text: window.t("dc.e.gRead", "Name what you feel and hear") },
-      { id: "settle", icon: "〰", required: true, text: window.t("dc.gSettle", "Stay until your alarm settles") },
+      { id: "settle", icon: "〰", need: 2, text: window.t("dc.gCheck", "Stay, and rate your fear twice") },
     ],
   });
   const footText = () => (!lightOn && (rung === 0 || rung === 3))
@@ -1711,7 +1711,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
       const eng = coach.engaged;
       if (eng && !wasEngaged) sigGap = Math.max(sigGap, 4);
       wasEngaged = eng;
-      // Body signals, by how loud the alarm is — one at a time.
+      // Body signals, by how intense the scene is — one at a time.
       if (eng) {
         sigGap -= d;
         const a = coach.alarm;
@@ -1725,7 +1725,6 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
           }
         }
       }
-      if (window.__rungHoldComplete && coach.everSettled) coach.goalDone("settle");
     },
     dispose() {
       disposed = true;

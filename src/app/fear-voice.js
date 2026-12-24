@@ -18,10 +18,10 @@
 //   - Rises with input, falls slowly when player is in safety / using grounding
 //   - Drives visual effects (vignette, desat, FOV), audio (heartbeat tempo + LP
 //     muffle), camera sway, breathing audio rate, narration selection.
-//   - Records the session's peak + duration so habituation can be reported back
-//     to the user across sessions ("You held it 8 s longer than last time.")
+//   - Records how each session ran, for looking into the scenes. It is the
+//     scene's intensity, not what the player felt: that is only ever what they
+//     tap (coach.js), so nothing here is shown or said as their fear.
 // Why it matters:
-//   - Real exposure therapy works on a habituation curve, not a binary pass/fail.
 //   - A unified value lets all the "this looks like a real person panicking"
 //     effects (vignette, audio, body sway) move together — instead of each
 //     scene having its own ad-hoc panic cues.
@@ -166,7 +166,6 @@ const PhobiaFear = (() => {
   }
   function markNarrated() { lastNarrationAt = performance.now() / 1000; }
 
-  // Habituation: read the previous best from localStorage, return delta strings.
   // `extra` lets the caller attach outcome facts (completed, heldSec) —
   // legacy callers pass nothing and the shape stays compatible.
   function recordSession(extra) {
@@ -186,24 +185,6 @@ const PhobiaFear = (() => {
     try { localStorage.setItem(key, JSON.stringify(history)); } catch {}
     return session;
   }
-  function getHabituationDelta() {
-    if (!scene) return null;
-    const key = `fobia.fear.${scene}.${levelIdx}.history`;
-    let history = [];
-    try { history = JSON.parse(localStorage.getItem(key) || "[]"); } catch {}
-    if (history.length < 1) return null;
-    // The CURRENT session is already recorded (last entry) by the time this is
-    // read at unmount, so the comparison baseline is the PREVIOUS session — else
-    // speakHabituation compared the peak to itself (peak < peak-5 → never fired).
-    const baseline = history.length >= 2 ? history[history.length - 2] : history[history.length - 1];
-    return {
-      lastPeak: baseline.peak,
-      lastTimeInZone: baseline.timeInZone,
-      lastDuration: baseline.duration,
-      sessionsLogged: history.length,
-    };
-  }
-
   return {
     setScene, update, get, getPeak, getTimeInZone, getInputs, getScene,
     setInput, pulseEvent, setGroundingMode, isGrounding,
@@ -211,7 +192,7 @@ const PhobiaFear = (() => {
     subscribe,
     bumpAvoidance, getAvoidanceTime,
     canNarrate, markNarrated,
-    recordSession, getHabituationDelta,
+    recordSession,
   };
 })();
 window.PhobiaFear = PhobiaFear;
@@ -230,7 +211,6 @@ window.PhobiaFear = PhobiaFear;
 //   - panic (55–80): "you're safe, the rail is solid", encouragement
 //   - shutdown (>80): emergency softening, suggest grounding mode
 //   - avoidance (long time in safe zone): gentle invitation back
-//   - habituation (peak < last peak): celebrate progress
 //
 const PhobiaNarrator = (() => {
   // Pre-written lines per scene, per state bucket. Multiple variants per
@@ -262,10 +242,6 @@ const PhobiaNarrator = (() => {
         "You stepped back. Good. Whenever you're ready, walk forward again.",
         "There's no rush. Try walking a few steps closer when you're ready.",
       ],
-      habituation: [
-        "Your peak fear was lower than last time. Your body is learning.",
-        "You're holding longer than last time. This is real progress.",
-      ],
     },
     dogs: {
       arrival: [
@@ -296,10 +272,6 @@ const PhobiaNarrator = (() => {
         "You stepped back. Good. Try a few steps closer when you're ready.",
         "There's no rush. The dog is patient.",
       ],
-      habituation: [
-        "Your fear was lower this time. The dog feels less threatening.",
-        "You stayed longer than last time. Real progress.",
-      ],
     },
     spiders: {
       arrival: [
@@ -328,10 +300,6 @@ const PhobiaNarrator = (() => {
       avoidance: [
         "You gave yourself space. Good. Step back in when you're ready.",
         "There's no rush. It'll keep to its corner.",
-      ],
-      habituation: [
-        "Your fear was lower this time. Your body is learning it's safe.",
-        "You stayed longer than last time. Real progress.",
       ],
     },
     snakes: {
@@ -362,10 +330,6 @@ const PhobiaNarrator = (() => {
         "You gave it space. Good. Try easing a little closer when you're ready.",
         "There's no rush. It'll keep to its warm patch of ground.",
       ],
-      habituation: [
-        "Your fear was lower this time. Your body is learning the snake is not chasing you.",
-        "You held longer than last time, and slower. Real progress.",
-      ],
     },
     water: {
       arrival: [
@@ -393,10 +357,6 @@ const PhobiaNarrator = (() => {
         "Back on the sand. That counts too. In again when you're ready.",
         "You chose space. Good. The water isn't going anywhere.",
       ],
-      habituation: [
-        "Lower fear than last time.",
-        "Lower fear, deeper water. That's your body learning.",
-      ],
     },
   };
   // ---- Event beats -------------------------------------------------------
@@ -420,7 +380,6 @@ const PhobiaNarrator = (() => {
     contact: {
       dogs:    ["Your hand is on it. Feel the warmth. That's a real dog under your palm."],
       spiders: ["You're touching it. Nothing happened. Stay one more breath."],
-      snakes:  ["Your hand is on it. Cool and dry — not what fear promised."],
       heights: ["Your hands are on the rail. Solid. Let them rest there, not grip."],
       enclosed:["Solid, and exactly where it was. Nothing in here has moved."],
       needles: ["It's in your hand. Plastic, paper, almost no weight."],
@@ -438,7 +397,7 @@ const PhobiaNarrator = (() => {
     // It stopped being agitated while you held your ground.
     settle: {
       dogs:    ["It's settling. You held your ground and the yard got calmer."],
-      spiders: ["It's still again. The wave passed on its own — it always does."],
+      spiders: ["It's still again. You stayed through all of it."],
       snakes:  ["It's lowering. You waited, and it chose to stand down."],
       _:       ["It settled. You stayed, and the moment passed."],
     },
@@ -519,7 +478,7 @@ const PhobiaNarrator = (() => {
     const inputs = PhobiaFear.getInputs();
     const sceneLines = lines[scenePhobia] || lines.heights;
     let bucket = null;
-    // Priority order: panic > habituation > close > looking down > walking > arrival.
+    // Priority order: panic > close > looking down > walking > arrival.
     // At panic-level fear, an actively threatening stimulus (opts.threat,
     // supplied by the scene) swaps panic for the honest "threatened" bucket —
     // the guide must never say "the dog is calm" over a loud bark. At lower fear
@@ -557,22 +516,7 @@ const PhobiaNarrator = (() => {
     } catch {}
   }
 
-  // Habituation feedback — call ONCE at end of session.
-  function speakHabituation(scenePhobia) {
-    if (!window.PhobiaVoice) return;
-    const delta = PhobiaFear.getHabituationDelta();
-    if (!delta || delta.sessionsLogged < 2) return;
-    const peakNow = PhobiaFear.getPeak();
-    const sceneLines = lines[scenePhobia] || lines.heights;
-    if (peakNow < delta.lastPeak - 5) {
-      const line = pick(sceneLines.habituation);
-      // The one unambiguous good-news beat of a session — spoken, warmly.
-      try { window.PhobiaVoice.speak(bankText(scenePhobia, sceneLines, sceneLines.habituation, line), { audible: true, praise: true }); } catch {}
-      return true;
-    }
-    return false;
-  }
-  return { tick, speakHabituation, event, resetEvents };
+  return { tick, event, resetEvents };
 })();
 window.PhobiaNarrator = PhobiaNarrator;
 

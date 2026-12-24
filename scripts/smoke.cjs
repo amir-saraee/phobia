@@ -12,7 +12,8 @@
 //      over the room (holding still), tells the chapter's opening as one
 //      card, and a tapped number is the guess and the step in
 //   2. trial 1: no orientation card and no blinking chrome; walk to the dog,
-//      stay until the alarm settles (never two messages on screen at once),
+//      stay and rate your fear when it asks (never two messages on screen at
+//      once), and it ends on those numbers,
 //      rate (tap the two readings), complete — with its trial stars logged and
 //      shown, and the creator offered for the traveler made on the way in
 //   3. the hardest dog trial mounts and runs; a spider and a snake trial run
@@ -93,6 +94,21 @@ async function newPage(browser, { mobile = false } = {}) {
     ? { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
     : { width: 1280, height: 800 });
   if (QUALITY) await page.evaluateOnNewDocument((q) => { try { localStorage.setItem("fobia.quality", q); } catch {} }, QUALITY);
+  // A player at the questions: opens and answers the reads right, and rates
+  // the fear when asked, from __fears (the last one again and again; [] never).
+  await page.evaluateOnNewDocument(() => {
+    window.__fears = [6, 3];
+    window.__answer = (realm) => {
+      const C = window.__coach; if (!C) return;
+      if (C.asking) {
+        const F = window.__fears, v = F[Math.min(C.felt.length, F.length - 1)];
+        const b = v == null ? null : document.querySelector(`.dc-read.ask.show .dc-opt[data-v="${v}"]`); b && b.click();
+        return;
+      }
+      document.querySelector(".dc-read-offer:not([hidden])")?.click();
+      if (C.readId) { const b = document.querySelector(`.dc-read .dc-opt[data-c="${CREATURE_KITS[realm].signals[C.readId].cls}"]`); b && b.click(); }
+    };
+  });
   page.errors = [];
   page.on("pageerror", (e) => page.errors.push("pageerror: " + String(e).slice(0, 300)));
   page.on("console", (m) => { if (m.type() === "error") page.errors.push("console: " + m.text().slice(0, 300)); });
@@ -212,13 +228,12 @@ async function firstRunAndTrial(browser, base) {
     while (Date.now() < tEnd) {
       diag = await page.evaluate(() => {
         const C = window.__coach;
-        document.querySelector(".dc-read-offer:not([hidden])")?.click();
-        if (C && C.readId) { const K = CREATURE_KITS.dogs; const b = document.querySelector(`.dc-read .dc-opt[data-c="${K.signals[C.readId].cls}"]`); b && b.click(); }
+        window.__answer("dogs");
         const A = window.__active; let dog = null;
         A.scene.traverse((o) => { if (!dog && o.userData && o.userData.parts && o.userData.parts.mixer && o.userData.parts.model) dog = o; });
         const c = A.controls, dx = dog.position.x - c.position.x, dz = dog.position.z - c.position.z, d = Math.hypot(dx, dz);
         c.yaw = c._yawT = Math.atan2(-dx, -dz);
-        return JSON.stringify({ d: +d.toFixed(2), eng: C && C.engaged, alarm: C && Math.round(C.alarm), hold: (document.getElementById("holdLabel") || {}).textContent });
+        return JSON.stringify({ d: +d.toFixed(2), eng: C && C.engaged, felt: C && C.felt, hold: (document.getElementById("holdLabel") || {}).textContent });
       });
       const d = JSON.parse(diag).d;
       if (d > 2.3) { await page.keyboard.down("KeyW"); await sleep(Math.min(900, (d - 1.9) * 700)); await page.keyboard.up("KeyW"); }
@@ -227,7 +242,7 @@ async function firstRunAndTrial(browser, base) {
     }
     return false;
   })();
-  check("trial 1: staying completes it (alarm settles)", met, met ? "" : diag);
+  check("trial 1: staying completes it, on the numbers the player gave", met && JSON.stringify(JSON.parse(diag).felt) === "[6,3]", diag);
   const quiet = await page.evaluate(() => { clearInterval(window.__msgWatch); return { max: window.__maxMsgs, hid: !!window.__chromeHid, at: window.__overlap }; });
   check("trial 1: one message at a time, chrome never blinks", quiet.max <= 1 && !quiet.hid, JSON.stringify(quiet));
   await shot(page, "03-trial-met");
@@ -251,9 +266,10 @@ async function firstRunAndTrial(browser, base) {
     !!document.querySelector(".first-next [data-action='open-primer']") && !!document.querySelector(".first-next [data-action='edit-character']")));
   const starInfo = await page.evaluate(() => {
     const l = state.log[state.log.length - 1];
-    return { logged: l && l.stars, goals: l && Array.isArray(l.goals) ? l.goals.length : 0, lit: document.querySelectorAll(".vc-stars i.on").length, cta: !!document.querySelector(".vc-cta [data-action='next-level']") };
+    return { logged: l && l.stars, goals: l && Array.isArray(l.goals) ? l.goals.length : 0, felt: ((l && l.ev && l.ev.felt) || []).map((f) => f.v).join(), chart: document.querySelectorAll(".wave-card .wave-svg circle").length, said: (document.querySelector(".wave-card") || {}).textContent || "", lit: document.querySelectorAll(".vc-stars i.on").length, cta: !!document.querySelector(".vc-cta [data-action='next-level']") };
   });
   check("complete: trial stars logged and shown", typeof starInfo.logged === "number" && starInfo.logged >= 1 && starInfo.goals === 3 && starInfo.lit === starInfo.logged && starInfo.cta, JSON.stringify(starInfo));
+  check("complete: the results show the player's own ratings, and nothing guessed", starInfo.felt === "6,3" && starInfo.chart >= 2 && /from 6 to 3/.test(starInfo.said), JSON.stringify({ felt: starInfo.felt, chart: starInfo.chart, said: starInfo.said }));
   // A finished trial turns a page of the story (an early exit doesn't).
   const fin = await page.evaluate(() => { const l = state.log[state.log.length - 1]; return !!(l && l.finished); });
   if (fin) check("complete: the page trial 1 turned is offered", await page.evaluate(() => !!document.querySelector('.story-card[data-beat="dogs.a0"]')));
@@ -356,9 +372,7 @@ async function creatures(browser, base) {
     }
     await page.keyboard.up("KeyW");
     const met = await waitFor(page, (stop) => {
-      const C = window.__coach;
-      document.querySelector(".dc-read-offer:not([hidden])")?.click();
-      if (C && C.readId) { const K = CREATURE_KITS[location.hash.split("/")[1]]; const b = document.querySelector(`.dc-read .dc-opt[data-c="${K.signals[C.readId].cls}"]`); b && b.click(); }
+      window.__answer(location.hash.split("/")[1]);
       // Keep within reach if it wanders (a small step, like a player would).
       const A = window.__active; let cr = null;
       A.scene.traverse((o) => { if (!cr && o.userData && o.userData.parts && o.userData.parts.mixer && o.userData.parts.model && o.position.y > -10) cr = o; });
@@ -410,6 +424,9 @@ async function playPlaces(browser, base, list, no) {
     const novice = await page.evaluate(() => !(state.log && state.log.length));
     check(`${realm}: ${novice ? "a first-ever card asks only the number" : "the card asks what the alarm predicts"}`, await page.evaluate((nv) => { const n = document.querySelectorAll("#trialIntro .expect-chip").length; return nv ? n === 0 && !!document.querySelector("#trialIntro .sc") : n >= 6 && /alarm predicting/i.test((document.querySelector("#trialIntro .ti-q") || {}).textContent || ""); }, novice));
     await stepIn(page, 6);
+    // Two of them don't answer like the rest: one never rates, one stays at 8.
+    // Neither may keep a player in a room.
+    await page.evaluate((r) => { window.__fears = { heights: [], dark: [8] }[r] || [6, 3]; }, realm);
     check(`${realm}: scene + coach mount`, await waitFor(page, () => !!(window.__active && window.__active.scene && window.__coach && document.querySelector(".dog-coach")), 15000));
     await sleep(2500);
     await soundsLikeThePlace(page, realm);
@@ -432,16 +449,17 @@ async function playPlaces(browser, base, list, no) {
     while (Date.now() - t0 < 60000) {
       diag = await page.evaluate((realm) => {
         const C = window.__coach;
-        document.querySelector(".dc-read-offer:not([hidden])")?.click();
-        if (C && C.readId) { const K = CREATURE_KITS[realm]; const b = document.querySelector(`.dc-read .dc-opt[data-c="${K.signals[C.readId].cls}"]`); b && b.click(); }
-        return JSON.stringify({ eng: C && C.engaged, alarm: C && Math.round(C.alarm), hold: (document.getElementById("holdLabel") || {}).textContent });
+        window.__answer(realm);
+        return JSON.stringify({ eng: C && C.engaged, felt: C && C.felt, hold: (document.getElementById("holdLabel") || {}).textContent });
       }, realm);
       if (await page.evaluate(() => /ready|continue/i.test((document.getElementById("continueBtn") || {}).textContent || ""))) { met = true; break; }
       // In a tight space the trial starts when YOU close the door (E).
       if (realm === "enclosed" && !JSON.parse(diag).eng && Date.now() - lastE > 3000) { lastE = Date.now(); await page.keyboard.press("KeyE"); }
       await sleep(1000);
     }
-    check(`${realm}: staying completes the trial`, met, met ? "" : diag);
+    check(`${realm}: staying completes the trial${{ heights: ", though the fear was never rated", dark: ", though it was still loud" }[realm] || ""}`, met, diag);
+    const said = await page.evaluate(() => window.__coach.felt);
+    check(`${realm}: only the ratings the player gave`, realm === "heights" ? !said.length : realm === "dark" ? said.length >= 2 && said.every((v) => v === 8) : said.join() === "6,3", said.join());
     await shot(page, `${String(no).padStart(2, "0")}-${realm}`);
     await page.evaluate(() => document.getElementById("continueBtn").click());
     await sleep(1200);
@@ -665,6 +683,16 @@ async function stickAndHeadset(browser, base) {
   };
   check("VR: Calm answers a pointed trigger", await press("Calm") && await page.evaluate(() => window.TrialHud.resting));
   check("VR: and lets you carry on", await press("I'm okay") && !(await page.evaluate(() => window.TrialHud.resting)));
+  // The fear question is on the board too: eleven numbers, one trigger.
+  await page.evaluate(() => { window.__XR.axes.left = [0, 0, 0, -1]; });
+  await waitFor(page, () => window.__coach.engaged, 8000);
+  await page.evaluate(() => { window.__XR.axes.left = [0, 0, 0, 0]; });
+  const asked = await waitFor(page, () => window.__coach.asking, 25000);
+  await sleep(400);
+  const nums = await page.evaluate(() => window.__active.vr.kit.ui.buttons.filter((b) => b.num).map((b) => b.text).join());
+  check("VR: the fear question is on the board, and a trigger answers it", asked && nums === "0,1,2,3,4,5,6,7,8,9,10" && await press("7") && await page.evaluate(() => window.__coach.felt.join()) === "7", nums);
+  // (The answered card folds away and the board's buttons move: look first.)
+  await waitFor(page, () => !document.querySelector(".dc-read.show"), 3000); await sleep(500);
   await press("Step out");
   check("VR: Step out leaves VR and goes to the rating", await waitFor(page, () => /\/rate\//.test(location.hash) && !window.__XR.session, 5000), await hash(page));
   const xr = await page.evaluate(() => ({ errors: window.__XR.errors.slice(0, 2), outside: window.__XR.outside.slice(0, 3) }));

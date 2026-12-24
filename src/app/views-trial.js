@@ -19,7 +19,7 @@ function viewRealmSoon(phobiaKey) {
       <span class="badge">${t("soon.badge", "Coming soon")} · ${escapeHtml(t(`phobia.${phobiaKey}.label`, p.label))}</span>
       <h2 style="margin-top:10px">${escapeHtml(realm.realmName)}</h2>
       <p class="realm-epithet">${escapeHtml(realm.epithet)}</p>
-      <p>${t("soon.p1b", "This realm is closed while it's rebuilt to the standard of the open ones: a scene that reads how you move, an alarm that rises and then falls while you stay, and trials that end when you've learned something — not when a timer runs out.")}</p>
+      <p>${t("soon.p1c", "This realm is closed while it's rebuilt to the standard of the open ones: a scene that reads how you move, a trial that asks how scared you are and believes you, and trials that end when you've learned something — not when a timer runs out.")}</p>
       <p>${t("soon.p2d", "It opens here when it's ready. Until then, the nine open realms hold the whole method — and what you learn there about staying with an alarm works on every fear.")}</p>
       <div class="actions">
         <button class="btn-primary" data-action="go-dogs">${t("soon.toDogs", "To the Meadow Yard →")}</button>
@@ -925,7 +925,7 @@ function viewExposure(phobiaKey, levelIdx) {
       act("closer", "up", t("cmd.sp.closer", "Step closer")) + act("back", "back", t("cmd.sp.back", "Step back"))
       + act("focus", "look", t("cmd.sp.look2", "Hold to look closer"), "Z", PRESS) + act("jar", "jar", t("cmd.sp.jar2", "Lower the glass")),
     snakes: () =>
-      act("still", "still", t("cmd.sn.still2", "Hold still"), "", PRESS) + act("extend", "hand", t("cmd.sn.extend2", "Hold out a hand"), "", PRESS)
+      act("still", "still", t("cmd.sn.still2", "Hold still"), "", PRESS)
       + act("back-step", "back", t("cmd.sn.back", "Step back")) + act("leaf", "leaf", t("cmd.sn.leaf", "Drop a leaf")),
     dark: () =>
       act("flashlight", "torch", t("cmd.d.torch", "Hold flashlight"), "F", PRESS) + act("name", "look", t("cmd.d.name", "Name what you see"))
@@ -1015,6 +1015,25 @@ function sudsScale(id, value, { picked = false, aria = "", valueId = "" } = {}) 
     </div>
     <div class="suds-ends"><span>${t("scale.calm", "0 calm")}</span><span>${t("scale.panic", "10 panic")}</span></div>
     ${valueId ? `<span id="${valueId}" hidden>${picked ? value : "—"}</span>` : ""}`;
+}
+// The player's own check-ins over a trial, joined up: a dot for every number
+// they tapped, with the number on it. The lantern panel draws it live and the
+// results draw it whole. `felt` may come out of an imported file.
+function feltChart(felt, { W = 320, H = 104, dur = 0, marks = [], cls = "felt-svg", label = "" } = {}) {
+  const pts = (Array.isArray(felt) ? felt : []).map((f) => ({ t: Math.max(0, +(f && f.t) || 0), v: Math.max(0, Math.min(10, Math.round(+(f && f.v) || 0))) }));
+  if (!pts.length) return "";
+  const end = Math.max(1, +dur || 0, pts[pts.length - 1].t), top = 20, bot = H - 10, L = 14, R = W - 14;
+  const x = (s) => +(L + Math.min(1, s / end) * (R - L)).toFixed(1), y = (v) => +(bot - (v / 10) * (bot - top)).toFixed(1);
+  const mk = marks.map((m) => {
+    const g = m.kind === "spike" ? "•" : m.kind === "escape" ? "↩" : (m.kind === "run" || m.kind === "lunge") ? "»" : "";
+    return g ? `<text x="${x(+m.t || 0)}" y="${H - 1}" text-anchor="middle" font-size="10" fill="${m.kind === "escape" ? "#ef6b5b" : "#cbd5e1"}">${g}</text>` : "";
+  }).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" class="${cls}" direction="ltr" ${label ? `role="img" aria-label="${escapeHtml(label)}"` : `aria-hidden="true"`}>
+    <path d="M${L} ${y(0)}H${R}M${L} ${y(5)}H${R}M${L} ${y(10)}H${R}" fill="none" stroke="currentColor" stroke-opacity=".16" stroke-width="1"/>
+    ${pts.length > 1 ? `<polyline points="${pts.map((p) => `${x(p.t)},${y(p.v)}`).join(" ")}" fill="none" stroke="currentColor" stroke-opacity=".5" stroke-width="2" stroke-linejoin="round"/>` : ""}
+    ${mk}
+    ${pts.map((p) => `<circle cx="${x(p.t)}" cy="${y(p.v)}" r="5" fill="${sudsColor(p.v)}"/><text x="${x(p.t)}" y="${y(p.v) - 9}" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor">${fnum(p.v)}</text>`).join("")}
+  </svg>`;
 }
 document.addEventListener("click", (e) => {
   const b = e.target && e.target.closest && e.target.closest(".suds-chips .sc");
@@ -1152,7 +1171,7 @@ function viewComplete(phobiaKey, levelIdx, suds, predicted, peak) {
   if (ev && last.expect && last.expect.fear) {
     const X = last.expect;
     const KIT = CREATURE_KITS[phobiaKey] || CREATURE_KITS.dogs;
-    const r = KIT.reality(X.fear, ev, ev.dog, early);
+    const r = KIT.reality(X.fear, Object.assign({}, ev, { said: peakForPrediction }), ev.dog, early);
     const coped = { dogs: ["bark", "stare", "run"], spiders: ["run", "jump", "lose"], snakes: ["come", "strike", "rear"],
       heights: ["pull", "dizzy"], dark: ["sound", "shape"], enclosed: [], needles: [], flying: ["noise"], water: ["thing", "floor"] }[phobiaKey] || [];
     const verdict = r.happened
@@ -1179,29 +1198,19 @@ function viewComplete(phobiaKey, levelIdx, suds, predicted, peak) {
     // against, told the player to rate it "before the next trial" where
     // nothing asks, and nothing read the answer. The verdict is the lesson.)
   }
-  // The alarm, drawn: the same wave the player watched live, whole.
-  if (ev && Array.isArray(ev.wave) && ev.wave.length > 4) {
-    const W = 560, H = 104, P = 6;
-    const n = ev.wave.length, dur = Math.max(1, ev.dur || n);
-    const x = (i) => P + (i / (n - 1)) * (W - P * 2);
-    const y = (v) => H - P - (Math.max(0, Math.min(100, v)) / 100) * (H - P * 2 - 10);
-    const pts = ev.wave.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-    const area = `M${x(0).toFixed(1)},${H - P} L${pts.split(" ").join(" L")} L${x(n - 1).toFixed(1)},${H - P} Z`;
-    const pk = Math.max(...ev.wave), pi = ev.wave.indexOf(pk);
-    const mk = (ev.marks || []).map((m) => {
-      const mx = P + Math.min(1, m.t / dur) * (W - P * 2);
-      const g = (m.kind === "bark" || m.kind === "spike") ? "•" : m.kind === "escape" ? "↩" : (m.kind === "run" || m.kind === "lunge") ? "»" : m.kind === "settle" ? "✓" : "";
-      const c = m.kind === "escape" ? "#ef6b5b" : m.kind === "settle" ? "#34d399" : "#cbd5e1";
-      return g ? `<text x="${mx.toFixed(1)}" y="11" text-anchor="middle" font-size="10" fill="${c}">${g}</text>` : "";
-    }).join("");
-    const settleNote = ev.settledAt != null
-      ? tf("wave.settled", "It peaked at <b>{p}</b> and settled by about <b>{s}s</b> — while you stayed.", { p: ev.peak, s: ev.settledAt })
-      // An alarm that never rose (a step-out before it began) has nothing to settle.
-      : (ev.peak || 0) < 5 ? t("wave.quiet", "The alarm stayed quiet this time.")
-      : tf("wave.notSettled", "The in-game alarm peaked at <b>{p}</b> and ended at <b>{e}</b>.", { p: ev.peak, e: ev.end });
+  // What they said it was, while they were in there. Only their own taps: older
+  // entries hold a curve the game made up (`wave`), and it is not shown.
+  if (ev && Array.isArray(ev.felt)) {
+    const felt = ev.felt.map((f) => Math.max(0, Math.min(10, Math.round(+(f && f.v) || 0))));
+    const a = felt.length ? Math.max(...felt) : 0, b = felt[felt.length - 1];
+    const feltNote = !felt.length ? t("felt.none", "You didn't rate your fear in there. Next time, one tap when it asks shows you how it moves.")
+      : felt.length === 1 ? tf("felt.one", "You rated it <b>{a}</b> while you were in there.", { a })
+      : a - b >= 2 ? (ev.escapes > 0 ? tf("felt.downOut", "You went from <b>{a}</b> to <b>{b}</b>, with a step back on the way.", { a, b }) : tf("felt.down", "You went from <b>{a}</b> to <b>{b}</b> while you stayed.", { a, b }))
+      : b >= 4 ? tf("felt.loud", "You ended on <b>{b}</b>, and you stayed anyway. It doesn't have to come down for this to work.", { b })
+      : tf("felt.low", "It stayed low the whole way: around <b>{b}</b>.", { b });
     const extras = [];
     const habN = phobiaKey === "dogs" ? ev.barks : ((CREATURE_KITS[phobiaKey] || {}).habKinds || []).reduce((a, k) => a + ((ev.kinds || {})[k] || 0), 0);
-    if (habN >= 3) extras.push(phobiaKey === "dogs" ? t("wave.barks", "Each • marks a bark.")
+    if (habN >= 3 && felt.length > 1) extras.push(phobiaKey === "dogs" ? t("wave.barks", "Each • marks a bark.")
       : t(`wave.hab.${phobiaKey}`, ({
           spiders: "Each • is a sudden dash your way.",
           snakes: "Each • is a rear-up or a hiss.",
@@ -1212,22 +1221,15 @@ function viewComplete(phobiaKey, levelIdx, suds, predicted, peak) {
           flying: "Each • is a bump or a drop.",
           water: "Each • is a swell lifting you and setting you down.",
         })[phobiaKey] || "Each • is a spike."));
-    if (ev.escapes > 0) extras.push(tf("wave.escapes", "↩ marks when you backed off ({n} times).", { n: ev.escapes }));
+    if (ev.escapes > 0 && felt.length > 1) extras.push(tf("wave.escapes", "↩ marks when you backed off ({n} times).", { n: ev.escapes }));
     if (ev.reads > 0) extras.push(phobiaKey === "dogs" ? tf("wave.reads", "You read the dog {r} of {n} times right.", { r: ev.readsRight, n: ev.reads })
       : isPlaceKit(phobiaKey) ? tf("wave.reads3", "You named {r} of {n} moments right.", { r: ev.readsRight, n: ev.reads })
       : tf("wave.reads2", "You read the {noun} {r} of {n} times right.", { noun: kitNoun(phobiaKey), r: ev.readsRight, n: ev.reads }));
-    waveBlock = `
+    if (felt.length || extras.length || !early) waveBlock = `
       <div class="wave-card">
-        <span class="bridge-invite-kicker">${t("wave.kicker", "〰 Your alarm, this trial")}</span>
-        <svg viewBox="0 0 ${W} ${H}" class="wave-svg" role="img" aria-label="${escapeHtml(tf("wave.aria", "Alarm over the trial: peak {p}, end {e}", { p: ev.peak, e: ev.end }))}">
-          <defs><linearGradient id="wvg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ef6b5b" stop-opacity=".35"/><stop offset=".55" stop-color="#f5b04b" stop-opacity=".2"/><stop offset="1" stop-color="#7cd1c5" stop-opacity=".08"/></linearGradient></defs>
-          <path d="${area}" fill="url(#wvg)"/>
-          <polyline points="${pts}" fill="none" stroke="#f5b04b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-          <circle cx="${x(pi).toFixed(1)}" cy="${y(pk).toFixed(1)}" r="3.2" fill="#ef6b5b"/>
-          <circle cx="${x(n - 1).toFixed(1)}" cy="${y(ev.wave[n - 1]).toFixed(1)}" r="3.2" fill="#7cd1c5"/>
-          ${mk}
-        </svg>
-        <p class="wave-note">${settleNote}</p>
+        <span class="bridge-invite-kicker">${t("felt.kicker", "〰 Your fear, as you rated it")}</span>
+        ${felt.length > 1 ? feltChart(ev.felt, { cls: "wave-svg", dur: ev.dur, marks: ev.marks || [], label: tf("felt.aria", "Your ratings in order: {list}", { list: felt.map((v) => fnum(v)).join(", ") }) }) : ""}
+        <p class="wave-note">${feltNote}</p>
         ${extras.length ? `<p class="wave-extra small">${extras.join(" ")}</p>` : ""}
       </div>`;
   }

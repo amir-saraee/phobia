@@ -1182,19 +1182,6 @@ function handleAction(d, params) {
   }
 }
 
-// Max-pooled, so a short spike survives the squeeze (a bark is the point).
-function downsampleWave(w, n) {
-  if (!Array.isArray(w) || !w.length) return [];
-  if (w.length <= n) return w.slice();
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    const a = Math.floor(i * w.length / n), b = Math.max(a + 1, Math.floor((i + 1) * w.length / n));
-    let m = 0;
-    for (let k = a; k < b; k++) m = Math.max(m, w[k]);
-    out.push(m);
-  }
-  return out;
-}
 // A guided breath: slow cycles of in 4, out 6 — the long exhale is the part
 // that brakes the heart. Over a page it is three breaths and then it leaves.
 // In a trial it is Calm (src/app/hud.js): it stays until the player says

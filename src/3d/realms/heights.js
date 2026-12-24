@@ -756,10 +756,10 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
   // double up.
   let lastHowlAt = -10;
 
-  // ---- The coach: the alarm, this trial's card, alarm-or-not prompts ----
+  // ---- The coach: check-ins, this trial's card, alarm-or-not prompts ----
   // Same learning loop as the creature realms (makeCreatureCoach). "Distance"
-  // is how far you stand from the rail; the alarm rises as you walk up to the
-  // edge and look down, and falls while you stay there.
+  // is how far you stand from the rail; the scene's intensity rises as you walk
+  // up to the edge and look down, and eases while you stay there.
   const H_COACH = [
     { sizeMul: 0.46, tau: 11, hFloor: 0.30 },
     { sizeMul: 0.56, tau: 12, hFloor: 0.32 },
@@ -807,7 +807,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
     goals: [
       hSkill,
       { id: "read", icon: "👁", need: 2, text: window.t("dc.h.gRead", "Tell your alarm from a danger") },
-      { id: "settle", icon: "〰", required: true, text: window.t("dc.gSettle", "Stay until your alarm settles") },
+      { id: "settle", icon: "〰", need: 2, text: window.t("dc.gCheck", "Stay, and rate your fear twice") },
     ],
     dare: hDare,
   });
@@ -1179,7 +1179,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
         // looking down) adds the second axis; duration is built up by Fear
         // itself when the player stays in-zone. The Fear value then drives
         // ALL effects — visual, audio, narration — through a single channel.
-        // The alarm is the coach's (see hCoach): distance to the rail, how
+        // The intensity is the coach's (see hCoach): distance to the rail, how
         // steeply you look down, and the glass underfoot. The old weighted
         // model's "duration" input made the fear climb the longer you stayed.
         {
@@ -1262,7 +1262,6 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
           // Diegetic completion beat: the wind drops.
           if (window.__rungHoldComplete && !hState.beat) {
             hState.beat = true;
-            if (hCoach.everSettled) hCoach.goalDone("settle");
           }
           // ...and the wind drops — once no open star needs it: an open read
           // star keeps the gusts coming (its signals ride them), and so does

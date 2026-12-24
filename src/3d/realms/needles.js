@@ -284,7 +284,7 @@ function setupNeedles(scene, camera, level, levelIdx, ctx) {
     expect: (() => { const e = window.__pendingExpect; return (e && e.phobia === "needles" && e.level === levelIdx) ? e : null; })(),
     goals: [skill,
       { id: "read", icon: "👁", need: 2, text: window.t("dc.n.gRead", "Name what your body and the room are doing") },
-      { id: "settle", icon: "〰", required: true, text: window.t("dc.gSettle", "Stay until your alarm settles") }],
+      { id: "settle", icon: "〰", need: 2, text: window.t("dc.gCheck", "Stay, and rate your fear twice") }],
   });
   coach.setFoot(window.t(`dc.n.foot.${rung}`, ["sealed, on the tray", "sealed, in your hand", "in the chair, a dose being drawn", "strap and swab, no needle", "the injection, when you say"][rung]));
   window.__coach = coach;
@@ -720,7 +720,6 @@ function setupNeedles(scene, camera, level, levelIdx, ctx) {
       roomLife(d, greyK);
       if (SEAT && lamp.light.castShadow && (!LOW || frame % 3 === 0)) lamp.light.shadow.needsUpdate = true;
       if (!SEAT && (frame < 4 || frame % (LOW ? 6 : 2) === 0)) lamp.light.shadow.needsUpdate = true;
-      if (window.__rungHoldComplete && coach.everSettled) coach.goalDone("settle");
     },
     dispose() {
       disposed = true; timers.forEach((id) => clearTimeout(id));
