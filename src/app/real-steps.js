@@ -10,7 +10,7 @@
 //   cs.stepPlans[phobia]   guesses waiting for the player to come back: { step,
 //                          ts, fear, text, cope, guess }. Kept apart from
 //                          cs.worldsteps, whose length is the count of steps done.
-//   cs.worldsteps[phobia]  steps done: { step, suds, ts, before?, after? }.
+//   cs.worldsteps[phobia]  steps done: { step, suds, ts, v, before?, after? }.
 //                          `before` is the plan; `after` is { happened, cope,
 //                          note }. Older records have neither.
 // `fear` is an id from realm-data.js, "own" (their words, in `text`) or null
@@ -27,7 +27,7 @@ const REAL_FEARS = {
   spiders: [["run", 2], ["lose", 2, 3], ["crawl", 3], ["bite", 4]],
   snakes: [["strike", 3]],
   heights: [["swim", 0], ["fall", 2], ["freeze", 2]],
-  dark: [["noise", 1], ["someone", 1], ["lost", 3, 3]],
+  dark: [["noise", 1], ["someone", 1]],
   enclosed: [["tight", 0], ["stuck", 0], ["faint", 1]],
   needles: [["woozy", 1], ["faint", 3], ["pain", 4], ["rush", 4]],
   flying: [["scene", 2], ["stuck", 3], ["crash", 4]],
@@ -71,7 +71,7 @@ function waitingPlan() {
 function completeWorldstep(phobiaKey, step, suds, after) {
   const list = getWorldsteps(phobiaKey);
   if (list.some((w) => w.step === step)) return null;
-  const rec = { step, suds: Number.isFinite(suds) ? suds : null, ts: Date.now() };
+  const rec = { step, suds: Number.isFinite(suds) ? suds : null, ts: Date.now(), v: 2 };   // v: see worldstepOld
   const plan = stepPlan(phobiaKey, step);
   if (plan) { const { step: _s, ...before } = plan; rec.before = before; }
   if (after) rec.after = after;

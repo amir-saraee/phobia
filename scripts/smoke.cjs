@@ -869,6 +869,14 @@ async function realSteps(page, plant) {
   for (const go of ["#/", "#/dogs", "#/profiles", "#/report"]) seen.push(await plant([], { go, raw, done: 4, slice: junk }), await page.evaluate(() => !/NaN|undefined|\[object|null/.test(document.getElementById("app").innerText) && !document.querySelector(".bridge-list :is(i, b) b, .ws-ba i")));
   check("real steps: old and damaged records still render everywhere", seen.every(Boolean), JSON.stringify(seen));
 
+  // Four steps were swapped for safer ones: a record from before that is never
+  // shown as the new step, and one made since is.
+  const older = /A step from an earlier version of the game/, words = () => page.evaluate(() => document.getElementById("app").textContent.replace(/\s+/g, " "));
+  const swap = { worldsteps: { spiders: [{ step: 2, suds: 3, ts: now, v: 2 }, { step: 4, suds: 4, ts: now }] } }, spiders = [{ phobia: "spiders", level: 4, suds: 4, peak: 6, ts: now - 9e5 }];
+  await plant([], { go: "#/spiders", raw: spiders, slice: swap }); const list = await words();
+  await plant([], { go: "#/report", raw: spiders, slice: swap }); const rep = await words();
+  check("real steps: a step done before it was swapped isn't shown as the new one", [list, rep].every((s) => older.test(s) && /Look at a spider behind glass/.test(s) && !/Stand at the glass while a spider moves/.test(s)), JSON.stringify([list.slice(-900), rep.slice(0, 900)]));
+
   // Persian on a phone, upright and on its side.
   const fa = [];
   const fits = () => page.evaluate(() => { const m = document.querySelector(".ws-modal"), r = m.getBoundingClientRect(); return { latin: (m.innerText.replace(/[“”«»]/g, "").match(/[A-Za-z0-9]+/) || [""])[0], in: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, wide: m.scrollWidth - m.clientWidth, small: [...m.querySelectorAll("button")].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 40).length, rtl: getComputedStyle(m).direction }; });

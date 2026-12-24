@@ -302,16 +302,16 @@ function openPrimer(key, opts = {}) {
 const KEEP_PLANS = {
   dogs: { ns: "keep", kicker: "🌿 Keep the yard open",
     l1: "<b>Meet a dog every week.</b> Any dog, any size, any distance. New dogs and new places teach the lesson more widely than the same one twice.",
-    l2: "<b>Drop the last safety habits.</b> Keeping a dog in sight at all times, holding someone's arm, checking the street first — try each thing once without it." },
+    l2: "<b>Drop the last safety habits that aren't about safety.</b> Looking out of the window for dogs before you leave, holding someone's arm, never taking your eyes off a dog on a lead — try each thing once without it. Keep the real ones: ask the owner before you touch a dog, and if a loose one runs up, stand still and don't run." },
   spiders: { ns: "keep.sp", kicker: "🌿 Keep the cellar open",
     l1: "<b>Look for a spider every week, on purpose.</b> A web in a window corner, one on the garden wall, a photo you'd have scrolled past. Different spiders in different places teach the lesson more widely.",
     l2: "<b>Drop the last safety habits.</b> Searching every corner, sleeping with the light on, leaving the room until someone else deals with it — try each thing once without it. (If dangerous spiders or scorpions live near you, keep shaking out your shoes.)" },
   heights: { ns: "keep.h", kicker: "🌿 Keep the view open",
     l1: "<b>Go up somewhere every week.</b> A top-floor window, a footbridge, a multi-storey car park, a hill. Different heights in different places teach the lesson more widely.",
-    l2: "<b>Drop the last safety habits.</b> Gripping the rail, not looking down, staying away from windows — try each thing once without it." },
+    l2: "<b>Drop the last safety habits.</b> Gripping the rail, not looking down, staying away from windows — try each thing once without it. (On stairs, keep a hand on the rail.)" },
   dark: { ns: "keep.d", kicker: "🌿 Keep the lights off",
-    l1: "<b>Let a room go dark on purpose, often.</b> Switch off the hall light, walk through the house before turning a lamp on, sit outside after sunset.",
-    l2: "<b>Drop the last safety habits.</b> The night-light, the phone torch, checking the wardrobe — try each thing once without it." },
+    l1: "<b>Let a room go dark on purpose, often.</b> Switch off the hall light, turn off the lamp beside you and stay a while, sit outside after sunset.",
+    l2: "<b>Drop the last safety habits.</b> The night-light, the phone torch, checking the wardrobe — try each thing once without it. (Keep a light on for stairs, or for walking around.)" },
   enclosed: { ns: "keep.e", kicker: "🌿 Keep the doors closed",
     l1: "<b>Choose small spaces on purpose.</b> Take the lift, sit in the middle of the row, close the bathroom door. New spaces teach the lesson more widely.",
     l2: "<b>Drop the last safety habits.</b> Standing by the door, checking the exits, keeping a door ajar — try each thing once without it." },
@@ -320,7 +320,7 @@ const KEEP_PLANS = {
     l2: "<b>Drop the last safety habits that aren't about safety.</b> Checking the house for snakes, skipping every photo, turning down trips — try each thing once without it. Keep the real ones: stay on the path, look where you step in long grass, and never handle a wild snake." },
   needles: { ns: "keep.n", kicker: "🌿 Keep the appointment",
     l1: "<b>Book the next one while you feel good about this one.</b> A check-up, a vaccine that's due, blood donation if you're able to give. A date in the diary beats a promise.",
-    l2: "<b>Drop the last safety habits.</b> Looking away every time, numbing cream you don't need, always bringing someone along: try each thing once without it. Keep the tensing. That one is a skill." },
+    l2: "<b>Drop the last safety habits.</b> Looking away every time, numbing cream you don't need: try each thing once without it. Keep the tensing. That one is a skill. If you've ever fainted, keep lying down for it, and keep bringing someone." },
   flying: { ns: "keep.f", kicker: "🌿 Keep your seat",
     l1: "<b>Don't leave it a year.</b> A short flight soon beats a long one someday. Between trips, sit near an airport and watch a few leave, or listen to cabin sounds.",
     l2: "<b>Drop the last safety habits.</b> Checking the forecast for days, a drink to get on board, watching the crew's faces: try each thing once without it." },
@@ -856,7 +856,7 @@ function viewReport() {
       return line(R("rep.wsBefore", "Before:"), was) + line(R("rep.wsAfter", "After:"), is);
     };
     const wsRows = ws.slice().sort((a, b) => a.step - b.step).map(w => `
-      <li>${escapeHtml(steps[w.step]?.t || RF("rep.step", "Step {n}", { n: w.step + 1 }))} — ${fmtD(w.ts)}${w.suds != null ? RF("rep.wsPeak", ", peak anxiety {n}", { n: outOf(w.suds, 10) }) : ""}${wsSaid(w)}</li>`).join("");
+      <li>${escapeHtml((worldstepOld(k, w) ? R("bridge.older", "A step from an earlier version of the game") : steps[w.step]?.t) || RF("rep.step", "Step {n}", { n: w.step + 1 }))} — ${fmtD(w.ts)}${w.suds != null ? RF("rep.wsPeak", ", peak anxiety {n}", { n: outOf(w.suds, 10) }) : ""}${wsSaid(w)}</li>`).join("");
     const title = en ? p.label : phLabel(k);
     const clin = en ? p.name : [phName(k), p.name].filter(Boolean).join(" · ");
     return `

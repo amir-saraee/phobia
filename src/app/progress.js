@@ -67,6 +67,9 @@ function awardSpark() {
 // they self-report on the same SUDS scale, and they pay MORE than game trials
 // (30 + 10×step courage) because they are worth more. Stored separately from
 // state.log (cs.worldsteps) so no existing session consumer double-counts.
+// Nobody checks what is really out there, so a step has to be safe for anyone,
+// anywhere: no spider whose kind is unknown, no walking in the dark, no closed
+// car, nothing that asks for a hand off the rail.
 const BRIDGES = {
   dogs: [
     { t: "Look at photos of dogs for 2 minutes", how: "Let the alarm rise and settle while you keep looking." },
@@ -78,9 +81,9 @@ const BRIDGES = {
   spiders: [
     { t: "Look at spider photos for 2 minutes", how: "Full-screen, not thumbnails. Stay till it's boring." },
     { t: "Watch a short spider video", how: "Legs moving and all. Watch it do ordinary spider things." },
-    { t: "Stay in the same room as a house spider", how: "Don't leave, don't make anyone remove it. 5 minutes." },
+    { t: "Look at a spider behind glass, from the doorway", how: "An insect house, a zoo or a pet shop. The doorway counts. Stay 2 minutes." },
     { t: "Watch a real spider from a metre away", how: "2 minutes. Notice it wants nothing to do with you." },
-    { t: "Cup-and-release a small spider", how: "Glass and paper. You're in charge of every second." }
+    { t: "Stand at the glass while a spider moves", how: "5 minutes, close enough to see its legs. It cannot reach you, and there's nothing you have to touch." }
   ],
   snakes: [
     { t: "Look at snake photos for 2 minutes", how: "Coiled and moving ones. Breathe out longer than in." },
@@ -90,7 +93,7 @@ const BRIDGES = {
     { t: "Stay at the glass while the snake moves", how: "The movement is the hard part. Watch one full glide." }
   ],
   heights: [
-    { t: "Stand on the first step of a staircase for 1 minute", how: "Both feet, no hand on the rail if you can." },
+    { t: "Stand on the first step of a staircase for 1 minute", how: "Both feet. A hand on the rail is fine." },
     { t: "Look out of a 2nd or 3rd floor window for 2 minutes", how: "Open the curtain fully. Look out, then briefly down." },
     { t: "Stand on a balcony or bridge, one step from the rail", how: "One step back is still ON the balcony. 3 minutes." },
     { t: "Stand at the rail and look OUT for 2 minutes", how: "Horizon first. Hands resting on the rail is allowed." },
@@ -100,14 +103,14 @@ const BRIDGES = {
     { t: "Sit in a dim room for 5 minutes", how: "One small lamp only. Do nothing else — just sit." },
     { t: "Sit in your room with lights off, door open", how: "2 minutes. The hallway light is your safety line — that's fine." },
     { t: "Lie in bed in the dark, door closed, before sleep", how: "5 minutes before reaching for any light. Name what you hear." },
-    { t: "Walk through your dark home without turning lights on", how: "One slow lap. Hands out is allowed, phone stays in pocket." },
+    { t: "Sit in a dark room that isn't your bedroom", how: "Door closed, 5 minutes. Sit down beside a lamp first, then switch it off." },
     { t: "Spend 10 minutes in full dark, breathing slowly", how: "Sitting or lying. Nothing was added to the room when the light left." }
   ],
   enclosed: [
     { t: "Sit in a small room with the door closed for 5 minutes", how: "Bathroom or closet-office. Notice the air keeps arriving." },
     { t: "Ride an elevator one floor with someone", how: "One floor, together. Long exhale on the ride." },
     { t: "Ride an elevator three floors alone", how: "No phone in hand. Watch the numbers, breathe out slow." },
-    { t: "Sit in a parked car, doors closed, windows up", how: "5 minutes. You hold the handle the whole time if you want." },
+    { t: "Ride an elevator to the top floor and back, alone", how: "Stand at the back, not by the doors. If it stops for someone, stay in." },
     { t: "Choose one tight space you usually avoid — and stay", how: "Crowded aisle, middle seat, small café corner. 5 minutes." }
   ],
   // Needles: nothing here asks anyone to handle a real needle alone; the last
@@ -123,7 +126,7 @@ const BRIDGES = {
     { t: "Watch an hour of a live flight map", how: "Pick one plane and follow it until it lands. Then look at how many others there are." },
     { t: "Listen to cabin sounds for 10 minutes", how: "Eyes open, hands loose. Name each one: air, engines, chime." },
     { t: "Go to an airport and don't fly", how: "Have a tea by the windows. Watch ten of them leave." },
-    { t: "Sit with something bumpy", how: "The back of a bus, a train between carriages. Hold a cup of water and watch it, not your stomach." },
+    { t: "Sit with something bumpy", how: "The back seat of a bus, or a seat on a bumpy train. Hold a cup of water and watch it, not your stomach." },
     { t: "Book the shortest flight you can", how: "Tell the crew you're nervous. Go again within a few months, before the old story settles back in." }
   ],
   // Water: safety first, always in company, never deeper than you can stand
@@ -150,6 +153,11 @@ function bridgeOf(key) {
   const ns = BRIDGES[key] ? key : "any";
   return bridgeRaw(key).map((s, i) => ({ t: t(`bridge.${ns}.${i}.t`, s.t), how: t(`bridge.${ns}.${i}.how`, s.how) }));
 }
+// Four steps were swapped for safer ones. A record made before that is for the
+// old step, so it is never shown under the new one's words: completeWorldstep
+// stamps v: 2, and a swapped step without the stamp is the old one.
+const STEPS_SWAPPED = { spiders: [2, 4], dark: [3], enclosed: [3] };
+function worldstepOld(phobiaKey, rec) { return rec.v !== 2 && (STEPS_SWAPPED[phobiaKey] || []).includes(rec.step); }
 function getWorldsteps(phobiaKey) {
   const cs = activeCharSlice();
   if (!cs.worldsteps) cs.worldsteps = {};

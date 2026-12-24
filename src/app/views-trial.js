@@ -483,7 +483,7 @@ function bridgeBlockFor(phobiaKey) {
       <li class="bridge-step ${done ? "done" : unlocked ? "open" : "locked"}">
         <span class="bridge-mark" aria-hidden="true">${done ? "🌍" : unlocked ? "☐" : "🔒"}</span>
         <div class="bridge-text">
-          <strong>${escapeHtml(s.t)}</strong>
+          <strong>${escapeHtml(rec && worldstepOld(phobiaKey, rec) ? t("bridge.older", "A step from an earlier version of the game") : s.t)}</strong>
           ${unlocked && !done ? `<p>${escapeHtml(s.how)}</p>` : ""}
           ${done ? `<p class="bridge-done-note">${t("bridge.faced", "Faced")}${rec && rec.suds != null && !rec.before && !rec.after ? ` · ${tf("bridge.fear", "fear {n}/10", { n: rec.suds })}` : ""}${rec && rec.ts ? ` · ${new Date(rec.ts).toLocaleDateString()}` : ""}</p>${rec ? beforeAfterHTML(phobiaKey, rec) : ""}` : ""}
           ${unlocked && !done ? stepOpenHTML(phobiaKey, i) : ""}
