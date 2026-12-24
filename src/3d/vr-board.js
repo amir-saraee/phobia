@@ -73,7 +73,7 @@ function createBoard(wrap) {
     const breath = $(".stage-breath:not(.gone)");
     if (breath) {
       const s = breath.querySelector(".sb-senses");
-      return { card: true, text: words(breath.querySelector(".sb-text")), breath: breath.querySelector(".sb-ring"), corner, buttons: [
+      return { card: true, text: [breath.querySelector(".sb-text"), breath.querySelector(".sb-care")].map((n) => words(n)).filter(Boolean).join(" "), breath: breath.querySelector(".sb-ring"), corner, buttons: [
         { el: breath.querySelector(".sb-close"), text: label(breath.querySelector(".sb-close")), role: "gold" },
         ...(s && !s.hidden ? [{ el: s, text: label(s), role: "calm" }] : []),
       ] };

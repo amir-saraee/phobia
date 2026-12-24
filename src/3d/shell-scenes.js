@@ -10,6 +10,7 @@ import { makeConcreteMaps, makeEarthMaps, makeGrassMaps, makePlankMaps, makePlas
 import { buildDog } from "./dog-model.js";
 import { buildAvatarFigure, warmFigureCaches } from "./avatar.js";
 import { loadHeadBake } from "./human-head.js";
+import { steadyLight } from "./live.js";
 
 // ---------- Shell 3D vignettes (camp + realm heroes) ----------
 // Small always-running Three dioramas for the GAME SHELL (valley map camp,
@@ -357,7 +358,7 @@ const ShellScenes = (() => {
     return {
       group: fire,
       update(dt, t) {
-        const n1 = Math.sin(t * 9.1) * 0.5 + Math.sin(t * 23.7) * 0.3 + Math.sin(t * 41.3) * 0.2;
+        const n1 = (steadyLight() ? 0.15 : 1) * (Math.sin(t * 9.1) * 0.5 + Math.sin(t * 23.7) * 0.3 + Math.sin(t * 41.3) * 0.2);
         inner.scale.set(1 + n1 * 0.10, 1 + n1 * 0.22, 1 + n1 * 0.10);
         mid.scale.set(1 + n1 * 0.08, 1 + n1 * 0.16, 1 + n1 * 0.08);
         outer.scale.set(1 + n1 * 0.05, 1 + n1 * 0.10, 1 + n1 * 0.05);

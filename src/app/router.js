@@ -168,7 +168,8 @@ function closeTopForBack() {
   const q = (s) => document.querySelector(s);
   let el;
   if ((el = q(".story-ov .st-skip"))) { el.click(); return true; }
-  if ((el = q(".goal-modal-overlay"))) { el.remove(); return true; }
+  // (The last one: the safety check can open over the first notice.)
+  if ((el = [...document.querySelectorAll(".goal-modal-overlay")].pop())) { el.remove(); return true; }
   if (q(".settings-drawer")) { closeSettings(); return true; }
   if (q(".menu-drawer")) { closeMenu(); return true; }
   if ((el = q(".page-breath .sb-close, .stage-breath:not(.gone) .sb-close"))) { el.click(); return true; }
@@ -297,7 +298,7 @@ function showRenderRecovery(view) {
   if (home) home.onclick = () => { location.hash = "#/"; };
   document.getElementById("recSave").onclick = () => {
     const dump = {};
-    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith("fobia.")) dump[k] = localStorage.getItem(k); } } catch {}
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith("fobia.")) dump[k] = careOutOfRaw(localStorage.getItem(k)); } } catch {}
     const blob = new Blob([JSON.stringify(dump, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);

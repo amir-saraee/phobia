@@ -87,6 +87,8 @@ function attachHandlers(view, params) {
   // active character's data. No network — a local Blob, revoked after click.
   const reportPrint = document.getElementById("reportPrint");
   if (reportPrint) reportPrint.onclick = () => window.print();
+  const repCare = document.getElementById("repCare");
+  if (repCare) repCare.onchange = () => { document.querySelector(".rep-care").hidden = !repCare.checked; };
   const reportJson = document.getElementById("reportJson");
   if (reportJson) reportJson.onclick = () => {
     const ch = window.Character && window.Character.loadCharacter();
@@ -103,6 +105,8 @@ function attachHandlers(view, params) {
       courage: cs.courage || 0,
       sparks: cs.sparks || [],
       milestones: cs.milestones || [],
+      // The safety check's answers: only with the box above the report ticked.
+      ...(repCare && repCare.checked ? { safetyCheck: careOf().a } : {}),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -449,7 +453,7 @@ function openSettings() {
     <div class="row">
       <div>
         <label>${t("set.motion", "Reduce motion")}</label>
-        <div class="small">${t("set.motionSub", "Less camera shake, calmer transitions.")}</div>
+        <div class="small">${t("set.motionSub2", "Less camera shake, steady lights, calmer transitions.")}</div>
       </div>
       <div class="toggle ${reducedMotion ? "on" : ""}" id="toggleMotion"></div>
     </div>
@@ -473,6 +477,15 @@ function openSettings() {
         <div class="small">${t("set.cdSub", "\"Get ready · 3 · 2 · 1\" breathing beat before each scene.")}</div>
       </div>
       <div class="toggle ${countdownOn ? "on" : ""}" id="toggleCountdown"></div>
+    </div>
+
+    <div class="settings-section">${t("care.title", "Safety check")}</div>
+    <div class="row">
+      <div>
+        <label>${t("care.setL", "Fainting, trauma, panic, seizures")}</label>
+        <div class="small care-state">${careStateText()}</div>
+      </div>
+      <button class="btn-ghost" id="careBtn" style="padding:6px 12px;font-size:12px;">${t("care.open", "Open")}</button>
     </div>
 
     <div class="settings-section">${t("set.secRemind", "Reminders")}</div>
@@ -503,6 +516,7 @@ function openSettings() {
       <div>
         <label>${t("set.export", "Export your data")}</label>
         <div class="small">${t("set.exportSub", "Download a JSON of every character, session, and note.")}</div>
+        ${careIncludeHTML("exportCare")}
       </div>
       <button class="btn-ghost" id="exportBtn" style="padding:6px 12px;font-size:12px;">${t("set.exportBtn", "Export")}</button>
     </div>
@@ -530,7 +544,7 @@ function openSettings() {
     <div class="row">
       <div>
         <label>${t("set.reset", "Reset this character's progress")}</label>
-        <div class="small">${t("set.resetSub", "Clears this character's ladder, SUDS log, courage and goals. Other characters are untouched.")}</div>
+        <div class="small">${t("set.resetSub", "Clears this character's ladder, SUDS log, courage and goals. Other characters are untouched.")} ${careOf().a.length ? t("care.resetKeeps", "Your safety check answers stay.") : ""}</div>
       </div>
       <button class="btn-warn" id="resetAllBtn" style="padding:6px 12px;font-size:12px;">${t("set.resetBtn", "Reset")}</button>
     </div>
@@ -724,9 +738,11 @@ function openSettings() {
     close();
     go("profiles");
   };
+  drawer.querySelector("#careBtn").onclick = () => openCare();
   // Export your data
   drawer.querySelector("#exportBtn").onclick = () => {
-    exportData();
+    const inc = drawer.querySelector("#exportCare");
+    exportData({ care: !!(inc && inc.checked) });
     // Remember the backup moment — the camp nudge keys off it.
     try { localStorage.setItem("fobia.lastExportAt", String(Date.now())); } catch {}
   };
@@ -1185,6 +1201,7 @@ function handleAction(d, params) {
     case "fear-check":      openFearCheckModal(d.phobia, d.at || "manual"); break;
     case "open-about":      go("about"); break;
     case "show-consent":    showConsent(true); break;
+    case "open-care":       openCare(); break;
     case "backup-now": {
       exportData();
       try { localStorage.setItem("fobia.lastExportAt", String(Date.now())); } catch {}
@@ -1228,6 +1245,7 @@ function openStageBreath(stage, opts = {}) {
   box.innerHTML = `
     <div class="sb-ring"><div class="sb-core"></div></div>
     <div class="sb-text" aria-live="polite">${opts.stay || t("sbreath.ready", "Stay where you are. Breathe with the circle.")}</div>
+    ${careCalmLine() ? `<p class="sb-care">${careCalmLine()}</p>` : ""}
     ${opts.senses ? "" : `<div class="sb-count"></div>`}
     <button type="button" class="${opts.senses ? "btn-primary" : "btn-ghost"} sb-close">${opts.closeLabel || t("sbreath.back", "Back to the room")}</button>
     ${opts.senses ? `<button type="button" class="sb-senses">${t("hud.senses", "Name what's around me")}</button>` : ""}`;

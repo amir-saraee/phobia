@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 import { Reflector } from "three/addons/objects/Reflector.js";
-import { active } from "../live.js";
+import { active, steadyLight } from "../live.js";
 import { IS_LOW_POWER } from "../renderer.js";
 
 // ---------- Storms (porch / window looking out) ----------
@@ -197,13 +197,7 @@ function setupStorms(scene, camera, level) {
   // odds of comorbid photosensitive epilepsy, and rapid full-field white flashes
   // (WCAG 2.3.1 three-flash) are the classic trigger. When reduce-motion is set
   // (app flag OR OS), soften the flashes and drop the 70 ms restrike double-flash.
-  const seizureSafe = (() => {
-    try {
-      const app = localStorage.getItem("fobia.reducedMotion") === "1";
-      const os = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-      return app || os;
-    } catch { return false; }
-  })();
+  const seizureSafe = () => steadyLight();   // (the safety check's answer too: ../live.js)
   let shakeAmt = 0;            // concussion from a close strike's thunder
   let camFlashTint = 0;
   let lastFlashT = -10;
@@ -489,7 +483,7 @@ function setupStorms(scene, camera, level) {
         // and hit with a physical concussion (camera shake + a fear spike).
         const isClose = Math.random() < (0.22 + intensity * 0.5);
         flash = (isClose ? 0.8 : 0.45) + intensity * 0.3;
-        if (seizureSafe) flash = Math.min(0.3, flash);   // soft, non-triggering glow
+        if (seizureSafe()) flash = Math.min(0.3, flash);   // soft, non-triggering glow
         boltLife = isClose ? 1.3 : 1.0;   // bolt geometry is bright at strike, fades fast
         lastFlashT = t;
         nextStrike = t + 3 + (1 - intensity) * 8 + Math.random() * 2;
@@ -503,7 +497,7 @@ function setupStorms(scene, camera, level) {
         };
         // Real lightning often re-strikes within 60-120 ms — schedule a small
         // secondary flicker on the same bolt path for that classic look.
-        if (!seizureSafe && Math.random() < 0.6) {   // skip the 70ms restrike double-flash entirely
+        if (!seizureSafe() && Math.random() < 0.6) {   // skip the 70ms restrike double-flash entirely
           restrikePending = true;
           setTimeout(() => {
             if (disposed || !restrikePending) return;
@@ -527,7 +521,7 @@ function setupStorms(scene, camera, level) {
           }
           if (isClose) {
             shakeAmt = Math.max(shakeAmt, 1.0);            // the concussion you feel
-            if (!seizureSafe) flash = Math.max(flash, 0.65);  // boom re-light — the fear pulse below is preserved either way
+            if (!seizureSafe()) flash = Math.max(flash, 0.65);  // boom re-light — the fear pulse below is preserved either way
             if (window.PhobiaFear) window.PhobiaFear.pulseEvent(0.7 + intensity * 0.2);
           }
         }, thunderDelay);
@@ -542,7 +536,7 @@ function setupStorms(scene, camera, level) {
       // the scene out into "atomic explosion" territory.
       // Hard ceiling so no single frame approaches full white even without the
       // flag set (belt-and-suspenders safety floor); much tighter when seizureSafe.
-      lightning.intensity = Math.min(seizureSafe ? 0.6 : 2.3, flash * (1.4 + intensity * 0.9));
+      lightning.intensity = Math.min(seizureSafe() ? 0.6 : 2.3, flash * (1.4 + intensity * 0.9));
       // Concussion shake from a close strike's thunder — sharp, decays fast.
       // Applied after the controls write the camera each frame, so it reads as
       // a jolt and resets cleanly (no drift).

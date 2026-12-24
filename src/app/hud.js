@@ -39,6 +39,7 @@ const TrialHud = (() => {
     sound: svg('<path d="M4 10v4h3.5l4.5 4V6L7.5 10zM15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.5 7.5 0 0 1 0 10.4"/>'),
     mute: svg('<path d="M4 10v4h3.5l4.5 4V6L7.5 10zM16 9.5l5 5M21 9.5l-5 5"/>'),
     vr: svg('<path d="M4 8.5h16a1.5 1.5 0 0 1 1.5 1.5v5a2.5 2.5 0 0 1-2.5 2.5h-3.2c-1.3 0-1.8-.8-2.3-1.7-.6-1-2.4-1-3 0-.5.9-1 1.7-2.3 1.7H5A2.5 2.5 0 0 1 2.5 15v-5A1.5 1.5 0 0 1 4 8.5zM6 8.5C7 5.5 17 5.5 18 8.5"/>'),
+    care: svg('<path d="M12 3.8l6.8 2.6v5c0 4.2-2.8 7.2-6.8 8.8-4-1.6-6.8-4.6-6.8-8.8v-5z"/><path d="M12 9v6M9 12h6"/>'),
     phone: svg('<rect x="8" y="3.5" width="8" height="17" rx="2"/><path d="M4.5 8.5a7 7 0 0 0 0 7M19.5 8.5a7 7 0 0 1 0 7"/>'),
   };
   // The actions' own glyphs, one line weight, so a button reads the same in
@@ -182,6 +183,7 @@ const TrialHud = (() => {
     // The view's own reference to the exit is one element for the whole trial.
     s.timer = setInterval(() => { if (!stage.isConnected) { if (S === s) unmount(); else clearInterval(s.timer); return; } pick(); hand(); }, 250);
     addSetting(soundButton());
+    if (!window.__demoMode) addSetting(careRow());
     return api;
   }
   function unmount() {
@@ -456,7 +458,7 @@ const TrialHud = (() => {
     if (e.code === "KeyH" && !e.repeat) { e.preventDefault(); s.keyOpen = !s.sheet; sheet(!s.sheet); return; }
     if (e.code === "KeyG" && !e.repeat && s.doBtn && !s.doBtn.hidden) { e.preventDefault(); s.keyOpen = !s.tray; tray(!s.tray); return; }
     if (s.tray && /^Digit[1-9]$/.test(e.code) && !e.repeat) {
-      const b = s.bar.querySelectorAll(".cmd-btn")[+e.code.slice(5) - 1];
+      const b = s.bar.querySelectorAll(".cmd-btn:not([hidden])")[+e.code.slice(5) - 1];
       if (b && !b.disabled) { e.preventDefault(); if (b.dataset.press) choose(b); else b.click(); }
       return;
     }

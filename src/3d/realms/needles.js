@@ -15,7 +15,7 @@ import { IS_COARSE_POINTER, sceneQuality } from "../renderer.js";
 import { makePrivateRig, applyPrivateRig } from "../human-rig.js";
 import { sceneContext } from "../scene-context.js";
 import { makeCreatureCoach } from "../coach.js";
-import { active } from "../live.js";
+import { active, steadyLight } from "../live.js";
 import { ROOM, HALL, WIN, CHAIR, ARM_TOP, SYR, clamp01, smooth, lerp, clinicArt, boxEnvironment, makeKit, buildRoom, buildChair, buildTrolley, buildLamp, makeSyringe, makePouch, makeVial, makeSwab, makeCotton, buildNurse, buildPatient, handQuat, reachArm, gripHand } from "../clinic.js";
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -23,6 +23,9 @@ const UP = v3(0, 1, 0);
 
 function setupNeedles(scene, camera, level, levelIdx, ctx) {
   const rung = Math.max(0, Math.min(4, levelIdx || 0)), SEAT = rung >= 2, ARM = rung >= 3;
+  // Tensing comes with the strap, at trial 4; for someone who faints (the safety
+  // check, src/app/safety.js) as soon as there is a chair to do it in.
+  const canTense = () => ARM || (SEAT && !!(window.PhobiaCare && window.PhobiaCare.has("faint")));
   const V = ctx || sceneContext("needles", rung, false);
   const LOW = sceneQuality() === "low";
   const add = (o) => { scene.add(o); return o; };
@@ -512,7 +515,7 @@ function setupNeedles(scene, camera, level, levelIdx, ctx) {
   }
   function setLook(on) { if (on === lookHeld) return; lookHeld = on; }
   function setTense(on) {
-    if (!ARM || on === tenseHeld) return; tenseHeld = on;
+    if ((on && !canTense()) || on === tenseHeld) return; tenseHeld = on;
     if (on) { tenseT = 0; tenseDone = false; snd("coat"); } else if (!tenseDone && tenseT > 1.2) coach.teach("tenseMore" + Math.floor(clock / 4), window.t("dc.n.tTenseMore", "Good. Hold it a little longer next time, about eight seconds."), 3200, true);
   }
   const press = { look: setLook, tense: setTense }, tap = { pick, ready, wait };
@@ -613,10 +616,11 @@ function setupNeedles(scene, camera, level, levelIdx, ctx) {
   function roomLife(d, k) {
     if (R) { place.tick(clock, k); lamp.light.intensity = LAMP_I * (1 - 0.18 * k) * (1 + 0.10 * warmth); return; }
     // The tube: a slow hum of a flicker, and now and then two quick dips.
+    const still = calm || steadyLight();
     flickT -= d; if (flickT < 0) flickT = 9 + Math.random() * 14;
-    const dip = flickT < 0.5 && !calm ? 1 - 0.30 * Math.max(0, Math.sin(flickT * 25)) : 1; flick += (dip - flick) * Math.min(1, d * 30);
-    const f = flick * (1 + (calm ? 0 : 0.018 * Math.sin(clock * 9.1) * Math.sin(clock * 2.3)));
-    place.lights.tube.intensity = TUBE_I * f * (1 - 0.30 * k); place.glow[0].material.color.copy(place.glow[0].userData.base).multiplyScalar(0.80 + 0.20 * f); if (place.glow[1]) place.glow[1].material.color.copy(place.glow[1].userData.base).multiplyScalar(0.55 + 0.45 * Math.max(0, Math.sin(clock * 7.3) * Math.sin(clock * 3.1)) * (calm ? 0 : 1));
+    const dip = flickT < 0.5 && !still ? 1 - 0.30 * Math.max(0, Math.sin(flickT * 25)) : 1; flick += (dip - flick) * Math.min(1, d * 30);
+    const f = flick * (1 + (still ? 0 : 0.018 * Math.sin(clock * 9.1) * Math.sin(clock * 2.3)));
+    place.lights.tube.intensity = TUBE_I * f * (1 - 0.30 * k); place.glow[0].material.color.copy(place.glow[0].userData.base).multiplyScalar(0.80 + 0.20 * f); if (place.glow[1]) place.glow[1].material.color.copy(place.glow[1].userData.base).multiplyScalar(0.55 + 0.45 * Math.max(0, Math.sin(clock * 7.3) * Math.sin(clock * 3.1)) * (still ? 0 : 1));
     place.lights.hemi.intensity = HEMI_I * (1 - 0.32 * k); lamp.light.intensity = LAMP_I * (1 - 0.18 * k) * (1 + 0.10 * warmth);
     if (place.clockSec) place.clockSec.rotation.z = -Math.floor(clock) / 60 * Math.PI * 2;
   }

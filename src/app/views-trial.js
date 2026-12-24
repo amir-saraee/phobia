@@ -494,6 +494,7 @@ function bridgeBlockFor(phobiaKey) {
   return `
     <section class="bridge-block">
       <p class="bridge-sub">${t("bridge.sub2", "The valley is practice; these are the point. Always optional, always your pace.")}</p>
+      ${careStepsHTML(phobiaKey)}
       <ol class="bridge-list">${rows}</ol>
     </section>`;
 }
@@ -859,6 +860,9 @@ function trialIntroHTML(phobiaKey, levelIdx) {
   const novice = !(state.log && state.log.length);
   const round = roundNow(phobiaKey, levelIdx);
   const kit = hasCreatureKit(phobiaKey) && !novice;
+  // The safety check (safety.js), once, from the second trial on. It takes the
+  // questions' place until it is answered or skipped; the way in stays below.
+  const careQn = !novice && careAsks();
   // Another round of the same trial keeps the last round's fear, already folded
   // to its line: one tap to change it, none to go on.
   const offered = kit ? fearsFor(phobiaKey, levelIdx) : [];
@@ -890,8 +894,10 @@ function trialIntroHTML(phobiaKey, levelIdx) {
         <h2 class="ti-title" id="tiTitle" tabindex="-1">${escapeHtml(lvTitle(phobiaKey, levelIdx))}</h2>
         ${p.levels[levelIdx] && p.levels[levelIdx].desc ? `<p class="ti-desc">${escapeHtml(lvDesc(phobiaKey, levelIdx))}</p>` : ""}
         ${novice ? "" : placePickerHTML(phobiaKey, true)}
+        <div class="ti-care" role="note" data-phobia="${phobiaKey}" data-level="${levelIdx}">${careCardHTML(phobiaKey, levelIdx)}</div>
         </div>
-        <div class="ti-ask${kit ? " two" : ""}${kept ? " answered" : ""}">
+        <div class="ti-ask${kit ? " two" : ""}${kept ? " answered" : ""}${careQn ? " caring" : ""}">
+        ${careQn ? careAskHTML() : ""}
         ${kit ? `
         <div class="ti-block ti-expect">
           <div class="ti-q">${askFear}</div>
@@ -953,7 +959,7 @@ function viewExposure(phobiaKey, levelIdx) {
         : act("door", "door", t("cmd.e.close", "Close the door"), "E") + act("light", "bulb", t("cmd.e.light", "Light switch")) + act("touch", "hand", t("cmd.e.touch", "Touch the wall")),
     // Nothing happens to your arm until you say so, and it stops when you ask.
     needles: () => (levelIdx === 1 ? act("pick", "hand", t("cmd.n.pick", "Pick it up"), "E") : levelIdx >= 2 ? act("ready", "still", t("cmd.n.ready", "Say go ahead"), "E") : "")
-      + (levelIdx >= 3 ? act("tense", "fist", t("cmd.n.tense", "Hold to tense"), "T", PRESS) : "")
+      + (levelIdx >= 2 ? act("tense", "fist", t("cmd.n.tense", "Hold to tense"), "T", PRESS + (levelIdx > 2 ? "" : ` data-care-for="faint"${careHas("faint") ? "" : " hidden disabled"}`)) : "")
       + act("look", "look", t("cmd.n.look", "Hold to look at it"), "Z", PRESS)
       + (levelIdx >= 2 ? act("wait", "back", t("cmd.n.wait", "Ask for a minute")) : ""),
     flying: () => levelIdx === 0 ? act("watch", "look", t("cmd.f.watch", "Watch one leave"), "E")
@@ -1484,7 +1490,9 @@ function viewComplete(phobiaKey, levelIdx, suds, predicted, peak) {
   const otherPlace = at ? placesOf(phobiaKey).find((p) => p !== at && all.flat().some((l) => placeOfEntry(l) === p)) : null;
   const plenty = nDone >= ROUNDS_ENOUGH;
   const loud = (peakNum == null ? suds : peakNum) >= 5;
-  const lead = early ? "again" : heavy ? (plenty ? "stop" : "again") : live && loud && !plenty ? "again" : "next";
+  // A trauma behind the fear: a loud trial never leads on to a harder one.
+  const gentle = loud && careHas("trauma");
+  const lead = early ? "again" : heavy || gentle ? (plenty ? "stop" : "again") : live && loud && !plenty ? "again" : "next";
   const plan = comeBack(phobiaKey), when = inDaysText(plan ? plan.wait : 1);
   const sug = early ? t("advice.early", "You can try this trial again whenever you’re ready.")
     : lead === "stop" ? tf("rounds.hard", "You've gone into a hard one several times. This is a good place to stop, and to come back {when}.", { when })
@@ -1525,6 +1533,7 @@ function viewComplete(phobiaKey, levelIdx, suds, predicted, peak) {
       <span class="bridge-invite-kicker">${t("ci.kicker", "🫶 A check-in")}</span>
       <strong>${t("ci.title", "That one ran high. How are you right now?")}</strong>
       <p>${t("ci.p", "Nothing needs to happen next. Slow your breathing for a minute, stay at this trial for a few more passes, or take a step down. Any of those is progress. If the fear is still very strong now that you're out, please reach someone who can help.")}</p>
+      ${careHas("trauma") ? `<p>${t("care.ci.trauma", "With a trauma behind it, this is safer with a professional beside you. A doctor can point you to one.")}</p>` : ""}
       <div class="actions" style="margin-top:8px">
         <button class="btn-ghost" data-action="do-breathe" data-after="ladder" data-phobia="${phobiaKey}" data-level="${levelIdx}">${t("ci.breathe", "🌬️ Breathe for a minute")}</button>
         <a class="btn-ghost" href="https://findahelpline.com" target="_blank" rel="noopener">${t("ci.help", "☎️ Talk to someone — findahelpline.com")}</a>

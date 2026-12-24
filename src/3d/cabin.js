@@ -668,7 +668,7 @@ function makeAir(LOW) {
   const LAMPS = LOW ? 5 : 8;
   const V3 = (x = 0, y = 0, z = 0) => ({ value: new THREE.Vector3(x, y, z) }), C = (x = 0) => ({ value: new THREE.Color(x) });
   const U = {
-    uSkyTop: C(), uSkyHor: C(), uSkyLow: C(), uGlow: C(), uGlowDir: V3(1), uFog: C(), uFogD: { value: 0 }, uT: { value: 0 }, uIn: { value: 0 }, uFlash: { value: 0 }, uFlashCol: C(0xffffff), uTip: V3(-1), uTipAt: V3(), uEye: V3(), uRush: { value: 0.6 }, uBase: { value: 1e6 },
+    uSkyTop: C(), uSkyHor: C(), uSkyLow: C(), uGlow: C(), uGlowDir: V3(1), uFog: C(), uFogD: { value: 0 }, uSteady: { value: 0 }, uT: { value: 0 }, uIn: { value: 0 }, uFlash: { value: 0 }, uFlashCol: C(0xffffff), uTip: V3(-1), uTipAt: V3(), uEye: V3(), uRush: { value: 0.6 }, uBase: { value: 1e6 },
     uMap: { value: new THREE.Matrix4() }, uAmb: C(), uGnd: C(), uWet: { value: 0 }, uFlex: { value: 0 }, uPx: { value: 800 },
     uLampP: { value: Array.from({ length: LAMPS }, () => new THREE.Vector3(0, 30, 0)) }, uLampC: { value: Array.from({ length: LAMPS }, () => new THREE.Color(0)) }, uNear: { value: new THREE.Vector4() }, uNearCol: C(),
   };
@@ -708,10 +708,11 @@ function makeAir(LOW) {
   // smallest size on screen, how it blinks, and when.
   const lights = () => mat({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `attribute vec3 color; attribute vec4 aL; uniform mat4 uMap; uniform vec3 uEye; uniform float uPx, uT, uFogD, uFlex, uBase; varying vec3 vC; varying float vH;
+    vertexShader: `attribute vec3 color; attribute vec4 aL; uniform mat4 uMap; uniform vec3 uEye; uniform float uPx, uT, uSteady, uFogD, uFlex, uBase; varying vec3 vC; varying float vH;
       void main() {
         vec4 w = modelMatrix * vec4(position, 1.0); vec3 p = (uMap * w).xyz; float r = distance(p, uEye), k = 1.0, b = aL.z;
-        if (b > 0.5 && b < 1.5) { float q = fract(uT * 0.78 + aL.w); k = max(1.0 - abs(q - 0.05) * 30.0, 1.0 - abs(q - 0.16) * 30.0); k = max(k, 0.0) * 3.2; }        // strobe, twice
+        if (uSteady > 0.5 && b > 0.5 && b < 3.5) k = b < 1.5 ? 0.5 : b < 2.5 ? 0.35 : 0.8;                                                                                // held still (live.js, steadyLight)
+        else if (b > 0.5 && b < 1.5) { float q = fract(uT * 0.78 + aL.w); k = max(1.0 - abs(q - 0.05) * 30.0, 1.0 - abs(q - 0.16) * 30.0); k = max(k, 0.0) * 3.2; }        // strobe, twice
         else if (b < 2.5 && b > 1.5) { float q = fract(uT * 0.62 + aL.w); k = pow(max(0.0, sin(q * 6.2832)), 6.0) * 1.6 + 0.02; }                                       // beacon
         else if (b > 2.5 && b < 3.5) { k = 0.75 + 0.25 * sin(uT * (2.0 + aL.w * 5.0) + aL.w * 60.0); }                                                                    // far off, through moving air
         else if (b > 3.5) { k = 1.0; w.xyz += normalize(vec3(sin(aL.w * 6.2832), 0.0, cos(aL.w * 6.2832))) * (fract(uT * 0.025 + aL.w * 7.0) - 0.5) * 420.0; }           // a car

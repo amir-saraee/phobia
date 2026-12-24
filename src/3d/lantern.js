@@ -7,6 +7,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { IS_LOW_POWER } from "./renderer.js";
+import { steadyLight } from "./live.js";
 
 let _glowTex = null, _flameTex = null;
 function canvasTex(w, h, paint) {
@@ -137,7 +138,7 @@ function buildLantern(spec = {}) {
     const want = done ? 1 : atEnd ? 0 : 0.10 + 0.62 * Math.max(0, Math.min(1, level || 0));
     shown += (want - shown) * Math.min(1, d * (done ? 3.2 : 1.6));
     flare = Math.max(0, flare - d * 0.42);
-    const flick = 1 + 0.055 * Math.sin(t * 9.1) + 0.04 * Math.sin(t * 15.7 + 1.3) + 0.03 * Math.sin(t * 27.3 + 0.4);
+    const flick = 1 + (steadyLight() ? 0.15 : 1) * (0.055 * Math.sin(t * 9.1) + 0.04 * Math.sin(t * 15.7 + 1.3) + 0.03 * Math.sin(t * 27.3 + 0.4));
     const on = shown > 0.012;
     flame.visible = halo.visible = on;
     const k = shown * flick * (1 + 0.55 * flare);

@@ -383,6 +383,7 @@ function activateCharacterState() {
   if (_slice.goals == null)   _slice.goals   = state._charScoped ? {} : (state.goals || {});
   state._charScoped = true;
   delete state.courage; delete state.goals;
+  careRefresh();   // (safety.js: whose answers they are has changed)
 }
 // The active character's mutable slice (progress/log/courage/goals/milestones).
 // Ensures the slice + its courage/goals fields exist so gameplay writes land on
@@ -404,7 +405,10 @@ function resetActiveProgress() {
   if (!_isObj(state.byCharacter)) state.byCharacter = {};
   let id = (window.Character && window.Character.activeCharacterId && window.Character.activeCharacterId()) || "default";
   if (!_safeKey(id)) id = "default";
-  state.byCharacter[id] = { progress: {}, log: [], courage: 0, goals: {}, milestones: [] };
+  // The safety check's answers are about the player, not their progress: a
+  // fresh start must not quietly switch the flashing lights back on.
+  const care = _ownSlice(id) && _ownSlice(id).care;
+  state.byCharacter[id] = { progress: {}, log: [], courage: 0, goals: {}, milestones: [], ...(care ? { care } : {}) };
   state.progress = state.byCharacter[id].progress;
   state.log = state.byCharacter[id].log;
   saveState();
@@ -589,6 +593,15 @@ function _cleanCheck(c) {
   if (c.ts != null) { const n = _num(c.ts); if (n == null) delete c.ts; else c.ts = n; }
   return true;
 }
+// The safety check's answers (safety.js): known ones only, each once, and how
+// it was left. Anything else, and an answer to nothing, is dropped.
+function _cleanCare(c) {
+  if (!_isObj(c)) return null;
+  const a = Array.isArray(c.a) ? ["faint", "trauma", "panic", "seizure"].filter((id) => c.a.includes(id)) : [];
+  const said = a.length ? "some" : c.said === "none" || c.said === "skip" ? c.said : "";
+  const n = Math.max(0, Math.min(9, Math.round(_num(c.n) || 0)));
+  return said || n ? { a, said, n } : null;
+}
 function _cleanSlice(s) {
   if (!_isObj(s)) return null;
   s.progress = _cleanProgress(s.progress);
@@ -605,6 +618,7 @@ function _cleanSlice(s) {
   if (s.checks != null) s.checks = _cleanArrMap(s.checks, _cleanCheck);
   if (s.story != null && !_isObj(s.story)) delete s.story;
   if (s.primer != null && !_isObj(s.primer)) delete s.primer;
+  if (s.care != null && !(s.care = _cleanCare(s.care))) delete s.care;
   if (s.places != null) { if (!_isObj(s.places)) delete s.places; else for (const k of Object.keys(s.places)) if (!_wordId(s.places[k])) delete s.places[k]; }
   return s;
 }
@@ -631,7 +645,8 @@ function saveState() {
   try { localStorage.setItem(STATE_KEY, JSON.stringify(persistableState())); }
   catch { warnSaveFailed(); }
 }
-// What goes to storage and into a backup. Once state is per-traveler the root
+// What goes to storage (and into a backup, less the safety answers: safety.js,
+// stateForExport). Once state is per-traveler the root
 // progress/log are only aliases of the active traveler's slice: writing them
 // out kept a second copy of one traveler's history at the root (the copy a new
 // traveler used to start from) and doubled the save.

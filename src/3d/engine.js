@@ -25,7 +25,7 @@ import { sceneContext, CTX_DAYLIGHT, applyContextDaylight } from "./scene-contex
 import { PhobiaPhysics, PhobiaGrab } from "./physics.js";
 import { REALMS } from "./realms/index.js";
 import { isRoom, roomOf } from "./places.js";
-import { active, setActive } from "./live.js";
+import { active, setActive, steadyLight } from "./live.js";
 
 // The context of the most recently mounted exposure. Outlives `active` on
 // purpose — the rating happens after the scene is gone.
@@ -1824,7 +1824,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
       // decaying heartbeat throb, so the edges of vision pulse with the lub-dub.
       // Base term is 0 (was 0.05): at fear=0 a calm rung must have CLEAN corners,
       // not a permanent dread-tint working against the safe-entry design.
-      fxBeatBoost = Math.max(0, fxBeatBoost - fxDt * 0.5);
+      fxBeatBoost = steadyLight() ? 0 : Math.max(0, fxBeatBoost - fxDt * 0.5);   // (no throb at all while lights are held)
       if (gradePass) {
         // In-render grade: the ShaderPass owns desaturation, vignette and the
         // heartbeat throb. DOM vignette + CSS filter stay off so the two
@@ -1832,7 +1832,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
         gradePass.uniforms.uFear.value = fear01;
         gradePass.uniforms.uBeat.value = Math.min(1, fxBeatBoost * 5);
         // Film grain changes at film's pace; it holds still for reduced motion.
-        gradePass.uniforms.uGrain.value = controls && controls._reduceMotion ? 0 : (Math.floor(performance.now() / 45) % 61) / 61;
+        gradePass.uniforms.uGrain.value = steadyLight() || (controls && controls._reduceMotion) ? 0 : (Math.floor(performance.now() / 45) % 61) / 61;
         fxStyle(fearVignette, "--fv-opacity", "0");
       } else {
         // (This subscriber runs every frame. Values are rounded and written
@@ -2439,8 +2439,12 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     row.innerHTML = window.TrialHud.settingHTML("vr", phone ? T("vr.rowPhone", "VR viewer <small>for a phone in a headset case</small>") : T("vr.row", "Play in your headset"), [T("vr.start", "Start")], -1);
     row.addEventListener("click", async (e) => {
       e.stopPropagation();
-      window.TrialHud.sheet(false);
-      if (!await vr.enter()) window.PhobiaFX?.contextPrompt?.(phone ? T("vr.noPhone", "VR didn't start on this phone. You can go on without it.") : T("vr.no", "VR didn't start. Check that your headset is connected, then try again."), 6000, { urgent: true });
+      // (The safety check may have something to say first: src/app/safety.js.)
+      const go = async () => {
+        window.TrialHud.sheet(false);
+        if (!await vr.enter()) window.PhobiaFX?.contextPrompt?.(phone ? T("vr.noPhone", "VR didn't start on this phone. You can go on without it.") : T("vr.no", "VR didn't start. Check that your headset is connected, then try again."), 6000, { urgent: true });
+      };
+      if (window.PhobiaCare) window.PhobiaCare.beforeVR(go); else go();
     });
     window.TrialHud.addSetting(row);
     // On the opening card: a switch, not a second way in — the guess is still
@@ -2448,12 +2452,17 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     const card = !phone && container.classList.contains("pre-start") && document.querySelector("#trialIntro .ti-card");
     if (!card) return;
     let want = false;
-    try { want = localStorage.getItem("fobia.vrOn") === "1"; } catch {}
+    const asks = () => !!(window.PhobiaCare && window.PhobiaCare.vrAsks);
+    try { want = localStorage.getItem("fobia.vrOn") === "1" && !asks(); } catch {}
     const sw = document.createElement("button");
     sw.type = "button"; sw.className = "ti-vr";
     const paint = () => sw.setAttribute("aria-pressed", want ? "true" : "false");
     sw.innerHTML = window.TrialHud.settingHTML("vr", T("vr.card", "Step in with your headset"));
-    sw.addEventListener("click", (e) => { e.stopPropagation(); want = !want; try { localStorage.setItem("fobia.vrOn", want ? "1" : "0"); } catch {} paint(); });
+    const flip = () => { want = !want; try { localStorage.setItem("fobia.vrOn", want ? "1" : "0"); } catch {} paint(); };
+    sw.addEventListener("click", (e) => { e.stopPropagation(); if (!want && asks()) window.PhobiaCare.beforeVR(flip); else flip(); });
+    // Said on this very card that they faint or have seizures: the switch waits
+    // for a tap of its own.
+    window.addEventListener("care-changed", function on() { if (!sw.isConnected) return window.removeEventListener("care-changed", on); if (want && asks()) { want = false; paint(); } });
     paint();
     card.insertBefore(sw, card.querySelector(".ti-skip"));
     window.addEventListener("trial-begin", () => { if (want && active === mountedActive) vr.enter(); }, { once: true });

@@ -5,7 +5,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { IS_COARSE_POINTER, sceneQuality, texAniso } from "../renderer.js";
 import { sceneContext } from "../scene-context.js";
 import { makeCreatureCoach } from "../coach.js";
-import { active } from "../live.js";
+import { active, steadyLight } from "../live.js";
 
 // ---------- An old house, painted once ----------
 // Every surface of the house is baked on canvas the first time it is needed
@@ -1422,7 +1422,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
         matchT = Math.max(0, matchT - d * (flashlightHeld ? 3 : 0.2));       // one hand: the torch replaces it
         // A flame leans and gutters, slowly: three uneven sways, none quicker
         // than twice a second and none deeper than a tenth.
-        const flick = 1 + (calmMotion ? 0.25 : 1) * (0.055 * Math.sin(t * 4.1) + 0.035 * Math.sin(t * 7.7 + 1.3) + 0.025 * Math.sin(t * 12.1 + 0.4));
+        const flick = 1 + (calmMotion || steadyLight() ? 0.25 : 1) * (0.055 * Math.sin(t * 4.1) + 0.035 * Math.sin(t * 7.7 + 1.3) + 0.025 * Math.sin(t * 12.1 + 0.4));
         matchLight.intensity = Math.min(1, matchT * 1.7) * Math.min(1, (1 - matchT) * 9 + 0.15) * flick * MATCH_I;
 
         flameMat.opacity = Math.min(1, matchT * 2.2);

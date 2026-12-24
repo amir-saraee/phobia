@@ -130,7 +130,7 @@ function mountExposure(phobiaKey, levelIdx) {
   // No pulse on this rung (or switched off): no element animating unseen.
   if (!heartIntensity) heart.hidden = true;
   // Reduced motion: a still glow, no pulse.
-  if (motionReduced) heart.classList.add("still");
+  if (motionReduced || PhobiaCare.steady) heart.classList.add("still");
   stage.appendChild(heart);
 
   // Continuous shake only on the very top rung (unless reduce-motion is on).
@@ -514,6 +514,7 @@ function mountExposure(phobiaKey, levelIdx) {
         if (st && st.offsetParent !== null && window.Story && !window.Story.isSeen(`${phobiaKey}.open`)) window.Story.markSeen(`${phobiaKey}.open`);
       } catch {}
       try { PhobiaAudio.unlock(); } catch {}
+      if (intro.querySelector(".ti-careq") && !careOf().said) careIgnored();
       intro.classList.add("gone");
       stage.classList.remove("pre-start");
       const panel = stage.closest(".exposure-panel");

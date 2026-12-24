@@ -194,6 +194,7 @@ function openStepPlanModal(phobiaKey, step) {
   const old = stepPlan(phobiaKey, step), pick = {};
   if (old) Object.assign(pick, { fear: old.fear || "none", cope: old.cope, wpGuess: old.guess == null ? undefined : old.guess });
   const { overlay, close } = wsDialog(t("wp.aria", "Before a real-world step"), `${wsHead(s)}
+      ${careStepsHTML(phobiaKey)}
       ${wsQuestion("fear", t("expect.q4", "What do you fear will happen?"), [
         ...realFears(phobiaKey, step).map((id) => [id, escapeHtml(fearText(phobiaKey, id))]),
         ["own", t("wp.own", "Something else")], ["none", t("ti.notSure", "Not sure"), true]], pick.fear)}

@@ -12,7 +12,7 @@ import * as THREE from "three";
 import { IS_COARSE_POINTER, sceneQuality } from "../renderer.js";
 import { makeCreatureCoach } from "../coach.js";
 import { buildAvatarFigure } from "../avatar.js";
-import { active } from "../live.js";
+import { active, steadyLight } from "../live.js";
 import { buildLake, bed, shoreZ, outAt, smooth, mix, sat, seeded, JETTY, LADDER, POST, BOAT, Soup, IRON, IRON_DARK } from "../lake.js";
 
 // ---------- Your own body, undressed for the water ----------
@@ -417,7 +417,7 @@ function setupWater(scene, camera, level, levelIdx, ctx) {
       if (NIGHT) {
         const c = BOAT_AT, h0 = lake.heightAt(c[0], c[1]), hx = lake.heightAt(c[0] + 0.5, c[1]) - lake.heightAt(c[0] - 0.5, c[1]), hz = lake.heightAt(c[0], c[1] - 1.4) - lake.heightAt(c[0], c[1] + 1.4);
         lake.boat.position.y += (h0 - lake.boat.position.y) * Math.min(1, d * 3); lake.boat.rotation.set(Math.atan(hz / 2.8) * 0.8, c[2], Math.atan(-hx) * 0.7 + 0.010 * Math.sin(clock * 0.9) * still - 0.012 * (S.held ? 1 : 0), "YXZ"); lake.boat.updateMatrixWorld(true);
-        lake.boat.localToWorld(LAMP.copy(LAMP_LOCAL)); LAMP.y += 0.10; const fl = 1 + (calm ? 0.3 : 1) * (0.05 * Math.sin(t * 3.7) + 0.03 * Math.sin(t * 8.1 + 1)); lampL.intensity = 0.95 * fl; lake.lamp(0, LAMP.x, LAMP.y, LAMP.z, 0.85 * fl); flame.scale.y = 1.9 * fl; seatMira(t);
+        lake.boat.localToWorld(LAMP.copy(LAMP_LOCAL)); LAMP.y += 0.10; const fl = 1 + (calm || steadyLight() ? 0.3 : 1) * (0.05 * Math.sin(t * 3.7) + 0.03 * Math.sin(t * 8.1 + 1)); lampL.intensity = 0.95 * fl; lake.lamp(0, LAMP.x, LAMP.y, LAMP.z, 0.85 * fl); flame.scale.y = 1.9 * fl; seatMira(t);
         const L = scene.getObjectByName("trial-lantern"); if (L) { if (L.parent !== lake.boat) { lake.boat.add(L); L.position.copy(HOOK_LOCAL); } lake.boat.localToWorld(LANT.copy(HOOK_LOCAL)); LANT.y -= 0.26; }
       }
       lake.lamp(1, LANT.x, LANT.y, LANT.z, hold > 0.03 ? hold * (NIGHT ? 0.5 : 0.8) : 0);

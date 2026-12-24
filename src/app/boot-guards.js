@@ -214,6 +214,9 @@ function isCoarsePointer() {
       // to, since its own opener (the menu's item) left with the menu.
       const other = [...open].find((d) => d !== root && d.isConnected);
       if (other) {
+        // (Opened from a button inside that one, as the safety check is from
+        // the first notice: back to the button.)
+        if (opener && other.contains(opener)) { try { opener.focus({ preventScroll: true }); } catch {} return; }
         if (!other._opener || !other._opener.isConnected || root.contains(other._opener)) other._opener = opener;
         return;
       }

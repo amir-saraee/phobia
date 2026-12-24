@@ -30,6 +30,10 @@ function hasConsented() {
 // stands between the first tap and the first room): what this is (and
 // isn't), that progress stays on the device, that every scene can be left. The
 // long form lives on the About page ("Read more").
+// Where to turn right now; the notice, the safety check and nothing between.
+function crisisLineHTML() {
+  return `☎️ ${t("consent.crisis2", "In crisis right now?")} <a href="https://findahelpline.com" target="_blank" rel="noopener">findahelpline.com</a>${isRtl() ? /* «|» — a «·» beside Persian digits reads as a zero (see faDigitsIn) */ " | اورژانس اجتماعی <b>۱۲۳</b> | صدای مشاور بهزیستی <b>۱۴۸۰</b>" : ""}`;
+}
 function showConsent(rereading, onOk) {
   if (document.querySelector(".consent-overlay")) return;
   const touch = isCoarsePointer();
@@ -45,7 +49,8 @@ function showConsent(rereading, onOk) {
           ? t("consent.control3m", "Leave any scene, any time. “Calm” gives you a breath.")
           : t("consent.control3d", "Leave any scene, any time — Esc grounds you.")}</span></li>
       </ul>
-      <p class="consent-crisis">☎️ ${t("consent.crisis2", "In crisis right now?")} <a href="https://findahelpline.com" target="_blank" rel="noopener">findahelpline.com</a>${isRtl() ? /* «|» — a «·» beside Persian digits reads as a zero (see faDigitsIn) */ " | اورژانس اجتماعی <b>۱۲۳</b> | صدای مشاور بهزیستی <b>۱۴۸۰</b>" : ""}</p>
+      <p class="consent-care"><button type="button" class="linklike" id="consentCare">${t("care.notice", "Fainting, trauma, panic attacks or seizures? Tell the game first")}</button> ${t("care.optional", "(optional)")}</p>
+      <p class="consent-crisis">${crisisLineHTML()}</p>
       <div class="actions" style="margin-top:14px">
         ${rereading ? "" : `<button class="btn-ghost" id="consentAbout">${t("consent.more", "Read more")}</button>`}
         <button class="btn-primary" id="consentOk">${rereading ? t("consent.close", "Close") : t("consent.ok", "I understand — begin")}</button>
@@ -58,6 +63,9 @@ function showConsent(rereading, onOk) {
     try { window.dispatchEvent(new Event("consent-given")); } catch {}
     if (typeof onOk === "function") { try { onOk(); } catch (e) { console.warn("[consent]", e); } }
   };
+  // The safety check opens over the notice, for whoever wants it before a
+  // first trial; closing it comes back here. Passing it by costs nothing.
+  overlay.querySelector("#consentCare").onclick = () => openCare();
   const aboutBtn = overlay.querySelector("#consentAbout");
   // Reading more isn't agreeing: the notice comes back with the next trial.
   if (aboutBtn) aboutBtn.onclick = () => {

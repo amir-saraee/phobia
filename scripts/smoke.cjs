@@ -41,6 +41,10 @@
 //      ratings, round by round and against the last visit, in words that hold
 //      whichever way they went; "Another round" sits beside the way on; home
 //      and the realm say when to come back; damaged old logs still render
+//  10. the safety check (safety, safetyTrials): never on a first trial's card,
+//      once on the second; each answer changes something; lights that flash
+//      stop at once; a headset asks first; no answer in a backup, report,
+//      picture, feedback note, address or error log unless a box is ticked
 // Without a GPU (software WebGL) the high tier crawls at a few fps — too slow
 // to walk anywhere in time — so off macOS the run uses the low graphics tier.
 // Override with SMOKE_QUALITY=auto|low|medium|high.
@@ -103,7 +107,7 @@ async function newPage(browser, { mobile = false } = {}) {
   await page.evaluateOnNewDocument(() => {
     window.__fears = [6, 3];
     // The trial card asks it that way, and its first three fears are about coping.
-    window.__copingFirst = () => [...document.querySelectorAll("#trialIntro .expect-chip")].slice(0, 3).map((c) => c.dataset.fear).join() === "stay,spiral,bear" && /What do you fear will happen/.test(document.querySelector("#trialIntro .ti-q").textContent);
+    window.__copingFirst = () => [...document.querySelectorAll("#trialIntro .expect-chip")].slice(0, 3).map((c) => c.dataset.fear).join() === "stay,spiral,bear" && /What do you fear will happen/.test(document.querySelector("#trialIntro .ti-expect .ti-q").textContent);
     window.__answer = (realm) => {
       const C = window.__coach; if (!C) return;
       if (C.asking) {
@@ -623,7 +627,7 @@ async function rounds(browser, base) {
       localStorage.clear(); sessionStorage.clear();
       for (const k in keep) localStorage.setItem(k, keep[k]);
       const rows = log.map(([level, peak, d, m, fin = true]) => ({ phobia: "dogs", level, peak, suds: 3, predicted: 6, ts: (d ? noon - d * 864e5 : now) - m * 6e4, finished: fin }));
-      localStorage.setItem("fobia.state.v1", JSON.stringify({ _charScoped: true, byCharacter: { "c-r": { progress: { dogs: { highestCompleted: done } }, courage: 40, goals: {}, log: [...raw, ...rows], story: { seen: { prologue: now, "dogs.open": now } }, ...slice } } }));
+      localStorage.setItem("fobia.state.v1", JSON.stringify({ _charScoped: true, byCharacter: { "c-r": { progress: { dogs: { highestCompleted: done } }, courage: 40, goals: {}, log: [...raw, ...rows], story: { seen: { prologue: now, "dogs.open": now } }, care: { a: [], said: "skip" }, ...slice } } }));
       if (rate) sessionStorage.setItem("fobia.trialSnap", JSON.stringify({ o: { heldSec: rate.early ? 6 : 20, minHold: 15, finished: !rate.early, phobia: "dogs", level: rate.level }, p: { phobia: "dogs", level: rate.level, predicted: 6, ts: now }, e: rate.fear ? { phobia: "dogs", level: rate.level, fear: rate.fear, ts: now } : null, ev: rate.ev || null, c: c.id }));
     }, log, rate, raw, lang, done, slice);
     await page.goto(`${base}/?r=${++n}${rate ? `#/dogs/rate/${rate.level}` : go}`, { waitUntil: "load" });
@@ -983,6 +987,234 @@ async function stickAndHeadset(browser, base) {
   await ctx.close();
 }
 
+// The safety check (src/app/safety.js): four things a player may say once. It
+// is never in the way, every answer changes something, and none leaves the
+// device unless they tick a box.
+const CARE = ["faint", "trauma", "panic", "seizure"];
+const careTraveler = (o) => {
+  if (localStorage.getItem("fobia.consent.v1")) return;
+  const now = Date.now(), c = (id) => ({ id, name: "Smoke", bodyType: "woman", skinTone: "fair", hairColor: "brown", hairStyle: "long", topColor: "teal", topStyle: "tee", eyeColor: "hazel", glasses: "none", facialHair: "none", headwear: "none", primaryPhobia: "needles", additionalPhobias: [], createdAt: now });
+  for (const [k, v] of [["fobia.characters.v2", JSON.stringify([c("c-s"), c("c-other")])], ["fobia.activeCharacter.v1", "c-s"], ["fobia.consent.v1", "1"], ["fobia.tutorialSeen", "1"], ["fobia.travelerMade", "1"], ["fobia.quality", "low"], ["fobia.lang", o.lang || "en"]]) localStorage.setItem(k, v);
+  const slice = (care) => ({ progress: { needles: { highestCompleted: 1 }, flying: { highestCompleted: 3 } }, courage: 0, goals: {}, log: [{ phobia: "needles", level: 1, peak: 4, suds: 3, predicted: 6, ts: now - 864e5, finished: true }], story: { seen: { prologue: 1 } }, ...(care ? { care } : {}) });
+  localStorage.setItem("fobia.state.v1", JSON.stringify({ _charScoped: true, byCharacter: { "c-s": slice(o.care), "c-other": slice({ a: ["seizure"], said: "some" }) } }));
+};
+const careNow = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("fobia.state.v1")).byCharacter["c-s"].care || null);
+
+async function safety(browser, base) {
+  // ---- a first visit: one line to pass by, and no question on the way in ----
+  {
+    const { ctx, page } = await newPage(browser, { mobile: true });
+    await page.goto(base + "/", { waitUntil: "load" }); await sleep(600);
+    await click(page, '[data-action="quick-start"]');
+    await waitFor(page, () => !!document.getElementById("consentCare"), 5000);
+    await page.focus("#consentCare"); await page.keyboard.press("Enter"); await sleep(200);
+    const over = await page.evaluate(() => ({ top: !!document.elementFromPoint(innerWidth / 2, innerHeight / 2).closest(".care-overlay"), within: !!document.activeElement.closest(".care-overlay"), crisis: !!document.querySelector('.care-overlay a[href="https://findahelpline.com"]') }));
+    await click(page, '.care-overlay [data-care="panic"]');
+    await page.keyboard.press("Escape"); await sleep(200);
+    const back = await page.evaluate(() => ({ care: !!document.querySelector(".care-overlay"), notice: !!document.getElementById("consentOk"), focus: document.activeElement.id }));
+    check("safety: a line on the first notice opens it, and Esc comes back to the notice", over.top && over.within && over.crisis && !back.care && back.notice && back.focus === "consentCare", JSON.stringify([over, back]));
+    await click(page, "#consentOk");
+    const card = await waitFor(page, () => !!document.querySelector("#trialIntro .sc"), 15000);
+    const first = await page.evaluate(() => ({ asks: !!document.querySelector(".ti-careq"), sc: document.querySelector("#trialIntro .sc").offsetParent !== null, a: careOf().a, line: (document.querySelector("#trialIntro .ti-care") || {}).innerText }));
+    check("safety: the first card asks nothing new, and what was said on the notice comes along", card && !first.asks && first.sc && first.a.join() === "panic" && /peaks and then it passes/.test(first.line), JSON.stringify(first));
+    check("safety, first visit: no page errors", page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
+    await ctx.close();
+  }
+  // ---- the second trial's card ----
+  const { ctx, page } = await newPage(browser);
+  await page.evaluateOnNewDocument(careTraveler, {});
+  const sent = [];
+  await page.setRequestInterception(true);
+  page.on("request", (r) => {
+    sent.push(r.url() + " " + (r.postData() || ""));
+    if (/api\/feedback/.test(r.url())) r.respond({ status: 200, contentType: "application/json", body: '{"on":true}' }); else r.continue();
+  });
+  let n = 0;
+  const go = async (hash) => { await page.goto(`${base}/?s=${++n}${hash}`, { waitUntil: "load" }); };
+  const card = async () => { await go("#/needles/exposure/2"); await waitFor(page, () => !!document.querySelector("#trialIntro .ti-ask"), 8000); };
+  const looks = () => page.evaluate(() => ({ asks: !!document.querySelector(".ti-careq"), own: [...document.querySelectorAll("#trialIntro .expect-chip")].some((c) => c.offsetParent !== null), skip: !!document.querySelector("#trialIntro .ti-skip").offsetParent, lines: [...document.querySelectorAll("#trialIntro .ti-care p")].map((p) => p.textContent), focus: document.activeElement.className }));
+  await card();
+  const asked = await looks();
+  await page.focus('[data-care-end="none"]'); await page.keyboard.press("Enter");
+  const none = await looks();
+  check("safety: the second card asks once, and one key says none of these", asked.asks && !asked.own && asked.skip && !none.asks && none.own && /expect-chip/.test(none.focus) && (await careNow(page)).said === "none" && !none.lines.length, JSON.stringify([asked, none]));
+  await card();
+  check("safety: once answered, it isn't asked again", !(await looks()).asks);
+  // Walked past, three times: it stops asking.
+  const past = await page.evaluate(() => { careSet([], ""); const out = []; for (let i = 0; i < 4; i++) { out.push(careAsks()); careIgnored(); } return out.join(); });
+  check("safety: walked past three times, it stops asking", past === "true,true,true,false", past);
+  await page.evaluate(() => careSet([], "")); await card();
+  await click(page, '[data-care="faint"]'); await click(page, '[data-care="seizure"]');
+  const picked = await page.evaluate(() => ({ done: !document.querySelector('[data-care-end="done"]').hidden, none: document.querySelector('[data-care-end="none"]').hidden, pressed: [...document.querySelectorAll('.ti-careq [aria-pressed="true"]')].map((b) => b.dataset.care).join() }));
+  await click(page, '[data-care-end="done"]');
+  const two = await looks();
+  check("safety: answers are kept as they're tapped, and the card says what they mean here", picked.done && picked.none && picked.pressed === "faint,seizure" && two.lines.length === 2 && /Sit or lie down/.test(two.lines[0]) && /held steady/.test(two.lines[1]) && (await careNow(page)).a.join() === "faint,seizure", JSON.stringify([picked, two]));
+  await shot(page, "10-safety-card");
+
+  // ---- the places to change it, and to delete it ----
+  await page.evaluate(() => careSet(["faint", "trauma", "panic", "seizure"], ""));
+  await go("#/about"); await waitFor(page, () => !!document.querySelector('[data-action="open-care"]'), 5000);
+  await click(page, '[data-action="open-care"]');
+  const all = await page.evaluate(() => { const d = document.querySelector(".care-overlay"); return { advice: d.querySelectorAll(".care-advice > div").length, say: d.innerText.replace(/\s+/g, " ") }; });
+  check("safety: each answer gets its advice, and says when to stop and who can help", all.advice === 4 && /sit or lie down/.test(all.say) && /trauma therapist/.test(all.say) && /5 to 20 minutes/.test(all.say) && /cover one eye/.test(all.say) && /When to stop/.test(all.say) && /emergency number/.test(all.say) && /findahelpline\.com/.test(all.say), all.say);
+  await click(page, "#careDrop");
+  const gone = await careNow(page);
+  await page.keyboard.press("Escape"); await sleep(100);
+  await page.evaluate(() => openSettings()); await sleep(200);
+  const row = await page.evaluate(() => ({ say: document.querySelector(".settings-drawer .care-state").textContent, box: !!document.getElementById("exportCare") }));
+  check("safety: deleted answers are gone, and Settings has nothing to include", JSON.stringify(gone) === '{"a":[],"said":"skip","n":0}' && /Optional/.test(row.say) && !row.box, JSON.stringify([gone, row]));
+  await page.evaluate(() => careSet(["trauma", "panic"], ""));
+  const live = await page.evaluate(() => document.querySelector(".settings-drawer .care-state").textContent);
+  check("safety: Settings says answered, not what", /^Answered/.test(live) && !/trauma|panic/i.test(live), live);
+
+  // ---- nothing leaves without the box ----
+  // Every file, picture and note the game makes, read as it is made.
+  const leaks = (s) => /"care"|safetyCheck|seizure|trauma|faint/i.test(s);
+  await page.evaluate(() => {
+    window.__files = []; window.__drawn = [];
+    const make = URL.createObjectURL; URL.createObjectURL = (b) => { if (/json/.test(b.type)) window.__files.push(b.text()); return make.call(URL, b); };
+    HTMLAnchorElement.prototype.click = function () {};
+    for (const k of ["fillText", "strokeText"]) { const f = CanvasRenderingContext2D.prototype[k]; CanvasRenderingContext2D.prototype[k] = function (s) { window.__drawn.push(String(s)); return f.apply(this, arguments); }; }
+  });
+  const file = (i) => page.evaluate((i) => window.__files.at(i), i);
+  await page.evaluate(() => { careSet(["faint", "trauma", "panic", "seizure"], ""); document.querySelector(".settings-drawer .close-btn, .settings-drawer [data-dismiss]")?.click(); openSettings(); });
+  await sleep(200);
+  await click(page, "#exportBtn"); await sleep(100);
+  const plain = await file(-1);
+  await page.evaluate(() => { openSettings(); }); await sleep(200);
+  const boxOff = await page.evaluate(() => !document.getElementById("exportCare").checked);
+  await click(page, "#exportCare"); await click(page, "#exportBtn"); await sleep(100);
+  const full = JSON.parse(await file(-1)).state.byCharacter;
+  // The copy offered when a page won't open, from whole data and from broken.
+  const raw = await page.evaluate(async () => {
+    const was = document.getElementById("app").innerHTML, key = "fobia.state.v1", good = localStorage.getItem(key), out = [good.includes('"faint"')];
+    for (const v of [good, good.slice(0, -4), good.slice(0, good.indexOf('"trauma"') + 4), good.replace(/"care":\{[^}]*\}/g, '"care":["faint","panic"]').slice(0, -2)]) {
+      localStorage.setItem(key, v); showRenderRecovery("home"); document.getElementById("recSave").click();
+      out.push(await window.__files.at(-1));
+    }
+    localStorage.setItem(key, good); document.getElementById("app").innerHTML = was;
+    return out;
+  });
+  check("safety: the copy offered after a crash leaves them out, even from broken data", raw[0] === true && raw.slice(1).every((f) => f.includes("fobia.state.v1") && !/faint|trauma|panic|seizure/.test(f)), JSON.stringify(raw.slice(1).map((f) => (f.match(/faint|trauma|panic|seizure/) || ["clean"])[0])));
+  check("safety: a backup leaves the answers out; ticked, it takes only this traveler's", !leaks(plain) && boxOff && full["c-s"].care.a.join() === CARE.join() && !full["c-other"].care, JSON.stringify([leaks(plain), boxOff, full["c-s"].care, full["c-other"].care]));
+  await page.evaluate(() => { try { generateProgressCard(); } catch {} }); await sleep(300);
+  const drawn = await page.evaluate(() => window.__drawn.join(" "));
+  check("safety: the progress picture says nothing about it", drawn.length > 20 && !leaks(drawn), drawn.slice(0, 200));
+  await page.evaluate(() => { location.hash = "#/report"; }); await waitFor(page, () => !!document.getElementById("reportJson"), 5000);
+  const report = () => page.evaluate(() => document.querySelector(".report-view").innerText);
+  const quiet = await report(); await click(page, "#reportJson"); await sleep(100);
+  const bare = await file(-1);
+  await click(page, "#repCare");
+  const told = await report(); await click(page, "#reportJson"); await sleep(100);
+  const with4 = JSON.parse(await file(-1));
+  check("safety: the report says it only with the box ticked, on the page and in its file", !/Safety check, answered/.test(quiet) && !leaks(bare) && /Safety check, answered by the player: Fainting/.test(told) && with4.safetyCheck.join() === CARE.join(), JSON.stringify([quiet.slice(0, 300), with4.safetyCheck]));
+  await page.evaluate(() => { setTimeout(() => { throw new Error("smoke: a planted error"); }, 0); }); await sleep(200);
+  await page.evaluate(() => { window.__fbTest = true; openFeedback(); }); await waitFor(page, () => !!document.getElementById("fbSend"), 4000);
+  await page.evaluate(() => { document.querySelector(".fb-face").click(); document.getElementById("fbText").value = "hello"; document.getElementById("fbText").dispatchEvent(new Event("input", { bubbles: true })); }); await sleep(100);
+  await click(page, "#fbSend"); await sleep(400);
+  const kept = await page.evaluate(() => [localStorage.getItem("fobia.errlog.v1") || "", location.href, ...Object.keys(localStorage).filter((k) => k !== "fobia.state.v1").map((k) => localStorage.getItem(k)), ...Object.keys(sessionStorage).map((k) => sessionStorage.getItem(k))].join(" "));
+  const posts = sent.filter((s) => /hello/.test(s));
+  check("safety: no request, address, error note or other key holds an answer", posts.length === 1 && !sent.some((s) => leaks(s.replace(/safety\.js/g, ""))) && !leaks(kept), JSON.stringify([posts, sent.filter(leaks).slice(0, 2), kept.slice(0, 200)]));
+  page.errors = page.errors.filter((e) => !/planted error/.test(e));
+
+  // ---- old, damaged and imported saves ----
+  const clean = await page.evaluate(() => {
+    const at = (care) => { const s = sanitizeState({ _charScoped: true, byCharacter: { x: { progress: {}, log: [], care } } }); return JSON.stringify(s.byCharacter.x.care) || "-"; };
+    const kept = keepCareOnImport({ byCharacter: { "c-s": { log: [] }, "c-new": { log: [] } } }).byCharacter;
+    resetActiveProgress();
+    return { bad: [at("x"), at([1]), at({ a: "faint" }), at({ a: ["<img>", "constructor", 3] }), at({ said: "<b>" }), at(7)].join(), some: at({ a: ["seizure", "zz", "faint", "faint"], said: "none", n: 1e9 }), kept: kept["c-s"].care.a.length, fresh: kept["c-new"].care, reset: careOf().a.length };
+  });
+  check("safety: damaged answers are dropped, an import and a fresh start keep this player's", clean.bad === "-,-,-,-,-,-" && clean.some === '{"a":["faint","seizure"],"said":"some","n":9}' && clean.kept === 4 && !clean.fresh && clean.reset === 4, JSON.stringify(clean));
+
+  // ---- the real steps, and the results page ----
+  await go("#/needles"); await waitFor(page, () => !!document.querySelector(".care-note"), 5000);
+  const steps = await page.evaluate(() => { const at = (k) => { const d = document.createElement("div"); d.innerHTML = careStepsHTML(k); return d.textContent; }; return { here: document.querySelector(".care-note").textContent, water: at("water"), dogs: at("dogs"), heights: at("heights") }; });
+  check("safety: the real steps say what matters for each", /tell the nurse/.test(steps.here) && /tell the lifeguard/.test(steps.water) && /solid rail/.test(steps.heights) && !/nurse|swim|rail/.test(steps.dogs) && /professional/.test(steps.dogs), JSON.stringify(steps));
+  const lead = async (care, peak) => {
+    await page.evaluate((care) => { careSet(care, care.length ? "" : "none"); state.log.length = 0; saveState(); sessionStorage.setItem("fobia.trialSnap", JSON.stringify({ o: { heldSec: 20, minHold: 15, finished: true, phobia: "needles", level: 1 }, p: { phobia: "needles", level: 1, predicted: 6, ts: Date.now() }, e: null, ev: null, c: "c-s" })); }, care);
+    // (Three rounds already today: without a trauma, moving on would lead.)
+    await page.evaluate(() => { const now = Date.now(); state.log.push(...[9, 7, 5].map((m) => ({ phobia: "needles", level: 1, peak: 6, suds: 3, predicted: 6, ts: now - m * 6e4, finished: true }))); saveState(); });
+    await go("#/needles/rate/1"); await waitFor(page, () => !!document.querySelector('.suds-chips[data-for="suds"] .sc'), 5000);
+    await page.evaluate((v) => { document.querySelector(`.suds-chips[data-for="sudsPeak"] .sc[data-v="${v}"]`).click(); document.querySelector('.suds-chips[data-for="suds"] .sc[data-v="3"]').click(); document.getElementById("rateSubmit").click(); }, peak);
+    await waitFor(page, () => !!document.querySelector(".vc-cta .btn-primary"), 5000);
+    return page.evaluate(() => ({ gold: document.querySelector(".vc-cta .btn-primary").dataset.action, next: !!document.querySelector('.vc-cta [data-action="next-level"]') }));
+  };
+  const usual = await lead([], 6), gentle = await lead(["trauma"], 6), low = await lead(["trauma"], 3);
+  check("safety: with a trauma behind it, a loud trial never leads on to the next, and never locks it", usual.gold === "next-level" && gentle.gold !== "next-level" && gentle.next && low.gold === "next-level", JSON.stringify([usual, gentle, low]));
+
+  // ---- Persian: every line has its own words ----
+  const fa = await page.evaluate(() => {
+    I18n.setLang("fa"); careSet(["faint", "trauma", "panic", "seizure"], "");
+    const box = document.createElement("div"); openCare();
+    box.innerHTML = careAskHTML() + ["needles", "water", "heights"].map(careStepsHTML).join("") + careCardHTML("needles", 4) + careCardHTML("dogs", 4) + PhobiaCare.lineAt(9);
+    const say = document.querySelector(".care-overlay").innerText + box.innerText;
+    document.querySelector(".care-overlay").remove();
+    PhobiaCare.beforeVR(() => {}); const vr = document.querySelector(".care-overlay").innerText; document.querySelector(".care-overlay").remove();
+    return { latin: ((say + vr).replace(/findahelpline\.com/g, "").match(/[A-Za-z]{3,}/g) || []).join(), n: say.length + vr.length };
+  });
+  check("safety: in Persian, no English is left", !fa.latin && fa.n > 900, JSON.stringify(fa));
+  check("safety: no page errors", page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
+  await ctx.close();
+}
+
+// What the answers do inside a trial: lights, the tense button, Calm, a headset.
+async function safetyTrials(browser, base) {
+  // How much a light changes over two seconds of the room's own clock.
+  const swing = (page) => page.evaluate(async () => {
+    const A = window.__active, seen = new Map(), U = new Map();
+    A.scene.traverse((o) => { if (o.isLight) seen.set(o, []); const u = o.material && o.material.uniforms; if (u && u.uFlash) U.set(u.uFlash, []); });
+    const t0 = performance.now();
+    while (performance.now() - t0 < 4000) { await new Promise((r) => requestAnimationFrame(r)); seen.forEach((v, l) => v.push(l.intensity)); U.forEach((v, u) => v.push(u.value)); }
+    const range = (v) => Math.max(...v) - Math.min(...v);
+    return { flash: Math.max(0, ...[...U.values()].map(range)), frames: [...seen.values()][0].length };
+  });
+  {
+    const { ctx, page } = await newPage(browser);
+    await page.evaluateOnNewDocument(careTraveler, { care: { a: [], said: "none" } });
+    await page.goto(base + "/#/flying/exposure/4", { waitUntil: "load" });
+    await waitFor(page, () => !!document.querySelector("#trialIntro .sc"), 15000);
+    await stepIn(page, 6); await waitFor(page, inTrial, 15000);
+    const usual = await swing(page);
+    await page.evaluate(() => careSet(["seizure"], "")); await sleep(300);
+    const held = await swing(page), still = await page.evaluate(() => document.querySelector(".stage .heart").classList.contains("still"));
+    check("seizures: the wing's strobe stops at once, in the middle of a trial", usual.flash > 0.2 && held.flash < 0.02 && still, JSON.stringify([usual, held, still]));
+    await page.evaluate(() => { careSet([], "none"); prefSet("fobia.reducedMotion", "1"); applyTheme(); });
+    check("seizures: Reduce motion holds the lights too, with nothing said", await page.evaluate(() => PhobiaCare.steady && !careOf().a.length));
+    check("safety, flying: no page errors", page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await newPage(browser);
+    await page.evaluateOnNewDocument(careTraveler, { care: { a: [], said: "skip" } });
+    await page.evaluateOnNewDocument(() => { try { localStorage.setItem("fobia.vrOn", "1"); } catch {} });
+    await page.evaluateOnNewDocument(HEADSET);
+    await page.goto(base + "/#/needles/exposure/2", { waitUntil: "load" });
+    await waitFor(page, () => !!document.querySelector("#trialIntro .ti-vr"), 15000);
+    const vr = () => page.evaluate(() => document.querySelector("#trialIntro .ti-vr").getAttribute("aria-pressed") || document.querySelector("#trialIntro .ti-vr").getAttribute("aria-checked"));
+    const tense = () => page.evaluate(() => { const b = document.querySelector('.cmd-btn[data-cmd="tense"]'); return !b.hidden && !b.disabled; });
+    const before = [await vr(), await tense()];
+    await page.evaluate(() => careSet(["faint", "panic", "seizure"], ""));
+    const after = [await vr(), await tense()];
+    check("fainting: Hold to tense comes out a trial early, as soon as it's said", !before[1] && after[1], JSON.stringify([before, after]));
+    await click(page, "#trialIntro .ti-vr");
+    const warn = await page.evaluate(() => document.querySelector(".care-overlay").innerText.replace(/\s+/g, " "));
+    await click(page, ".care-overlay [data-dismiss]");
+    const no = await vr();
+    await click(page, "#trialIntro .ti-vr"); await click(page, "#careVrGo");
+    const yes = await vr();
+    check("seizures: a headset waits for a doctor's OK, and never refuses", before[0] === "true" && after[0] === "false" && /unless your doctor says it's OK/.test(warn) && /Sit down before/.test(warn) && no === "false" && yes === "true", JSON.stringify([before, after, warn, no, yes]));
+    await stepIn(page, 6);
+    await waitFor(page, () => window.__active.renderer.xr.isPresenting && !!window.__active.vr.kit, 8000);
+    await waitFor(page, () => window.__active.vr.kit.shade.material.uniforms.all.value === 0, 20000);
+    await page.evaluate(() => TrialHud.calm());
+    await waitFor(page, () => /Sit or lie/.test(window.__active.vr.kit.ui.text || ""), 6000);   // (the board turns over in its own time)
+    const board = await page.evaluate(() => { const c = document.querySelector(".stage-breath .sb-care"); return { say: c && c.textContent, text: window.__active.vr.kit.ui.text || "" }; });
+    check("fainting: Calm says to sit and tense, in the headset too", /Sit or lie down/.test(board.say || "") && /Sit or lie down/.test(board.text), JSON.stringify(board));
+    check("safety, needles: no page errors", page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
+    await ctx.close();
+  }
+}
+
 // ---- the ready-made heads (scripts/bake-heads.cjs) still fit the sculpt ----
 async function heads(browser, base) {
   const { ctx, page } = await newPage(browser);
@@ -1177,7 +1409,7 @@ function staticChecks() {
     // SMOKE_ONLY=creatures,story runs just those flows, so the suite can be
     // split across processes (each flow has its own browser context).
     const only = (process.env.SMOKE_ONLY || "").split(",").filter(Boolean);
-    const flows = [firstRunAndTrial, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, stickAndHeadset, story, rounds, heads, everyday, everydayTrials, everydayAnimals];
+    const flows = [firstRunAndTrial, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, stickAndHeadset, story, rounds, safety, safetyTrials, heads, everyday, everydayTrials, everydayAnimals];
     const unknown = only.filter((n) => !flows.some((f) => f.name === n));
     if (unknown.length) check("SMOKE_ONLY names real flows", false, unknown.join(", "));
     for (const flow of only.length ? flows.filter((f) => only.includes(f.name)) : flows) {

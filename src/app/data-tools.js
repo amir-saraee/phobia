@@ -20,6 +20,7 @@ function applyTheme() {
   // Also keep the theme-color meta in sync so installed PWAs match
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", pref === "light" ? "#f0f4f9" : "#0f1724");
+  careRefresh();   // "Reduce motion" holds the lights steady too (safety.js)
 }
 
 // A notification from the game itself. Android's Chrome (and so the Bazaar
@@ -181,6 +182,7 @@ function importData() {
           const st = sanitizeState(data.state);
           // An older backup carries the root aliases of one traveler's data.
           if (st._charScoped) { st.progress = {}; st.log = []; }
+          keepCareOnImport(st);
           localStorage.setItem("fobia.state.v1", JSON.stringify(st));
         }
         if (data.settings) {
@@ -502,8 +504,9 @@ function generateProgressCard() {
   }, "image/png");
 }
 
-// Export all data as a JSON file the user can save / re-import later
-function exportData() {
+// Export all data as a JSON file the user can save / re-import later. The
+// safety check's answers go in only when the player ticked the box for it.
+function exportData({ care = false } = {}) {
   const data = {
     version: 2,
     exportedAt: new Date().toISOString(),
@@ -511,7 +514,7 @@ function exportData() {
     activeCharacterId: window.Character ? window.Character.activeCharacterId() : null,
     // Without the root aliases of the active traveler's slice (they're
     // rebuilt on load): the data is all in byCharacter.
-    state: persistableState(),
+    state: stateForExport(care),
     customPhobias: loadCustomPhobias(),
     // Every other fobia.* key: settings, language, dog trust and names,
     // achievements — so a backup brings back the whole game, not just the log.

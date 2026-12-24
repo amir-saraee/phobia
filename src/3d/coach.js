@@ -645,6 +645,9 @@ function makeCreatureCoach(opts) {
     // the trial, the held card says it.)
     if (window.__rungHoldComplete || (lastHoldSec >= o.minHold && eased())) return true;
     const top = topFelt();
+    // Very high, and the safety check says why that may matter: that first.
+    const care = window.PhobiaCare ? window.PhobiaCare.lineAt(v) : "";
+    if (care && teach("care", care, 6500, true)) return true;
     if (felt.length === 1) {
       if (v >= 4 || K.key === "needles") riseLesson();
     } else if (top.v - v >= 2 && ev.escapes === top.esc) {

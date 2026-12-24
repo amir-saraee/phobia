@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { IS_COARSE_POINTER, sceneQuality } from "../renderer.js";
 import { sceneContext } from "../scene-context.js";
 import { makeCreatureCoach } from "../coach.js";
-import { active } from "../live.js";
+import { active, steadyLight } from "../live.js";
 import { buildAvatarFigure } from "../avatar.js";
 import { makeInside, makeKit, buildCabin, passenger, seated, makeAir, buildAirport, buildOwnWing, rainPane, dimEnvironment, terrazzoMaps, pic, rowZ, wallX, WIN } from "../cabin.js";
 
@@ -126,7 +126,7 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
   function syncMap(at, field) {
     U.uMap.value.copy(at.matrixWorld).invert().premultiply(M);
     if (field) { field.group.matrix.multiplyMatrices(at.matrixWorld, inv.copy(M).invert()); field.group.matrixWorldNeedsUpdate = true; }
-    U.uEye.value.copy(camera.position).applyMatrix4(U.uMap.value); U.uT.value = clock; inside.U.uT.value = clock;
+    U.uEye.value.copy(camera.position).applyMatrix4(U.uMap.value); U.uT.value = clock; U.uSteady.value = steadyLight() ? 1 : 0; inside.U.uT.value = clock;
     if (r) { r.getDrawingBufferSize(buf); U.uPx.value = buf.y / (2 * Math.tan(camera.fov * 0.00872665)); }
   }
   // The mast that shines hardest in through the windows on the −x side.
@@ -227,7 +227,7 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
       // on the runway her own side lamps sweep the ground past the wing
       if (dark) { const i = air.LAMPS - 1; U.uLampP.value[i].set(fly.x - 14, fly.y + 9, fly.z - 16); U.uLampC.value[i].setRGB(0.95, 0.97, 1.0).multiplyScalar(0.34 * HX * (1 - smooth(25, 170, fly.y))); }
       // the strobe out on the tip, twice, every second and a bit
-      const f = (clock * 0.78) % 1, fl = Math.max(0, 1 - Math.abs(f - 0.05) * 30, 1 - Math.abs(f - 0.16) * 30); U.uFlash.value = fl * (night ? 0.55 : 0.30);
+      const f = (clock * 0.78) % 1, fl = steadyLight() ? 0.12 : Math.max(0, 1 - Math.abs(f - 0.05) * 30, 1 - Math.abs(f - 0.16) * 30); U.uFlash.value = fl * (night ? 0.55 : 0.30);   // (or one faint, even glow)
       v1.copy(wingObj.tip); v1.y += fly.flex; plane.localToWorld(v1); U.uTipAt.value.copy(v1).applyMatrix4(U.uMap.value); U.uTip.value.copy(U.uTipAt.value).sub(U.uEye.value).normalize();
       // the wing: it carries you, so it bends the way the load goes
       const want = fly.wing0 + load.y * 0.075 + wob(clock, 0.9, 3) * shake.sway * 0.05; fly.flexV += ((want - fly.flex) * 130 - fly.flexV * 5) * Math.min(d, 0.03); fly.flex += fly.flexV * Math.min(d, 0.03); wingObj.set(fly.flap, fly.flex);
@@ -346,8 +346,9 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
         const far = dep.on && tracking && aim ? clamp(1.12 - dep.at.distanceTo(camera.position) / 760, 0.36, 1) : 1, wantF = fov0 * far; if (Math.abs(camera.fov - wantF) > 0.03) { camera.fov += (wantF - camera.fov) * Math.min(1, d * 1.6); camera.updateProjectionMatrix(); }
         // one of the parked ones trying its flaps
         if (near && (parkedAt -= d) < 0) { parkedAt = 19 + Math.random() * 9; if (coach.goalOpen("read") || !window.__rungHoldComplete) { snd("flaps", { x: 6, y: 0.4, z: Z0 - 1 }, 1.1); coach.note("noises"); coach.pulse(0.10, "noise", lastDist); later(0.7, () => sig("whine", 5)); } }
-        // a tube that can't make up its mind
-        if (flick > 0) { flick -= d; tubeA.intensity = T0 * (Math.sin(clock * 71) * Math.sin(clock * 23) > 0.1 ? 1 : 0.35); if (flick <= 0) tubeA.intensity = T0; } else if (Math.random() < d * 0.06) flick = 0.5;
+        // a tube that can't make up its mind: two soft dips in most of a second,
+        // never the ten hard flashes a second it once gave; none if lights are held
+        if (flick > 0) { flick -= d; tubeA.intensity = T0 * (flick <= 0 || steadyLight() ? 1 : 1 - 0.45 * Math.pow(Math.sin(flick / 0.9 * 6.2832), 2)); } else if (!steadyLight() && Math.random() < d * 0.06) flick = 0.9;
       },
       hands(c, hands) {
         const yw = c.yaw - Math.round(c.yaw / 6.2832) * 6.2832, both = Math.abs(yw) < 0.95;

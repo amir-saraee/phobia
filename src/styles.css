@@ -5818,3 +5818,39 @@ html[dir="rtl"] .dc-read-timer i { transform-origin: 100% 50%; }
 html.big-text .hud, html.big-text .stage :is(.captions, .ctx-prompt, .reach-hint, .dc-callout, .controls-hint, .stage-breath) { zoom: 1.15; }
 html.reduce-motion .hud *, html.reduce-motion .stage :is(.captions, .ctx-prompt, .dc-callout, .controls-hint) { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 @media (prefers-reduced-motion: reduce) { .hud *, .stage :is(.captions, .ctx-prompt, .dc-callout, .controls-hint) { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* ---- the safety check (src/app/safety.js) ----
+   On the opening card it stands where the card's own questions come next,
+   and gives way to them; everywhere else it is a dialog. */
+.care-overlay { z-index: 310; }          /* it can open over the first notice */
+.ti-ask.caring > :not(.ti-careq) { display: none !important; }
+.care-chips, .care-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.care-acts { margin-top: 4px; }
+.care-acts .rc-chip[hidden] { display: none; }
+.care-acts .care-done { border-color: var(--lamp, #ffc46b); background: rgba(255, 196, 107, .18); color: #ffe2ae; }
+.care-why { margin: -2px 0 2px; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.cmd-btn[hidden] { display: none !important; }
+.ti-care { display: flex; flex-direction: column; gap: 6px; }
+.ti-care:empty { display: none; }
+.ti-care p, .care-note p { margin: 0; padding-inline-start: 12px; border-inline-start: 3px solid rgba(134, 224, 210, .6); font-size: 14px; line-height: 1.45; color: var(--text); text-wrap: pretty; }
+.care-note { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.goal-modal .care-note p { margin: 0; }
+.care-advice > div, .care-stop { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: rgba(140, 160, 200, .1); font-size: 14px; line-height: 1.5; }
+.care-advice > div { background: rgba(134, 224, 210, .1); }
+.care-advice b, .care-stop b { font-size: 14.5px; }
+.goal-modal :is(.care-advice, .care-stop) p { margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: var(--text); }
+.care-crisis a { color: var(--accent); font-weight: 700; padding: 10px 2px; }
+#careDrop { margin-inline-end: auto; }
+#careDrop[hidden] { display: none; }
+.consent-modal .consent-care { margin: 14px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.consent-modal .consent-care .linklike { padding: 10px 0; margin: -10px 0; color: var(--accent); font-size: 13.5px; font-weight: 600; text-align: start; }
+.care-inc { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 13px; line-height: 1.4; color: var(--text); cursor: pointer; }
+.settings-drawer .row .care-inc { font-weight: 400; }
+.care-inc input { width: 18px; height: 18px; flex: none; margin: 0; }
+.stage-breath .sb-care { margin: -4px 0 10px; max-width: 34ch; font-size: 14.5px; line-height: 1.45; color: rgba(243, 246, 255, .88); text-wrap: balance; text-shadow: 0 1px 10px rgba(0, 0, 0, .7); }
+@media (max-width: 560px) { .ti-care p { font-size: 13.5px; } .ti-careq .rc-chip { padding: 8px 14px; font-size: 14px; } }
+@media (orientation: landscape) and (max-height: 520px) {
+  .ti-care p { font-size: 13px; }
+  .ti-careq .rc-chip { min-height: 40px; padding: 7px 13px; font-size: 13.5px; }
+  .stage-breath .sb-care { flex: 1 1 100%; max-width: none; margin: 0; }
+}
