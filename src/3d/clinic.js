@@ -298,7 +298,9 @@ function boxEnvironment(r, size, eye, paint) {
 
 // ---------- The kit ----------
 // Many small parts, one mesh per material, colour in the vertices.
-function makeKit(scene) {
+// `opt` is how another clinic (dayclinic.js) gets the same things in its own
+// condition: make { key: material }, tone(key, hex) → hex, dirt(kind, alpha) → alpha.
+function makeKit(scene, opt = {}) {
   const LOW = sceneQuality() === "low";
   const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, "YXZ"), _one = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), _col = new THREE.Color();
   const metres = (g, w, h, d) => { const u = g.attributes.uv, n = u.count / 6; [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]].forEach(([a, b], f) => { for (let i = f * n; i < (f + 1) * n; i++) u.setXY(i, u.getX(i) * a, u.getY(i) * b); }); return g; };
@@ -349,6 +351,7 @@ function makeKit(scene) {
     glow: () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
     grime: () => vc({ map: grimeSheet(), roughness: 1, envMapIntensity: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   };
+  if (opt.make) Object.assign(MAKE, opt.make(surf, vc));
   const M = {}, mat = (k) => M[k] || (M[k] = MAKE[k]());
   const SHELL = /^(wall|tile|terra|glow|grime|glass)$/;       // never worth a shadow draw
   let bins = new Map(), frame = null, frameRy = 0;
@@ -359,7 +362,7 @@ function makeKit(scene) {
     for (const k of Object.keys(g.attributes)) if (!/^(position|normal|uv)$/.test(k)) g.deleteAttribute(k);
     g.applyMatrix4(_m4.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _one));
     if (frame) g.applyMatrix4(frame);
-    _col.set(hex); const n = g.attributes.position.count, w = alpha == null ? 3 : 4, col = new Float32Array(n * w);
+    _col.set(opt.tone ? opt.tone(key, hex) : hex); const n = g.attributes.position.count, w = alpha == null ? 3 : 4, col = new Float32Array(n * w);
     for (let i = 0; i < n; i++) { col[i * w] = _col.r; col[i * w + 1] = _col.g; col[i * w + 2] = _col.b; if (w === 4) col[i * w + 3] = alpha; }
     g.setAttribute("color", new THREE.BufferAttribute(col, w));
     if (!bins.has(key)) bins.set(key, []);
@@ -385,6 +388,7 @@ function makeKit(scene) {
   const solid = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), unseen); m.position.set(x, y, z); if (frame) { m.position.applyMatrix4(frame); m.rotation.y = frameRy; } m.visible = false; m.userData.noPick = true; scene.add(m); solids.push(m); return m; };
   const BLACK = 0x0a0a08, FLAT = -Math.PI / 2;
   const grime = (k, w, h, x, y, z, hex = 0x14130e, a = 0.4, rx = 0, rz = 0, ry = 0) => {
+    if (opt.dirt && !(a = opt.dirt(k, a))) return;
     const g = new THREE.PlaneGeometry(w, h), u = g.attributes.uv, n = GRIME[k];
     for (let i = 0; i < 4; i++) u.setXY(i, ((n % 4) + 0.01 + 0.98 * u.getX(i)) / 4, 1 - (((n / 4) | 0) + 0.99 - 0.98 * u.getY(i)) / 4);
     put("grime", g, hex, x, y, z, rx, ry, rz, a);
@@ -860,10 +864,10 @@ function gloveCuffs(rig, mat) {
 
 // The nurse: an ordinary person at the end of a long day. Scrubs, mask, tied
 // hair, blue gloves. Everything she does is slow and in front of you.
-function buildNurse(K) {
-  const fig = buildAvatarFigure({ bodyType: "woman", skinHex: "#c99a78", hairHex: "#2a1d16", shirtHex: "#6f9a93", eyeHex: "#3a2a1c", hairStyle: "bun", topStyle: "tee", glasses: "none", facialHair: "none", headwear: "none" }, "idle");
+function buildNurse(K, { shirt = "#6f9a93", pants = 0x55786f, shoes = 0x8d8f8a, mask: masked = true, hair = "#2a1d16", hairStyle = "bun" } = {}) {
+  const fig = buildAvatarFigure({ bodyType: "woman", skinHex: "#c99a78", hairHex: hair, shirtHex: shirt, eyeHex: "#3a2a1c", hairStyle, topStyle: "tee", glasses: "none", facialHair: "none", headwear: "none" }, "idle");
   const rig = fig.userData.rig, tone = (m, k) => { if (m && m.color) m.color.multiplyScalar(k); };
-  if (rig.materials.mPants) rig.materials.mPants.color.set(0x55786f); if (rig.materials.mShoe) rig.materials.mShoe.color.set(0x8d8f8a);
+  if (rig.materials.mPants) rig.materials.mPants.color.set(pants); if (rig.materials.mShoe) rig.materials.mShoe.color.set(shoes);
   // gloves
   const glove = gloveMaterial();
   for (const a of rig.arms) smoothHand(a.hand, glove, K.LOW);
@@ -871,7 +875,7 @@ function buildNurse(K) {
   for (const a of rig.arms) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.0165, K.LOW ? 12 : 20, K.LOW ? 8 : 14), glove); b.castShadow = true; a.wrist.add(b); }
   // mask: pleated cloth stretched from nose to chin over the real face
   const hp = rig.head.userData.headPoint;
-  if (hp) {
+  if (hp && masked) {
     const nu = K.LOW ? 16 : 30, nv = K.LOW ? 12 : 26, R = [], T0 = 1.12, P0 = 1.60, P1 = 2.50, v = new THREE.Vector3();
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const u = i / nu * 2 - 1, th = u * T0, k = j / nv, ph = lerp(P0 + 0.10 * u * u, P1 - 0.34 * Math.pow(Math.abs(u), 1.6), k); const p = hp(th, ph); R.push({ th, ph, r: p.length(), u, k }); }
     const at = (i, j) => R[Math.max(0, Math.min(nv, j)) * (nu + 1) + Math.max(0, Math.min(nu, i))];

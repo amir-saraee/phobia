@@ -2,6 +2,11 @@
 // ankle-deep on the shingle, the last plank of the jetty, waist-deep, out of
 // your depth beside the ladder, and the middle of it at night beside a boat.
 // The place itself is built in ../lake.js; this file is what happens there.
+//
+// At the swimming pool (V.room: ../pool.js) the same five steps are the shallow
+// end, the side of the deep end, waist-deep, the ladder, and a lane rope out in
+// the middle, by day, with a lifeguard. `MID` is that last trial in either
+// place; `NIGHT` is the lake's: the dark, Mira, the boat and her lamp.
 
 import * as THREE from "three";
 import { IS_COARSE_POINTER, sceneQuality } from "../renderer.js";
@@ -17,7 +22,7 @@ import { buildLake, bed, shoreZ, outAt, smooth, mix, sat, seeded, JETTY, LADDER,
 // it bends with the knees and costs at most one more draw call.
 const SKIN = 0, SHIRT = 1, PANTS = 2, SHOE = 3, SOLE = 5;
 const figures = (scene) => { const all = []; scene.traverse((o) => { if (o.isSkinnedMesh && Array.isArray(o.material) && o.material.length === 6 && o.skeleton && o.skeleton.bones.some((b) => b.name === "L_ankle")) all.push(o); }); return all; };
-function undress(sk, { cut, vest }) {
+function undress(sk, { cut, vest, vestHex = 0 }) {
   const laces = [];
   const B = {}, bind = (n) => { const i = sk.skeleton.bones.findIndex((b) => b.name === n); B[n] = i; return new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(sk.skeleton.boneInverses[i]).invert()); };
   const hip = bind("R_hip"), knee = bind("R_knee"), ank = bind("R_ankle"), chest = bind("chest"), K = hip.y / 0.878; ["L_ankle", "R_ankle", "L_knee", "L_shoulder", "R_shoulder", "L_elbow", "R_elbow", "neck"].forEach(bind);
@@ -67,17 +72,17 @@ function undress(sk, { cut, vest }) {
     const y0 = chest.y - 0.20 * K, y1 = chest.y + 0.185 * K, V = new Map(), out = [], S = T(SHIRT), armW = (i) => { let w = 0; for (let k = 0; k < 4; k++) if ([B.L_shoulder, B.R_shoulder, B.L_elbow, B.R_elbow].includes(SI[i * 4 + k])) w += SW[i * 4 + k]; return w; };
     const vv = (i) => { if (!V.has(i)) { const y = P[i * 3 + 1], t = (y - y0) / (y1 - y0), a = armW(i), edge = Math.min(smooth(0, 0.05, t), 1 - smooth(0.94, 1, t)) * (1 - smooth(0.05, 0.25, a)), rib = 0.70 + 0.30 * Math.sqrt(Math.abs(Math.sin(t * Math.PI * 5))), o = 0.004 + 0.036 * edge * rib; V.set(i, dup(i, P[i * 3] + N[i * 3] * o, y + N[i * 3 + 1] * o, P[i * 3 + 2] + N[i * 3 + 2] * o, N[i * 3], N[i * 3 + 1] + 0.75 * Math.cos(t * Math.PI * 5) * Math.sign(Math.sin(t * Math.PI * 5)) * edge * 0.8, N[i * 3 + 2])); U[V.get(i) * 2] = t; U[V.get(i) * 2 + 1] = a; } return V.get(i); };   // (uv: where on the vest, for its cut edges)
     for (let i = 0; i < S.length; i += 3) { const t = [S[i], S[i + 1], S[i + 2]]; if (t.some((v) => P[v * 3 + 1] > y0 && P[v * 3 + 1] < y1 && armW(v) < 0.30)) out.push(...t.map(vv)); }
-    vestM = new THREE.MeshStandardMaterial({ color: 0xc9b48a, roughness: 0.86 });
+    vestM = new THREE.MeshStandardMaterial({ color: vestHex || 0xc9b48a, roughness: 0.86 });
     vestM.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vRest; varying vec2 vCut;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRest = position; vCut = uv;");
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRest; varying vec2 vCut;").replace("#include <color_fragment>", `#include <color_fragment>
 if (vCut.x < 0. || vCut.x > 1. || vCut.y > .30) discard;
 { float y = vRest.y, f = vRest.z; float belt = smoothstep(.019, .016, abs(y - ${(chest.y - 0.115 * K).toFixed(3)})) + smoothstep(.019, .016, abs(y - ${(chest.y + 0.055 * K).toFixed(3)}));
   float seam = pow(abs(cos((y - ${y0.toFixed(3)}) / ${(y1 - y0).toFixed(3)} * 15.708)), 14.); diffuseColor.rgb *= 1. - .55 * seam;
-  float zip = f > 0. ? smoothstep(.007, .005, abs(vRest.x)) : 0.; float grime = .82 + .18 * sin(vRest.x * 61. + y * 23.) * sin(y * 47. - vRest.x * 19.);
+  float zip = f > 0. ? smoothstep(.007, .005, abs(vRest.x)) : 0.; float grime = ${vestHex ? "1." : ".82 + .18 * sin(vRest.x * 61. + y * 23.) * sin(y * 47. - vRest.x * 19.)"};
   diffuseColor.rgb *= grime; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.030, .032, .036), clamp(belt + zip + smoothstep(.235, .255, vCut.y) + smoothstep(.965, .975, vCut.x) + smoothstep(.03, .02, vCut.x), 0., 1.)); }`);   // bound edges
     };
-    vestM.customProgramCacheKey = () => "vest2"; if (sk.material[0]._privRig) vestM._wantRig = sk.material[0]._privRig;
+    vestM.customProgramCacheKey = () => (vestHex ? "vest2new" : "vest2"); if (sk.material[0]._privRig) vestM._wantRig = sk.material[0]._privRig;
     tris.set(6, out);
   }
   for (const a of tris.values()) for (let i = 0; i < a.length; i += 3) {   // every face looks the way its normals do
@@ -92,22 +97,24 @@ if (vCut.x < 0. || vCut.x > 1. || vCut.y > .30) discard;
   return sk;
 }
 
-function setupWater(scene, camera, level, levelIdx) {
-  const rung = Math.max(0, Math.min(4, levelIdx | 0)), low = sceneQuality() === "low", STILL = rung >= 3, NIGHT = rung === 4;
+function setupWater(scene, camera, level, levelIdx, ctx) {
+  const V = ctx || {}, R = V.room || null, SET = R ? R.SET : null;
+  const rung = Math.max(0, Math.min(4, levelIdx | 0)), low = sceneQuality() === "low", STILL = rung >= 3, MID = rung === 4, NIGHT = MID && !R, PIER = R ? R.PIER : JETTY, RAIL = R ? R.LADDER : LADDER;
   const calm = (() => { try { return localStorage.getItem("fobia.reducedMotion") === "1" || matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } })();
   const still = calm ? 0.33 : 1;                                   // how much of the water's movement you are given
   const r = scene.userData.renderer, rnd = seeded(rung * 77 + 5);
-  const SPAWN = [[-0.9, 2.9], [JETTY.x, 3.7], [-0.9, 1.9], [0.99, -7.46], [0.18, -45.27]][rung];
+  const SPAWN = (R ? R.SPAWN : [[-0.9, 2.9], [JETTY.x, 3.7], [-0.9, 1.9], [0.99, -7.46], [0.18, -45.27]])[rung];
   const BOAT_AT = [0.98, -46.25, Math.PI + 0.36];
-  const lake = buildLake(scene, { rung, focus: rung === 1 ? [JETTY.x, -7] : rung === 0 ? [-0.9, -0.6] : rung === 2 ? [-0.9, -3] : SPAWN, boat: NIGHT ? BOAT_AT : null });
-  if (r) r.toneMappingExposure = 1.15 * lake.H.exp * (low ? 1 : [1.10, 1.16, 1.40, 1.85, 1.80][rung]);
-  lake.idle([0, 0.004, 0.004, 0.016, 0.020][rung] * still);
+  const lake = R ? R.build(scene, { rung, calm, seed: Math.floor(V.rng() * 997), sunny: !/^(overcast|rain)$/.test(V.weather.id) }) : buildLake(scene, { rung, focus: rung === 1 ? [JETTY.x, -7] : rung === 0 ? [-0.9, -0.6] : rung === 2 ? [-0.9, -3] : SPAWN, boat: NIGHT ? BOAT_AT : null });
+  if (r) r.toneMappingExposure = SET ? SET.exposure : 1.15 * lake.H.exp * (low ? 1 : [1.10, 1.16, 1.40, 1.85, 1.80][rung]);
+  lake.idle((SET ? SET.idle : [0, 0.004, 0.004, 0.016, 0.020])[rung] * still);
 
   // ---------- where your feet are ----------
-  const floorAt = (x, z) => { const b = bed(x, z); return rung === 1 && Math.abs(x - JETTY.x) < 0.9 ? Math.max(b, mix(b, JETTY.deck, 1 - smooth(2.30, 3.05, z))) : b; };
-  const EDGE = JETTY.end + 0.16;                                   // toes over, heels on
+  const floorAt = R ? R.floorAt(rung) : (x, z) => { const b = bed(x, z); return rung === 1 && Math.abs(x - JETTY.x) < 0.9 ? Math.max(b, mix(b, JETTY.deck, 1 - smooth(2.30, 3.05, z))) : b; };
+  const EDGE = PIER.end + 0.16;                                   // toes over, heels on
   const solid = (x0, x1, z0, z1) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 1.4, z1 - z0), new THREE.MeshBasicMaterial()); m.position.set((x0 + x1) / 2, (rung === 1 ? JETTY.deck : bed(x0, z0)) + 0.6, (z0 + z1) / 2); m.visible = false; m.userData.noPick = true; scene.add(m); };
-  if (rung === 1) { solid(POST.x - 0.05, POST.x + 0.05, POST.z - 0.05, POST.z + 0.05); solid(LADDER.x, LADDER.x + 0.29, LADDER.z0 - 0.03, LADDER.z1 + 0.03); }
+  if (R) { /* the pool has its own */ }
+  else if (rung === 1) { solid(POST.x - 0.05, POST.x + 0.05, POST.z - 0.05, POST.z + 0.05); solid(LADDER.x, LADDER.x + 0.29, LADDER.z0 - 0.03, LADDER.z1 + 0.03); }
   else if (rung !== 3 && !NIGHT) solid(JETTY.x - 0.84, JETTY.x + 0.9, -6.9, 3);
 
   // ---------- Mira, her lamp, and the boat ----------
@@ -156,7 +163,7 @@ function setupWater(scene, camera, level, levelIdx) {
     { id: "wToes", icon: "🦶", text: T("dare.w.toes", "Stand with your toes over the edge") },
     { id: "wDeeper", icon: "🌊", text: T("dare.w.deeper", "One step deeper, to your ribs") },
     { id: "wDrift", icon: "🌊", verb: "float", when: () => true, text: T("dare.w.drift", "Drift a body's length from the ladder") },
-    { id: "wDark", icon: "🌙", verb: "float", need: 8, when: () => true, text: T("dare.w.dark", "Let go of the boat and lie back in the dark") },
+    { id: "wDark", icon: R ? "🌊" : "🌙", verb: "float", need: 8, when: () => true, text: T("dare.w.dark", "Let go of the boat and lie back in the dark") },
   ][rung];
   const coach = makeCreatureCoach({
     dare, kit: W.creatureKit ? W.creatureKit("water") : creatureKit("water"), stage: document.getElementById("stage"),
@@ -174,7 +181,7 @@ function setupWater(scene, camera, level, levelIdx) {
   if (W.PhobiaFear && W.PhobiaFear.setDirect) W.PhobiaFear.setDirect(() => coach.target(), (st) => coach.pulse(st, "event", lastDist));
   const holdPolicy = coach.holdPolicy; W.__holdPolicy = holdPolicy;
   const sig = (id) => { if (disposed || document.hidden || !coach.engaged || document.querySelector(".tour-overlay:not(.dismiss), .countdown")) return false; return coach.signal(id, { dist: lastDist }); };
-  const snd = (name, pos, k = 1) => { try { W.PhobiaAudio?.object?.(name, pos, k); } catch {} };
+  const snd = (name, pos, k = 1, o = {}) => { try { W.PhobiaAudio?.object?.(name, pos, k, o); } catch {} };
   const splash = (k, pos) => { try { W.PhobiaAudio?.splash?.(k, pos); } catch {} };
   const gaspS = (k) => { try { W.PhobiaAudio?.breathCatch?.(k); } catch {} };
   const say = (s, ms = 3200) => { try { W.PhobiaFX?.contextPrompt?.(s, ms, { reply: true }); } catch {} };
@@ -203,7 +210,7 @@ function setupWater(scene, camera, level, levelIdx) {
   }
   function press(cmd, on) {
     if (disposed || !STILL || S[cmd] === on) return;
-    if (cmd === "under" && !NIGHT) return;
+    if (cmd === "under" && !MID) return;
     if (cmd === "float") {
       if (on) { S.under = false; S.held = false; floatYaw = lastYaw; coach.note("float"); steer(0.30, 2.2); snd("hand_water", eyePos, 1); lake.ring(eyePos.x, eyePos.z - 0.3, 0.7); }
       else { steer(-0.10, 1.4); snd("hand_water", eyePos, 0.7); if (drift < 0.5) S.held = true; }
@@ -212,7 +219,7 @@ function setupWater(scene, camera, level, levelIdx) {
     S[cmd] = on;
   }
   const letAll = () => { press("float", false); press("under", false); document.querySelectorAll('.scene-cmd-bar[data-scene="water"] .pressed').forEach((b) => b.classList.remove("pressed")); };
-  const KEYS = { KeyE: rung === 1 ? "look" : NIGHT ? "under" : rung === 3 ? null : "touch", KeyT: STILL ? "float" : null };
+  const KEYS = { KeyE: rung === 1 ? "look" : MID ? "under" : rung === 3 ? null : "touch", KeyT: STILL ? "float" : null };
   const onKey = (e) => {
     const cmd = KEYS[e.code]; if (!cmd || e.repeat || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return;
     if (cmd === "float" || cmd === "under") press(cmd, e.type === "keydown"); else if (e.type === "keydown") act(cmd);
@@ -240,18 +247,22 @@ function setupWater(scene, camera, level, levelIdx) {
       lake.lap(rung === 0 ? 0.050 : 0.055); splash(0.32, { x: px, y: 0, z: pz - 0.4 });
       later(1.1, () => { gaspS(0.75); active?.controls?.kickShake?.(0.012 * still); coach.pulse(0.24, "cold", lastDist); coach.note("gasp"); sig("gasp"); });
     } else if (id === "ring") {
-      const at = pickRing(px, pz, yaw); snd("fish_rise", { x: at[0], y: 0, z: at[1] }, 1.15); lake.ring(at[0], at[1], 1.25); later(0.28, () => lake.ring(at[0] + 0.03, at[1], 0.8));
+      const at = pickRing(px, pz, yaw); snd(R ? "drip" : "fish_rise", { x: at[0], y: 0, z: at[1] }, R ? 1.8 : 1.15); lake.ring(at[0], at[1], 1.25); later(0.28, () => lake.ring(at[0] + 0.03, at[1], 0.8));
       coach.pulse(0.20, "ring", lastDist); coach.note("ring"); later(1.2, () => sig("ring"));
     } else if (id === "dark") { coach.pulse(0.18, "dark", lastDist); coach.note("dark"); sig("dark"); darkAt = clock; downT = -6; }
-    else if (id === "creak") {
+    else if (id === "creak" && R) {                                // the channel round the edge swallows some air
+      snd("boat_slosh", { x: px + 0.5, y: -0.1, z: 0.2 }, 1.25, { lowpass: 1100 }); later(0.55, () => snd("boat_slosh", { x: px + 0.7, y: -0.1, z: 0.2 }, 0.8, { lowpass: 700 })); lake.ring(px + 0.3, -0.35, 0.6);
+      coach.pulse(0.26, "sound", lastDist); coach.note("creak"); later(0.9, () => sig("creak"));
+    } else if (id === "creak") {
       sway = 1; snd("jetty", { x: JETTY.x - 0.5, y: 0.3, z: pz - 0.5 }, 1.15); for (const s of [-0.75, 0.75]) lake.ring(JETTY.x + s, -8.2, 0.5);
       coach.pulse(0.26, "sound", lastDist); coach.note("creak"); later(0.9, () => sig("creak"));
-    } else if (id === "heavy") { sinkT = 3.4; if (rung === 1) snd("jetty", { x: JETTY.x, y: 0.3, z: pz }, 0.45); else snd("hand_water", { x: px, y: -0.2, z: pz }, 0.5); coach.pulse(0.18, "body", lastDist); coach.note("heavy"); later(1.0, () => sig("heavy")); }
+    } else if (id === "heavy") { sinkT = 3.4; if (rung === 1 && !R) snd("jetty", { x: JETTY.x, y: 0.3, z: pz }, 0.45); else if (rung !== 1) snd("hand_water", { x: px, y: -0.2, z: pz }, 0.5); coach.pulse(0.18, "body", lastDist); coach.note("heavy"); later(1.0, () => sig("heavy")); }
     else if (id === "weed") { weedT = 0; later(1.0, () => { snd("hand_water", { x: px - 0.1, y: -0.4, z: pz - 0.15 }, 0.55); try { W.PhobiaFX?.haptic?.([14, 40, 22]); } catch {} coach.pulse(0.34, "touch", lastDist); coach.note("weed"); sig("weed"); }); }
     else if (id === "chest") { breathT = 0; sinkT = 2.6; gaspS(0.42); coach.pulse(0.20, "body", lastDist); coach.note("chest"); later(1.2, () => sig("chest")); }
-    else if (id === "swell") { if (lake.swell((NIGHT ? 0.155 : 0.125) * still, px, pz)) swellSaid = false; }
+    else if (id === "swell") { if (lake.swell((MID ? 0.155 : 0.125) * still * (SET ? SET.swell : 1), px, pz)) { swellSaid = false; if (R) splash(0.6, { x: px - 2.5, y: 0, z: pz - 9 }); } }      // (at the pool, somebody has jumped in)
   }
   function pickRing(px, pz, yaw) {
+    if (R) return R.ringAt(rung, px, pz, yaw);
     for (let k = 0; k < 14; k++) { const a = yaw + (Math.random() - 0.5) * 0.7, d = 2.3 + Math.random() * 3.2, x = px - Math.sin(a) * d, z = pz - Math.cos(a) * d; if (bed(x, z) < -0.35 && !(Math.abs(x - JETTY.x) < 0.95 && z > JETTY.end - 0.2) && !(NIGHT && Math.hypot(x - BOAT_AT[0], z - BOAT_AT[1]) < 1.7)) return [x, z]; }
     return NIGHT ? [px - 1.9, pz - 2.6] : [px - 1.3, Math.min(pz, 0) - 3.4];
   }
@@ -259,7 +270,7 @@ function setupWater(scene, camera, level, levelIdx) {
 
   // ---------- hands, and the body in the water ----------
   const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _f = new THREE.Vector3(), _u = new THREE.Vector3(), _x = new THREE.Vector3(), _mm = new THREE.Matrix4();
-  const TONE = [0.86, 0.74, 0.66, 0.52, 0.48][rung]; let bodyYaw = null, dressed = false;
+  const TONE = SET ? SET.tone : [0.86, 0.74, 0.66, 0.52, 0.48][rung]; let bodyYaw = null, dressed = false;
   function reach(hh, px, pz, yaw) {
     if (!hh || !hh.setReachTarget) return;
     if (STILL) hh.shoulderLift = 0.14;
@@ -272,7 +283,8 @@ function setupWater(scene, camera, level, levelIdx) {
       hh.setReachTarget(handAt, { hand: "both", grip: "flat", normal: _n.set(0, 1, 0), palm: true, fingers: _f.set(fx, 0, fz), spread: (tall ? 0.125 : 0.17) + 0.02 * Math.sin(clock * 0.9), spreadAxis: _x.set(-fz, 0, fx), maxReach: 0.86, curl: 0.10 });
     } else if (STILL && S.held && fk < 0.4) {
       if (NIGHT) { const [gx, gy, gz] = BOAT.line(GRIP); lake.boat.updateMatrixWorld(); lake.boat.localToWorld(handAt.set(gx, gy, gz)); _n.set(px - handAt.x, 0.10, pz - handAt.z).normalize(); hh.setReachTarget(handAt, { hand: "right", grip: "wrap", normal: _n, palm: true, offset: 0.010, fingers: _f.set(-_n.x * 0.25, 0.95, -_n.z * 0.25).normalize(), maxReach: 0.72, curl: 1.15 }); }
-      else { handAt.set(LADDER.x - 0.015, 0.13, LADDER.z0 + 0.012); hh.setReachTarget(handAt, { hand: "right", grip: "wrap", normal: _n.set(-0.80, 0.05, 0.60).normalize(), palm: true, offset: 0.004, fingers: _f.set(0.62, 0.05, -0.78).normalize(), maxReach: 0.80, curl: 1.05 }); }
+      else if (MID) { handAt.set(R.ROPES[1] - 0.012, 0.035 + lake.heightAt(R.ROPES[1], pz - 0.36), pz - 0.36); hh.setReachTarget(handAt, { hand: "right", grip: "wrap", normal: _n.set(-0.42, 0.90, 0.10).normalize(), palm: true, offset: 0.034, fingers: _f.set(0.88, 0.22, -0.42).normalize(), maxReach: 0.74, curl: 0.95 }); }
+      else { handAt.set(RAIL.x - 0.015, 0.13, RAIL.z0 + 0.012); hh.setReachTarget(handAt, { hand: "right", grip: "wrap", normal: _n.set(-0.80, 0.05, 0.60).normalize(), palm: true, offset: 0.004, fingers: _f.set(0.62, 0.05, -0.78).normalize(), maxReach: 0.80, curl: 1.05 }); }
     } else hh.clearReachTarget();
   }
   // Afloat, the engine's standing pose is only a starting point: the whole
@@ -319,20 +331,20 @@ function setupWater(scene, camera, level, levelIdx) {
     else if (fk > 0.75) { dareSecs += d; coach.dareCount(Math.min(8, Math.floor(dareSecs))); }
   }
   let ground = floorAt(...SPAWN), hS = 0, armed = false;
-  const minZ = (x) => rung === 1 ? EDGE + (armed ? 0 : 0.20) : rung === 0 ? shoreZ(x) - outAt(0.145) : shoreZ(x) - outAt(armed ? 1.20 : 1.0);
-  const bounds = STILL ? { minX: SPAWN[0], maxX: SPAWN[0], minZ: SPAWN[1], maxZ: SPAWN[1] } : rung === 1 ? { minX: JETTY.x - 0.44, maxX: JETTY.x + 0.44, minZ: EDGE + 0.20, maxZ: 4.6 } : { minX: -4.6, maxX: 0.85, minZ: minZ(SPAWN[0]), maxZ: 4.8 };
+  const shore = R ? () => 0 : shoreZ, minZ = (x) => rung === 1 ? EDGE + (armed ? 0 : 0.20) : rung === 0 ? shore(x) - outAt(0.145) : shore(x) - outAt(armed ? 1.20 : 1.0);
+  const bounds = STILL ? { minX: SPAWN[0], maxX: SPAWN[0], minZ: SPAWN[1], maxZ: SPAWN[1] } : rung === 1 ? { minX: PIER.x - (R ? PIER.half : 0.44), maxX: PIER.x + (R ? PIER.half : 0.44), minZ: EDGE + 0.20, maxZ: R ? 6.4 : 4.6 } : R ? { minX: -4.1, maxX: 4.5, minZ: minZ(SPAWN[0]), maxZ: 4.8 } : { minX: -4.6, maxX: 0.85, minZ: minZ(SPAWN[0]), maxZ: 4.8 };
 
   const result = {
-    controls: Object.assign({ mode: "walkable", initialPos: [SPAWN[0], 0, SPAWN[1]], initialYaw: [-0.16, 0, -0.10, tall ? -0.62 : -0.34, tall ? -0.40 : -0.27][rung], initialPitch: [-0.16, -0.13, -0.17, -0.10, -0.08][rung], bounds, lookSpeed: STILL ? 0.003 : 0.0035 },
+    controls: Object.assign({ mode: "walkable", initialPos: [SPAWN[0], 0, SPAWN[1]], initialYaw: [-0.16, 0, -0.10, tall ? -0.62 : -0.34, tall ? (R ? -0.66 : -0.40) : -0.27][rung], initialPitch: [-0.16, -0.13, -0.17, -0.10, -0.08][rung], bounds, lookSpeed: STILL ? 0.003 : 0.0035 },
       STILL ? { speed: 0, neck: false, cameraModeLocked: "fp", pitchMin: -1.45, pitchMax: 1.35 } : { speed: 1.1, runSpeed: rung === 2 ? 1.3 : 1.85, preferredCameraMode: "fp" }),
-    still: STILL, hands: { skinColor: 0xd4a07a, sleeveColor: 0x2d3a42 }, travelerTone: TONE, environment: false, ssao: false, cameraFar: 420,
-    bloom: { strength: NIGHT ? 0.42 : 0.22, threshold: 0.88 }, surface: "hard", vary: { daylight: 0 }, windExposure: 0.12,
-    groundY: ground, eyeY: STILL ? 0.22 : ground + 1.62, conditions: { hour: ["afternoon", "dusk", "dusk", "dusk", "night"][rung], weather: "overcast" },
-    lantern: NIGHT ? { x: 0, y: 1.3, z: -47.6, mount: "hook", ry: 0.5, scale: 0.82, maxI: 0.55 } : { x: POST.hookX, y: POST.hookY, z: POST.z, mount: "hook", ry: 0.35, scale: 1, maxI: [0.8, 0.8, 0.75, 0.6][rung] },
+    still: STILL, hands: { skinColor: 0xd4a07a, sleeveColor: 0x2d3a42 }, travelerTone: TONE, travelerEnv: SET ? SET.travelerEnv : undefined, environment: SET ? undefined : false, ssao: false, cameraFar: SET ? 90 : 420, corners: SET ? SET.corners : undefined,
+    bloom: SET ? SET.bloom : { strength: NIGHT ? 0.42 : 0.22, threshold: 0.88 }, surface: "hard", vary: { daylight: 0 }, windExposure: 0.12,
+    groundY: ground, eyeY: STILL ? 0.22 : ground + 1.62, conditions: R ? null : { hour: ["afternoon", "dusk", "dusk", "dusk", "night"][rung], weather: "overcast" },
+    lantern: R ? { x: lake.HOOK[0], y: lake.HOOK[1], z: lake.HOOK[2], mount: "hook", ry: 0.6, scale: 0.9, maxI: SET.lanternMax } : NIGHT ? { x: 0, y: 1.3, z: -47.6, mount: "hook", ry: 0.5, scale: 0.82, maxI: 0.55 } : { x: POST.hookX, y: POST.hookY, z: POST.z, mount: "hook", ry: 0.35, scale: 1, maxI: [0.8, 0.8, 0.75, 0.6][rung] },
     // The engine reads this once the body, the hands and the lantern exist and
     // before any shader is compiled: the moment to dress for the water.
     get interact() {
-      if (!dressed) { dressed = true; try { for (const f of figures(scene)) { const you = !!f.material[0]._privRig; if (you && rung === 1) continue; undress(f, { cut: !you ? 0 : rung === 0 ? 0.40 : 0.585, vest: STILL }); const v = f.material[6]; if (v && v._wantRig) rigVest(v, v._wantRig); } lake.soak(scene); } catch (e) { console.warn("water: dress", e); } }
+      if (!dressed) { dressed = true; try { for (const f of figures(scene)) { const you = !!f.material[0]._privRig; if (you && rung === 1 && !R) continue; undress(f, R ? { cut: 0.585, vest: you && STILL, vestHex: SET.vest } : { cut: !you ? 0 : rung === 0 ? 0.40 : 0.585, vest: STILL }); const v = f.material[6]; if (v && v._wantRig) rigVest(v, v._wantRig); } lake.soak(scene); } catch (e) { console.warn("water: dress", e); } }
       return (controls, hands) => { if (active && active.hands) reach(hands, controls.position.x, controls.position.z, controls.yaw); return { gesture: "rest" }; };
     },
     afterPose(t, controls, d) { const b = active && active.body; if (b && STILL) float(b); },
@@ -348,12 +360,12 @@ function setupWater(scene, camera, level, levelIdx) {
       if (!STILL) {
         // ---- on your feet ----
         const f = floorAt(px, pz); ground += (f - ground) * Math.min(1, d * 11); P.y = ground + 1.62; controls.opts.bounds.minZ = minZ(px); depth = Math.max(0, lake.surf.position.y - f);
-        if (b) { b.opts.groundY = ground; const on = rung === 1 && pz < 2.75; b.opts.surface = depth > 0.02 ? "splash" : on ? "wood" : "hard"; if (b.shadow) b.shadow.visible = depth < 0.02; }
+        if (b) { b.opts.groundY = ground; const on = !R && rung === 1 && pz < 2.75; b.opts.surface = depth > 0.02 ? "splash" : on ? "wood" : "hard"; if (b.shadow) b.shadow.visible = depth < 0.02; }
         const drag = smooth(0.10, 1.0, depth); controls.opts.speed = 1.1 * (1 - 0.74 * drag) * (sinkT > 0 && rung === 2 ? 0.6 : 1); controls.opts.runSpeed = (rung === 2 ? 1.3 : 1.85) * (1 - 0.70 * drag);
         const step = prevX == null ? 0 : Math.hypot(px - prevX, pz - prevZ); moved += step; stir += ((step / Math.max(d, 1e-3) > 0.05 && depth > 0.02 ? 0.20 : 0.018) - stir) * Math.min(1, d * 2.5);
         if (depth > 0.03) { S.walk = (S.walk || 0) + step; if (S.walk > 0.42) { S.walk = 0; lake.ring(px - Math.sin(yaw) * 0.12, pz - Math.cos(yaw) * 0.12, 0.42 + 0.4 * drag); if (depth > 0.55) snd("hand_water", { x: px, y: 0, z: pz }, 0.45); } if (!wasIn) { wasIn = true; splash(0.35, { x: px, y: 0, z: pz }); later(0.5, () => { gaspS(0.6); coach.pulse(0.2, "cold", lastDist); }); } }
         if (rung === 2 && depth > 0.80 && !firstCold) { firstCold = true; gaspS(1); controls.kickShake?.(0.018 * still); coach.pulse(0.32, "cold", lastDist); coach.note("gasp"); later(0.5, () => sig("gasp")); nextAt = clock + 7; }
-        atEnd = rung === 1 && pz < JETTY.end + 0.62; if (S.look && !atEnd) S.look = false;
+        atEnd = rung === 1 && pz < PIER.end + 0.62; if (S.look && !atEnd) S.look = false;
         // Hands and knees.
         if (S.touch) {
           S.touchT += d; const on = hh && hh.cameraMode === "tp" ? S.touchT > 0.9 : (hh?.contactK || 0) > 0.45 || S.touchT > 1.6;
@@ -367,15 +379,15 @@ function setupWater(scene, camera, level, levelIdx) {
         if (!tp && lean > 0.01) { camera.position.x -= Math.sin(yaw) * 0.20 * lean; camera.position.z -= Math.cos(yaw) * 0.20 * lean; camera.position.y -= 0.05 * lean; }
         if (tp && camera.position.y < 0.16 && rung !== 1) camera.position.y = 0.16;
         if (rung === 1 && atEnd && pitch < -1.0 && !tp || rung === 1 && S.look && tp) { lookSecs += d; coach.goalCount("wLook", Math.min(6, Math.floor(lookSecs))); }
-        lastDist = rung === 0 ? Math.max(0, pz - shoreZ(px) + outAt(0.06)) : rung === 1 ? Math.max(0, pz - EDGE - 0.20) : Math.max(0, pz - shoreZ(px) + outAt(0.95)); lake.you(px, pz, depth > 0.02 ? stir : 0, tp ? 1.62 + ground : 0);
+        lastDist = rung === 0 ? Math.max(0, pz - shore(px) + outAt(0.06)) : rung === 1 ? Math.max(0, pz - EDGE - 0.20) : Math.max(0, pz - shore(px) + outAt(0.95)); lake.you(px, pz, depth > 0.02 ? stir : 0, tp ? 1.62 + ground : 0);
         eyePos.set(px, P.y, pz);
       } else {
         // ---- afloat ----
         if (!afloat) { afloat = true; coach.note("afloat"); }
         if (S.under && underSecs > 9.5) { letAll(); say(T("dc.w.breathe", "Come up and breathe. Go again when you like.")); }
         fk += ((S.float ? 1 : 0) - fk) * Math.min(1, d * (S.float ? 1.15 : 1.5)); uk += ((S.under ? 1 : 0) - uk) * Math.min(1, d * 2.6);
-        const far = coach.dareOpen && rung === 3 ? 1.95 : NIGHT ? 0.55 : 0.42; drift += ((S.held ? 0 : S.float ? far : drift) - drift) * Math.min(1, d * (S.held ? 0.9 : 0.24)); if (drift < 0.004) drift = 0;
-        const bx = SPAWN[0] - drift * 0.86, bz = SPAWN[1] + drift * (NIGHT ? 0.35 : -0.50), h = lake.heightAt(bx, bz); hS += (h - hS) * Math.min(1, d * 4.5);
+        const far = coach.dareOpen && rung === 3 ? 1.95 : MID ? 0.55 : 0.42; drift += ((S.held ? 0 : S.float ? far : drift) - drift) * Math.min(1, d * (S.held ? 0.9 : 0.24)); if (drift < 0.004) drift = 0;
+        const bx = SPAWN[0] - drift * 0.86, bz = SPAWN[1] + drift * (MID ? 0.35 : -0.50), h = lake.heightAt(bx, bz); hS += (h - hS) * Math.min(1, d * 4.5);
         sink += ((sinkT > 0 ? 1 : 0) - sink) * Math.min(1, d * 1.6); if (breathT >= 0) { breathT += d; if (breathT > 4) breathT = -1; }
         const breath = 0.010 * Math.sin(clock * (breathT >= 0 ? 3.1 : 1.45)), y = hS + mix(mix(0.205, 0.165, fk), -0.27, smooth(0.05, 0.95, uk)) + breath * (1 - uk) - 0.075 * sink * (1 - uk) * (1 - fk);
         px = bx; pz = bz; bounds.minX = bounds.maxX = bx; bounds.minZ = bounds.maxZ = bz; P.set(bx, y, bz); camera.position.copy(P); eyePos.copy(P);
@@ -400,7 +412,7 @@ function setupWater(scene, camera, level, levelIdx) {
       }
       if (motes) { motes.visible = under; if (r) { r.getDrawingBufferSize(_buf); motes.material.uniforms.uPx.value = _buf.y / (2 * Math.tan(camera.fov * Math.PI / 360)); } }
       // Your eyes get used to the dark below, if you keep looking into it.
-      eyesAdapt += ((looking && atEnd || under ? 1 : 0) - eyesAdapt) * Math.min(1, d * (looking || under ? 0.35 : 1.2)); { const k = 1 - (NIGHT ? 0.62 : 0.46) * eyesAdapt; lake.U.uAbs.value.set(1.62 * k, 1.50 * k, 2.05 * k); }
+      eyesAdapt += ((looking && atEnd || under ? 1 : 0) - eyesAdapt) * Math.min(1, d * (looking || under ? 0.35 : 1.2)); if (!R) { const k = 1 - (NIGHT ? 0.62 : 0.46) * eyesAdapt; lake.U.uAbs.value.set(1.62 * k, 1.50 * k, 2.05 * k); }
       const hold = W.__rungHoldComplete ? 1 : sat(W.__holdProgress || 0);
       if (NIGHT) {
         const c = BOAT_AT, h0 = lake.heightAt(c[0], c[1]), hx = lake.heightAt(c[0] + 0.5, c[1]) - lake.heightAt(c[0] - 0.5, c[1]), hz = lake.heightAt(c[0], c[1] - 1.4) - lake.heightAt(c[0], c[1] + 1.4);
@@ -419,13 +431,13 @@ function setupWater(scene, camera, level, levelIdx) {
       prevX = px; prevZ = pz;
       const seesDark = rung === 0 ? depth > 0.02 && Math.cos(yaw) > 0.5 && pitch > -0.75 && pitch < 0.12 : rung === 1 ? atEnd && pitch < -0.6 : (pitch < -0.42 || under) && !S.float; downT = seesDark ? downT + d : Math.min(downT, 0) + (downT < 0 ? d : 0);
       if (engaged && nextAt == null) nextAt = clock + 4.5;
-      if (!swellSaid && lake.swellGap() < 1.0) { swellSaid = true; coach.note("swell"); coach.pulse(NIGHT ? 0.46 : 0.40, "swell", lastDist); snd("boat_slosh", NIGHT ? LAMP : { x: LADDER.x, y: 0, z: LADDER.z0 }, 0.9); later(0.9, () => sig("swell")); }
+      if (!swellSaid && lake.swellGap() < 1.0) { swellSaid = true; coach.note("swell"); coach.pulse(MID ? 0.46 : 0.40, "swell", lastDist); snd(R ? "hand_water" : "boat_slosh", NIGHT ? LAMP : R ? { x: px + 0.4, y: 0, z: pz - 0.5 } : { x: LADDER.x, y: 0, z: LADDER.z0 }, 0.9); later(0.9, () => sig("swell")); }
       // The dark is there whenever you look into it: it does not wait its turn.
       if (engaged && nextAt != null && rung && downT > 2 && clock - darkAt > 26 && !coach.readOpen && coach.goalOpen("read")) { happen("dark", px, pz, yaw); nextAt = Math.max(nextAt, clock + 6); }
       if (engaged && nextAt != null && clock > nextAt && !coach.readOpen && uk < 0.3) {
         const open = !W.__rungHoldComplete || coach.goalOpen("read"); let id = null;
         for (let k = 0; k < ORDER.length; k++) { const c = ORDER[(turn + k) % ORDER.length]; if (can(c)) { id = c; turn = turn + k + 1; break; } }
-        if (open && id) { happen(id, px, pz, yaw); nextAt = clock + (id === "swell" ? 12 : 8) + Math.random() * 4; } else { if (!open) { if (STILL) lake.swell(0.05 * still, px, pz); else if (Math.random() < 0.5) { const at = pickRing(px, pz, yaw); lake.ring(at[0], at[1], 0.8); snd("fish_rise", { x: at[0], y: 0, z: at[1] }, 0.6); } nextAt = clock + 14 + Math.random() * 8; } else nextAt = clock + 1; }
+        if (open && id) { happen(id, px, pz, yaw); nextAt = clock + (id === "swell" ? 12 : 8) + Math.random() * 4; } else { if (!open) { if (STILL) lake.swell(0.05 * still * (SET ? SET.swell : 1), px, pz); else if (Math.random() < 0.5) { const at = pickRing(px, pz, yaw); lake.ring(at[0], at[1], 0.8); snd(R ? "drip" : "fish_rise", { x: at[0], y: 0, z: at[1] }, R ? 1.2 : 0.6); } nextAt = clock + 14 + Math.random() * 8; } else nextAt = clock + 1; }
       }
     },
 

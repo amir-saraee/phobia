@@ -84,7 +84,8 @@ function viewLadder(phobiaKey) {
   // PREDICTED they'd rate it. That last pair is the whole mechanism made
   // visible ("you expected 8, it was 4"), and it was already being collected.
   const held = previous.map(l => l.heldSec).filter(n => typeof n === "number" && n > 0);
-  const rated = previous.filter(l => typeof l.suds === "number");
+  // First and last fear are only set side by side within one place.
+  const rated = previous.filter(l => typeof l.suds === "number" && placeOfEntry(l) === placeOfEntry(previous[previous.length - 1]));
   const longest = held.length ? Math.max(...held) : null;
   const firstFear = rated.length ? rated[0].suds : null;
   const lastFear = rated.length ? rated[rated.length - 1].suds : null;
@@ -160,7 +161,8 @@ function viewLadder(phobiaKey) {
     const current = i === prog.highestCompleted + 1;
     const future = !doneT && !current;
     // The last visit's rounds, in the player's own numbers.
-    const lastVisit = fearSeqHTML(trialVisits(phobiaKey, i).pop() || []);
+    const lastIn = lastRounds(phobiaKey, i), lastVisit = fearSeqHTML(lastIn);
+    const lastWhere = lastVisit && placesMixed(previous) ? placeName(placeOfEntry(lastIn[0])) : "";
     const whisper = (doneT || current) && realm.whispers && realm.whispers[i]
       ? `<p class="trial-whisper">${escapeHtml(realm.whispers[i])}</p>` : "";
     // Best stars so far; a played trial with a star still open says which.
@@ -183,7 +185,7 @@ function viewLadder(phobiaKey) {
             ${openGoal ? `<p class="trial-open">${tf("trial.openStar", "☆ Still open: {g}", { g: escapeHtml(openGoal.text) })}</p>` : ""}
             <div class="trial-foot">
               <button class="btn-ghost" data-action="start-level" data-phobia="${phobiaKey}" data-level="${i}">${btn}</button>
-              ${lastVisit ? `<span class="trial-stats">${tf("trial.lastVisit", "Last visit, at its worst: {list}", { list: lastVisit })}</span>` : ""}
+              ${lastVisit ? `<span class="trial-stats">${tf("trial.lastVisit", "Last visit, at its worst: {list}", { list: lastVisit })}${lastWhere ? ` <span class="pl-tag">${escapeHtml(lastWhere)}</span>` : ""}</span>` : ""}
             </div>
           </div>
         </details>
@@ -339,7 +341,7 @@ function viewLadder(phobiaKey) {
       if (!e || !e.seen) return "";   // what's still to meet is in the count above
       const cl = KIT.classes[S.cls];
       return `<li class="fg-card seen cls-${cl.tone || S.cls}" title="${escapeHtml(kitSignalText(phobiaKey, id, "means"))}">
-          <span class="fg-ic">${S.icon}</span><b>${escapeHtml(kitSignalText(phobiaKey, id, "name"))}</b>
+          <span class="fg-ic">${placeIcon(phobiaKey, id, S.icon)}</span><b>${escapeHtml(kitSignalText(phobiaKey, id, "name"))}</b>
           <i>${cl.dot} ${escapeHtml(kitClassLabel(phobiaKey, S.cls))}</i>
           <p>${escapeHtml(kitSignalText(phobiaKey, id, "means"))}</p>
         </li>`;
@@ -441,6 +443,7 @@ function viewLadder(phobiaKey) {
       </header>
       ${heroCta}
       ${comeBackHTML(phobiaKey)}
+      ${placePickerHTML(phobiaKey)}
       <section class="path-block" aria-label="${escapeHtml(t("realm.trials", "The five trials"))}">
         <ol class="trial-path">${items}</ol>
       </section>
@@ -564,20 +567,20 @@ function viewPhobiaProgress(phobiaKey) {
   const total = p.levels.length;
 
   // Per-rung stats — average SUDS + attempts per rung
+  // (one line for each place it was practised in: places.js)
+  const mixed = placesMixed(sessions), inPlace = (id) => sessions.filter((l) => placeOfEntry(l) === id);
   const rungStats = p.levels.map((lv, i) => {
-    const ss = sessions.filter(s => s.level === i);
+    const of = (ss, where) => (!ss.length ? "" : `<span class="small">${where ? `<span class="pl-tag">${escapeHtml(placeName(where))}</span> ` : ""}${tf(ss.length === 1 ? "pp.attempts1" : "pp.attempts", `{n} attempt${ss.length === 1 ? "" : "s"} · average {a} · lowest {b}`, { n: ss.length, a: (ss.reduce((s, l) => s + feltFor(l), 0) / ss.length).toFixed(1), b: Math.min(...ss.map(feltFor)) })}</span>`);
     return {
       title: lvTitle(phobiaKey, i),
-      attempts: ss.length,
-      avg: ss.length ? (ss.reduce((s, l) => s + feltFor(l), 0) / ss.length) : null,
-      best: ss.length ? Math.min(...ss.map(feltFor)) : null,
+      stats: mixed ? placesOf(phobiaKey).map((id) => of(inPlace(id).filter((s) => s.level === i), id)).join("") : of(sessions.filter((s) => s.level === i)),
     };
   });
 
   // How many distinct sets of conditions this fear has been met in. Facing the
   // same thing in ONE unchanging room is the weakest form of practice; this is
   // the number that says the calm is likely to travel.
-  const condCount = new Set(sessions.map(l => l.ctx).filter(Boolean)).size;
+  const condCount = new Set(sessions.filter(l => l.ctx).map(l => `${placeOfEntry(l) || ""}|${l.ctx}`)).size;
 
   // Journal notes timeline (most recent first)
   const notes = sessions.filter(s => s.note).slice().reverse();
@@ -598,6 +601,7 @@ function viewPhobiaProgress(phobiaKey) {
       <div class="insight-card">
         <h3>${t("pp.chart", "Fear ratings over time")}</h3>
         ${drawSudsChart(sessions, 600, 120)}
+        ${mixed ? `<p class="hint insight-places">${tf("pp.places", "Practised in: {list}. A new place can feel stronger at first, so a rise there is normal.", { list: placesOf(phobiaKey).map((id) => `${escapeHtml(placeName(id))} (${fnum(inPlace(id).length)})`).join(document.documentElement.dir === "rtl" ? "، " : ", ") })}</p>` : ""}
         <div class="insight-legend">
           <span><span class="dotmark" style="background:var(--accent)"></span>${t("pp.actual", "peak rating")}</span>
           <span><span class="dotmark" style="background:#94a3b8;opacity:.6"></span>${t("pp.predicted", "predicted")}</span>
@@ -607,11 +611,11 @@ function viewPhobiaProgress(phobiaKey) {
       <h3 style="margin-top:18px">${t("pp.perRung", "Peak ratings by trial")}</h3>
       <div class="rung-stats">
         ${rungStats.map((r, i) => `
-          <div class="rung-stat ${r.attempts ? "" : "untouched"}">
+          <div class="rung-stat ${r.stats ? "" : "untouched"}">
             <div class="rung-stat-num">${i + 1}</div>
             <div class="rung-stat-text">
               <strong>${escapeHtml(r.title)}</strong>
-              <span class="small">${r.attempts ? tf(r.attempts === 1 ? "pp.attempts1" : "pp.attempts", `{n} attempt${r.attempts === 1 ? "" : "s"} · average {a} · lowest {b}`, { n: r.attempts, a: r.avg.toFixed(1), b: r.best }) : t("pp.notYet", "Not yet attempted")}</span>
+              ${r.stats || `<span class="small">${t("pp.notYet", "Not yet attempted")}</span>`}
             </div>
           </div>
         `).join("")}
@@ -624,6 +628,7 @@ function viewPhobiaProgress(phobiaKey) {
             <div class="journal-entry">
               <div class="journal-meta">
                 <span class="journal-rung">${tf("pp.rung", "Rung {n}", { n: n.level + 1 })}</span>
+                ${mixed ? `<span class="small">${escapeHtml(placeName(placeOfEntry(n)))}</span>` : ""}
                 <span class="small">${new Date(n.ts).toLocaleString()}</span>
                 <span class="small">${tf("pp.suds", "SUDS {n}/10", { n: n.suds })}</span>
               </div>
@@ -857,7 +862,7 @@ function trialIntroHTML(phobiaKey, levelIdx) {
   // Another round of the same trial keeps the last round's fear, already folded
   // to its line: one tap to change it, none to go on.
   const offered = kit ? fearsFor(phobiaKey, levelIdx) : [];
-  const lastRound = kit && round > 1 ? (trialVisits(phobiaKey, levelIdx).pop() || []).slice(-1)[0] : null;
+  const lastRound = kit && round > 1 ? (trialVisits(phobiaKey, levelIdx, placeNow(phobiaKey)).pop() || []).slice(-1)[0] : null;
   const kept = lastRound && lastRound.expect && offered.some((f) => f.id === lastRound.expect.fear) ? lastRound.expect.fear : "";
   const chip = (id, label, cls = "") => `<button type="button" class="expect-chip${cls}${id === kept ? " on" : ""}" role="radio" aria-checked="${id === kept}" data-action="pick-fear" data-fear="${id}">${label}</button>`;
   const askFear = t("expect.q4", "What do you fear will happen?");
@@ -884,6 +889,7 @@ function trialIntroHTML(phobiaKey, levelIdx) {
         <div class="ti-main">
         <h2 class="ti-title" id="tiTitle" tabindex="-1">${escapeHtml(lvTitle(phobiaKey, levelIdx))}</h2>
         ${p.levels[levelIdx] && p.levels[levelIdx].desc ? `<p class="ti-desc">${escapeHtml(lvDesc(phobiaKey, levelIdx))}</p>` : ""}
+        ${novice ? "" : placePickerHTML(phobiaKey, true)}
         </div>
         <div class="ti-ask${kit ? " two" : ""}${kept ? " answered" : ""}">
         ${kit ? `
@@ -992,7 +998,7 @@ function feedbackAskHTML(where) {
 // ready. engine.js (reveal) dissolves it into the first drawn frame.
 function stageLoadingHTML(phobiaKey) {
   const art = VALLEY_KEYS.includes(phobiaKey)
-    ? `<span class="ld-art" style='background-image:url("assets/art/${phobiaKey}-s.webp")'></span>` : "";
+    ? `<span class="ld-art" style='${realmArt(phobiaKey)}'></span>` : "";
   return `<div class="loading" role="status">${art}<span class="ld-cue">${brandLamp()}<span>${t("stage.loading", "Setting the scene…")}</span><span class="ld-slow">${t("stage.loadingSlow", "The first visit takes the longest.")}</span></span></div>`;
 }
 // The one already on the stage, or a new one (Scene3D and engine.js use it).
@@ -1150,7 +1156,9 @@ function fearSeqHTML(rounds) {
 // Round against round, on the results page: this visit's numbers, or, on its
 // first round, the last visit's beside today's. Said the same way whether the
 // number fell, stayed or rose: which way it goes in one visit is not a mark.
-function roundsHTML(visits, sug) {
+// `visits` are the ones in the place this round was in, `at`; rounds of this
+// trial in the `other` place are named, never compared.
+function roundsHTML(visits, sug, other, at) {
   const rated = (v) => (v || []).map((l, i) => ({ l, n: i + 1, v: roundFear(l) })).filter((r) => r.v != null);
   const now = rated(visits[visits.length - 1]), before = rated(visits[visits.length - 2]);
   const last = now[now.length - 1];
@@ -1174,19 +1182,24 @@ function roundsHTML(visits, sug) {
     say = b > a ? tf("rounds.backUp", "You finished on {a} last visit, and it was {b} this time. Some of it coming back is normal.", { a, b })
       : tf("rounds.back", "You finished on {a} last visit, and it was {b} this time.", { a, b });
   }
+  if (other && last && !row && visits.length === 1) say = tf("rounds.newPlace", "This was your first round of it {here}. A new place can feel stronger at first, even after a lot of practice. That's normal.", { here: escapeHtml(placeIn(at)) });
+  else if (other && row) say += (say ? " " : "") + tf("rounds.elsewhere", "Your rounds {there} are kept apart from these.", { there: escapeHtml(placeIn(other)) });
   if (!row && !sug) return "";
   return `<div class="rounds">${row}<p>${[say, sug].filter(Boolean).join(" ")}</p></div>`;
 }
 // Every visit to this trial that was rated, newest first: the long view, kept
 // with the rest of "How it went in there".
+// Practised in two places, a visit has one row for each of them, by name.
 function visitsHTML(phobiaKey, levelIdx) {
-  const rows = trialVisits(phobiaKey, levelIdx).filter((v) => fearSeqHTML(v)).slice(-5).reverse();
+  const all = trialVisits(phobiaKey, levelIdx), mixed = placesMixed(all.flat());
+  const rows = (mixed ? all.flatMap((v) => [...new Set(v.map(placeOfEntry))].map((p) => v.filter((l) => placeOfEntry(l) === p))) : all)
+    .filter((v) => fearSeqHTML(v)).slice(-5).reverse();
   if (rows.length < 2) return "";
   const today = dayStart(Date.now());
   return `
       <div class="visits">
         <span class="rd-k">${t("visits.k", "This trial, visit by visit")}</span>
-        <ul>${rows.map((v) => `<li><span>${escapeHtml(agoText(daysBetween(dayStart(v[v.length - 1].ts), today)))}</span>${fearSeqHTML(v)}</li>`).join("")}</ul>
+        <ul>${rows.map((v) => `<li><span>${escapeHtml(agoText(daysBetween(dayStart(v[v.length - 1].ts), today)))}${mixed ? `<span class="pl-tag">${escapeHtml(placeName(placeOfEntry(v[0])))}</span>` : ""}</span>${fearSeqHTML(v)}</li>`).join("")}</ul>
       </div>`;
 }
 // When to come back, and what to start with. Home and the realm's page show it
@@ -1463,9 +1476,12 @@ function viewComplete(phobiaKey, levelIdx, suds, predicted, peak) {
   // here, and after three rounds of that, with stopping for today.
   const peakNum = (peak == null || Number.isNaN(+peak)) ? null : +peak;
   const heavy = suds >= 8 || (peakNum != null && peakNum >= 8) || (early && peakNum != null && peakNum >= 7);
-  const visits = trialVisits(phobiaKey, levelIdx);
+  // Numbers are set beside numbers from the same place only (places.js); how
+  // many rounds make a good visit counts them all.
+  const all = trialVisits(phobiaKey, levelIdx), at = last && placeOfEntry(last), visits = trialVisits(phobiaKey, levelIdx, at);
   const live = !!last && Math.abs(Date.now() - last.ts) <= VISIT_GAP_MS;   // not an old results page opened again
-  const nDone = live ? visits[visits.length - 1].filter((l) => l.finished !== false).length : 0;
+  const nDone = live ? all[all.length - 1].filter((l) => l.finished !== false).length : 0;
+  const otherPlace = at ? placesOf(phobiaKey).find((p) => p !== at && all.flat().some((l) => placeOfEntry(l) === p)) : null;
   const plenty = nDone >= ROUNDS_ENOUGH;
   const loud = (peakNum == null ? suds : peakNum) >= 5;
   const lead = early ? "again" : heavy ? (plenty ? "stop" : "again") : live && loud && !plenty ? "again" : "next";
@@ -1557,7 +1573,7 @@ function viewComplete(phobiaKey, levelIdx, suds, predicted, peak) {
         ${starHero}
         ${chipRow}
         ${realityBlock || (predictionLesson ? `<p class="db-lesson">${predictionLesson}</p>` : "")}
-        ${roundsHTML(visits, sug)}
+        ${roundsHTML(visits, sug, otherPlace, at)}
         ${finale ? `<div class="vc-finale">${storyCards}</div>` : ""}
         ${heroCta}
       </div>

@@ -10,6 +10,7 @@ import { DOG_MODELS, CREATURE_MODELS } from "./assets.js";
 import { sceneQuality, resolveQuality } from "./renderer.js";
 import { loadHeadBake } from "./human-head.js";
 import { REALMS } from "./realms/index.js";
+import { loadRoom, roomReady } from "./places.js";
 import "./avatar.js";        // window.AvatarPreview
 import "./shell-scenes.js";  // window.ShellScenes
 
@@ -28,27 +29,30 @@ const codeInFlight = new Set();
 // The ready-made head shapes a realm's people need (human-head.js): the
 // player's own, and the woman's for the realms with someone else in them.
 const HAS_COMPANY = { water: 1, flying: 1, needles: 1, enclosed: 1 };
+// The everyday place the player has chosen for a realm, if any (src/app/places.js).
+const placeOf = (phobiaKey) => { try { return (window.everydayPlace && window.everydayPlace(phobiaKey)) || null; } catch { return null; } };
+const company = (phobiaKey) => !!HAS_COMPANY[phobiaKey] || placeOf(phobiaKey) === "park";   // (the dog's owner)
 const _headsHere = new Set();
 function loadHeads(phobiaKey) {
   let body = "woman";
   try { const c = window.Character && window.Character.loadCharacter(); if (c && c.bodyType) body = c.bodyType; } catch {}
   const lo = resolveQuality(false) === "low";
   const want = new Set([body]);
-  if (HAS_COMPANY[phobiaKey]) want.add("woman");
+  if (company(phobiaKey)) want.add("woman");
   return Promise.all([...want].map((b) => loadHeadBake(b, lo).then(() => _headsHere.add(b + lo))));
 }
 function headsHere(phobiaKey) {
   let body = "woman";
   try { const c = window.Character && window.Character.loadCharacter(); if (c && c.bodyType) body = c.bodyType; } catch {}
   const lo = resolveQuality(false) === "low";
-  return _headsHere.has(body + lo) && (!HAS_COMPANY[phobiaKey] || _headsHere.has("woman" + lo));
+  return _headsHere.has(body + lo) && (!company(phobiaKey) || _headsHere.has("woman" + lo));
 }
 loadHeads(null);   // the traveler's own: every page with a figure on it draws from it
 function preload(phobiaKey) {
   // Start the realm's module now rather than after the engine: the two
   // download side by side, and loadRealm() then finds the realm already
   // in the browser's module map.
-  const p = Promise.all([loadEngine(), REALMS[phobiaKey](), loadHeads(phobiaKey)]).then(([m]) => m.loadRealm(phobiaKey));
+  const p = Promise.all([loadEngine(), REALMS[phobiaKey](), loadHeads(phobiaKey), loadRoom(placeOf(phobiaKey))]).then(([m]) => m.loadRealm(phobiaKey));
   const settled = p.catch(() => {});
   codeInFlight.add(settled);
   settled.then(() => codeInFlight.delete(settled));
@@ -69,7 +73,7 @@ let mountSeq = 0;
 function mount(phobiaKey, container, level, levelIdx, opts) {
   if (!REALMS[phobiaKey]) throw new Error("Unknown phobia: " + phobiaKey);
   const seq = ++mountSeq;
-  if (engine && engine.realmReady(phobiaKey) && headsHere(phobiaKey)) return engine.mount(phobiaKey, container, level, levelIdx, opts);
+  if (engine && engine.realmReady(phobiaKey) && roomReady(opts && opts.place) && headsHere(phobiaKey)) return engine.mount(phobiaKey, container, level, levelIdx, opts);
   const loading = window.stageLoadingEl(container, phobiaKey);
   const stale = () => seq !== mountSeq || !container.isConnected;
   return preload(phobiaKey).then(() => {
@@ -149,7 +153,7 @@ window.Scene3D = {
     const c = engine && engine.lastSceneCtx;
     if (!c) return null;
     if (phobiaKey != null && (c.phobia !== phobiaKey || c.level !== (levelIdx | 0))) return null;
-    return { hour: c.hour, weather: c.weather, label: c.label, visit: c.visit };
+    return { hour: c.hour, weather: c.weather, label: c.label, visit: c.visit, place: c.place };
   },
 };
 window.dispatchEvent(new Event("scene3d-ready"));

@@ -2,9 +2,10 @@
 // The pictures of the realms on Home, the realm pages and the results page
 // (assets/art/<realm>.webp, 1200×900, and <realm>-s.webp, 600×450), taken from
 // the game's own scenes — so what a player taps is what they walk into. Run it
-// again whenever a realm's look changes.
+// again whenever a realm's look changes. A realm's everyday place has its own
+// picture, <realm>-<place>.webp (see src/app/places.js).
 //
-// Usage:  node scripts/render-art.cjs [realm …]      (default: all nine)
+// Usage:  node scripts/render-art.cjs [realm …]      (default: all of them)
 //         node scripts/render-art.cjs dogs --shot='{"at":[0,0,1]}'
 // Needs Google Chrome (override with CHROME=/path/to/chrome), `npm install`
 // in scripts/ (puppeteer-core), and cwebp (brew install webp).
@@ -36,6 +37,10 @@ const SHOTS = {
   flying:   { rung: 1, at: [0, 0.72, 11.2], look: [0, 0.42, 0], fov: 58, wait: 2500 },
   // (the lake's own measure: its water lies at y = 0.)
   water:    { rung: 2, at: [0.10, 1.15, -1.2], look: [1.0, 0.75, -8.0], fov: 54, wait: 2500 },
+  "dogs-park": { rung: 1, at: [0.10, 0.30, 1.75], look: [0.35, 0.10, -4.0], fov: 56, wait: 2500 },
+  "water-pool": { rung: 0, at: [-2.2, 1.25, 2.2], look: [1.4, 0.55, -9], fov: 60, wait: 2500 },
+  "needles-dayclinic": { rung: 0, at: [1.0, 0.62, 1.35], look: [-0.62, -0.18, -1.7], fov: 62, wait: 2500 },
+  "spiders-kitchen": { rung: 1, at: [0.95, 0.42, 2.35], look: [-0.62, -0.22, -2.4], fov: 56, wait: 2500 },
 };
 // Try a framing without editing the table: --shot='{"at":[…]}' (one realm).
 const TRY = (process.argv.find((a) => a.startsWith("--shot=")) || "").slice(7);
@@ -57,8 +62,8 @@ function serve() {
   return new Promise((r) => server.listen(0, "127.0.0.1", () => r(server)));
 }
 
-async function shoot(browser, base, realm, tmp) {
-  const s = SHOTS[realm];
+async function shoot(browser, base, name, tmp) {
+  const s = SHOTS[name], [realm, place] = name.split("-");
   const ctx = await browser.createBrowserContext();
   const page = await ctx.newPage();
   await page.setViewport({ width: 1200, height: 900, deviceScaleFactor: 1 });
@@ -68,7 +73,11 @@ async function shoot(browser, base, realm, tmp) {
     localStorage.setItem("fobia.activeCharacter.v1", c.id);
     for (const [k, v] of [["fobia.consent.v1", "1"], ["fobia.tutorialSeen", "1"], ["fobia.quality", "high"]]) localStorage.setItem(k, v);
   }, realm);
-  await page.goto(`${base}/#/${realm}/exposure/${s.rung}`, { waitUntil: "load" });
+  if (place) {
+    await page.goto(`${base}/#/`, { waitUntil: "load" });
+    await page.evaluate((r, p) => window.setPlace(r, p), realm, place);
+    await page.evaluate((h) => { location.hash = h; }, `#/${realm}/exposure/${s.rung}`);
+  } else await page.goto(`${base}/#/${realm}/exposure/${s.rung}`, { waitUntil: "load" });
   await page.waitForFunction(() => window.__active && document.getElementById("stage") && document.getElementById("stage").dataset.sceneReady === "1", { timeout: 30000 });
   await page.evaluate(() => {
     const st = document.createElement("style");
@@ -98,14 +107,14 @@ async function shoot(browser, base, realm, tmp) {
     cam.lookAt(...s.look); cam.updateMatrixWorld(true);
     for (let i = 0; i < 3; i++) window.__renderNow();
   }, s);
-  const png = path.join(tmp, realm + ".png");
+  const png = path.join(tmp, name + ".png");
   await page.screenshot({ path: png });
   await ctx.close();
   fs.mkdirSync(OUT, { recursive: true });
-  execFileSync("cwebp", ["-quiet", "-q", "80", png, "-o", path.join(OUT, realm + ".webp")]);
-  execFileSync("cwebp", ["-quiet", "-q", "78", "-resize", "600", "450", png, "-o", path.join(OUT, realm + "-s.webp")]);
+  execFileSync("cwebp", ["-quiet", "-q", "80", png, "-o", path.join(OUT, name + ".webp")]);
+  execFileSync("cwebp", ["-quiet", "-q", "78", "-resize", "600", "450", png, "-o", path.join(OUT, name + "-s.webp")]);
   const kb = (f) => (fs.statSync(path.join(OUT, f)).size / 1024).toFixed(0) + " KB";
-  console.log(`${realm}: ${kb(realm + ".webp")}, ${kb(realm + "-s.webp")}`);
+  console.log(`${name}: ${kb(name + ".webp")}, ${kb(name + "-s.webp")}`);
 }
 
 (async () => {

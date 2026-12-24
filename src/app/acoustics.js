@@ -55,6 +55,14 @@ const PhobiaAcoustics = (() => {
     cabin:    { size: [3.6, 2.1, 22], hard: 0.52, dull: 1900, rt: [0.36, 0.25, 0.14], tail: 0.6, wet: 0.20, fall: 0.35 },
     // flat water, and the trees on the other side of it
     lake:     { echoes: [[0.030, 0.20, 2400, 0.012], [0.310, 0.32, 1500, 0.050], [0.720, 0.60, 900, 0.170]], rt: [0.4, 0.25, 0.1], tail: 0.1, wet: 0.13, fall: 0.6 },
+    // The everyday places (places.js). Tiles underfoot, cupboards, a full table
+    kitchen:  { size: [5.2, 2.6, 7.2], hard: 0.70, dull: 3400, rt: [0.55, 0.42, 0.30], tail: 0.8, wet: 0.20, fall: 0.35 },
+    // grass all round, and trees a good way off
+    park:     { echoes: [[0.210, 0.34, 1500, 0.060], [0.420, 0.42, 900, 0.180]], rt: [0.4, 0.3, 0.15], tail: 0.12, wet: 0.08, fall: 0.7 },
+    // vinyl, plasterboard and a tiled ceiling that swallows sound
+    dayclinic: { size: [4.4, 2.7, 4.4], hard: 0.66, dull: 3200, rt: [0.48, 0.38, 0.27], tail: 0.8, wet: 0.19, fall: 0.35 },
+    // tiles, glass and flat water: everything rings
+    poolhall: { size: [15, 6.5, 30], hard: 0.93, dull: 4600, rt: [2.5, 2.1, 1.1], tail: 1.7, wet: 0.36, fall: 0.30 },
     under:    { size: [9, 3, 14], hard: 0.80, dull: 700, rt: [1.6, 0.6, 0.12], tail: 1.4, wet: 0.45, fall: 0.15 },
     stage:    { size: [18, 7, 24], hard: 0.70, dull: 3200, rt: [1.5, 1.2, 0.7], tail: 1.2, wet: 0.28, fall: 0.35 },
     car:      { size: [1.45, 1.15, 2.4], hard: 0.45, dull: 1500, rt: [0.12, 0.08, 0.05], tail: 0.4, wet: 0.16, fall: 0.2 },
@@ -64,6 +72,7 @@ const PhobiaAcoustics = (() => {
   // (a lift, a scanner, under the water) says so itself.
   function placeFor(realm, rung = 0, info = {}) {
     const lv = info.lv || {};
+    if (info.place) return { pool: "poolhall" }[info.place] || info.place;
     switch (realm) {
       case "dogs": return "yard";
       case "spiders": return "cellar";

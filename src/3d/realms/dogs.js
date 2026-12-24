@@ -24,6 +24,9 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
   // yesterday — which side the bench is on, where the dog is standing, how it
   // slept — so a retry is the same step of the ladder on a different day.
   const V = ctx || sceneContext("dogs", levelIdx, false);
+  // In the park (V.room: ../park.js) it is day on every trial and the dog's
+  // owner stands by. The dog, the distances and the goals are the same.
+  const R = V.room || null, SET = R ? R.SET : null;
   // Today's temperament. Applied as a derived `B` so every downstream consumer
   // picks it up without each one needing to know about it.
   const temper = V.pick(DOG_TEMPERAMENTS);
@@ -62,7 +65,7 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
   const yardHour = Math.max(0, Math.min(4, (levelIdx || 0) + [0, 1, -1][Math.max(0, (V.visit | 0) - 1) % 3]));
   let calmMotion = false;
   try { calmMotion = localStorage.getItem("fobia.reducedMotion") === "1" || matchMedia("(prefers-reduced-motion: reduce)").matches; } catch {}
-  const yard = buildYard(scene, {
+  const yard = (R ? R.build : buildYard)(scene, {
     rung: yardHour, renderer: scene.userData.renderer || null, tint: V.range(-1, 1), calm: calmMotion,
     spots: {
       side: dressSide, screen: { x: screenX, z: screenZ, ry: dx(-0.06) }, stake: { x: stakeX, z: stakeZ },
@@ -78,14 +81,14 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
   // and it lit the grass there too: a bright pool that came from nowhere.
   const rimC = new THREE.Color(yard.mood.rim);
   // How much of the dark its eyes give back, per rung: nothing by day.
-  const eyeNight = [0, 0, 0, 0.35, 0.85][yardHour];
+  const eyeNight = R ? 0 : [0, 0, 0, 0.35, 0.85][yardHour];
   const _eyeH = new THREE.Vector3(), _eyeF = new THREE.Vector3(), _eyeC = new THREE.Vector3();
 
   // ---------- Breath in the cold ----------
   // Dusk and night are cold enough to see it. One small pool of soft puffs,
   // let go on the out-breath and pushed out with each bark.
   const breath = (() => {
-    if (yardHour < 3) return null;
+    if (R || yardHour < 3) return null;
     const N = 12, pos = new Float32Array(N * 3), look = new Float32Array(N * 2), vel = [], age = new Float32Array(N).fill(9);
     for (let i = 0; i < N; i++) vel.push(new THREE.Vector3());
     const g = new THREE.BufferGeometry();
@@ -131,9 +134,9 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
   // A crow that lands on the top rail, looks around, then flies
   // off — back every 30-60 seconds. The dog notices and tracks it briefly:
   // the world is alive even when you're not the centre of it.
-  const BIRD_AT = { x: dx(-2.15), y: 0.075, z: FENCE.z0 };
+  const BIRD_AT = { x: dx(-2.15), y: SET ? SET.bird.y : 0.075, z: FENCE.z0 };
   const bird = new THREE.Group();
-  const birdMat = new THREE.MeshStandardMaterial({ color: 0x141417, roughness: 0.62 });
+  const birdMat = new THREE.MeshStandardMaterial({ color: SET ? SET.bird.color : 0x141417, roughness: 0.62 });
   const birdTail = new THREE.ConeGeometry(0.030, 0.12, 5); birdTail.scale(1, 1, 0.4); birdTail.rotateZ(Math.PI / 2 + 0.25); birdTail.translate(-0.115, 0.012, 0);
   const birdBody = new THREE.Mesh(mergeGeometries([new THREE.SphereGeometry(0.07, 12, 8).scale(1.2, 0.9, 0.9), birdTail], false), birdMat);
   bird.add(birdBody);
@@ -149,7 +152,7 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
   beak.position.set(0.045, 0, 0);
   birdHead.add(beak);
   bird.position.set(BIRD_AT.x, BIRD_AT.y, BIRD_AT.z);
-  bird.scale.setScalar(1.55);
+  bird.scale.setScalar(SET ? SET.bird.scale : 1.55);
   bird.visible = false;
   bird.userData = {
     noCollide: true, noPick: true,
@@ -207,21 +210,21 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
       handle.rotateZ(-Math.PI / 2); handle.translate(0.045, 0, 0);
       const m = new THREE.Mesh(
         mergeGeometries([new THREE.CylinderGeometry(0.042, 0.038, 0.095, 14), handle], false),
-        new THREE.MeshStandardMaterial({ color: 0x8b8d86, roughness: 0.42 }));
+        new THREE.MeshStandardMaterial({ color: SET ? SET.props.mug : 0x8b8d86, roughness: 0.42 }));
       m.castShadow = true;
       return m;
     };
     const mkBlock = () => {
       const m = new THREE.Mesh(
         new THREE.BoxGeometry(0.085, 0.085, 0.085),
-        new THREE.MeshStandardMaterial({ color: 0x7c6a55, roughness: 0.9 }));
+        new THREE.MeshStandardMaterial({ color: SET ? SET.props.block : 0x7c6a55, roughness: 0.9 }));
       m.castShadow = true;
       return m;
     };
     const mkBall = () => {
       const m = new THREE.Mesh(
         new THREE.SphereGeometry(0.048, 16, 12),
-        new THREE.MeshStandardMaterial({ color: 0x7e7b46, roughness: 0.95 }));
+        new THREE.MeshStandardMaterial({ color: SET ? SET.props.ball : 0x7e7b46, roughness: 0.95 }));
       m.castShadow = true;
       return m;
     };
@@ -1011,7 +1014,7 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
   // hand, which quietly broke on every visit that mirrored the yard: half the
   // time the dog was steering around bare grass and walking straight through
   // the things that were actually there.
-  const dogObstacles = [
+  const dogObstacles = yard.obstacles || [
     { x: potX,   z: potZ,   r: 0.48 },   // oil drum
     { x: tblX,   z: tblZ,   r: 0.55 },   // work bench
     { x: houseX, z: houseZ, r: 0.86 },   // doghouse
@@ -1737,9 +1740,9 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
     },
     // The lantern hangs from the gate's bracket, past the dog and a little right
     // of centre, so it is in view from the first step to the hold.
-    conditions: [{ hour: "morning", weather: "overcast" }, { hour: "afternoon", weather: "overcast" }, { hour: "golden" }, { hour: "dusk", weather: "overcast" }, { hour: "night" }][yardHour],
+    conditions: yard.conditions || [{ hour: "morning", weather: "overcast" }, { hour: "afternoon", weather: "overcast" }, { hour: "golden" }, { hour: "dusk", weather: "overcast" }, { hour: "night" }][yardHour],
     collisionObjects: yard.blockers,
-    lantern: { x: GATE.hookX, y: GATE.hookY, z: FENCE.z0, mount: "hook", scale: 1.15, maxI: levelIdx >= 3 ? 1.5 : 1.2 },
+    lantern: { x: GATE.hookX, y: GATE.hookY, z: FENCE.z0, mount: "hook", scale: 1.15, maxI: SET ? SET.lanternMax : levelIdx >= 3 ? 1.5 : 1.2 },
     // Player keeps mount-time furniture boxes. Dog AI deliberately does NOT
     // use them — dense mesh AABBs made an unnavigable maze. Circles above
     // are the dog's navigation map.
@@ -1748,11 +1751,11 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
     },
     // (No NPC — the user's own character is the only character in the scene.)
     // Gentle bloom + a high threshold so only the sun, moon and lantern glow.
-    bloom: { strength: 0.26, threshold: 0.94 },
+    bloom: SET ? SET.bloom : { strength: 0.26, threshold: 0.94 },
     fearGradePass: true,
     cameraFar: 170,   // the range ends at 122 m
     hands: { skinColor: 0xd4a07a, sleeveColor: 0x3a3d4f },
-    travelerTone: [0.85, 0.85, 0.80, 0.70, 0.62][yardHour],
+    travelerTone: SET ? SET.travelerTone : [0.85, 0.85, 0.80, 0.70, 0.62][yardHour],
     surface: "grass",
     groundY: -1,       // the turf — feet + eye line anchored to it
     interact(controls, hands, t, dt) {
@@ -2319,9 +2322,9 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
         // light itself says "it's over" before any UI does.
         const target = Math.max(fear01, (dogCtrl.aggression || 0) * 0.7) * (_completedCalm ? 0.35 : 1);
         _fearGrade += (target - _fearGrade) * Math.min(1, d * 2.5);
-        yard.setFear(_fearGrade);
+        yard.setFear(_fearGrade * (SET ? SET.grade : 1));
       }
-      yard.update(t);
+      yard.update(t, dog.position, (controls && controls.position) || camera.position);
 
       // ---- The edge light on the coat: more of it up close and when tense ----
       if (dog.userData.parts.rim) {

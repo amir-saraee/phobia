@@ -840,6 +840,21 @@ function storyGate(phobia, lvl, then) { then(); }
 // (The one-minute primer no longer stands in front of trial 2 as well — the
 // story carries the why now; the primer stays one tap away on the realm page
 // and after trial 1.)
+// Another place for a realm's trials (places.js), from its page or from the
+// card a trial opens with. Either page is drawn again in the new place, where
+// the player was on it; on the card the room behind it is the new one, and a
+// fear already picked stays picked.
+function changePlace(phobia, id) {
+  if (id === placeNow(phobia) || !setPlace(phobia, id)) return;
+  try { PhobiaAudio.ui("tap"); } catch {}
+  const at = parseRoute(location.hash), y = window.scrollY || 0;
+  const fear = document.querySelector("#trialIntro .expect-chip.on");
+  if (at.view === "exposure") goReplace(at.view, at.params);
+  else { render(at.view, at.params); try { window.scrollTo({ top: y, behavior: "instant" }); } catch {} }
+  if (fear) { const c = document.querySelector(`#trialIntro .expect-chip[data-fear="${fear.dataset.fear}"]`); if (c && !c.classList.contains("on")) c.click(); }
+  // (After the card has put the focus on its title.)
+  setTimeout(() => { const b = document.querySelector(`.pl-b[data-place="${id}"]`); if (b) try { b.focus({ preventScroll: true }); } catch {} }, 90);
+}
 function startTrial(phobia, lvl) {
   if (!isPhobiaKey(phobia)) { go("select"); return; }
   try { PhobiaAudio.ui("whoosh"); } catch {}
@@ -1016,6 +1031,7 @@ function handleAction(d, params) {
     }
     case "select-phobia":   if (d.nudgeId) markNudgeDone(d.nudgeId); try { PhobiaAudio.ui("whoosh"); } catch {} go("ladder", { phobia: d.phobia }); break;
     case "start-level": startTrial(d.phobia, parseInt(d.level, 10)); break;
+    case "set-place": changePlace(d.phobia, d.place); break;
     case "open-primer": openPrimer(d.phobia || "dogs"); break;
     case "open-feedback": openFeedback(d.context || "", +d.rate || 0); break;
     case "scroll-to": {

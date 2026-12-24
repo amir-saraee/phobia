@@ -1459,4 +1459,6 @@ function fitShadow(key) {
   key.userData.shadowFit = [x1 - x0, y1 - y0, sc.far - sc.near];   // for QA
 }
 
-export { buildYard, FENCE, GATE };
+// (The second line is what the park, ./park.js, is made with too.)
+export { buildYard, FENCE, GATE,
+  SKY_FRAG, FRONT_NORMAL, KEEP_ALPHA, baked, bakeNoise, canvas, cutout, finish, dirOf, fitShadow, vnoise };

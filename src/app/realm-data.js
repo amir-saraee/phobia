@@ -416,8 +416,9 @@ function realmOf(key) {
   };
   // Content-layer localization: structured keys ("realm.dogs.name") resolve
   // through t(); English mode returns `base` untouched since the en pack
-  // omits content keys and t() falls back to the string passed here.
-  if (window.I18n && window.I18n.currentLanguage() !== "en") {
+  // omits content keys and t() falls back to the string passed here. (Unless
+  // the realm is practised in its everyday place: t() has its words, places.js.)
+  if ((window.I18n && window.I18n.currentLanguage() !== "en") || everydayPlace(key)) {
     return Object.assign({}, base, {
       realmName:    t(`realm.${key}.name`,     base.realmName),
       epithet:      t(`realm.${key}.epithet`,  base.epithet),

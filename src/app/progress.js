@@ -549,6 +549,8 @@ function _cleanEntry(l) {
     else delete l.expect;
   }
   if (l.ev != null && !_isObj(l.ev)) delete l.ev;
+  // The place it was in (places.js); older entries have none.
+  if (l.place != null && !_wordId(l.place)) delete l.place;
   return true;
 }
 // One side of a real step, or a plan still waiting: ids, three-way answers, a
@@ -603,6 +605,7 @@ function _cleanSlice(s) {
   if (s.checks != null) s.checks = _cleanArrMap(s.checks, _cleanCheck);
   if (s.story != null && !_isObj(s.story)) delete s.story;
   if (s.primer != null && !_isObj(s.primer)) delete s.primer;
+  if (s.places != null) { if (!_isObj(s.places)) delete s.places; else for (const k of Object.keys(s.places)) if (!_wordId(s.places[k])) delete s.places[k]; }
   return s;
 }
 function sanitizeState(raw) {
@@ -765,15 +768,23 @@ function sittings() {
   }
   return out;
 }
-// A trial's rounds, grouped by visit, oldest first.
-function trialVisits(phobiaKey, levelIdx) {
-  return sittings().map((s) => s.filter((l) => l.phobia === phobiaKey && l.level === levelIdx)).filter((s) => s.length);
+// A trial's rounds, grouped by visit, oldest first. A number from one place is
+// not set against a number from another: a new place often brings some fear
+// back, and that says nothing about the practice. So anything that compares
+// rounds or visits asks for one place (places.js); without `place`, all of it.
+function trialVisits(phobiaKey, levelIdx, place) {
+  return sittings().map((s) => s.filter((l) => l.phobia === phobiaKey && l.level === levelIdx && (!place || placeOfEntry(l) === place))).filter((s) => s.length);
 }
-// The round about to start: 1 on a new visit.
+// The last visit's rounds, in the place the last of them was in.
+function lastRounds(phobiaKey, levelIdx) {
+  const v = trialVisits(phobiaKey, levelIdx).pop() || [], end = v[v.length - 1];
+  return end ? v.filter((l) => placeOfEntry(l) === placeOfEntry(end)) : [];
+}
+// The round about to start in the chosen place: 1 on a new visit.
 function roundNow(phobiaKey, levelIdx) {
-  const s = sittings().pop();
+  const s = sittings().pop(), here = placeNow(phobiaKey);
   if (!s || Math.abs(Date.now() - s[s.length - 1].ts) > VISIT_GAP_MS) return 1;
-  return s.filter((l) => l.phobia === phobiaKey && l.level === levelIdx).length + 1;
+  return s.filter((l) => l.phobia === phobiaKey && l.level === levelIdx && placeOfEntry(l) === here).length + 1;
 }
 // What the player said a round was at its worst: their rating after it, else
 // the highest number they tapped in the room. Not the "right now" rating,
@@ -892,6 +903,9 @@ function recordCompletion(phobiaKey, levelIdx, suds, predicted, peak, outcome, e
     finished: outcomeOk ? !!outcome.finished : false,
     ctx: ctxKey, ctxLabel,
   }, extra || {});
+  // Where it happened: the place the trial opened in, not one picked since.
+  const where = (outcomeOk && outcome.place) || placeNow(phobiaKey);
+  if (where) entry.place = where;
   state.log.push(entry);
   saveState();
   // ---- Courage Points award ----

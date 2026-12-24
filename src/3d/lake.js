@@ -323,6 +323,71 @@ float swellAt(vec2 p, out vec2 slope) {
   return e * cos(q * k) + uSwell.z * (sin(a) + .7 * sin(b));
 }`;
 
+// ---------- water, wherever it is ----------
+// What the lake and the swimming pool (pool.js) share: how the surface moves,
+// and how everything in it is seen through it. U: the uniforms, see buildLake.
+const rippleWords = (RINGS) => `uniform sampler2D uWave; uniform vec4 uRing[${RINGS}], uYou;
+vec2 ripple(vec2 p, float ruf) {
+  vec2 w1 = texture2D(uWave, p * .115 + uLT * vec2(.0052, .0083)).rg - .5, w2 = texture2D(uWave, vec2(p.y, -p.x) * .41 + uLT * vec2(-.013, .009)).rg - .5;
+  vec2 s = w1 * (.020 + .040 * ruf) + w2 * (.012 + .052 * ruf);
+  for (int i = 0; i < ${RINGS}; i++) {
+    vec4 r = uRing[i]; if (r.w <= 0.) continue; vec2 d = p - r.xy; float l = length(d) + 1e-4, q = l - r.z * .46;
+    s += d / l * r.w * sin(q * 34.) * exp(-(q + .22) * (q + .22) * 9.) * exp(-r.z * .42) * smoothstep(.02, .16, l) / (1. + l * .55);
+  }
+  { vec2 d = p - uYou.xy; float l = length(d) + 1e-4; s += d / l * uYou.z * sin(l * 38. - uLT * 7.5) * exp(-l * 2.6) * smoothstep(.05, .2, l); }
+  return s;
+}`;
+// The bottom, seen through a surface that is never quite flat.
+const WOBBLE = `float wdp = max(0., uWL - vLk.y); vec2 rip = vec2(0.);
+if (wdp > 0. && uUnder < .5) rip = ripple(vLk.xz + (cameraPosition.xz - vLk.xz) * (wdp / max(cameraPosition.y - vLk.y, .02)), .7) * smoothstep(0., .05, wdp);
+vec4 sampledDiffuseColor = texture2D(map, vMapUv + rip * (.10 + min(wdp, .8) * .5)); diffuseColor *= sampledDiffuseColor; diffuseColor.rgb *= 1. + clamp((rip.x + rip.y) * 5., -.45, .9);`;
+// Teaches a material about the water between it and the eye.
+const wetter = (U) => (m, opt = {}) => {
+  if (m._lake || m.isShaderMaterial) return m; m._lake = true;
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey, k = (opt.key || "") + (opt.sway ? "s" : "");
+  m.onBeforeCompile = function (sh, r) {
+    if (prev) prev.call(this, sh, r);
+    for (const n of ["uLT", "uUnder", "uWL", "uAbs", "uDeep", "uLampP", "uLampC", "uWave", "uRing", "uYou"]) sh.uniforms[n] = U[n];
+    if (opt.uniforms) Object.assign(sh.uniforms, opt.uniforms);
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vLk;${WATER_WORDS}\n${opt.vhead || ""}`).replace("#include <project_vertex>", `${opt.sway || ""}\n#include <project_vertex>\n${BEND_WORDS}`);
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vLk;${FOG_WORDS}\n${opt.fhead || ""}`).replace("#include <opaque_fragment>", `${opt.end || ""}\noutgoingLight = clamp(throughWater(outgoingLight, vLk), 0., 20.);\n#include <opaque_fragment>`);
+    if (opt.up) sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;");
+    if (opt.wobble) sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", WOBBLE);
+    if (opt.color) sh.fragmentShader = sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>\n${opt.color}`);
+    if (opt.rough) sh.fragmentShader = sh.fragmentShader.replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\n${opt.rough}`);
+  };
+  m.customProgramCacheKey = function () { return (key ? key.call(this) : "") + "|lake" + k; };
+  m.needsUpdate = true; return m;
+};
+// Everything the traveler is made of has to know about water too. Runs from
+// the result's `interact` getter: after the engine has made the body, the
+// hands and the lantern, and before it compiles a single shader.
+const soak = (root, wet) => root.traverse((m) => { for (const k of [].concat(m.material || [])) if (k._privRig && !k.isShaderMaterial && !k.isMeshBasicMaterial) wet(k, { key: "you" }); });
+// Rings, a lap at the edge, one long swell now and then. `rock`: how far the
+// whole surface breathes when nothing is happening.
+function waterLife(U, surf, rock) {
+  let clock = 0, lap = 0, lapV = 0, lapAt = 0; const swell = { amp: 0, s: -999, on: false }, dirS = U.uSwellD.value; let nextRing = 0; const RINGS = U.uRing.value.length;
+  const heightAt = (x, z) => { const q0 = x * dirS.x + z * dirS.y - U.uSwell.value.y, e = U.uSwell.value.x * Math.exp(-q0 * q0 * 0.055), t = U.uLT.value; return e * Math.cos(q0 * 0.92) + U.uSwell.value.z * (Math.sin(x * 0.31 + z * 0.52 - t * 0.62) + 0.7 * Math.sin(x * -0.47 + z * 0.29 - t * 0.81)) + surf.position.y; };
+  return {
+    heightAt,
+    ring(x, z, amp = 1) { const r = U.uRing.value[nextRing]; nextRing = (nextRing + 1) % RINGS; r.set(x, z, 0, 0.30 * amp); },
+    // One long swell, coming at you from the far side.
+    swell(amp, x, z, lead = 13) { if (swell.on) return false; swell.on = true; swell.amp = amp; swell.s = x * dirS.x + z * dirS.y - lead; swell.at = x * dirS.x + z * dirS.y; return true; },
+    get swelling() { return swell.on; }, swellGap() { return swell.on ? swell.at - swell.s : 99; },
+    idle(a) { U.uSwell.value.z = a; },
+    // A lap: the edge of the water climbs a hand's width, then goes back.
+    lap(a) { lapAt = a; },
+    you(x, z, stir, tall) { U.uYou.value.set(x, z, stir, 0); U.uYouT.value.set(tall, 0); },
+    step(d) {
+      clock += d; U.uLT.value = clock;
+      for (const r of U.uRing.value) if (r.w > 0) { r.z += d; if (r.z > 9) r.w = 0; }
+      lapV += ((lapAt - lap) * 1.6 - lapV * 1.9) * d; lap += lapV * d; if (lap > lapAt * 0.86) lapAt = 0;
+      surf.position.y = lap + rock * Math.sin(clock * 0.55);
+      if (swell.on) { swell.s += d * 1.9; const e = smooth(-13, -6, swell.s - swell.at) * (1 - smooth(4, 10, swell.s - swell.at)); U.uSwell.value.x = swell.amp * e; U.uSwell.value.y = swell.s; if (swell.s - swell.at > 10) { swell.on = false; U.uSwell.value.x = 0; U.uSwell.value.y = -999; } }
+    },
+  };
+}
+
 // ---------- geometry, by hand ----------
 const _c = new THREE.Color(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _n = new THREE.Vector3();
 class Soup {
@@ -546,44 +611,14 @@ function buildLake(scene, o) {
   };
   scene.background = col(H.deep); scene.fog = new THREE.FogExp2(mist.getHex(), H.fog);
 
-  const wet = (m, opt = {}) => {
-    if (m._lake || m.isShaderMaterial) return m; m._lake = true;
-    const prev = m.onBeforeCompile, key = m.customProgramCacheKey, k = (opt.key || "") + (opt.sway ? "s" : "");
-    m.onBeforeCompile = function (sh, r) {
-      if (prev) prev.call(this, sh, r);
-      for (const n of ["uLT", "uUnder", "uWL", "uAbs", "uDeep", "uLampP", "uLampC", "uWave", "uRing", "uYou"]) sh.uniforms[n] = U[n];
-      if (opt.uniforms) Object.assign(sh.uniforms, opt.uniforms);
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vLk;${WATER_WORDS}\n${opt.vhead || ""}`).replace("#include <project_vertex>", `${opt.sway || ""}\n#include <project_vertex>\n${BEND_WORDS}`);
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vLk;${FOG_WORDS}\n${opt.fhead || ""}`).replace("#include <opaque_fragment>", `${opt.end || ""}\noutgoingLight = clamp(throughWater(outgoingLight, vLk), 0., 20.);\n#include <opaque_fragment>`);
-      if (opt.up) sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;");
-      if (opt.wobble) sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", WOBBLE);
-      if (opt.color) sh.fragmentShader = sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>\n${opt.color}`);
-      if (opt.rough) sh.fragmentShader = sh.fragmentShader.replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\n${opt.rough}`);
-    };
-    m.customProgramCacheKey = function () { return (key ? key.call(this) : "") + "|lake" + k; };
-    m.needsUpdate = true; return m;
-  };
+  const wet = wetter(U);
   const add = (g, m, name, cast = false, recv = true) => { const x = g.isObject3D ? g : new THREE.Mesh(g, m); x.name = "lake-" + name; x.userData.noCollide = x.userData.noPick = true; x.castShadow = cast; x.receiveShadow = recv; group.add(x); return x; };
   // Wet things catch the sky: no environment map, just the one cloud that matters.
   const SHEEN = `{ vec3 wV = normalize(vViewPosition), wM = normalize(mix(normal, normalize(vNormal), .72)); float wF = .02 + .34 * pow(clamp(1. - dot(wV, wM), 0., 1.), 4.); vec3 wN = inverseTransformDirection(wM, viewMatrix); outgoingLight += wetK * smoothstep(-.004, .012, vLk.y - uWL) * wF * uSheen * (.35 + .65 * max(wN.y, 0.)); }`;
   const sheen = { uSheen: { value: new THREE.Vector3().copy(U.uHz.value).multiplyScalar(0.8).addScaledVector(U.uTop.value, 0.4) } };
   const WET = `float wetK = (1. - smoothstep(.02, .10 + .05 * sin(vLk.x * 3.1 + vLk.z * 5.), vLk.y)); diffuseColor.rgb *= 1. - .52 * wetK;`;
 
-  const RIPPLE = `uniform sampler2D uWave; uniform vec4 uRing[${RINGS}], uYou;
-vec2 ripple(vec2 p, float ruf) {
-  vec2 w1 = texture2D(uWave, p * .115 + uLT * vec2(.0052, .0083)).rg - .5, w2 = texture2D(uWave, vec2(p.y, -p.x) * .41 + uLT * vec2(-.013, .009)).rg - .5;
-  vec2 s = w1 * (.020 + .040 * ruf) + w2 * (.012 + .052 * ruf);
-  for (int i = 0; i < ${RINGS}; i++) {
-    vec4 r = uRing[i]; if (r.w <= 0.) continue; vec2 d = p - r.xy; float l = length(d) + 1e-4, q = l - r.z * .46;
-    s += d / l * r.w * sin(q * 34.) * exp(-(q + .22) * (q + .22) * 9.) * exp(-r.z * .42) * smoothstep(.02, .16, l) / (1. + l * .55);
-  }
-  { vec2 d = p - uYou.xy; float l = length(d) + 1e-4; s += d / l * uYou.z * sin(l * 38. - uLT * 7.5) * exp(-l * 2.6) * smoothstep(.05, .2, l); }
-  return s;
-}`;
-  // The bottom, seen through a surface that is never quite flat.
-  const WOBBLE = `float wdp = max(0., uWL - vLk.y); vec2 rip = vec2(0.);
-if (wdp > 0. && uUnder < .5) rip = ripple(vLk.xz + (cameraPosition.xz - vLk.xz) * (wdp / max(cameraPosition.y - vLk.y, .02)), .7) * smoothstep(0., .05, wdp);
-vec4 sampledDiffuseColor = texture2D(map, vMapUv + rip * (.10 + min(wdp, .8) * .5)); diffuseColor *= sampledDiffuseColor; diffuseColor.rgb *= 1. + clamp((rip.x + rip.y) * 5., -.45, .9);`;
+  const RIPPLE = rippleWords(RINGS);
 
   // ---- light ----
   const hemi = new THREE.HemisphereLight(H.hemi[0], H.hemi[1], H.hemi[2]); group.add(hemi);
@@ -796,34 +831,19 @@ void main() {
   }
 
   // ---- alive ----
-  let clock = 0, lap = 0, lapV = 0, lapAt = 0; const swell = { amp: 0, s: -999, on: false }, dirS = U.uSwellD.value; let nextRing = 0;
-  const heightAt = (x, z) => { const q0 = x * dirS.x + z * dirS.y - U.uSwell.value.y, e = U.uSwell.value.x * Math.exp(-q0 * q0 * 0.055), t = U.uLT.value; return e * Math.cos(q0 * 0.92) + U.uSwell.value.z * (Math.sin(x * 0.31 + z * 0.52 - t * 0.62) + 0.7 * Math.sin(x * -0.47 + z * 0.29 - t * 0.81)) + surf.position.y; };
+  const life = waterLife(U, surf, rung < 3 ? 0.006 : 0), { heightAt } = life;
   return {
     group, U, H, M, boat, surf, key, hemi, wet, heightAt,
-    ring(x, z, amp = 1) { const r = U.uRing.value[nextRing]; nextRing = (nextRing + 1) % RINGS; r.set(x, z, 0, 0.30 * amp); },
-    // One long swell, coming at you from the far side.
-    swell(amp, x, z, lead = 13) { if (swell.on) return false; swell.on = true; swell.amp = amp; swell.s = x * dirS.x + z * dirS.y - lead; swell.at = x * dirS.x + z * dirS.y; return true; },
+    ring: life.ring, swell: life.swell, get swelling() { return life.swelling; }, swellGap: life.swellGap, idle: life.idle, lap: life.lap, you: life.you,
     // One loose tuft that drifts across your leg.
     strand(x, z, depth, k) {
       if (!strand) return; if (x == null) { strand.visible = false; return; } strand.visible = true;
       for (let i = 0; i < 3; i++) { _m.compose(_p.set(x + 0.05 * (i - 1), mix(-depth, -depth * 0.86, k), z + 0.04 * i), _q.setFromEuler(_e.set(0.25 * k, i * 2.1, 0.30 * k)), _s.set(1.9, depth * (0.80 - 0.10 * i), 1.9)); strand.setMatrixAt(i, _m); } strand.instanceMatrix.needsUpdate = true;
     },
-    get swelling() { return swell.on; }, swellGap() { return swell.on ? swell.at - swell.s : 99; },
-    idle(a) { U.uSwell.value.z = a; },
-    // A lap: the edge of the water climbs a hand's width, then goes back.
-    lap(a) { lapAt = a; },
     lamp(i, x, y, z, k) { U.uLampP.value[i].set(x, y, z, k); },
-    you(x, z, stir, tall) { U.uYou.value.set(x, z, stir, 0); U.uYouT.value.set(tall, 0); },
-    // Everything the traveler is made of has to know about water too. Runs
-    // from the result's `interact` getter: after the engine has made the body,
-    // the hands and the lantern, and before it compiles a single shader.
-    soak(root) { root.traverse((m) => { for (const k of [].concat(m.material || [])) if (k._privRig && !k.isShaderMaterial && !k.isMeshBasicMaterial) wet(k, { key: "you" }); }); },
+    soak(root) { soak(root, wet); },
     update(d, cam, wl = 0) {
-      clock += d; U.uLT.value = clock;
-      for (const r of U.uRing.value) if (r.w > 0) { r.z += d; if (r.z > 9) r.w = 0; }
-      lapV += ((lapAt - lap) * 1.6 - lapV * 1.9) * d; lap += lapV * d; if (lap > lapAt * 0.86) lapAt = 0;
-      surf.position.y = lap + (rung < 3 ? 0.006 * Math.sin(clock * 0.55) : 0);
-      if (swell.on) { swell.s += d * 1.9; const e = smooth(-13, -6, swell.s - swell.at) * (1 - smooth(4, 10, swell.s - swell.at)); U.uSwell.value.x = swell.amp * e; U.uSwell.value.y = swell.s; if (swell.s - swell.at > 10) { swell.on = false; U.uSwell.value.x = 0; U.uSwell.value.y = -999; } }
+      life.step(d);
       const at = heightAt(cam.x, cam.z), under = cam.y < at; U.uUnder.value = under ? 1 : 0; U.uWL.value = rung < 3 ? surf.position.y : wl;
       for (const m of mirrors) m.visible = !under; for (const m of dry) m.visible = !under; surf.material.depthWrite = under;
       return under;
@@ -839,4 +859,4 @@ function smoothed(g) {
   return g;
 }
 
-export { buildLake, sat, mix, smooth, seeded, bed, shoreZ, outAt, JETTY, LADDER, POST, BOAT, Soup, IRON, IRON_DARK };
+export { buildLake, WATER_WORDS, FOG_WORDS, SWELL_WORDS, WOBBLE, rippleWords, wetter, soak, waterLife, airMaps, sat, mix, smooth, seeded, bed, shoreZ, outAt, JETTY, LADDER, POST, BOAT, Soup, IRON, IRON_DARK };

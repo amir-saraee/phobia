@@ -27,18 +27,21 @@ function setupNeedles(scene, camera, level, levelIdx, ctx) {
   const LOW = sceneQuality() === "low";
   const add = (o) => { scene.add(o); return o; };
   const r = scene.userData && scene.userData.renderer;
-  if (r) r.toneMappingExposure = 1.0;
-  scene.background = new THREE.Color(0x070807); scene.fog = null;
+  // In the day clinic (V.room: ../dayclinic.js) the room is another room, light
+  // and new; where everything stands, and what happens, is the same.
+  const R = V.room || null, SET = R ? R.SET : null;
+  if (r) r.toneMappingExposure = SET ? SET.exposure : 1.0;
+  scene.background = new THREE.Color(SET ? SET.back : 0x070807); scene.fog = null;
   let calm = false;                                            // reduced motion
   try { calm = localStorage.getItem("fobia.reducedMotion") === "1" || !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch {}
   const me = { bodyType: "woman", skinHex: "#d4a07a", topHex: "#4d7f7a", hairHex: "#4a3222" };
   try { const C = window.Character, c = C && C.loadCharacter(); if (c) { me.bodyType = c.bodyType || me.bodyType; for (const k of ["skinHex", "topHex", "hairHex"]) { const h = C[k] && C[k](c); if (h) me[k] = h; } } } catch {}
 
   // ---------------- The place ----------------
-  const K = makeKit(scene), art = clinicArt(), warm = V.range(0.2, 0.9);
-  const place = buildRoom(scene, K, { rung, calm, warm });
-  K.bake().forEach((m) => { m.castShadow = false; });          // the lamp's pool never reaches the walls
+  const warm = V.range(0.2, 0.9), seed = R ? Math.floor(V.rng() * 997) : 0, K = R ? R.kit(scene, seed) : makeKit(scene), art = clinicArt();
   const TROLLEY = SEAT ? (ARM ? { x: 0.40, z: -1.04, ry: 0.06 } : { x: 0.47, z: -0.87, ry: 0.16 }) : { x: 0.12, z: -1.22, ry: 0.05 };
+  const place = R ? R.build(scene, K, { rung, calm, seed, sunny: !/^(overcast|rain)$/.test(V.weather.id), trolley: TROLLEY }) : buildRoom(scene, K, { rung, calm, warm });
+  K.bake().forEach((m) => { m.castShadow = false; });          // the lamp's pool never reaches the walls
   const tray = buildTrolley(scene, K, { ...TROLLEY, rung });
   buildChair(K);
   const EYE = v3(1.115, 0.245, -0.15), ELBOW = v3(0.955, ARM_TOP + 0.045, -0.425);
@@ -47,8 +50,9 @@ function setupNeedles(scene, camera, level, levelIdx, ctx) {
       : { base: { x: 0.70, z: -1.62 }, head: { x: 0.40, y: 0.50, z: -1.46 }, aim: { x: 0.08, y: -0.13, z: -1.20 }, power: 2.0 };
   const lamp = buildLamp(scene, K, { ...lampSet, map: LOW ? 512 : 1024 });
   K.bake();
+  if (SET) { lamp.light.intensity *= SET.lamp; lamp.light.penumbra = 1; }
   const LAMP_I = lamp.light.intensity, TUBE_I = place.lights.tube.intensity, HEMI_I = place.lights.hemi.intensity;
-  const envRT = boxEnvironment(r, { x: 4.2, y: 2.72, z: 4.0 }, { x: 2.2, y: 1.0, z: 1.3 }, (c, ax, x, y, z) => {
+  const envRT = boxEnvironment(r, { x: 4.2, y: 2.72, z: 4.0 }, { x: 2.2, y: 1.0, z: 1.3 }, R ? R.env : (c, ax, x, y, z) => {
     const set = (a, b, d) => { c[0] = a; c[1] = b; c[2] = d; };
     if (ax === 1) { const t = Math.abs(x - 0.53) < 0.05 && Math.abs(z - 0.49) < 0.16; t ? set(9, 9.4, 8.4) : set(0.22, 0.23, 0.19); }
     else if (ax === -2) set(0.07, 0.07, 0.06);
@@ -88,7 +92,7 @@ function setupNeedles(scene, camera, level, levelIdx, ctx) {
     rig.pelvis.rotation.set(-0.10, 0, 0); rig.spine.rotation.set(0.10, 0, 0); rig.chest.rotation.set(0.05, 0, 0);
     rig.legs.forEach((l) => { l.hip.rotation.set(-1.42, 0, (l.side || Math.sign(l.hip.position.x)) * 0.10); l.knee.rotation.set(1.36, 0, 0); if (l.foot) l.foot.rotation.x += 0.06; });
     PT.fig.updateMatrixWorld(true);
-    priv = makePrivateRig(); applyPrivateRig(PT.fig, priv); priv.uniforms.uPrivNear.value = 0.12; priv.uniforms.uPrivTone.value = 0.80;
+    priv = makePrivateRig(); applyPrivateRig(PT.fig, priv); priv.uniforms.uPrivNear.value = 0.12; priv.uniforms.uPrivTone.value = SET ? SET.selfTone : 0.80;
     const S = PT.R.root.getWorldPosition(v3(0, 0, 0)), a = rig.dims.upperLen, b = rig.dims.foreLen, E = ELBOW.clone();
     const dy = S.y - E.y, dz = E.z - S.z, dx = Math.sqrt(Math.max(0.0004, a * a - dy * dy - dz * dz)); E.x = S.x - dx;
     const W = v3(E.x - b * 0.985, ARM_TOP + 0.030, E.z + 0.018);
@@ -188,7 +192,8 @@ function setupNeedles(scene, camera, level, levelIdx, ctx) {
   const N = SEAT ? (ARM ? { x: 0.93, z: -0.85, face: 0.10, lean: 0.24 } : { x: 0.26, z: -1.34, face: 0.54, lean: 0.05 }) : null;
   const nurse = { lean: 0, look: v3(0, 0, 0), yaw: 0, pitch: 0, back: 0, backV: v3(0, 0, 0), near: false };
   if (SEAT) {
-    NR = buildNurse(K); mesh1(NR.fig); NR.fig.position.set(N.x, -1, N.z); NR.fig.rotation.y = N.face; NR.fig.traverse((o) => { if (o.isMesh) o.frustumCulled = false; }); nurse.lean = N.lean;
+    NR = buildNurse(K, SET ? SET.nurse : undefined); mesh1(NR.fig); if (SET) for (const o of NR.fig.children) if (o !== NR.rig.group) o.visible = false;      // (the figure's own floor disc, too dark for a light floor)
+    if (SET && NR.rig.face) { NR.rig.face.setSmile(SET.smile); NR.rig.face.setSoft(SET.smile); } NR.fig.position.set(N.x, -1, N.z); NR.fig.rotation.y = N.face; NR.fig.traverse((o) => { if (o.isMesh) o.frustumCulled = false; }); nurse.lean = N.lean;
     // A little of the room's light on her face, which the ceiling tube leaves dark.
     NR.priv = makePrivateRig(); applyPrivateRig(NR.fig, NR.priv); NR.priv.set(0, v3(lerp(N.x, EYE.x, 0.55), 0.30, lerp(N.z, EYE.z, 0.55)), new THREE.Color(0xe8ead8), 0.30, 2.2);
     NR.fig.updateMatrixWorld(true);
@@ -577,7 +582,7 @@ function setupNeedles(scene, camera, level, levelIdx, ctx) {
   });
 
   // ---------------- The return ----------------
-  const LANTERN = { x: WIN.cx + 0.36, y: -1 + WIN.y0 + 0.017, z: ROOM.z0 - 0.075, mount: "ground", ry: 0.3, scale: 0.62, maxI: 0.30, kindleAt: "end" };
+  const LANTERN = { x: WIN.cx + 0.36, y: -1 + WIN.y0 + 0.017, z: ROOM.z0 - 0.075, mount: "ground", ry: 0.3, scale: 0.62, maxI: SET ? SET.lanternMax : 0.30, kindleAt: "end" };
   const _n = v3(0, 0, 0), _f = v3(0, 0, 0), _p = v3(0, 0, 0), _x = v3(0, 0, 0), _y = v3(0, 0, 0), _z = v3(0, 0, 0), pocket = { p: v3(0, 0, 0), q: new THREE.Quaternion() };
   // Where the pouch is while you have it, every frame after the hands are posed.
   function placePouch() {
@@ -606,6 +611,7 @@ function setupNeedles(scene, camera, level, levelIdx, ctx) {
 
   let flickT = 6, flick = 1, wasEng = false, spotShown = null;
   function roomLife(d, k) {
+    if (R) { place.tick(clock, k); lamp.light.intensity = LAMP_I * (1 - 0.18 * k) * (1 + 0.10 * warmth); return; }
     // The tube: a slow hum of a flicker, and now and then two quick dips.
     flickT -= d; if (flickT < 0) flickT = 9 + Math.random() * 14;
     const dip = flickT < 0.5 && !calm ? 1 - 0.30 * Math.max(0, Math.sin(flickT * 25)) : 1; flick += (dip - flick) * Math.min(1, d * 30);
@@ -614,7 +620,8 @@ function setupNeedles(scene, camera, level, levelIdx, ctx) {
     place.lights.hemi.intensity = HEMI_I * (1 - 0.32 * k); lamp.light.intensity = LAMP_I * (1 - 0.18 * k) * (1 + 0.10 * warmth);
     if (place.clockSec) place.clockSec.rotation.z = -Math.floor(clock) / 60 * Math.PI * 2;
   }
-  const ELSE = [["far_door", v3(-3.0, 0, 2.9)], ["steps_above", v3(0.4, 1.9, -0.4)], ["vent_swell", v3(1.4, 1.6, -1.6)]];
+  // (By day the clinic's other rooms are in its sound bed: audio.js, startDayClinicLife.)
+  const ELSE = R ? [] : [["far_door", v3(-3.0, 0, 2.9)], ["steps_above", v3(0.4, 1.9, -0.4)], ["vent_swell", v3(1.4, 1.6, -1.6)]];
   let elseAt = 11;
 
   const out = {
@@ -630,9 +637,9 @@ function setupNeedles(scene, camera, level, levelIdx, ctx) {
     },
     still: SEAT, eyeY: SEAT ? EYE.y : undefined,
     body: SEAT ? false : undefined, hands: SEAT ? undefined : { skinColor: 0xd4a07a, sleeveColor: 0x3d3d45 },
-    travelerTone: 0.80, travelerEnv: 0.6,
+    travelerTone: SET ? SET.travelerTone : 0.80, travelerEnv: SET ? SET.travelerEnv : 0.6,
     collisionObjects: K.solids,
-    bloom: { strength: 0.24, threshold: 0.95 }, environment: envRT ? envRT.texture : false,
+    corners: SET ? SET.corners : undefined, bloom: SET ? SET.bloom : { strength: 0.24, threshold: 0.95 }, environment: envRT ? envRT.texture : false,
     surface: "hard", groundY: -1, cameraFar: 40, lantern: LANTERN,
     afterPose() { if (pouch) placePouch(); },
     update(t, controls, dt) {
@@ -712,7 +719,7 @@ function setupNeedles(scene, camera, level, levelIdx, ctx) {
           if (id === "faint" && al < 24 && L.length > 1 && bodyAt < 6) bodyAt++; else if (sig(id)) { bodyAt++; sigGap = 11; if (id === "faint") greyPulse = 1; } else sigGap = 2;
         }
       }
-      if (clock > elseAt && open) { const [n, p] = ELSE[Math.floor(Math.random() * ELSE.length)]; snd(n, p); elseAt = clock + 17 + Math.random() * 14; }
+      if (ELSE.length && clock > elseAt && open) { const [n, p] = ELSE[Math.floor(Math.random() * ELSE.length)]; snd(n, p); elseAt = clock + 17 + Math.random() * 14; }
       // ---- going grey ----
       greyPulse = Math.max(0, greyPulse - d / 9);
       const gk = SEAT && started ? clamp01((al - 34) / 46) * 0.75 + 0.55 * greyPulse : 0, target = clamp01(gk) * (1 - 0.95 * clamp01(warmth * 1.3)); greyK += (target - greyK) * Math.min(1, d * (target > greyK ? 0.55 : 1.8));
@@ -726,7 +733,7 @@ function setupNeedles(scene, camera, level, levelIdx, ctx) {
       window.removeEventListener("keydown", onKey); window.removeEventListener("keyup", onKey); window.removeEventListener("blur", letAll); document.removeEventListener("visibilitychange", letAll);
       try { active?.hands?.clearReachTarget?.(); active?.hands?.clearHold?.(); } catch {}
       try { if (grey) { camera.remove(grey); grey.geometry.dispose(); grey.material.dispose(); } } catch {}
-      try { if (envRT) { envRT.dispose(); envRT.src.dispose(); } lamp.light.dispose(); } catch {}
+      try { if (envRT) { envRT.dispose(); envRT.src.dispose(); } lamp.light.dispose(); if (R) place.dispose(); } catch {}
       try { const ev = coach.evidence(); ev.notes.moved = +moved.toFixed(1); window.__lastTrialEvidence = Object.assign(ev, { phobia: "needles", level: levelIdx, ts: Date.now() }); } catch {}
       try { coach.dispose(); } catch {}
       try { if (window.PhobiaFear && window.PhobiaFear.setDirect) window.PhobiaFear.setDirect(null); } catch {}

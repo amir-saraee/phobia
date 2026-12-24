@@ -39,6 +39,7 @@ function mountExposure(phobiaKey, levelIdx) {
   const lv = p.levels[levelIdx];
   const stage = document.getElementById("stage");
   const minHold = parseInt(stage.dataset.minHold, 10) || 6;
+  const place = placeNow(phobiaKey);   // where this trial is: it stays so if another is picked later (places.js)
   TrialHud.mount(stage);
   // The opening card (views-trial.js trialIntroHTML): the scene mounts behind
   // it and holds still (engine.js, .pre-start); nothing about the trial —
@@ -284,6 +285,7 @@ function mountExposure(phobiaKey, levelIdx) {
         opts.headwear  = character.headwear || "none";
         opts.topStyle  = character.topStyle || "tee";
       }
+      opts.place = everydayPlace(phobiaKey);
       const pending = window.Scene3D.mount(phobiaKey, stage, lv, levelIdx, opts);
       // A realm's first trial mounts once its scene code has loaded; a failed
       // load or mount then falls back exactly like a synchronous one.
@@ -503,7 +505,7 @@ function mountExposure(phobiaKey, levelIdx) {
         ? { phobia: phobiaKey, level: levelIdx, fear: chip.dataset.fear, ts: Date.now() } : null;
       window.__pendingExpect = pendingExpect;
       try { if (pendingExpect && window.__coach && window.__coach.setExpect) window.__coach.setExpect(pendingExpect); } catch {}
-      lastRungOutcome = { heldSec: 0, minHold, finished: false, phobia: phobiaKey, level: levelIdx };
+      lastRungOutcome = { heldSec: 0, minHold, finished: false, phobia: phobiaKey, level: levelIdx, place };
       saveTrialSnap();
       // The chapter's opening counts as read only if it was on the card to be
       // seen (a short landscape screen may not have room for it).
@@ -582,7 +584,7 @@ function mountExposure(phobiaKey, levelIdx) {
   // (Under the opening card there is no trial yet: leaving from the card
   // rates nothing. armTrialIntro writes it when the player steps in.)
   if (!intro) {
-    lastRungOutcome = { heldSec: 0, minHold, finished: false, phobia: phobiaKey, level: levelIdx };
+    lastRungOutcome = { heldSec: 0, minHold, finished: false, phobia: phobiaKey, level: levelIdx, place };
     saveTrialSnap();
   } else {
     // …and in the reload snapshot: one left by a trial reloaded mid-way
@@ -686,7 +688,7 @@ function mountExposure(phobiaKey, levelIdx) {
     // Honest outcome, written every tick: leaving at ANY moment (the
     // continue button is always live) captures held time + finished state.
     const _o = lastRungOutcome;
-    lastRungOutcome = { heldSec: facingSec, minHold, finished: holdMet, phobia: phobiaKey, level: levelIdx };
+    lastRungOutcome = { heldSec: facingSec, minHold, finished: holdMet, phobia: phobiaKey, level: levelIdx, place };
     if (!_o || _o.heldSec !== facingSec || _o.finished !== holdMet) saveTrialSnap();
 
     if (continueBtn && holdBar && holdLabel) {
@@ -869,7 +871,7 @@ function startSceneAudio(phobiaKey, levelIdx) {
   let ctx = null;
   try { ctx = window.Scene3D && window.Scene3D.currentContext && window.Scene3D.currentContext(phobiaKey, levelIdx); } catch {}
   try {
-    return A.startEnvironment(phobiaKey, levelIdx, { lv, hour: ctx && ctx.hour, weather: ctx && ctx.weather }) || [];
+    return A.startEnvironment(phobiaKey, levelIdx, { lv, hour: ctx && ctx.hour, weather: ctx && ctx.weather, place: everydayPlace(phobiaKey) }) || [];
   } catch (e) { console.warn("scene audio:", e); return []; }
 }
 

@@ -20,7 +20,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 // fine film grain that sits in the darks and also hides the banding a phone
 // screen shows in a night sky.
 const FEAR_GRADE_GLSL = `
-  uniform float uFear; uniform float uBeat; uniform float uGrain;
+  uniform float uFear; uniform float uBeat; uniform float uGrain; uniform float uCorner;
   float lensHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   vec3 lensLook(vec3 col) {
     float l = dot(col, vec3(0.299, 0.587, 0.114));
@@ -42,10 +42,10 @@ const FEAR_GRADE_GLSL = `
     // the corner term (~0.17) replaces the static .vignette overlay div.
     float vr = r * (1.35 + uFear * 0.50 + uBeat * 0.25);
     float vig = smoothstep(0.68, 1.18, vr);
-    return lensLook(col * (1.0 - vig * (0.30 + uFear * 0.50)));
+    return lensLook(col * (1.0 - vig * (uCorner + uFear * 0.50)));
   }`;
 const FearGradeShader = {
-  uniforms: { tDiffuse: { value: null }, uFear: { value: 0 }, uBeat: { value: 0 }, uGrain: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uFear: { value: 0 }, uBeat: { value: 0 }, uGrain: { value: 0 }, uCorner: { value: 0.30 } },
   vertexShader: `
     varying vec2 vUv;
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -112,6 +112,7 @@ function makeOutputGradePass(src) {
   p.uniforms.uFear = src.uniforms.uFear;
   p.uniforms.uBeat = src.uniforms.uBeat;
   p.uniforms.uGrain = src.uniforms.uGrain;
+  p.uniforms.uCorner = src.uniforms.uCorner;
   p.material.fragmentShader = OUTPUT_GRADE_FRAG;
   p.material.needsUpdate = true;
   return p;

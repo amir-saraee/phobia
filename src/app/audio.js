@@ -619,7 +619,7 @@ const PhobiaAudio = (() => {
     _dogVoiceUntil = 0;
   }
 
-  function preloadFoley(realm) {
+  function preloadFoley(realm, place) {
     const steps = {
       dogs: ["grass"], spiders: ["hard"], snakes: ["grass"],
       heights: ["hard", "glass"], dark: ["wood", "soft"], enclosed: ["wood", "soft", "hard"],
@@ -642,6 +642,9 @@ const PhobiaAudio = (() => {
       driving: ["switch"], speaking: ["ceramic"],
       storms: ["thunder_near", "thunder_far", "match"],
     };
+    // An everyday place's own few things, on top of the realm's animal.
+    const placed = { kitchen: ["fridge", "wall_clock", "songbird"], park: ["bee"], dayclinic: ["chime"], pool: ["hand_water", "drip", "boat_slosh"] };
+    for (const kind of placed[place] || []) loadFoley(kind, true);
     for (const kind of ["lantern_lit", "coat"]) loadFoley(kind, true);   // the lantern and the sleeve are everywhere
     for (const surface of steps[realm] || []) loadFoley("step_" + surface, true);
     for (const kind of objects[realm] || []) loadFoley(kind, true);
@@ -3515,6 +3518,52 @@ const PhobiaAudio = (() => {
     return { stop: L.stop };
   }
 
+  // The everyday places: nothing in them needs explaining.
+  // A kitchen by day: the fridge starting up, the clock, birds past the window.
+  function startKitchenLife() {
+    if (!ensureCtx()) return { stop() {} };
+    const L = _life();
+    const clockOut = spatial({ x: 2.55, y: 0.74, z: 0.42 }, { refDistance: 1.2, maxDistance: 12, rolloffFactor: 1.8, reverb: 0.12 });
+    let clock = null;
+    const tick = () => { if (!L.alive) return; object("wall_clock", null, 0.55, { output: clockOut }); clock = setTimeout(tick, 1000); };
+    clock = setTimeout(tick, 700);
+    L.every(() => object("songbird", { x: _rnd(-3, 3), y: 1.4, z: -9 - Math.random() * 4 }, 0.8, { lowpass: 3600 }), 8000, 20000, 3000);
+    L.every(() => object("fridge", { x: 2.4, y: 0, z: -0.6 }, 0.6), 40000, 90000, 14000);
+    return { stop() { L.stop(); if (clock) clearTimeout(clock); } };
+  }
+  // The park: birds, a bee, the wind in the trees.
+  function startParkLife(opts = {}) {
+    if (!ensureCtx()) return { stop() {} };
+    const L = _life();
+    L.every(() => object("songbird", { x: _rnd(-12, 12), y: _rnd(3, 6), z: -5 - Math.random() * 12 }), 5000, 12000, 1800);
+    L.every(() => {
+      const s = Math.random() < 0.5 ? -1 : 1;
+      object("gust_grass", null, 0.7, { output: _mover({ x: s * 9, y: 1.4, z: -7 }, { x: -s * 5, y: 1.4, z: -5 }, 3.6, { refDistance: 2, maxDistance: 30 }) });
+    }, 14000, 30000, 6000);
+    if (opts.hour !== "golden") L.every(() => {
+      const a = { x: _rnd(-5, 0), y: _rnd(0.4, 1.2), z: -1.5 - Math.random() * 2 }, b = { x: a.x + _rnd(4, 8), y: _rnd(0.6, 1.4), z: a.z + _rnd(-2, 2) };
+      object("bee", null, 0.8, { output: _mover(a, b, 3.2, { refDistance: 0.7, maxDistance: 10, rolloffFactor: 2 }) });
+    }, 50000, 120000, 25000);
+    return { stop: L.stop };
+  }
+  // A clinic with its door open to reception: a soft chime, a door, no more.
+  function startDayClinicLife() {
+    if (!ensureCtx()) return { stop() {} };
+    const L = _life();
+    L.every(() => object("chime", { x: -5, y: 1.4, z: 7 }, 0.35, { lowpass: 2200 }), 45000, 100000, 20000);
+    L.every(() => object("far_door", { x: _rnd(-7, -4), y: 1, z: _rnd(4, 8) }, 0.8), 40000, 90000, 15000);
+    return { stop: L.stop };
+  }
+  // The pool: other people swimming, a lane or two away.
+  function startPoolLife() {
+    if (!ensureCtx()) return { stop() {} };
+    const L = _life();
+    const far = () => ({ x: _rnd(-4, -2.8), y: 0, z: _rnd(-20, -9) });      // (the lane next to the garden)
+    L.every(() => { const p = far(); object("hand_water", p, 1.1); L.later(() => object("hand_water", { ...p, z: p.z + 0.8 }, 0.9), 900 + Math.random() * 300); }, 4000, 9000, 1500);
+    L.every(() => splash(0.5, far()), 18000, 45000, 9000);
+    return { stop: L.stop };
+  }
+
   // ---------- Per-realm environment palettes ----------
   // Mix each realm's beds by rung, time of day and weather. Positioned
   // effects and underwater sound are added by startEnvironment.
@@ -3527,6 +3576,20 @@ const PhobiaAudio = (() => {
     const lv = info.lv || {};
     const beds = [];
     const bed = (name, gain, extra) => beds.push(Object.assign({ name, gain }, extra || {}));
+    switch (info.place) {
+      case "kitchen":     // the garden through an open window; the fridge
+        bed("yard_gold", 0.15, { lowpass: 2600 }); bed("vent_small", 0.055, { still: true, lowpass: 500 });
+        return beds;
+      case "park":        // birds and leaves, and the town a long way behind them
+        bed("yard_gold", 0.28); bed("square_near", 0.05, { lowpass: 1200 });
+        return beds;
+      case "dayclinic":   // the air handling, and reception down the corridor
+        bed("vent_small", 0.11, { still: true }); bed("office_open", 0.075, { lowpass: 1800 });
+        return beds;
+      case "pool":        // water at the overflow, voices blurred by the hall
+        bed("lake_shore", 0.17, { highpass: 260 }); bed("audience", 0.075, { lowpass: 1500 }); bed("vent_small", 0.07, { still: true });
+        return beds;
+    }
     switch (realm) {
       case "dogs": {
         // Out in the yard: grass and pines moving, birds while there's sun,
@@ -3617,17 +3680,17 @@ const PhobiaAudio = (() => {
   }
   // Fetch + decode a rung's candidate beds ahead of the trial (the realm page
   // calls this). Skipped on data-saver / 2G, like the model prefetch.
-  function preloadEnv(realm, levelIdx) {
+  function preloadEnv(realm, levelIdx, place) {
     try { const c = navigator.connection; if (c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || ""))) return; } catch {}
-    preloadFoley(realm);
+    preloadFoley(realm, place);
     if (realm === "dogs") preloadDogSamples();
-    for (const { name } of envBeds(realm, levelIdx | 0)) loadEnvironmentBed(name);
+    for (const { name } of envBeds(realm, levelIdx | 0, { place })) loadEnvironmentBed(name);
   }
   // Start a realm's whole environment: its beds, its life, and the synth beds
   // it still uses. Returns handles with stop(); the caller owns them.
   function startEnvironment(realm, levelIdx, info = {}) {
     const c = ensureCtx(); if (!c) return [];
-    preloadFoley(realm);
+    preloadFoley(realm, info.place);
     // The scanner, the lift and the snake run on loops of their own.
     const loops = { snakes: ["slither"], flying: levelIdx >= 2 ? ["jet_power", "taxi_roll"] : ["jet_power"], enclosed: levelIdx === 2 ? ["lift_ride"] : levelIdx === 4 ? ["mri_knock", "mri_buzz", "mri_table"] : ["light_hum"] }[realm] || [];
     Promise.all(loops.map(loadEnvironmentBed)).then((b) => { if (levelIdx === 4) _scanReady = b.every(Boolean); });
@@ -3642,6 +3705,8 @@ const PhobiaAudio = (() => {
     kept.forEach((b) => { if (b.gain > 0.005) H.push(startEnvLayer(b.name, b)); });
     const hour = info.hour || "noon", weather = info.weather || "clear", lv = info.lv || {};
     const rain = weather === "rain";
+    const life = { kitchen: startKitchenLife, park: startParkLife, dayclinic: startDayClinicLife, pool: startPoolLife }[info.place];
+    if (life) { H.push(life({ hour })); return H; }
     switch (realm) {
       case "dogs":
         H.push(hour === "golden" ? startMeadowLife({ hour }) : startOutdoorLife());
@@ -3719,7 +3784,7 @@ const PhobiaAudio = (() => {
     spatial, updateListener,
     // Environment beds + per-realm palettes (assets/audio/env)
     startEnvLayer, envBeds, preloadEnv, startEnvironment,
-    startCellarLife, startCityLife, startMeadowLife, startHouseNightLife, startEnclosedLife, startShoreLife,
+    startCellarLife, startKitchenLife, startParkLife, startDayClinicLife, startPoolLife, startCityLife, startMeadowLife, startHouseNightLife, startEnclosedLife, startShoreLife,
   };
 })();
 window.PhobiaAudio = PhobiaAudio;

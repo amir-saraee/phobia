@@ -1893,6 +1893,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   border-radius: 8px;
   margin: 6px 0 4px;
 }
+.insight-card .insight-places { color: #b8c4d8; }   /* the card is dark in light mode too */
 .insight-legend {
   display: flex; gap: 12px; font-size: 11px; color: var(--muted);
   align-items: center;
@@ -2453,6 +2454,8 @@ html[dir="rtl"] .grid.big .card:hover .card-go .arr { transform: scaleX(-1) tran
 .rung-stat.untouched .rung-stat-num { background: var(--border); color: var(--muted); }
 .rung-stat-text strong { display: block; font-size: 14px; }
 .rung-stat-text .small { font-size: 12px; color: var(--muted); }
+.rung-stat-text .pl-tag { margin-inline-start: 0; margin-top: 4px; }
+.rung-stat-text .small + .small { display: block; }
 
 .journal-list {
   display: flex; flex-direction: column; gap: 8px; margin-top: 10px;
@@ -5241,6 +5244,31 @@ body.light-mode .realm-view .come-back { background: rgba(20, 30, 60, .04); }
   .come-back .cb-t { flex-basis: 100%; }
   .come-back .btn-ghost { flex: 1 1 100%; }
 }
+
+/* ---- where to practise: a realm's own place, or an everyday one ---- */
+.place-pick { display: grid; gap: 10px; }
+.pl-q { margin: 0; font-size: 15.5px; font-weight: 650; line-height: 1.4; }
+.pl-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pl-b { display: grid; grid-template-rows: auto 1fr; padding: 0; overflow: hidden; border: 1.5px solid var(--border); border-radius: 16px; background: rgba(255, 255, 255, .03); color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.pl-b:hover { border-color: rgba(150, 168, 204, .7); }
+.pl-b:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
+.pl-b.on { border-color: var(--lamp, #ffc46b); box-shadow: 0 0 0 1px var(--lamp, #ffc46b) inset; cursor: default; }
+.pl-pic { display: block; aspect-ratio: 16 / 8; background: #1a2036 center / cover no-repeat; opacity: .72; }
+.pl-b.on .pl-pic { opacity: 1; }
+.pl-t { display: grid; align-content: start; gap: 1px; padding: 9px 12px 11px; }
+.pl-t b { font-size: 14.5px; font-weight: 650; line-height: 1.35; }
+.pl-t i { font-style: normal; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.pl-note { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); text-wrap: pretty; }
+body.light-mode .pl-b { background: rgba(20, 30, 60, .03); }
+body.light-mode .pl-b.on { border-color: #b07400; box-shadow: 0 0 0 1px #b07400 inset; }
+/* on a trial's opening card: one slim line */
+.pl-row.small { display: flex; gap: 4px; justify-self: start; align-self: flex-start; max-width: 100%; padding: 3px; border: 1px solid rgba(150, 168, 204, .35); border-radius: 999px; }
+.pl-row.small .pl-b { display: block; min-height: 38px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: #c9d2e3; }
+.pl-row.small .pl-b.on { background: rgba(255, 196, 107, .18); color: #ffe2ae; box-shadow: none; }
+.pl-row.small .pl-t { display: inline; padding: 0; }
+.pl-row.small .pl-t b { font-size: 13.5px; }
+.pl-tag { display: inline-block; margin-inline-start: 8px; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; line-height: 1.6; color: var(--muted); white-space: nowrap; }
+.st-where { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); text-wrap: pretty; }
 
 /* ---- a real step: what they said before it, and after ---- */
 .bridge-plan { color: var(--text); }

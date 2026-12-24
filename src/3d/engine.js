@@ -24,6 +24,7 @@ import { FearGradeShader, makeOutputGradePass } from "./postfx.js";
 import { sceneContext, CTX_DAYLIGHT, applyContextDaylight } from "./scene-context.js";
 import { PhobiaPhysics, PhobiaGrab } from "./physics.js";
 import { REALMS } from "./realms/index.js";
+import { isRoom, roomOf } from "./places.js";
 import { active, setActive } from "./live.js";
 
 // The context of the most recently mounted exposure. Outlives `active` on
@@ -455,11 +456,14 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     if (window.PhobiaNarrator && PhobiaNarrator.resetEvents) PhobiaNarrator.resetEvents();
     // One context per mount — the hour, weather and dressing this visit gets.
     sceneCtx = sceneContext(phobiaKey, levelIdx, true);
+    // The room, when it isn't the realm's own (places.js).
+    sceneCtx.place = isRoom(opts.place) ? opts.place : null;
+    sceneCtx.room = roomOf(sceneCtx.place);
     // Survives unmount so the rate view can still record it (see currentContext).
     lastSceneCtx = {
       phobia: phobiaKey, level: levelIdx | 0,
       hour: sceneCtx.hour.id, weather: sceneCtx.weather.id,
-      label: sceneCtx.label, visit: sceneCtx.visit,
+      label: sceneCtx.label, visit: sceneCtx.visit, place: sceneCtx.place,
     };
     scene.userData.renderer = renderer;
     result = setup(scene, camera, level, levelIdx, sceneCtx);
@@ -911,6 +915,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     // Every realm has it now, so they all pass through the same lens.
     if (result && result.fearGradePass !== false && composer) {
       gradePass = new ShaderPass(FearGradeShader);
+      if (result.corners != null) gradePass.uniforms.uCorner.value = result.corners;     // (a white room shows a dark corner)
       composer.addPass(gradePass);
       outGradePass = makeOutputGradePass(gradePass);
       composer.addPass(outGradePass);

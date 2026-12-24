@@ -326,7 +326,7 @@ const KEEP_PLANS = {
     l2: "<b>Drop the last safety habits.</b> Checking the forecast for days, a drink to get on board, watching the crew's faces: try each thing once without it." },
   water: { ns: "keep.w", kicker: "🌿 Keep the lake",
     l1: "<b>Be near water every week.</b> A pool with a lifeguard, a walk by a river, a swimming lesson. New water teaches the lesson more widely.",
-    l2: "<b>Drop the last safety habits that aren't about safety.</b> Never looking down, always touching the wall, taking the long way round the lake. Keep the real ones: never swim alone, know your depth, wear a float in open water." },
+    l2: "<b>Drop the last safety habits that aren't about safety.</b> Never looking down, always sitting furthest from the water, taking the long way round the lake. Keep the real ones: never swim alone, know your depth, wear a float in open water." },
 };
 function openKeepPlan(key = "dogs") {
   const K = KEEP_PLANS[key] || KEEP_PLANS.dogs;
@@ -539,8 +539,9 @@ function homePips(n, m, key) {
 // Pictures of the realms themselves (rendered from the scenes by
 // scripts/render-art.cjs). Set as a background, so a picture that hasn't
 // arrived on a slow line leaves the realm's own colour, not a broken image.
+// The realm's picture is of the place its trials are in now (places.js).
 function realmArt(key, big) {
-  return `background-image:url("assets/art/${key}${big ? "" : "-s"}.webp")`;
+  return placeArt(key, placeNow(key), big);
 }
 function viewArrival() {
   const ch = window.Character && window.Character.loadCharacter();
@@ -824,12 +825,16 @@ function viewReport() {
     const ctxLine = ctxSet.size > 1
       ? " · " + RF("rep.ctxLine", "practised across {n} distinct conditions (time of day / weather)", { n: ctxSet.size })
       : "";
+    // Which place each session was in, once there is more than one to tell
+    // apart (places.js); the ratings of one aren't comparable with the other's.
+    const where = placesMixed(sessions) || sessions.some((l) => placeOfEntry(l) !== placesOf(k)[0] && placeOfEntry(l));
+    const placeText = where ? " · " + RF("rep.places", "practised in: {list}", { list: [...new Set(sessions.map(placeOfEntry))].map((id) => `${escapeHtml(placeName(id, en))} (${sessions.filter((l) => placeOfEntry(l) === id).length})`).join(en ? ", " : "، ") }) : "";
     const lvName = (i) => en ? (p.levels[i]?.title || "") : lvTitle(k, i);
     const rows = sessions.map(l => `
       <tr>
         <td>${fmtD(l.ts)}</td>
         <td>${l.level + 1}. ${escapeHtml(lvName(l.level))}</td>
-        <td>${escapeHtml(ctxText(l))}</td>
+        <td>${where ? `${escapeHtml(placeName(placeOfEntry(l), en))}${en ? ", " : "، "}` : ""}${escapeHtml(ctxText(l))}</td>
         <td>${l.predicted ?? "—"}</td>
         <td>${l.peak ?? "—"}</td>
         <td>${l.suds ?? "—"}</td>
@@ -857,7 +862,7 @@ function viewReport() {
     return `
       <section class="report-fear">
         <h3>${escapeHtml(title)}${clin ? ` <span class="report-clinical">(${en ? escapeHtml(clin) : `${escapeHtml(phName(k))}${p.name ? ` · <bdi lang="en">${escapeHtml(p.name)}</bdi>` : ""}`})</span>` : ""}</h3>
-        <p class="report-line">${RF("rep.hier", "Exposure hierarchy: {done} of {total} levels completed", { done, total: p.levels.length })} · ${en ? `${sessions.length} ${plural(sessions.length, "session", "sessions")}` : tf("rep.sessions", "{n} sessions", { n: sessions.length })}${ctxLine}</p>
+        <p class="report-line">${RF("rep.hier", "Exposure hierarchy: {done} of {total} levels completed", { done, total: p.levels.length })} · ${en ? `${sessions.length} ${plural(sessions.length, "session", "sessions")}` : tf("rep.sessions", "{n} sessions", { n: sessions.length })}${placeText}${ctxLine}</p>
         ${sessions.length ? `
           <div class="report-chart">${drawSudsChart(sessions, 520, 110, en)}</div>
           <table class="report-table">

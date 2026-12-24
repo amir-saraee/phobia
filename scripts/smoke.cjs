@@ -997,6 +997,123 @@ async function heads(browser, base) {
 }
 
 // ---- 0. static checks: the hand-kept lists in sw.js and index.html ----
+// The everyday places (src/app/places.js): a kitchen, a park, a day clinic and
+// a pool, beside the four realms' own.
+const EVERYDAY = { spiders: "kitchen", dogs: "park", needles: "dayclinic", water: "pool" };
+const placeTraveler = (log = [], places = {}, lang = "en") => {
+  if (localStorage.getItem("fobia.consent.v1")) return;
+  const c = { id: "c-pl", name: "Smoke", bodyType: "woman", skinTone: "fair", hairColor: "brown", hairStyle: "long", topColor: "teal", topStyle: "tee", eyeColor: "hazel", glasses: "none", facialHair: "none", headwear: "none", primaryPhobia: "spiders", additionalPhobias: [], createdAt: Date.now() };
+  for (const [k, v] of [["fobia.characters.v2", JSON.stringify([c])], ["fobia.activeCharacter.v1", c.id], ["fobia.consent.v1", "1"], ["fobia.tutorialSeen", "1"], ["fobia.travelerMade", "1"], ["fobia.quality", "low"], ["fobia.lang", lang]]) localStorage.setItem(k, v);
+  const rows = log.map(([phobia, level, peak, ago, place]) => ({ phobia, level, peak, suds: 3, predicted: 6, ts: Date.now() - ago * 6e4, finished: true, ...(place ? { place } : {}) }));
+  localStorage.setItem("fobia.state.v1", JSON.stringify({ _charScoped: true, byCharacter: { "c-pl": { progress: { spiders: { highestCompleted: 1 } }, courage: 0, goals: {}, log: rows, places, story: { seen: { prologue: 1 } } } } }));
+};
+// Choosing one, its words in both languages, its records, and every trial's
+// room on the low tier.
+async function everyday(browser, base) {
+  // Said for the new place in English, and in Persian too.
+  let { ctx, page } = await newPage(browser);
+  await page.goto(base + "/", { waitUntil: "load" });
+  const words = await page.evaluate(() => PLACE_TEXT), pack = fs.readFileSync(path.join(SERVED, "src/i18n.js"), "utf8");
+  const keys = Object.entries(words).flatMap(([id, m]) => Object.keys(m).map((k) => `${id}|${k}`)), noFa = keys.filter((k) => !pack.includes(`"${k}":`));
+  check("places: every word said for a place has its Persian", keys.length > 100 && !noFa.length, noFa.length ? noFa.join(", ") : `${keys.length} strings`);
+  const old = Object.entries(words).flatMap(([id, m]) => Object.entries(m).filter(([, v]) => ({ kitchen: /cellar|lamplight/i, park: /yard|fence/i, dayclinic: /late clinic|flicker/i, pool: /\blake|jetty|\bboat|shore|plank|weed/i })[id].test(v)).map(([k]) => `${id}|${k}`));
+  check("places: none of them names the old place", !old.length, old.join(", "));
+
+  // A first-ever trial has no choice to make; the realm's page offers one.
+  await click(page, ".fear-tile[data-phobia='spiders']"); await click(page, "I understand");
+  check("places: nothing to choose on a first-ever card, and the usual place", await waitFor(page, () => location.hash === "#/spiders/exposure/0" && !!document.getElementById("trialIntro"), 5000)
+    && await page.evaluate(() => !document.querySelector("#trialIntro .pl-row") && placeNow("spiders") === "cellar"));
+  await page.evaluate(() => { location.hash = "#/spiders"; });
+  await waitFor(page, () => !!document.querySelector(".place-pick"), 5000);
+  const before = await page.evaluate(() => document.querySelector(".realm-view h1, .realm-view h2, .realm-name")?.textContent);
+  await click(page, ".place-pick [data-place='kitchen']"); await sleep(400);
+  const pick = await page.evaluate(() => ({ title: document.getElementById("app").textContent.includes("The Kitchen"), on: document.querySelector(".pl-b.on")?.dataset.place, art: [...document.querySelectorAll("[style*='spiders-kitchen']")].length }));
+  await page.reload({ waitUntil: "load" }); await waitFor(page, () => !!document.querySelector(".place-pick"), 5000);
+  check("places: one tap changes the realm's name and picture, and it's remembered", pick.title && pick.on === "kitchen" && pick.art >= 1 && !/Kitchen/.test(before || "") && await page.evaluate(() => placeNow("spiders") === "kitchen" && document.querySelector(".pl-b.on").dataset.place === "kitchen"), JSON.stringify({ ...pick, before }));
+  check("places: choosing: no page errors", page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
+  await ctx.close();
+
+  // Numbers from the two places are never set side by side. Old rows have no
+  // place, and one here has a place that never was.
+  ({ ctx, page } = await newPage(browser));
+  await page.evaluateOnNewDocument(placeTraveler, [["spiders", 1, 7, 30], ["spiders", 1, 4, 25, "cellar"], ["spiders", 1, 8, 20, "kitchen"], ["spiders", 1, 3, 15, "castle<b>"]], { spiders: "kitchen" });
+  await page.goto(base + "/#/spiders/exposure/1", { waitUntil: "load" });
+  await waitFor(page, () => !!document.getElementById("trialIntro"), 5000);
+  const card = await page.evaluate(() => ({ round: roundNow("spiders", 1), kicker: document.querySelector("#trialIntro .ti-kicker").textContent, pick: document.querySelector("#trialIntro .pl-b.on")?.dataset.place, here: trialVisits("spiders", 1, "kitchen").flat().length, there: trialVisits("spiders", 1, "cellar").flat().length }));
+  check("places: the card says which round it is in this place", card.round === 2 && card.pick === "kitchen" && card.here === 1 && card.there === 3 && /round 2/i.test(card.kicker), JSON.stringify(card));
+  await click(page, "#trialIntro [data-place='cellar']");
+  check("places: the card's own switch opens the other place", await waitFor(page, () => placeNow("spiders") === "cellar" && document.querySelector("#trialIntro .pl-b.on")?.dataset.place === "cellar" && document.getElementById("stage").dataset.sceneReady === "1" && !Scene3D.currentContext().place, 15000));
+  for (const go of ["#/spiders", "#/spiders/progress", "#/report", "#/profiles"]) {
+    await page.goto(`${base}/?p=${go.length}${go}`, { waitUntil: "load" }); await sleep(500);
+    const seen = await page.evaluate(() => document.getElementById("app").innerText);
+    check(`places: ${go} renders old, new and damaged records`, seen.length > 100 && !/NaN|undefined|null|castle/.test(seen));
+  }
+  check("places: records: no page errors", page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
+  await ctx.close();
+
+  // Every trial's room, on the low tier.
+  for (const lang of ["en", "fa"]) {
+    ({ ctx, page } = await newPage(browser, { mobile: lang === "fa" }));
+    await page.evaluateOnNewDocument(placeTraveler, [["spiders", 1, 7, 30]], EVERYDAY, lang);
+    await page.goto(base + "/", { waitUntil: "load" });
+    for (const [realm, place] of Object.entries(EVERYDAY).slice(...(lang === "en" ? [0, 2] : [2, 4]))) {
+      const bad = [], cost = [];
+      for (let i = 0; i < 5; i++) {
+        await page.evaluate((r, i) => { location.hash = `#/${r}/exposure/${i}`; }, realm, i);
+        await waitFor(page, (h) => location.hash === h && !!document.getElementById("trialIntro"), 5000, `#/${realm}/exposure/${i}`);
+        const ready = await waitFor(page, () => !!window.__active && document.getElementById("stage").dataset.sceneReady === "1", 20000);
+        const inn = await stepIn(page, 5); await sleep(900);
+        const at = await page.evaluate(() => ({ place: Scene3D.currentContext().place, sound: PhobiaAudio.where, calls: window.__active.renderer.info.render.calls, side: document.documentElement.scrollWidth - innerWidth, outcome: lastRungOutcome && lastRungOutcome.place }));
+        cost.push(at.calls);
+        if (!ready || !inn || at.place !== place || at.outcome !== place || !at.sound || at.side > 1) bad.push(`${i}: ${JSON.stringify({ ready, inn, ...at })}`);
+        if (i === 0) await shot(page, `15-${place}`);
+      }
+      check(`${place}: all five trials open there, low tier${lang === "fa" ? ", in Persian on a phone" : ""}`, !bad.length && Math.max(...cost) < 160, bad.join(" | ") || `draw calls ${cost.join(", ")}`);
+    }
+    check(`places: rooms (${lang}): no page errors`, page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
+    await ctx.close();
+  }
+}
+// One trial in each, played to its results like a player would. (Two flows, so
+// they can run side by side.)
+const everydayTrials = (browser, base) => playEveryday(browser, base, [["water", 0, 4200], ["needles", 0, 4000]]);
+const everydayAnimals = (browser, base) => playEveryday(browser, base, [["spiders", 1, 0, 1.2], ["dogs", 1, 0, 1.9]]);
+async function playEveryday(browser, base, list) {
+  const { ctx, page } = await newPage(browser);
+  await page.evaluateOnNewDocument(placeTraveler, [["spiders", 0, 7, 30]], EVERYDAY);
+  for (const [realm, rung, walk, stop] of list) {
+    const place = EVERYDAY[realm];
+    await page.goto(`${base}/?r=${Date.now()}#/${realm}/exposure/${rung}`, { waitUntil: "load" }); await sleep(800);
+    await stepIn(page, 6);
+    await waitFor(page, () => !!(window.__active && window.__active.scene && window.__coach && document.querySelector(".dog-coach")), 15000);
+    await sleep(2500);
+    await soundsLikeThePlace(page, place);
+    if (walk) { await page.keyboard.down("KeyW"); await sleep(walk); await page.keyboard.up("KeyW"); }
+    const t0 = Date.now(); let met = false, d = 0;
+    while (!met && Date.now() - t0 < 75000) {
+      // (Towards the animal, and after it if it wanders.)
+      d = stop ? await page.evaluate(() => {
+        const A = window.__active; let cr = null;
+        A.scene.traverse((o) => { const p = o.userData && o.userData.parts; if (!cr && p && p.model && (p.mixer || p.span) && o.position.y > -10) cr = o; });   // (a spider has no mixer)
+        if (!cr) return 0;
+        const c = A.controls, dx = cr.position.x - c.position.x, dz = cr.position.z - c.position.z; c.yaw = c._yawT = Math.atan2(-dx, -dz);
+        return Math.hypot(dx, dz);
+      }) : 0;
+      if (stop && d > stop + 0.4) { await page.keyboard.down("KeyW"); await sleep(Math.min(700, (d - stop) * 600)); await page.keyboard.up("KeyW"); } else await sleep(500);
+      met = await page.evaluate((realm) => { window.__answer(realm); return /ready|continue/i.test((document.getElementById("continueBtn") || {}).textContent || ""); }, realm);
+    }
+    check(`${place}: staying completes the trial, on the player's own ratings`, met && await page.evaluate(() => window.__coach.felt.join()) === "6,3", `${d.toFixed(2)} m, ${((Date.now() - t0) / 1000).toFixed(0)} s, ${await page.evaluate(() => window.__coach.felt.join())}`);
+    await shot(page, `16-${place}`);
+    await page.evaluate(() => document.getElementById("continueBtn").click()); await sleep(1200);
+    await page.evaluate(() => { document.querySelectorAll('input[type="range"]').forEach((r) => { r.value = "3"; r.dispatchEvent(new Event("input", { bubbles: true })); r.dispatchEvent(new Event("change", { bubbles: true })); }); const b = document.getElementById("rateSubmit"); b && b.click(); });
+    await sleep(1500);
+    const end = await page.evaluate(() => { const l = state.log[state.log.length - 1]; return { hash: location.hash, place: l.place, phobia: l.phobia, stayed: /That didn't happen\. (You stayed|You took a break once, and stayed) to the end\./.test((document.querySelector(".reality-card") || {}).innerText || "") }; });
+    check(`${place}: the results page, and the place is saved with the trial`, /\/done\//.test(end.hash) && end.place === place && end.phobia === realm && end.stayed, JSON.stringify(end));
+  }
+  check(`everyday ${list.map((l) => l[0]).join(" + ")}: no page errors`, page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
+  await ctx.close();
+}
+
 function staticChecks() {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
   const isFile = (rel) => { try { return fs.statSync(path.join(ROOT, rel)).isFile(); } catch { return false; } };
@@ -1060,7 +1177,7 @@ function staticChecks() {
     // SMOKE_ONLY=creatures,story runs just those flows, so the suite can be
     // split across processes (each flow has its own browser context).
     const only = (process.env.SMOKE_ONLY || "").split(",").filter(Boolean);
-    const flows = [firstRunAndTrial, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, stickAndHeadset, story, rounds, heads];
+    const flows = [firstRunAndTrial, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, stickAndHeadset, story, rounds, heads, everyday, everydayTrials, everydayAnimals];
     const unknown = only.filter((n) => !flows.some((f) => f.name === n));
     if (unknown.length) check("SMOKE_ONLY names real flows", false, unknown.join(", "));
     for (const flow of only.length ? flows.filter((f) => only.includes(f.name)) : flows) {

@@ -354,7 +354,7 @@ function renderView(view, params) {
   if (params && params.phobia && view !== "soon" && window.Scene3D && window.Scene3D.preload) {
     window.Scene3D.preload(params.phobia);
     // …and the rung's environment beds, so the room has its sound from the first frame.
-    try { if (window.PhobiaAudio && PhobiaAudio.preloadEnv) PhobiaAudio.preloadEnv(params.phobia, params.level | 0); } catch {}
+    try { if (window.PhobiaAudio && PhobiaAudio.preloadEnv) PhobiaAudio.preloadEnv(params.phobia, params.level | 0, everydayPlace(params.phobia)); } catch {}
   }
   // Three kinds of page. Home draws its own top bar over the valley; a trial
   // is the room, full screen, with nothing of the site around it; every

@@ -384,11 +384,14 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     { bg: 0x080807, fog: 0.07, bulbC: 0xffbe82, bulbE: 2.0, spotI: 11.21, pointI: 0.93, fillC: 0x70859a, groundC: 0x806f5f, fillI: 0.58, day: 0x6f86a8, dayI: 0.2, sky: ["#2b3546", "#4b5566"], paneI: 0.3 },
     { bg: 0x070707, fog: 0.08, bulbC: 0xffb97c, bulbE: 1.9, spotI: 8.26, pointI: 0.84, fillC: 0x667b92, groundC: 0x786a5d, fillI: 0.5, day: 0x5f78a0, dayI: 0.16, sky: ["#1b2433", "#333e50"], paneI: 0.2 },
   ];
+  // In the kitchen (V.room: ../kitchen.js) it is day on every trial, and the
+  // room says how. Everything after this is the same spider and the same rules.
+  const R = V.room || null;
   const baseMood = MOODS[rung];
   // Between visits it's the bulb that changes: a swapped or dustier one. Kept
   // narrow, so the rung's own ramp still reads through it.
   const bulbK = V.range(0.93, 1.07);
-  const mood = Object.assign({}, baseMood, {
+  const mood = R ? R.moodFor(V, rung) : Object.assign({}, baseMood, {
     bulbC: _hexMix(baseMood.bulbC, V.rng() < 0.5 ? 0xffd8a4 : 0xffba78, V.range(0.1, 0.4)),
     spotI: baseMood.spotI * bulbK, pointI: baseMood.pointI * bulbK,
     fillI: baseMood.fillI * V.range(0.94, 1.08),
@@ -425,7 +428,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   const spiderCtrl = new Spider(SPIDER_KIND_AT[rung], spiderSpan, coatFor("spider", SPIDER_COATS));
   const spider = spiderCtrl.group;
   const onWall = !!B.onWall;
-  const PIER = CELLAR_PIER, ROOM = CELLAR_ROOM;
+  const PIER = R ? R.PIER : CELLAR_PIER, ROOM = R ? R.ROOM : CELLAR_ROOM, SET = R ? R.SET : null;
   if (onWall) {
     // Flat on the pier's front face at eye level: belly to the limewash, back
     // to the viewer, head up. The arch bricks stand 3 mm proud of that face.
@@ -454,7 +457,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   // From the third trial on there is something for it to run under.
   const cover = rung === 2 || rung === 3
     ? { x: homeAnchor.x + 0.62, z: homeAnchor.z - 0.10 + V.range(-0.08, 0.08), ry: V.range(-0.35, 0.35) } : null;
-  const cellar = buildCellar({ mood, rung, lamp: lampAt, home: onWall ? null : homeAnchor, stand, cover, beam: rung === 0 ? { x: homeAnchor.x + 0.42, z: homeAnchor.z + 0.42 } : null, seed: V.seed });
+  const cellar = (R ? R.build : buildCellar)({ mood, rung, lamp: lampAt, home: onWall ? null : homeAnchor, stand, cover, beam: rung === 0 ? { x: homeAnchor.x + 0.42, z: homeAnchor.z + 0.42 } : null, seed: V.seed });
   scene.add(cellar.group);
   // Less of everything that scurries, dips or swings.
   const calmMotion = (() => { try { return localStorage.getItem("fobia.reducedMotion") === "1" || matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } })();
@@ -1084,16 +1087,18 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
       tpContain: {
         minX: ROOM.x0 + 0.3, maxX: ROOM.x1 - 0.3,
         minZ: ROOM.z0 + 0.3, maxZ: ROOM.z1 - 0.3,
-        maxY: ROOM.ceilY - 0.21 - 0.22, after: 2.5,
+        maxY: SET ? SET.maxY : ROOM.ceilY - 0.21 - 0.22, after: 2.5,
       },
     },
     collisionObjects: cellar.blockers,
-    lantern: { x: stand.x, y: cellar.standTop, z: stand.z, mount: "ground", ry: 0.5, scale: 1, maxI: onWall ? 0.26 : 0.55 },
-    bloom: { strength: 0.16, threshold: 0.97 },   // only the bulb and the window bloom
+    lantern: { x: stand.x, y: cellar.standTop, z: stand.z, mount: "ground", ry: 0.5, scale: 1, maxI: onWall ? 0.26 : SET ? SET.lanternMax : 0.55 },
+    bloom: SET ? SET.bloom : { strength: 0.16, threshold: 0.97 },   // only the bulb and the window bloom
     fearGradePass: true,
     cameraFar: 30,
     hands: { skinColor: 0xc99a72, sleeveColor: 0x2b2e38 },
-    travelerTone: 0.80, travelerEnv: 0.15,   // soot-black flagstones: the room is exposed for those
+    // soot-black flagstones: the room is exposed for those
+    travelerTone: SET ? SET.travelerTone : 0.80, travelerEnv: SET ? SET.travelerEnv : 0.15,
+    conditions: R ? { hour: mood.hour, weather: mood.weather } : null,
     messageQueue: true,
     surface: "hard",   // flagstones
     groundY: -1,       // feet + eye line anchored to the floor
@@ -1205,7 +1210,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
       {
         const target = fear01 * (window.__rungHoldComplete ? 0.35 : 1);
         _fearGrade += (target - _fearGrade) * Math.min(1, d * 2.5);
-        const g = _fearGrade;
+        const g = _fearGrade * (SET ? SET.grade : 1);
         // A tired bulb: every so often it sinks, slowly, and comes back. (It
         // used to shimmer six times a second.)
         if (elapsed > dipAt + 1.6) dipAt = elapsed + (rung > 2 ? 7 : 11) + Math.random() * 12;

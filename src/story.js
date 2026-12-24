@@ -1641,7 +1641,7 @@
               <strong><span aria-hidden="true">${lesson.icon}</span> ${esc(L(lesson.title))}</strong>
               <p>${esc(L(lesson.body))}</p>
             </div>` : ""}
-            ${beat.next ? `<p class="st-nextline">${esc(L(beat.next))}</p>` : ""}
+            ${beat.next ? `<p class="st-nextline">${esc(T(`story.${id}.next`, L(beat.next)))}</p>` : ""}
           </div>`;
         nextBtn.textContent = opts.cta || T("st.continue", "Continue");
         try { if (window.PhobiaAudio) window.PhobiaAudio.ui("spark", 0.7); } catch {}
@@ -1715,6 +1715,12 @@
   // Inline pieces the app places on its own pages
   // ---------------------------------------------------------------------------
   // A page waiting to be read (complete screen, camp, title screen).
+  // The story stays in the valley. When a chapter's trials are practised in
+  // their everyday place (src/app/places.js), its cards say where each is.
+  function whereHTML(ch) {
+    const here = ch && ch.realm && window.everydayPlace ? window.everydayPlace(ch.realm) : null;
+    return here ? `<p class="st-where">${esc(TF("st.where", "The story happens {there}. You're practising {here}.", { there: placeIn(placesOf(ch.realm)[0]), here: placeIn(here) }))}</p>` : "";
+  }
   function cardHTML(id, opts = {}) {
     const e = BEATS[id];
     if (!e) return "";
@@ -1736,6 +1742,7 @@
           <span class="sc-kicker">${kicker}</span>
           <strong class="sc-title">${esc(L(beat.title))}</strong>
           <p class="sc-quote">${lang() === "fa" ? `«${esc(short)}»` : `“${esc(short)}”`}</p>
+          ${whereHTML(chapter)}
         </div>
         <button type="button" class="btn-primary sc-read" data-action="story-play" data-beat="${esc(id)}">${opts.cta || T("st.read", "Read the page")}</button>
       </div>`;
@@ -1768,6 +1775,7 @@
         </div>
         <p class="gs-mira"><span class="gs-mface" aria-hidden="true">${portrait("mira", 28)}</span><span>${esc(ch.gate ? L(ch.gate) : T("st.gateMira", "Let's light this lantern together — one small step at a time. I'll be right beside you."))}</span></p>
         <button type="button" class="linklike gs-read" data-action="story-play" data-beat="${esc(id)}">${T("st.readWhole", "Read the whole page")}</button>
+        ${whereHTML(ch)}
       </div>`;
   }
   // The lanterns in a row, each with its five flames.
@@ -1797,7 +1805,7 @@
   }
   function recapLine() {
     const id = lastRead();
-    return id ? L(BEATS[id].beat.recap) : "";
+    return id ? T(`story.${id}.recap`, L(BEATS[id].beat.recap)) : "";
   }
 
   // A short note from Mira the first time a returning traveler opens the game
@@ -1815,7 +1823,7 @@
       const realm = (() => { try { return realmOf(last.phobia).realmName; } catch { return ""; } })();
       const trial = (() => { try { return lvTitle(last.phobia, last.level); } catch { return ""; } })();
       const lines = [];
-      const rounds = (trialVisits(last.phobia, last.level).pop() || []).map(roundFear).filter((n) => n != null);
+      const rounds = lastRounds(last.phobia, last.level).map(roundFear).filter((n) => n != null);
       if (last.finished === false) {
         lines.push(TF("st.noteEarly", "Last time you stepped out of “{trial}” early. That's allowed — and today is a fresh try.", { trial }));
       } else if (rounds.length > 1) {
