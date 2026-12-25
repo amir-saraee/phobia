@@ -5,7 +5,7 @@ import { OUT, pack } from "./pack.mjs";
 
 import { buildPerson, SLOT } from "./person.mjs";
 
-import { shade, toRestPose, weave, glb } from "./bake.mjs";
+import { shade, lineTee, toRestPose, weave, glb } from "./bake.mjs";
 
 import { sew, lines } from "./seams.mjs";
 
@@ -27,6 +27,7 @@ for (const type of types) for (const top of tops) for (const lod of lods) {
     return l ? sew(m, l) : m;
   });
   shade(type, R);
+  if (top === "tee") R.out = R.out.map(m => m.name === "shirt" ? lineTee(R.A, m) : m);
   const rest = R.out.filter(m => m.name !== "neck").map(m => {
     const cx = m.kind === "arm" ? Math.sign(m.pos[0]) * R.A.K.S[0] : 0;
     const r = toRestPose(R.A, m);

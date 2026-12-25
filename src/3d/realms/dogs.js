@@ -525,6 +525,7 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
   const _coatPoint = new THREE.Vector3();
   const _palmPt = new THREE.Vector3();
   let petBone = null;
+  let getDown = true;             // (on a knee for a small dog, standing for a big one)
   let petAimActive = false;
   // Shared threat focus (the avatar's gaze fixates an active threat): ONE
   // reused object written per frame — never re-allocated.
@@ -1795,7 +1796,7 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
           _petN.set(0, -1, 0);
           _petFingers.set(ox / ol, 0, oz / ol);
           hands.setReachTarget(_petPt, { grip: "flat", normal: _petN, fingers: _petFingers,
-            palm: true, contact: false, maxReach: 0.8 });
+            contact: false, maxReach: 0.8 });
         }
         return { gesture: "rest", hint: window.tf("dc.hintOffer", "Hold it out and stay still — let {dog} come and take it", { dog: dogName }) };
       }
@@ -1826,6 +1827,17 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
             if (cost < bestCost) { bestCost = cost; petBone = bone; }
           }
         }
+        // (If it turns round under your hand, the hand goes to what is nearest now.)
+        else {
+          let best = petBone, low = Infinity, now = 0;
+          for (const [i, bone] of parts._petBones.entries()) {
+            bone.getWorldPosition(_petProbe);
+            const cost = Math.hypot(_petProbe.x - controls.position.x, (controls.position.y - 0.88) - _petProbe.y, _petProbe.z - controls.position.z) + i * 0.016;
+            if (bone === petBone) now = cost;
+            if (cost < low) { low = cost; best = bone; }
+          }
+          if (low < now - 0.10) petBone = best;
+        }
         if (petBone) petBone.getWorldPosition(_petProbe);
         else _petProbe.copy(dog.position).addScaledVector(_petN.set(0, 1, 0), dogH * 0.68);
         const forwardX = Math.sin(dog.rotation.y), forwardZ = Math.cos(dog.rotation.y);
@@ -1836,10 +1848,10 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
         _petProbe.addScaledVector(_petN, dogH * (petBone?.name === "Head" ? 0.11 : 0.17));
         _petProbe.x += stroke * forwardX;
         _petProbe.z += stroke * forwardZ;
-        if (!hands._reach?.palm || _coatPoint.distanceToSquared(_petProbe) > 0.20) _coatPoint.copy(_petProbe);
+        if (!hands._reach?.contact || _coatPoint.distanceToSquared(_petProbe) > 0.20) _coatPoint.copy(_petProbe);
         else _coatPoint.lerp(_petProbe, 1 - Math.exp(-(dt || 0.016) * 21));
-        hands.setReachTarget(_coatPoint, { grip: "flat", normal: _petN, fingers: _petFingers,
-          palm: true, maxReach: 0.92 });
+        hands.setReachTarget(_coatPoint, { grip: "flat", radius: dogH * 0.19, soft: 0.010, normal: _petN, fingers: _petFingers,
+          maxReach: 0.92 });
         petAimActive = true;
       } else {
         petBone = null;
@@ -2571,10 +2583,15 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
           // Extra squat while actively petting or when the dog has sat for you.
           const petCrouch = petPulse * 0.25 + (dogCtrl.state === "sit" ? 0.12 : 0);
           const lean = playerDist < 1.6 ? 0.46 + petPulse * 0.14 : 0;
+          // …but a big dog that sits up is as tall as you are: nobody kneels
+          // down to reach up. What lies above the hip is touched standing.
+          const reachTo = active.hands && active.hands._reach ? active.hands._reachWorld : null;
+          const touchH = reachTo ? active.body.heightFor(reachTo.y) : 0;
+          getDown = touchH < (getDown ? 0.66 : 0.58);
           active.body.setPosture({
-            crouch: Math.min(0.72, crouch + petCrouch),
+            crouch: getDown ? Math.min(0.72, crouch + petCrouch) : 0,
             reach: 0,
-            lean,
+            lean: getDown ? lean : lean * 0.3,
             armSpread: 0,
           });
           // Bend the FP head down toward a low dog so the hand can actually

@@ -26,7 +26,8 @@ export function weigh(A, kind, X, y, z) {
     return W;
   }
   if (kind !== "arm" && (kind === "pants" || y < 1 && x < .235)) {
-    const both = smooth(-.045, .045, X), leg = smooth(.95, .772, y) * mix(.62, 1, smooth(0, .055, x)), kn = smooth(.532, .414, y);
+    // (Only at the crotch do the two legs and the pelvis share the cloth: further down each trouser leg is its own.)
+    const wide = mix(.003, .045, smooth(.66, .78, y)), both = smooth(-wide, wide, X), leg = smooth(.95, .772, y) * mix(.62, 1, Math.max(smooth(0, .055, x), smooth(.73, .64, y))), kn = smooth(.532, .414, y);
     const R = both, L = 1 - both;
     const t = kind === "pants" || y < 1 ? leg : 0;
     W[I.R_hip] = t * R * (1 - kn);
@@ -57,9 +58,73 @@ export function weigh(A, kind, X, y, z) {
   return W;
 }
 
-export function weights(A, kind, pos, nb = null, blur = 0) {
+// Where a sleeve hangs against the body, how near a point is to either says
+// nothing about which of the two it is part of: the underside of a short sleeve
+// stayed behind on the ribs when the arm went up. So there it is the cloth that
+// tells: what is plainly sleeve and what is plainly body stay as they are, and
+// everything between takes after its neighbours, along the cloth. The surest
+// sleeve is its open end: from there on, nearness is measured along the cloth.
+function sleeves(A, pos, nb, W, tri) {
+  const n = pos.length / 3, first = new Map, rep = new Int32Array(n), arm = new Float64Array(n), free = [], sure = [], N = Array.from({
+    length: n
+  }, () => []);
+  for (let i = 0; i < n; i++) {
+    const k = [ 0, 1, 2 ].map(c => Math.round(pos[i * 3 + c] * 2e5)).join();
+    if (!first.has(k)) first.set(k, i);
+    rep[i] = first.get(k);
+  }
+  for (let i = 0; i < n; i++) for (const j of nb[i]) if (rep[j] !== rep[i]) N[rep[i]].push(rep[j]);
+  const seen = new Map, far = new Float64Array(n).fill(9), todo = [];
+  for (let t = 0; t < tri.length; t += 3) for (let k = 0; k < 3; k++) {
+    const a = rep[tri[t + k]], b = rep[tri[t + (k + 1) % 3]], e = a < b ? a * n + b : b * n + a;
+    if (a !== b) seen.set(e, (seen.get(e) || 0) + 1);
+  }
+  for (const [e, c] of seen) if (c === 1) for (const v of [ Math.floor(e / n), e % n ]) if (Math.abs(pos[v * 3]) > .1 && pos[v * 3 + 1] > 1 && pos[v * 3 + 1] < 1.3 && far[v]) {
+    far[v] = 0;
+    todo.push(v);
+  }
+  for (let q = 0; q < todo.length; q++) for (const j of N[todo[q]]) {
+    const i = todo[q], d = far[i] + Math.hypot(pos[i * 3] - pos[j * 3], pos[i * 3 + 1] - pos[j * 3 + 1], pos[i * 3 + 2] - pos[j * 3 + 2]);
+    if (d < far[j] - 1e-6 && d < .2) {
+      far[j] = d;
+      todo.push(j);
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    const S = pos[i * 3] >= 0 ? "R" : "L", x = Math.abs(pos[i * 3]), y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+    arm[i] = W[i * NB + I[S + "_shoulder"]] + W[i * NB + I[S + "_elbow"]] + W[i * NB + I[S + "_wrist"]];
+    if (rep[i] !== i || x < .08 || !N[i].length) continue;
+    const [s, u] = A.armAt(x, y, z), k = A.trunk(x, y, z) - A.arm(x, y, z);
+    if (s < .025) continue;
+    if (far[i] < .05) {
+      arm[i] = 1;
+      sure.push(i);
+    } else if (u < .012 && k < .028 && (k > -.046 || far[i] < .16)) free.push(i);
+  }
+  for (let r = 0; r < 900; r++) for (const i of free) {
+    let v = 0;
+    for (const j of N[i]) v += arm[j];
+    arm[i] += (v / N[i].length - arm[i]) * 1.5;
+  }
+  const isFree = new Uint8Array(n);
+  for (const i of [ ...free, ...sure ]) isFree[i] = 1;
+  for (let i = 0; i < n; i++) {
+    const q = rep[i];
+    if (!isFree[q]) continue;
+    const X = pos[q * 3], S = X >= 0 ? "R" : "L", a = clamp(arm[q]), own = weigh(A, "arm", X, pos[q * 3 + 1], pos[q * 3 + 2]), y = pos[q * 3 + 1];
+    const up = smooth(.955, 1.085, y), ch = smooth(1.13, 1.265, y), br = .8 * smooth(1.1, 1.19, y) * smooth(1.325, 1.255, y), o = i * NB;
+    for (let b = 0; b < NB; b++) W[o + b] = own[b] * a;
+    W[o + I.pelvis] = (1 - a) * (1 - up);
+    W[o + I.spine] = (1 - a) * up * (1 - ch);
+    W[o + I.chest] = (1 - a) * up * ch * (1 - br);
+    W[o + I.breath] = (1 - a) * up * ch * br;
+  }
+}
+
+export function weights(A, kind, pos, nb = null, blur = 0, opts = {}) {
   const n = pos.length / 3, W = new Float64Array(n * NB);
   for (let i = 0; i < n; i++) W.set(weigh(A, typeof kind === "function" ? kind(i) : kind, pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]), i * NB);
+  if (nb && kind === "top" && opts.sleeves) sleeves(A, pos, nb, W, opts.tri);
   if (nb) for (let s = 0; s < blur; s++) {
     const Q = Float64Array.from(W);
     for (let i = 0; i < n; i++) {

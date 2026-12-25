@@ -2,6 +2,7 @@
 // pet, grab and toss.
 
 import * as THREE from "three";
+import { aimHand, newAim, holdAt, ease, POSES } from "./grip.js";
 import { buildHand, forearmGeometry, makePrivateRig, applyPrivateRig } from "./human-rig.js";
 import { bodyShade } from "./human-body.js";
 import { skinDetail, clothFolds, surfaceDetail, wornCloth } from "./human-base.js";
@@ -22,7 +23,7 @@ const _TOSS_KEYS = [
   [1.40, 0.14, -0.070, -0.60, -0.40, 1],
   [1.90, 0.15, -0.12, -0.50, -0.20, 0],
 ];
-const _tossP = new THREE.Vector3();
+const _tossP = new THREE.Vector3(), _fist = { r: 0 };
 // ---- The arm behind the hand ----
 // The hand used to carry a rigid 23 cm forearm stub that ended in a rounded
 // cap. Any pose that lifted the hand (the toss, a reach at eye level) put
@@ -32,12 +33,16 @@ const _tossP = new THREE.Vector3();
 // can never be in frame: whatever the hand does, the arm runs out through the
 // bottom/side edge of the screen. Past full stretch the upper arm lengthens
 // rather than letting go of the shoulder.
-const ARM_FORE = 0.245, ARM_UPPER = 0.29, HAND_SIZE = 0.76;
+const ARM_FORE = 0.245, ARM_UPPER = 0.29;
+// A hand held up in view is a third of a metre from the eye and drawn small, or
+// it would fill the screen. One laid on a real rail or a real jar is the size a
+// hand is: it grows on the way there, as it gets further off, so it never looks
+// as if it does.
+const HAND_SIZE = 0.81, REAL_SIZE = 1.42;
 const _ARM_SHOULDER = [0.25, -0.36, 0.08];     // camera-local, × side on x
 const _aS = new THREE.Vector3(), _aW = new THREE.Vector3(), _aE = new THREE.Vector3();
 const _aD = new THREE.Vector3(), _aP = new THREE.Vector3(), _aX = new THREE.Vector3();
 const _aY = new THREE.Vector3(), _aZ = new THREE.Vector3(), _aM = new THREE.Matrix4();
-const _pA = new THREE.Vector3(), _pB = new THREE.Vector3();
 const _holdE = new THREE.Euler(), _holdQ = new THREE.Quaternion();
 class Hands {
   constructor(scene, camera, opts = {}) {
@@ -65,19 +70,9 @@ class Hands {
     this._reach = null;
     this._reachStrength = 0;
     this._reachWorld   = new THREE.Vector3();
-    this._rcTarget     = new THREE.Vector3();
-    this._rcSpread     = new THREE.Vector3();
-    this._rcLocal      = new THREE.Vector3();
-    this._rcShoulder   = new THREE.Vector3();
-    this._rcArm        = new THREE.Vector3();
-    this._rcDir        = new THREE.Vector3();
-    this._rcNormal     = new THREE.Vector3();
-    this._rcZ          = new THREE.Vector3();
-    this._rcY          = new THREE.Vector3();
-    this._rcX          = new THREE.Vector3();
-    this._rcMat        = new THREE.Matrix4();
-    this._rcQ          = new THREE.Quaternion();
-    this._rcCamQ       = new THREE.Quaternion();
+    this._rk = { x: 0, v: 0 };
+    for (const v of ["_rcTarget", "_rcLocal", "_rcShoulder", "_rcArm", "_rcNormal", "_rcX"]) this[v] = new THREE.Vector3();
+    for (const q of ["_rcQ", "_rcCamQ"]) this[q] = new THREE.Quaternion();
 
     // Skin / sleeve lit by the scene (almost no self-emission), so the hands
     // read with natural light + shadow like your real hands under the room's
@@ -171,9 +166,15 @@ class Hands {
       side,
       basePos: root.position.clone(),
       baseRot: root.rotation.clone(),
-      setCurl: hand.userData.setCurl,
+      setCurl: hand.userData.setCurl, setGrip: hand.userData.setGrip,
       fingers: hand.userData.fingers,
       thumb: hand.userData.thumb,
+      hand, size: HAND_SIZE, world: { on: false, p: new THREE.Vector3(), q: new THREE.Quaternion() },
+      setPose: hand.userData.setPose,
+      unhold: holder.quaternion.clone().invert(),
+      // where the middle of a held thing lies, and the palm itself, in this root's space
+      middle: (aim, out) => { const k = root.userData.size; return holdAt(aim.kind, aim.r / k, side, out).multiplyScalar(k).applyQuaternion(holder.quaternion); },
+      palm: (out) => out.copy(hand.userData.palm).multiplyScalar(root.userData.size).applyQuaternion(holder.quaternion),
     };
     return root;
   }
@@ -187,7 +188,8 @@ class Hands {
       new THREE.LatheGeometry(prof.map(([y, r]) => new THREE.Vector2(r, y)), 18), mat);
     const armMat = this._forearmMat;
     // Slim and flat at the wrist, a belly of muscle toward the elbow.
-    const fore = new THREE.Mesh(forearmGeometry(ARM_FORE, { closed: false, wrist: armMat === sleeve ? 1.06 : HAND_SIZE }), armMat);
+    const fore = new THREE.Mesh(forearmGeometry(ARM_FORE, { closed: false }), armMat);
+    fore.userData.plain = fore.geometry.attributes.position.array.slice();
     const upper = lathe([[0.000, 0.0286], [0.060, 0.0292], [0.150, 0.0325], [0.230, 0.0340],
       [0.275, 0.0325], [0.288, 0.0210], [ARM_UPPER, 0.0]], armMat);
     upper.scale.z = 0.89;
@@ -199,15 +201,24 @@ class Hands {
     }
     const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.0284, 18, 12), armMat);
     elbow.scale.z = 0.88;
-    const wrist = new THREE.Mesh(new THREE.SphereGeometry(0.0158 * HAND_SIZE, 16, 12), skin);
-    wrist.scale.set(1, 1, 0.78);
+    const wrist = new THREE.Mesh(new THREE.SphereGeometry(0.0158, 16, 12), skin);
     for (const m of [fore, upper, elbow, wrist]) { m.userData.noPick = true; this.group.add(m); }
-    return { fore, upper, elbow, wrist };
+    return { fore, upper, elbow, wrist, sleeved: armMat === sleeve, size: 0 };
+  }
+  // The arm keeps up with the size of the hand at the end of it.
+  _sizeArm(hand) {
+    const u = hand.userData, a = u.arm, s = u.size; if (!a || Math.abs(a.size - s) < 0.004) return;
+    a.size = s; u.hand.scale.setScalar(s); a.wrist.scale.set(s, s, s * 0.78);
+    const thick = a.thick = 1 + 0.22 * (s - HAND_SIZE) / (REAL_SIZE - HAND_SIZE), w = a.sleeved ? s * 1.31 : s, P = a.fore.geometry.attributes.position, from = a.fore.userData.plain;
+    for (let i = 0; i < P.count; i++) { const f = w + (thick - w) * Math.min(1, Math.max(0, from[i * 3 + 1]) / 0.15); P.setX(i, from[i * 3] * f); P.setZ(i, from[i * 3 + 2] * f); }
+    P.needsUpdate = true;
+    a.upper.scale.x = thick; a.upper.scale.z = 0.89 * thick; a.elbow.scale.set(thick, thick, 0.88 * thick);
   }
   // Two-bone solve, wrist → elbow → shoulder, in camera space. Called after
   // the hand has its final pose for the frame.
   _solveArm(hand) {
     const a = hand.userData.arm; if (!a) return;
+    this._sizeArm(hand);
     const side = hand.userData.side;
     const W = _aW.copy(hand.position);
     // (afloat the shoulders ride just under the chin: the scene says how much)
@@ -286,7 +297,8 @@ class Hands {
   //   pos:  [x, y, z] camera-local wrist position (x is for the right hand;
   //         mirrored for the left, and pulled in on a narrow portrait view)
   //   rot:  [x, y, z] euler of the hand root (mirrored on y/z for the left)
-  //   grip: "pinch" (thumb + index tips meet, the rest curled) | "fist" | "open"
+  //   grip: "pinch" (thumb + index tips meet, the rest curled) | "fist" (round
+  //         a bar `radius` thick) | "open"
   //   hand: "right" | "left"
   setHold(opts) {
     if (!opts) { this._hold = null; return; }
@@ -308,18 +320,16 @@ class Hands {
     out.set(0, 0, 0);
     if (!u.fingers || !u.thumb) return h.getWorldPosition(out) && this.camera.worldToLocal(out);
     h.updateWorldMatrix(true, true);
-    const f = u.fingers[0];
-    _pA.set(0, -f.spec.len[2], 0); f.seg[2].localToWorld(_pA);
-    _pB.set(0, -0.0165, 0); u.thumb[1].localToWorld(_pB);
-    out.copy(_pA).add(_pB).multiplyScalar(0.5);
-    return this.camera.worldToLocal(out);
+    const at = POSES.pinch.at;
+    return this.camera.worldToLocal(u.hand.localToWorld(out.set(at[0] * u.side, at[1], at[2])));
   }
 
   // Underhand toss with the right hand. The scene samples the palm after
   // the pose update and releases the item at the end of the windup.
   playToss(dur = 0.5) { this._toss = { t: 0, dur: Math.max(0.2, dur) }; }
   palmPoint(out, radius = 0) {
-    return this.right.localToWorld(out.set(0, -0.011 - radius, -0.029));
+    this.right.userData.palm(out); out.y -= radius;
+    return this.right.localToWorld(out);
   }
 
   setGesture(type) {
@@ -331,38 +341,40 @@ class Hands {
   // Trigger a brief animation pulse (e.g. after a click)
   fireAction() { this.actionPulse = 1.0; }
 
-  // Drive the matching hand(s) to a REAL world point with surface contact.
-  // Call every frame while the target is touchable; call clearReachTarget()
-  // (or pass null) when it isn't. opts:
+  // Put the matching hand(s) on a REAL thing. Call every frame while it can be
+  // touched; call clearReachTarget() (or pass null) when it can't. opts:
   //   hand:    "right" | "left" | "both"   (default "right")
-  //   grip:    "flat"  (lay palm on a surface — petting)
-  //          | "wrap"  (curl fingers around a bar — railing grip)
-  //   normal:  THREE.Vector3 world-space surface normal (palm faces it)
-  //   maxReach: arm length in metres before the hand stops at full stretch
-  //   curl:    optional explicit finger curl override (0..1.4)
-  //   fingers: optional world direction for the fingers (default: the reach)
+  //   grip:    "flat"  the palm laid on a surface (a wall, a dog's back)
+  //          | "wrap"  the fingers closed round a bar or a jar
+  //          | "ball"  round something small and roundish
+  //   radius:  how thick the thing is, in metres; for "flat", how round it is
+  //            there (0: flat). The fingers close until they touch THIS.
+  //   axis:    "wrap": the way the bar runs. The point is then its middle, and
+  //            the hand finds the way onto it by itself (see aimHand)
+  //   normal:  world direction out of the surface; the palm faces it
+  //   fingers: which way they point (default: away from the body)
+  //   soft:    metres the surface gives under a hand (fur, a cushion)
+  //   offset:  distance beyond the palm of the middle of a held object
   //   contact: false for a hand held out in the air (never reports contactK)
-  //   palm: aim the palm center at the world point
-  //   offset: distance beyond the palm for the center of a held object
-  //   spreadAxis: optional world direction between the two grip points
+  //   maxReach: arm length in metres before the hand stops at full stretch
+  //   spread, spreadAxis: "both": half the distance between the two hands,
+  //            and the direction it is measured in (default: the axis)
   setReachTarget(world, opts = {}) {
     if (!world) { this._reach = null; return; }
     this._reachWorld.copy(world);
     this._reach = {
       hand: opts.hand || "right",
       grip: opts.grip || "flat",
+      radius: opts.radius || 0,
+      axis: opts.axis || null,
       normal: opts.normal || null,
-      maxReach: opts.maxReach || 0.62,
-      curl: opts.curl,
-      spreadAxis: opts.spreadAxis || null,
-      spread: opts.spread || 0,   // for "both" on a bar: lateral half-gap per hand
-      // World direction the fingers point (default: along the reach). A hand
-      // held OUT rather than laid ON something wants its own attitude.
       fingers: opts.fingers || null,
-      // false = a hand held out in the air: it never reports contact.
-      contact: opts.contact !== false,
-      palm: !!opts.palm,
+      soft: opts.soft || 0,
       offset: opts.offset || 0,
+      maxReach: opts.maxReach || 0.62,
+      spreadAxis: opts.spreadAxis || opts.axis || null,
+      spread: opts.spread || 0,
+      contact: opts.contact !== false,
     };
   }
   clearReachTarget() { this._reach = null; }
@@ -397,7 +409,7 @@ class Hands {
     } else this._reachAway = false;
     const liveReach = this._reachAway ? null : this._reach;
     // Ease the world-reach blend in/out so a hand glides to/from a real target.
-    this._reachStrength += ((liveReach ? 1 : 0) - this._reachStrength) * Math.min(1, d * (liveReach ? 6 : 9));
+    this._reachStrength = ease(this._rk, liveReach ? 1 : 0, liveReach ? 9.5 : 11, d);
     // Busy = a reach, a gesture, a click squeeze, or something held in a hand.
     const holding = this.left.children.length > this.left.userData._baseKids
       || this.right.children.length > this.right.userData._baseKids;
@@ -638,7 +650,6 @@ class Hands {
       // phalanges plus the thumb from one call, so it can't be set twice.
       hand.userData._curl = restCurl + (fingerCurl * this.gestureStrength) + pulseCurl;
       hand.userData._spread = 0;
-      hand.userData._thumb = null;
       // Universal pulse: hand jiggles up slightly with the squeeze so
       // even idle hands react visibly to a click.
       hand.position.y += this.actionPulse * 0.018 * (side === 1 ? 1 : 0.5);
@@ -647,109 +658,54 @@ class Hands {
       // Applied last, scaled by _reachStrength (computed above so the gesture
       // lerp yields to it), so when no scene sets a target this is a no-op
       // and the gesture system above is untouched.
-      if (reachThisHand && rk > 0.001) {
-        // World point → camera-local (the hand group rides the camera at an
-        // identity transform, so camera space IS hand-parent space). Refresh
-        // the camera's world matrix first — hands.update() runs before render.
+      let wantHold = 0, wantClose = 0;
+      if (!(reachThisHand && rk > 0.001)) { const u = hand.userData; u.world.on = false; u.size += (HAND_SIZE - u.size) * Math.min(1, d * 7); }
+      else {
+        // Where the hand must be is worked out in the world (grip.js, the same
+        // for the body's own arms) and brought into the camera's space, where
+        // these hands live. Refresh the camera first: this runs before render.
         this.camera.updateWorldMatrix(true, false);
-        const local = this._rcLocal.copy(this._reachWorld);
-        this.camera.worldToLocal(local);
-        if (reach.spreadAxis) {
-          this._rcSpread.copy(reach.spreadAxis).transformDirection(this.camera.matrixWorldInverse);
-          local.addScaledVector(this._rcSpread, side * reach.spread);
-        } else {
-          local.x += side * reach.spread;
+        const ud = hand.userData, aim = ud.aim || (ud.aim = newAim()), camQ = this.camera.getWorldQuaternion(this._rcCamQ);
+        const at = this._rcTarget.copy(this._reachWorld);
+        if (reach.spread) {
+          const right = this._rcX.set(1, 0, 0).applyQuaternion(camQ);
+          if (reach.spreadAxis) { this._rcArm.copy(reach.spreadAxis).normalize(); if (this._rcArm.dot(right) < 0) this._rcArm.negate(); right.copy(this._rcArm); }
+          at.addScaledVector(right, side * reach.spread);
         }
-        const contactPoint = this._rcTarget.copy(local);
-        // Clamp to arm reach from a per-side shoulder anchor: a too-far target
-        // reads as "reaching at full stretch" rather than teleporting out.
-        const sh = this._rcShoulder.set(side * 0.17, -0.22, -0.02);
-        const arm = this._rcArm.copy(local).sub(sh);
-        const armLen = arm.length() || 1e-6;
-        const maxR = reach.maxReach;
-        const overshoot = Math.max(0, armLen - maxR);
-        if (overshoot > 0) { arm.multiplyScalar(maxR / armLen); local.copy(sh).add(arm); }
-        // 1 when the hand is essentially on the surface, fading as it falls short.
-        const contactK = Math.max(0, Math.min(1, 1 - overshoot / 0.25));
-        // Published so the scene loop can tell that first person has ACTUALLY
-        // made contact — third person measures this off the body's wrist, and
-        // without this the whole event-beat channel was blind in first person.
-        if (reach.contact && !reach.palm) this.contactK = Math.max(this.contactK || 0, contactK * rk);
-        // Fingers (-Z) point at the target; palm (+Y local) faces the surface
-        // normal so the hand lies flat on / wraps the surface.
-        const reachDir = this._rcDir.copy(local).sub(sh);
-        if (reachDir.lengthSq() < 1e-6) reachDir.set(0, 0, -1);
-        reachDir.normalize();
-        const camQ = this.camera.getWorldQuaternion(this._rcCamQ);
-        const nrm = this._rcNormal.copy(reach.normal || _UP).applyQuaternion(camQ.invert());
-        if (nrm.lengthSq() < 1e-6) nrm.set(0, 1, 0);
-        nrm.normalize();
-        const zAxis = this._rcZ.copy(reachDir).negate();          // local +Z = away from target
-        if (reach.fingers) {
-          zAxis.copy(reach.fingers).applyQuaternion(camQ).negate();   // camQ is inverted above
-          if (zAxis.lengthSq() < 1e-6) zAxis.copy(reachDir).negate();
-          zAxis.normalize();
+        const sh = this._rcShoulder.set(side * 0.17, -0.22, -0.02), arm = this._rcArm;
+        aimHand(reach, at, side, this.camera.localToWorld(arm.copy(sh)), aim);
+        // A hand on a thing stays on it: turn your head and it is the view that moves.
+        if (reach.contact && ud.world.on) {
+          hand.position.lerp(this.camera.worldToLocal(this._rcLocal.copy(ud.world.p)), rk);
+          hand.quaternion.slerp(this._rcQ.copy(camQ).invert().multiply(ud.world.q), rk);
         }
-        if (reach.palm) {
-          zAxis.addScaledVector(nrm, -zAxis.dot(nrm));
-          if (zAxis.lengthSq() < 1e-6) {
-            if (Math.abs(nrm.x) < 0.9) zAxis.set(1, 0, 0).addScaledVector(nrm, -nrm.x);
-            else zAxis.set(0, 1, 0).addScaledVector(nrm, -nrm.y);
-          }
-          zAxis.normalize();
-        }
-        const yAxis = this._rcY.copy(nrm);
-        yAxis.addScaledVector(zAxis, -yAxis.dot(zAxis));          // orthonormalise vs z
-        if (yAxis.lengthSq() < 1e-6) { yAxis.set(0, 1, 0).addScaledVector(zAxis, -zAxis.y); }
-        yAxis.normalize();
-        const xAxis = this._rcX.crossVectors(yAxis, zAxis).normalize();
-        const q = this._rcQ.setFromRotationMatrix(this._rcMat.makeBasis(xAxis, yAxis, zAxis));
-        if (reach.palm) {
-          arm.set(0, -0.011 - reach.offset, -0.029).applyQuaternion(q);
-          local.copy(contactPoint).sub(arm);
-          arm.copy(local).sub(sh);
-          if (arm.lengthSq() > maxR * maxR) local.copy(sh).add(arm.setLength(maxR));
-        }
-        // ---- contact compliance ----
-        // Skin, fur and padded rails all GIVE. A hand that halts on the exact
-        // mathematical surface point reads as a decal laid over the object, so
-        // the palm sinks a centimetre or so in, the pressure breathes with the
-        // stroke, and the arm's momentum spends itself in one small damped
-        // bounce the moment it lands instead of stopping like a servo.
-        if (reach.contact) {
-          const ud = hand.userData;
-          const nowOn = contactK > 0.7 ? 1 : 0;
-          if (nowOn && !(ud._onSurface || 0)) ud._settle = 1;
-          ud._onSurface = nowOn;
-          ud._settle = Math.max(0, (ud._settle || 0) - d * 3.4);
-          const press = contactK * (0.013 + 0.005 * Math.sin(t * 3.1 + side * 1.7));
-          const bounce = ud._settle > 0
-            ? Math.sin(ud._settle * Math.PI * 2) * ud._settle * ud._settle * 0.022 : 0;
-          local.addScaledVector(nrm, bounce - press);
-        }
-        // Approach ARC + soft landing: the hand comes in slightly from above
-        // and decelerates onto the surface (fast while far, gentle at
-        // contact) — the straight full-speed beeline read as a robotic poke.
+        ud.size += (HAND_SIZE + (REAL_SIZE - HAND_SIZE) * rk - ud.size) * Math.min(1, d * 12);
+        const n = this._rcNormal.copy(aim.n).transformDirection(this.camera.matrixWorldInverse);
+        const q = this._rcQ.copy(camQ).invert().multiply(aim.q).multiply(ud.unhold);
+        // A dog's back gives under the hand, a little more and less as it strokes.
+        const thing = this.camera.worldToLocal(this._rcTarget.copy(aim.at));
+        if (reach.soft) thing.addScaledVector(n, -reach.soft * (0.75 + 0.25 * Math.sin(t * 3.1 + side * 1.7)) * rk);
+        const local = this._rcLocal.copy(thing).sub(ud.middle(aim, arm).applyQuaternion(q));
+        // No longer than an arm.
+        const maxR = reach.maxReach; arm.copy(local).sub(sh);
+        const over = Math.max(0, arm.length() - maxR);
+        if (over > 0) local.copy(sh).add(arm.setLength(maxR));
+        // It comes down onto the thing from outside it, and slows as it lands.
         const distNow = hand.position.distanceTo(local);
-        local.y += Math.min(0.055, distNow * 0.35);
-        const reachRate = (reach.palm ? 8 : 4.5) + 6 * Math.min(1, distNow * 2.5);
-        const k = Math.min(1, d * reachRate) * rk;
+        local.addScaledVector(n, Math.min(0.060, Math.max(0, distNow - 0.004) * 0.40));
+        const k = Math.min(1, d * (8 + 6 * Math.min(1, distNow * 2.5) + 14 * Math.max(0, 1 - distNow / 0.03))) * rk;
         hand.position.lerp(local, k);
         hand.quaternion.slerp(q, k);
-        if (reach.palm && reach.contact) {
-          this._rcArm.set(0, -0.011 - reach.offset, -0.029).applyQuaternion(hand.quaternion).add(hand.position);
-          const gap = this._rcArm.distanceTo(contactPoint);
-          this.contactK = Math.max(this.contactK, Math.max(0, 1 - gap / 0.10) * rk);
-        }
-        // Finger conform: relaxed flat for petting, full wrap for a grip,
-        // closing as contact is made.
-        const baseCurl = reach.curl != null ? reach.curl : (reach.grip === "wrap" ? 1.25 : 0.20);
-        const reachCurl = baseCurl * (0.4 + 0.6 * contactK);
-        const u = hand.userData;
-        u._curl += (reachCurl - u._curl) * rk;
-        // A flat palm laid on a surface splays; a grip does not.
-        u._spread += ((reach.grip === "flat" ? 0.6 : 0) - u._spread) * rk;
-        if (reach.grip === "wrap") u._thumb = reachCurl * 0.8;
+        ud.world.on = true; ud.world.p.copy(hand.position).applyMatrix4(this.camera.matrixWorld); ud.world.q.copy(camQ).multiply(hand.quaternion);
+        const gap = ud.middle(aim, arm).applyQuaternion(hand.quaternion).add(hand.position).distanceTo(thing);
+        // Published so the scene loop can tell that first person has ACTUALLY
+        // made contact: third person measures this off the body's own palm.
+        if (reach.contact) this.contactK = Math.max(this.contactK, Math.max(0, Math.min(1, 1.1 - gap / 0.10)) * rk);
+        ud._curl += (0.05 - ud._curl) * rk;
+        ud._spread += ((aim.kind === "flat" ? 0.4 : 0) - ud._spread) * rk;
+        // The hand comes open, and closes as it arrives.
+        wantHold = Math.min(1, rk * 1.3) * (reach.contact || aim.kind !== "flat" ? 1 : 0.7);
+        wantClose = reach.contact ? Math.max(0, 1 - Math.max(0, gap - 0.006) / 0.055) : rk;
       }
       // ---- Held pose (match, torch): owns the hand while it is held ----
       const H = this._hold || this._holdLast;
@@ -763,11 +719,9 @@ class Hands {
         _holdQ.setFromEuler(_holdE.set(H.rot[0], side * H.rot[1], side * H.rot[2]));
         hand.quaternion.slerp(_holdQ, kk);
         const ud = hand.userData;
-        const gc = H.grip === "pinch" ? 0.62 : H.grip === "fist" ? 1.0 : 0.1;
-        ud._curl += (gc - ud._curl) * hk;
+        ud._curl += ((H.grip === "open" ? 0.1 : 0.3) - ud._curl) * hk;
         ud._spread *= 1 - hk;
-        ud._thumb = H.grip === "pinch" ? 0.55 : H.grip === "fist" ? 0.7 : null;
-        ud._grip = H.grip; ud._gripK = hk;
+        ud._grip = H.grip; ud._gripR = H.src.radius || 0.012; ud._gripK = hk;
       } else hand.userData._gripK = 0;
       // ---- Toss (right hand): keyed swing, owns the hand while it runs ----
       if (this._toss && side === 1) {
@@ -795,29 +749,14 @@ class Hands {
       // ---- apply this hand's finger pose ----
       const u2 = hand.userData;
       if (u2.setCurl) {
-        u2.setCurl(u2._curl || 0, u2._spread || 0, u2._thumb);
-        // Pinch: the index stays long and meets the thumb pad; the other
-        // three fold into the palm behind it.
-        if (u2._gripK > 0.001 && u2._grip === "pinch" && u2.fingers) {
-          const g = u2._gripK, P = Hands.PINCH;
-          const ix = u2.fingers[0].seg;
-          ix[0].rotation.x += (P.index[0] - ix[0].rotation.x) * g;
-          ix[1].rotation.x += (P.index[1] - ix[1].rotation.x) * g;
-          ix[2].rotation.x += (P.index[2] - ix[2].rotation.x) * g;
-          for (let fi = 1; fi < u2.fingers.length; fi++) {
-            const sg = u2.fingers[fi].seg;
-            sg[0].rotation.x += (P.rest[0] - sg[0].rotation.x) * g;
-            sg[1].rotation.x += (P.rest[1] - sg[1].rotation.x) * g;
-            sg[2].rotation.x += (P.rest[2] - sg[2].rotation.x) * g;
-          }
-          if (u2.thumb) {
-            u2.thumb[0].rotation.x += (P.thumb[0] - u2.thumb[0].rotation.x) * g;
-            u2.thumb[1].rotation.x += (P.thumb[1] - u2.thumb[1].rotation.x) * g;
-          }
-        }
+        u2.setCurl(u2._curl || 0, u2._spread || 0);
+        u2._holdK = (u2._holdK || 0) + (wantHold - (u2._holdK || 0)) * Math.min(1, d * (wantHold > (u2._holdK || 0) ? 14 : 7));
+        u2._closeK = (u2._closeK || 0) + (wantClose - (u2._closeK || 0)) * Math.min(1, d * 11);
+        if (u2._holdK > 0.01 && u2.aim) u2.setGrip(u2.aim.kind, u2.aim, u2._holdK, u2._closeK);
+        if (u2._gripK > 0.001) { if (u2._grip === "pinch") u2.setPose("pinch", u2._gripK); else if (u2._grip === "fist") { _fist.r = u2._gripR; u2.setGrip("bar", _fist, u2._gripK); } }
         // Per-finger micro-flex on its own phase: fingers that move in perfect
         // lockstep are the loudest mannequin tell at first-person range.
-        const idleK = (1 - this.gestureStrength) * (1 - this._reachStrength);
+        const idleK = (1 - this.gestureStrength) * (1 - this._reachStrength) * (1 - (u2._gripK || 0));
         if (idleK > 0.01 && u2.fingers) {
           for (let fi = 0; fi < u2.fingers.length; fi++) {
             const m = Math.sin(t * 0.9 + fi * 1.25 + side * 3.1) * 0.035 * idleK;
@@ -863,8 +802,5 @@ class Hands {
     });
   }
 }
-
-// Pinch pose (radians): index MCP/PIP/DIP, the other fingers, thumb MP/IP.
-Hands.PINCH = { index: [0.95, 0.85, 0.45], rest: [1.35, 1.45, 0.9], thumb: [0.55, 0.50] };
 
 export { _UP, Hands };

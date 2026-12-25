@@ -486,7 +486,7 @@ export function buildPerson(type, {lod: lod = "hi", log: log = () => {}, top: to
     const hd = handSculpt(), hs = HAND_SCALE * (type === "man" ? 1 : type === "woman" ? .94 : .9);
   const cw = Math.cos(HAND_YAW), sw = Math.sin(HAND_YAW), handAt = (x, y, z) => {
     const [s, u, v] = A.armAt(x, y, z), d = -(s - A.Ltot) - .008 * -1 * 0, yy = (d + .008) / hs, X = (u * cw - v * sw) / hs, Zz = (u * sw + v * cw) / hs;
-    return hd.sdf(X, yy, Zz) * hs;
+    return hd.sdf(-X, yy, Zz) * hs;      // (this side of the body wears the mirrored hand: its thumb is in front)
   };
   const armF = (x, y, z) => {
     const [s, u, v] = A.armAt(x, y, z);
@@ -495,6 +495,7 @@ export function buildPerson(type, {lod: lod = "hi", log: log = () => {}, top: to
         const bel = .003 * Math.exp(-(((s - K.U - .055) / .045) ** 2)), px = U - bel, pz = V + .004 * (1 - w);
     let d = Math.hypot(px, pz) * (1 - 1 / Math.max(1e-6, Math.hypot(px / (rx + bel * .6), pz / rz)));
     d = smin(d, Math.hypot(u - .004, v + .0275 * A.aZ(K.U) / .0365, s - K.U - .004) - .0135, .02);
+    d += .009 * smooth(A.Ltot + .001, A.Ltot + .013, s);      // (its end is well inside the hand)
     if (s > A.Ltot - .05) d = smin(d, handAt(x, y, z) - 7e-4 + .0075 * smooth(A.Ltot - .003, A.Ltot + .013, s), .006);
     return smax(d, s - A.Ltot - .02, .006);
   };

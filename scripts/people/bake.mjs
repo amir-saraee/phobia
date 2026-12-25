@@ -57,11 +57,114 @@ export function shade(type, R, {rays: rays = 36} = {}) {
         }
       }
       if (m.name === "neckband" || m.name === "cuffR" || m.name === "cuffL" || m.name === "hemrib") for (let i = 0; i < n; i++) a[i] = Math.max(a[i], .68);
+      // (Shaded with the arms a little out: raised, an armpit is not a hole.)
+      const pits = new Float64Array(n);
+      if (m.kind === "top") for (let i = 0; i < n; i++) {
+        const x = Math.abs(m.pos[i * 3]), y = m.pos[i * 3 + 1], z = m.pos[i * 3 + 2];
+        if (y < .98 || x < .06) continue;
+        const [s, u] = A.armAt(x, y, z), k = A.trunk(x, y, z) - A.arm(x, y, z), pit = L.smooth(.0, .05, s) * L.smooth(.36, .28, s) * L.smooth(.02, -.02, u) * L.smooth(-.15, -.09, k);
+        a[i] = Math.max(a[i], .74 * pit);
+        pits[i] = pit;
+      }
+      for (let r = 0; r < 14; r++) {
+        const q = Float32Array.from(a);
+        for (let i = 0; i < n; i++) {
+          if (!pits[i] || !nb[i].length) continue;
+          let v = 0;
+          for (const j of nb[i]) v += q[j];
+          a[i] = q[i] + (v / nb[i].length - q[i]) * .6 * pits[i];
+        }
+      }
       m.ao = a;
+      m.pits = pits;
     }
-    if (!m.W) m.W = weights(A, m.kind, m.pos, m.kind === "top" || m.kind === "pants" ? L.neighbours(n, m.tri) : null, m.kind === "top" ? 3 : m.kind === "pants" ? 2 : 0);
+    if (!m.W) m.W = weights(A, m.kind, m.pos, m.kind === "top" || m.kind === "pants" ? L.neighbours(n, m.tri) : null, m.kind === "top" ? 3 : m.kind === "pants" ? 2 : 0, {
+      sleeves: true,
+      tri: m.tri
+    });
+    if (m.kind === "top" && m.pits) openPits(A, m);
   }
   return R;
+}
+
+// The cloth in an armpit is folded away until the arm goes forward or back, and
+// then it is spread out between the sleeve and the ribs, facing sideways. It is
+// seen in no other pose, so it gets the direction it has in those.
+function openPits(A, m) {
+  const n = m.pos.length / 3, arm = [ "R_shoulder", "R_elbow", "L_shoulder", "L_elbow" ].map(b => BONES.indexOf(b)), sum = new Float64Array(n * 3);
+  for (const a of [ -1.25, -.7, .7, 1.1 ]) {
+    const M = pose(A, {
+      R_shoulder: [ [ [ 1, 0, 0 ], a ] ],
+      L_shoulder: [ [ [ 1, 0, 0 ], a ] ]
+    }), turn = M.map(q => q.map((v, k) => k % 4 === 3 ? 0 : v)), N = skinTo(L.meshNormals(skinTo(m.pos, m.W, M), m.tri), m.W, turn, true);
+    for (let i = 0; i < n; i++) {
+      const l = Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1;
+      for (let k = 0; k < 3; k++) sum[i * 3 + k] += N[i * 3 + k] / l;
+    }
+  }
+  const nor = Float64Array.from(m.nor), mine = [];
+  for (let i = 0; i < n; i++) {
+    const w = arm.reduce((a, b) => a + m.W[i * NB + b], 0), k = m.pits[i] * L.smooth(.01, .1, w) * L.smooth(1, .9, w);
+    if (!k) continue;
+    sum[i * 3] += Math.sign(m.pos[i * 3]) * 1.5;
+    const l = Math.hypot(sum[i * 3], sum[i * 3 + 1], sum[i * 3 + 2]) || 1, q = [ 0, 1, 2 ].map(c => L.mix(m.nor[i * 3 + c], sum[i * 3 + c] / l, k)), h = Math.hypot(...q);
+    if (h > .05) for (let c = 0; c < 3; c++) nor[i * 3 + c] = q[c] / h;
+    mine.push(i);
+  }
+  const nb = L.neighbours(n, m.tri);
+  for (let r = 0; r < 4; r++) {
+    const was = Float64Array.from(nor);
+    for (const i of mine) {
+      const q = [ 0, 1, 2 ].map(c => nb[i].reduce((a, j) => a + was[j * 3 + c], was[i * 3 + c])), h = Math.hypot(...q);
+      if (h > .05) for (let c = 0; c < 3; c++) nor[i * 3 + c] = q[c] / h;
+    }
+  }
+  m.nor = nor;
+}
+
+// A short sleeve is wide enough to look up into, and so is the hem over a raised
+// thigh: both get an inside. Made of the finished cloth, bone weights and all,
+// so the two never come apart.
+export function lineTee(A, m, gap = .0022) {
+  const n = m.pos.length / 3, arm = [ "R_shoulder", "R_elbow", "L_shoulder", "L_elbow" ].map(b => BONES.indexOf(b)), at = new Map, pos = Array.from(m.pos), nor = Array.from(m.nor), ao = Array.from(m.ao), W = Array.from(m.W), tri = Array.from(m.tri);
+  const held = i => arm.reduce((a, b) => a + m.W[i * NB + b], 0);
+  let low = 9, end = 0;
+  for (let i = 0; i < n; i++) {
+    low = Math.min(low, m.pos[i * 3 + 1]);
+    if (held(i) > .9) end = Math.max(end, A.armAt(Math.abs(m.pos[i * 3]), m.pos[i * 3 + 1], m.pos[i * 3 + 2])[0]);
+  }
+  // (1: cloth that faces out, -1: what is turned in at an edge, 0: neither hem nor sleeve)
+  const side = i => {
+    const q = i * 3, X = m.pos[q], z = m.pos[q + 2];
+    if (m.pos[q + 1] < low + .075) return m.nor[q] * X + m.nor[q + 2] * z > .02 * Math.hypot(X, z) ? 1 : -1;
+    if (held(i) < .55) return 0;
+    const [s, u, v] = A.armAt(Math.abs(X), m.pos[q + 1], z), nx = m.nor[q] * Math.sign(X);
+    if (s < .05) return 0;
+    if ((nx * -A.K.dir[1] + m.nor[q + 1] * A.K.dir[0]) * u + m.nor[q + 2] * v > -.2 * Math.hypot(u, v)) return 1;
+    return s > end - .045 ? -1 : 0;      // (further up it is the ribs that face the arm)
+  }, ok = i => side(i) > 0, own = i => {
+    if (!at.has(i)) {
+      at.set(i, pos.length / 3);
+      for (let k = 0; k < 3; k++) pos.push(m.pos[i * 3 + k] - m.nor[i * 3 + k] * gap);
+      for (let k = 0; k < 3; k++) nor.push(-m.nor[i * 3 + k]);
+      for (let b = 0; b < NB; b++) W.push(m.W[i * NB + b]);
+      ao.push(.5);
+    }
+    return at.get(i);
+  };
+  for (let i = 0; i < n; i++) if (side(i) < 0) ao[i] = .5;
+  for (let t = 0; t < m.tri.length; t += 3) {
+    const [a, b, c] = [ m.tri[t], m.tri[t + 1], m.tri[t + 2] ];
+    if (ok(a) && ok(b) && ok(c)) tri.push(own(a), own(c), own(b));
+  }
+  return {
+    ...m,
+    pos: Float64Array.from(pos),
+    nor: Float64Array.from(nor),
+    ao: Float32Array.from(ao),
+    W: Float64Array.from(W),
+    tri: Uint32Array.from(tri)
+  };
 }
 
 // weave: a tile every 12 cm round the body and down it, split where the pattern would run backwards

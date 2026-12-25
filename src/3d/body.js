@@ -4,9 +4,9 @@
 import * as THREE from "three";
 import { QUALITY, IS_LOW_POWER } from "./renderer.js";
 import { active } from "./live.js";
-import { _hsat, _sstep, _wob, _GAIT, _track, _solePitch, _legReach, _legIK, WRIST_REST_FOLD, BODY_TYPES_3D } from "./human-base.js";
-import { ANKLE_Y, KNEE_Y, HIP_Y, WAIST_Y, NECK_Y, CHEST_TOP_Y, SHOULDER_HALF, buildHumanRig, makePrivateRig, applyPrivateRig, makeContactShadow } from "./human-rig.js";
-import { HUMAN_CLIPS, _humanMotion, loadHumanMotion, RETARGET_UPPER, RETARGET_TORSO_ONLY, applyRetarget } from "./human-motion.js";
+import { _hsat, _sstep, _wob, _GAIT, _curve, _solePitch, _toePitch, _soleLow, _rockZ, _armSwing, _legReach, WRIST_REST_FOLD, BODY_TYPES_3D } from "./human-base.js";
+import { aimHand, newAim, holdAt } from "./grip.js";
+import { ANKLE_Y, KNEE_Y, HIP_Y, WAIST_Y, NECK_Y, CHEST_TOP_Y, SHOULDER_HALF, buildHumanRig, placeLeg, makePrivateRig, applyPrivateRig, makeContactShadow } from "./human-rig.js";
 
 // ---------- First-person body (world-anchored) ----------
 // A full visible body added to the SCENE (not the camera). Each frame the body
@@ -27,10 +27,12 @@ const _bV1 = new THREE.Vector3(), _bV2 = new THREE.Vector3(), _bV3 = new THREE.V
 const _bV4 = new THREE.Vector3(), _bV5 = new THREE.Vector3(), _bV6 = new THREE.Vector3();
 const _bM1 = new THREE.Matrix4(), _bQ1 = new THREE.Quaternion(), _bQ2 = new THREE.Quaternion();
 const _rsHead = new THREE.Vector3(), _rsP = new THREE.Vector3();   // _rigStrength scratch
-const _bV7 = new THREE.Vector3(), _bV8 = new THREE.Vector3(), _bUP = new THREE.Vector3(0, 1, 0);   // arm-IK basis (was two allocations a call)
+const _bV7 = new THREE.Vector3(), _bV8 = new THREE.Vector3(), _bUP = new THREE.Vector3(0, 1, 0);
+// (_placeHand's own)
+const [_phW, _phV, _phU, _phP, _phR, _phX, _phY, _phZ, _phA, _phB] = Array.from({ length: 10 }, () => new THREE.Vector3());
+const [_phQw, _phQ, _phE, _phS, _phT] = Array.from({ length: 5 }, () => new THREE.Quaternion());
 
-const _palmX = new THREE.Vector3(), _palmY = new THREE.Vector3(), _palmZ = new THREE.Vector3();
-const _palmQ = new THREE.Quaternion(), _wristQ = new THREE.Quaternion();
+const _palmZ = new THREE.Vector3(), _wristQ = new THREE.Quaternion();
 const _thE = new THREE.Euler(), _thQ = new THREE.Quaternion();
 class Body {
   constructor(scene, camera, opts = {}) {
@@ -175,12 +177,6 @@ class Body {
     });
     this.group.add(this.rig.group);
 
-    // Start streaming the CC0 motion library. It is never awaited: until it
-    // lands (and permanently, if it fails) update() falls through to the
-    // procedural gait, so a slow network costs a nicer walk, never a stuck one.
-    try { loadHumanMotion(); } catch {}
-    this._motionBlend = 0;
-
     // Public handles. These names are the contract the gait / gesture / reach
     // code below (and one throw-animation call site) is written against.
     this.arms = this.rig.arms;               // [{root, elbow, wrist, hand, side}]
@@ -203,21 +199,8 @@ class Body {
     this._chestY0 = this.chest.position.y;
     this._neckY0  = this.neck.position.y;
     this._legT = [{}, {}];                   // per-leg gait targets, reused
-    this._ikOut = { hip: 0, knee: 0, abduct: 0 };
-    // Swing-trajectory keyframes, mutated in place — this runs twice a frame
-    // for the life of the scene, and fresh literals here are pure GC churn.
-    this._swZ = [[0, 0], [0.30, 0], [0.62, 0], [1, 0]];
-    // DO NOT push these key positions later to chase mid-swing knee flexion.
-    // Measured against normative gait the swing knee peaks ~0.10 of a cycle
-    // early and mid-swing runs ~13° shy, and holding the foot up later does
-    // fix that in isolation — but the foot then plants late and high, the
-    // closed-loop plant servo takes up the slack, and the STANCE knee ends up
-    // 20–25° over-flexed, which reads as a permanent crouch. Tried
-    // [0, 0.34, 0.66, 1] with more lift on both mid keys: mean absolute error
-    // against the normative curve went 6.9° → 13.4° (reproducible). Stance
-    // legs never read this array, so the coupling is entirely through plant
-    // timing — which is exactly why it is not obvious from the code.
-    this._swY = [[0, 0], [0.30, 0], [0.62, 0], [1, 0]];
+    this._hips0 = this.hips.position.clone();
+    this._reachAssist = { crouch: 0, lean: 0 };
     this.head.visible = false;               // FP default — camera is the head
     if (this.head.userData.neckPart) this.head.userData.neckPart.visible = false;
     if (this.rig.hairCurtain) this.rig.hairCurtain.visible = false;
@@ -259,7 +242,7 @@ class Body {
     this._blinkStrength = 0;
     this._blinkPhase = 0;
     // Per-hand contact state (finger curl smoothing)
-    this._handK = [{ curl: 0, spread: 0 }, { curl: 0, spread: 0 }];
+    this._handK = [0, 1].map(() => ({ curl: 0, spread: 0, hold: 0, close: 0, aim: null }));
   }
 
   // Flexion helper — one place owns the elbow's sign so it can never invert.
@@ -336,49 +319,75 @@ class Body {
     return this._rigK;
   }
 
-  // ---------- two-bone arm IK ----------
-  // Puts the WRIST on `targetLocal` (expressed in the chest bone's space) with
-  // the elbow swinging toward `pole`. Returns true when a solution was applied.
-  // This is what makes a reach land ON the thing instead of gesturing near it.
-  _armIK(arm, targetLocal, k) {
-    const A = this._upperLen, B = this._foreLen;
-    const s = arm.root.position;
-    const v = _bV2.subVectors(targetLocal, s);
-    let d = v.length();
-    if (d < 1e-4) return false;
-    const dmin = Math.abs(A - B) + 0.02, dmax = A + B - 0.012;
-    d = Math.max(dmin, Math.min(dmax, d));
-    v.normalize();
-    // Elbow flexion from the triangle (0 = straight arm).
-    const cosE = Math.max(-1, Math.min(1, (A * A + B * B - d * d) / (2 * A * B)));
-    const flex = Math.PI - Math.acos(cosE);
-    // How far the upper arm sits off the shoulder→target line.
-    const corr = Math.acos(Math.max(-1, Math.min(1, (A * A + d * d - B * B) / (2 * A * d))));
-    // Pole: a human elbow hangs down-and-back, and a little outboard.
-    const pole = _bV3.set(arm.side * 0.30, -0.55, -0.78).normalize();
-    // Component of the pole perpendicular to the aim direction.
-    const perp = _bV4.copy(pole).addScaledVector(v, -pole.dot(v));
-    if (perp.lengthSq() < 1e-6) perp.set(arm.side * 0.3, 0, -1).addScaledVector(v, 0).normalize();
-    perp.normalize();
-    // Upper-arm direction = aim rotated `corr` toward the elbow pole.
-    const upper = _bV5.copy(v).multiplyScalar(Math.cos(corr)).addScaledVector(perp, Math.sin(corr));
-    // Basis for the shoulder: local −Y along the upper arm, local +Z on the
-    // side the HAND swings toward (i.e. away from the elbow) so a negative
-    // elbow rotation is flexion — the same sign the pose code uses.
-    const yA = _bV1.copy(upper).multiplyScalar(-1).normalize();
-    const zA = _bV7.copy(perp).multiplyScalar(-1);
-    zA.addScaledVector(yA, -zA.dot(yA)).normalize();
-    const xA = _bV8.crossVectors(yA, zA).normalize();
-    _bM1.makeBasis(xA, yA, zA);
-    _bQ1.setFromRotationMatrix(_bM1);
-    arm.root.quaternion.slerp(_bQ1, k);
-    arm.elbow.rotation.x += (-flex - arm.elbow.rotation.x) * k;
-    return true;
+  // ---------- arms ----------
+  // Lay a hand on something: `aim` (grip.js) says how it lies there and where,
+  // `k` how far along it is from whatever the arm was doing. The elbow is free
+  // to swing round the line from shoulder to wrist, and is put where the wrist
+  // is least bent and the arm hangs most easily, which is where people put it.
+  _placeHand(arm, aim, k, dt) {
+    const hand = arm.hand, hs = hand.scale.x, up = arm.root.parent;
+    up.updateWorldMatrix(true, false);
+    const Qw = _phQw.copy(hand.quaternion).invert().premultiply(aim.q);                 // the wrist, in the world
+    const W = _phW.copy(aim.at).sub(holdAt(aim.kind, aim.r / hs, -arm.side, _phV).multiplyScalar(hs).applyQuaternion(aim.q)).sub(_phV.copy(hand.position).applyQuaternion(Qw));
+    up.worldToLocal(W); Qw.premultiply(up.getWorldQuaternion(_phQ).invert());
+    const A = this._upperLen, B = this._foreLen, S = arm.root.position, v = _phU.subVectors(W, S), far = v.length();
+    if (far < 1e-4) return;
+    arm.short = Math.max(0, far - (A + B - 0.010));
+    const d = Math.max(Math.abs(A - B) + 0.06, Math.min(A + B - 0.010, far)); v.multiplyScalar(1 / far);
+    const flex = Math.PI - Math.acos(Math.max(-1, Math.min(1, (A * A + B * B - d * d) / (2 * A * B)))), corr = Math.acos(Math.max(-1, Math.min(1, (A * A + d * d - B * B) / (2 * A * d))));
+    // Left to itself an elbow hangs down, back and a little out.
+    // (Down is down: with the back bent over, that is no longer along it, and
+    // the elbow stays beside the ribs instead of standing up like a wing.)
+    const dn = _phP.set(0, -1, 0).applyQuaternion(_phQ), upr = Math.max(0, Math.min(1, -dn.y)), fold = 1 - upr;
+    const p0 = dn.set(arm.side * (0.30 + 0.90 * fold), dn.y * (0.80 - 0.62 * fold), 0.18 * dn.z * fold - 0.52 * upr);
+    p0.addScaledVector(v, -p0.dot(v));
+    if (p0.lengthSq() < 1e-6) p0.set(arm.side, 0, 0).addScaledVector(v, -arm.side * v.x);
+    p0.normalize(); const p1 = _phR.crossVectors(v, p0).multiplyScalar(arm.side), sc = Math.sin(corr), cc = Math.cos(corr);
+    _phE.setFromAxisAngle(_phX.set(1, 0, 0), -flex);
+    // (Something the elbow has to stay clear of, from `a` to `b` in the world.)
+    const shy = aim.clear && aim.clear.r > 0 ? aim.clear : null;
+    if (shy) { up.worldToLocal(_phA.copy(shy.a)).sub(S); up.worldToLocal(_phB.copy(shy.b)).sub(S).sub(_phA); }
+    const near = (x, y, z) => {
+      const h = Math.max(0, Math.min(1, ((x - _phA.x) * _phB.x + (y - _phA.y) * _phB.y + (z - _phA.z) * _phB.z) / _phB.lengthSq()));
+      return Math.max(0, shy.r - Math.hypot(x - _phA.x - _phB.x * h, y - _phA.y - _phB.y * h, z - _phA.z - _phB.z * h));
+    };
+    const pose = (phi) => {
+      const c = Math.cos(phi), s = Math.sin(phi); _phZ.set(p0.x * c + p1.x * s, p0.y * c + p1.y * s, p0.z * c + p1.z * s);
+      _phY.copy(v).multiplyScalar(-cc).addScaledVector(_phZ, -sc);                       // (up the arm, from the elbow)
+      const ex = -_phY.x * A, ey = ex * arm.side, ez = -_phY.z * A, eh = -_phY.y * A;
+      const hit = shy ? near(ex, eh, ez) + 0.7 * near((ex + v.x * d) / 2, (eh + v.y * d) / 2, (ez + v.z * d) / 2) : 0;
+      _phZ.multiplyScalar(-1); _phZ.addScaledVector(_phY, -_phZ.dot(_phY)).normalize(); _phX.crossVectors(_phY, _phZ);
+      _phS.setFromRotationMatrix(_bM1.makeBasis(_phX, _phY, _phZ));
+      _phQ.copy(_phS).multiply(_phE).invert().multiply(Qw);                              // what is left for the wrist to do
+      const turn = Math.abs(Math.atan2(Math.sin(2 * Math.atan2(_phQ.y, _phQ.w)), Math.cos(2 * Math.atan2(_phQ.y, _phQ.w)))), bend = Math.acos(Math.max(-1, Math.min(1, 1 - 2 * (_phQ.x * _phQ.x + _phQ.z * _phQ.z))));
+      const over = Math.max(0, turn - 1.0), into = ez > -0.10 ? Math.max(0, -0.045 - ey) : 0;
+      return (bend * bend) / 0.65 + over * over * 5 + phi * phi * 0.42 + into * 30 + hit * 60;
+    };
+    let best = 0, low = 1e9;
+    for (let phi = shy ? -1.39 : -0.55; phi < 1.6; phi += 0.14) { const c = pose(phi); if (c < low) { low = c; best = phi; } }
+    if (k < 0.03 || arm.phi == null) arm.phi = best; else arm.phi += (best - arm.phi) * Math.min(1, dt * 7);
+    pose(arm.phi);
+    // A wrist bends so far and no further.
+    { const y = 2 * Math.atan2(_phQ.y, _phQ.w); _phE.setFromAxisAngle(_phX.set(0, 1, 0), y); const bent = _phT.copy(_phQ).multiply(_phE.invert()); if (bent.w < 0) bent.set(-bent.x, -bent.y, -bent.z, -bent.w); const a = 2 * Math.acos(Math.min(1, bent.w)); if (a > 1.55) { bent.slerp(_phE.identity(), 1 - 1.55 / a); _phQ.setFromAxisAngle(_phX.set(0, 1, 0), y).premultiply(bent); } }
+    // The elbow folds first and the shoulder follows: a hand leaving the side
+    // comes up before it goes out, and clears the edge of the table.
+    arm.root.quaternion.slerp(_phS, Math.pow(k, 1.35));
+    const el = arm.elbow.rotation, ke = 1 - Math.pow(1 - k, 1.7); el.set(el.x + (-flex - 0.35 * Math.sin(Math.PI * k) - el.x) * ke, 0, el.z * (1 - k));
+    arm.wrist.quaternion.slerp(_phQ, k);
+  }
+
+  // How far the hand is from where it was told to be.
+  _handGap(arm, aim) {
+    arm.root.updateWorldMatrix(true, true);
+    return arm.hand.localToWorld(holdAt(aim.kind, aim.r / arm.hand.scale.x, -arm.side, _phV)).distanceTo(aim.at);
   }
 
   // Each frame: anchor the body to the player position, then run the gait,
   // posture, reach, breath and blink layers.
   update(t, walkPhase = 0, walkAmt = 0, controls = null, hands = null) {
+    // (Of the controls' "amount" only what goes somewhere is a walk: turning on
+    // the spot is steps, and the feet take those when they need them.)
+    if (controls && controls.getWalkState) walkAmt = controls.getWalkState().travel;
     const cam = this.camera;
     const height = this.opts.headY;
     let ax, ay, az;
@@ -395,6 +404,8 @@ class Body {
     // ground from "eye minus body height" floated or buried the feet in every
     // scene whose eye height wasn't exactly headY above its floor.
     if (this.opts.groundY != null) ay = this.opts.groundY;
+    // Getting down to something a little too far off, you move in on it.
+    if (this._stepIn > 0) { ax += this._stepInX * this._stepIn; az += this._stepInZ * this._stepIn; }
     this.group.position.set(ax, ay, az);
     if (this.keyLight && this._rigOn) {
       // A rig sized for a pitch-black cellar over-lights a sunlit room, so it
@@ -514,26 +525,20 @@ class Body {
             while (aR < -Math.PI) aR += Math.PI * 2;
             offTarget = Math.max(-2.4, Math.min(2.4, aR));
           }
-        } else if (this._throwAct?.target && wsT.amount < 0.3) {
+        } else if (this._throwAct?.target && wsT.travel < 0.3) {
           const target = this._throwAct.target;
           const heading = Math.atan2(target.x - this.group.position.x, target.z - this.group.position.z);
           const turn = controls.yaw + Math.PI - heading;
           offTarget = THREE.MathUtils.clamp(Math.atan2(Math.sin(turn), Math.cos(turn)), -0.9, 0.9);
-        } else if (wsT.amount > 0.2 && Math.hypot(wsT.fwd, wsT.side) > 0.2) {
+        } else if (wsT.travel > 0.2 && Math.hypot(wsT.fwd, wsT.side) > 0.2) {
           let aT = Math.atan2(wsT.side, wsT.fwd);
           // Past 90° the traveler is going BACKWARDS. Facing is flipped so
           // they keep their eyes forward rather than turning their back — in
           // this game that is the whole point: you retreat from the dog while
           // still watching it, and spinning round to jog away would break the
-          // exposure. But the legs must then run the stride BACKWARDS too, or
-          // the result is a moonwalk: body drifting one way, gait cycling the
-          // other. Record it here; the retarget at the end of update() plays
-          // the clip in reverse when it is set.
-          this._travelReversed = Math.abs(aT) > Math.PI / 2 + 0.05;
-          if (this._travelReversed) aT = Math.atan2(-wsT.side, -wsT.fwd);
+          // exposure. (The legs then run the stride backwards too: see `backw`.)
+          if (Math.abs(aT) > Math.PI / 2 + 0.05) aT = Math.atan2(-wsT.side, -wsT.fwd);
           offTarget = aT;
-        } else {
-          this._travelReversed = false;
         }
       }
       if (this._travelOff == null) this._travelOff = 0;
@@ -756,16 +761,12 @@ class Body {
       // Metres per step, straight from the phase engine — the gait sizes its
       // leg swing to this so the planted foot matches the ground.
       if (ws.stride) this._strideLen = ws.stride;
-      // Turn-in-place footwork signal (no translation, just yaw rate) — the
-      // legs need to know it's a pivot, because the direction vector is ~0.
-      this._wsShuffle = ws.shuffle || 0;
       const off = this._travelOff || 0;
       if (Math.abs(off) > 0.001) {
         const c = Math.cos(off), s = Math.sin(off);
         gaitFwd = ws.fwd * c + ws.side * s;
         gaitSide = -ws.fwd * s + ws.side * c;
       }
-      if (ws.amount > walkAmt) walkAmt = ws.amount;
     }
     // `ws.side` is positive toward the CAMERA's right. The leg solve works in
     // the body's own frame, and the body is built facing +Z with the half-turn
@@ -788,491 +789,376 @@ class Body {
     // (the old code stretched the forward cycle sideways — the classic
     // "gliding crab" tell).
     const latDom = _hsat((sideShare - fwdShare) / 0.25) * sideShare;
-    const shufK = Math.max(0, (this._wsShuffle || 0) - walkAmt * 0.5);
     // Body-local travel this frame: how far forward and how far sideways the
-    // character actually moved along its own axes. The planted foot gives back
-    // exactly this, which is what makes sliding impossible rather than merely
-    // unlikely.
+    // character actually moved along its own axes.
+    let teleported = false;
     {
       const yawB = this.group.rotation.y;      // already includes the +Z facing flip
       const fx = Math.sin(yawB), fz = Math.cos(yawB);
       if (this._prevPos == null) this._prevPos = { x: ax, z: az };
       const dx = ax - this._prevPos.x, dz = az - this._prevPos.z;
       // A jump this big is not walking — it is a respawn, a scene teleport or a
-      // frame hitch. Feeding it to the closed loop would hand the planted foot a
-      // target metres out of reach, and a foot the leg cannot reach drags the
-      // whole pelvis to the floor. Drop the plant and start the next step clean.
-      const teleported = (dx * dx + dz * dz) > 0.25;
+      // frame hitch: both feet are simply put down under the new place.
+      teleported = (dx * dx + dz * dz) > 0.25;
       this._stepFwd  = teleported ? 0 : dx * fx + dz * fz;
       this._stepSide = teleported ? 0 : dx * Math.cos(yawB) - dz * Math.sin(yawB);
       this._prevPos.x = ax; this._prevPos.z = az;
-      if (teleported) {
-        for (const leg of this.legs) {
-          leg._plantF = 0; leg._plantSd = 0; leg._plantS = null;
-          leg._anchor = null; leg._hipPrev = null;
-          leg._hipStepF = 0; leg._hipStepS = 0;
-          leg._swOffF = null; leg._liftNew = false;
-        }
-        this._hipHPrev = null; this._legSolved = false;
-      }
+      if (teleported) this._hipHPrev = null;
     }
 
-    // ---- stride-locked legs: rockers, planted soles, inverse kinematics ----
-    // A foot is not a point at the ankle. It lands on the heel, rolls flat, then
-    // pivots over the toe to push off — three rockers, and they are what turns a
-    // swinging leg into forward travel. Posing the leg from the ANKLE (as this
-    // used to) see-saws the sole about a joint 3.6 cm above the ground: the toe
-    // punches through the floor at push-off, the heel sinks at contact, the foot
-    // floats up to 7 cm at the moment it is supposed to plant, and no amount of
-    // curve-tweaking above that can make it read as a human step.
+    const ps = this._postureSm;
+    // ---- feet first ----
+    // A foot is not a point at the ankle. It lands on the heel, rolls flat,
+    // then rises over the ball and the toe, and while it stands it does not
+    // move: not when the hips turn over it, not when the body turns, not when
+    // the traveler is nudged along a wall. So a standing foot is a place and a
+    // heading in the WORLD (`leg.at`), a moving one travels from where it left
+    // to where it will stand next, the hips take the height those feet allow,
+    // and the legs are solved last of all, when everything above them has
+    // settled (see "the legs" below). Nothing can slide, because nothing that
+    // stands is ever posed.
     //
-    // So the order is inverted. Put the CONTACT POINT on the ground, prescribe
-    // the sole's pitch, work out where that forces the ankle to be, and let
-    // two-link IK find the hip and knee. Both feet then sit exactly on the
-    // floor, and the joint curves fall out of the geometry — which is how they
-    // arise in a real leg — instead of being drawn by hand.
+    // Two ways of moving the feet share that: the stride, on the walk's own
+    // phase, and single steps, for standing — closing up after a stop, turning
+    // on the spot, getting the feet back under a body that has been pushed.
     const legLen = (this.opts.hipY - this.opts.ankleY);
     const strideLen = this._strideLen || legLen * 0.795 * strideK;
-    const G = _GAIT;
+    const G = _GAIT, ft = this._foot, A = this._thighLen, Bl = this._shinLen;
     run *= _sstep(0.4, 0.9, gaitFwd);
     const STANCE = G.stance + (0.43 - G.stance) * run;
-    const heelOff = G.heelOff * STANCE / G.stance;
-    const solePhase = (s) => s < STANCE
-      ? s * G.stance / STANCE
-      : G.stance + (s - STANCE) * (1 - G.stance) / (1 - STANCE);
-    const ft = this._foot;
-    // Half the fore-aft sweep of a planted foot. NOT half a stride: the body
-    // covers two strides per gait cycle, so during one foot's 62% stance it
-    // travels 1.24 strides — and the foot has to give back exactly that.
+    const pace = Math.min(1.15, strideLen / (G.step * legLen));
+    // Half the fore-aft sweep of a standing foot. NOT half a stride: the body
+    // covers two steps per cycle, so during one foot's 62% it travels 1.24 of
+    // them, and the foot has to give back exactly that.
     const half = Math.min(legLen * 0.85, STANCE * strideLen) * walkAmt;
-    const A = this._thighLen, Bl = this._shinLen;
-    // How much of the travel is fore-aft? A committed stride rolls heel-to-toe;
-    // a pure side-step or a pivot lands flat-footed, which is what people
-    // actually do — you do not heel-strike sideways.
-    const rollK = walkAmt * Math.min(1, fwdShare * 1.3);
-    // Walking backward reverses the contact sequence: the TOE lands first and
-    // the body rocks back onto the heel. Same rockers, mirrored.
-    const backw = gaitFwd < 0;
-    const leadZ = backw ? ft.toeZ : ft.heelZ;     // first point down
-    const pushZ = backw ? ft.heelZ : ft.toeZ;     // last point up
-    const pitchSign = backw ? -0.72 : 1;          // a backward push-off is flatter
-    // Walking tracks the feet in toward the midline: hips sit ~20 cm apart but
-    // step width is ~10 cm. Hanging each leg straight down from its hip — which
-    // is what zero adduction does — leaves the feet 22 cm apart, and that wide
-    // base is a waddle, not a walk. The target is calibrated against the
-    // MEASURED width rather than solved for, because the closed loop is also
-    // busy cancelling pelvic list (which swings each ankle ±5 cm laterally over
-    // a stance) and the two share the same channel. Standing (walkAmt 0) keeps
-    // the hip-width stance, which is also what people do.
+    // Backwards is the same stride run in reverse (which is what people do):
+    // the toe reaches down behind, the foot rolls flat, the heel leaves last.
+    // Sideways nothing rolls: a side-step lands and leaves flat.
+    const backw = gaitFwd < -0.05, sagittal = walkAmt * Math.min(1, fwdShare * 1.3);
+    const rollK = sagittal * (0.45 + 0.55 * Math.min(1, pace)) * (backw ? 0.8 : 1);
+    const shift = G.shift * half * Math.min(1, fwdShare * 1.3);
+    // A phase of the real stride as a phase of the tables.
+    const table = (s) => {
+      const p = s < STANCE ? s * G.stance / STANCE : G.stance + (s - STANCE) * (1 - G.stance) / (1 - STANCE);
+      return !backw ? p : p <= G.stance ? G.stance - p : 1 + G.stance - p;
+    };
+    const pitchAt = (s) => _solePitch(table(s)) * rollK;
+    const bendAt = (pitch) => (pitch > 0 ? pitch - _toePitch(pitch) : 0);
+    // Hips sit ~20 cm apart but the feet of a walk come down ~10 cm apart: hung
+    // straight from the hips they make a waddle. Standing they stay wider.
     const hipHalf = Math.abs(this.legs[0].hip.position.x);
-    const footInset = Math.max(0, hipHalf - 0.022 * (legLen / 0.78)) * walkAmt;
+    const footInset = Math.max(0, hipHalf - 0.046 * (legLen / 0.78)) * walkAmt;
 
     const legT = this._legT;
-    // ---- hurry step ----
-    // The stride is closed around a foot that lands a half-sweep AHEAD of the
-    // hip and leaves a half-sweep behind. A stance that did not begin that way
-    // — the support leg of a start from rest (it joins the cycle at mid-stance,
-    // wherever the last stop left it), a reversal mid-stride — still has the
-    // whole rest of its stance to give back, and ends it far out of reach:
-    // pressing back after a forward walk left the front foot 51 cm ahead at
-    // lift-off, the pelvis on its squat floor (hips 0.644 m) and an 11 cm jump
-    // when the foot finally lifted. A person in that position does not hold the
-    // foot down and sink; they take the next step sooner. So: predict where
-    // each planted foot will be when its stance ends, and if that is beyond a
-    // normal lift-off, run this body's own phase ahead until it is not. The
-    // lead is applied to `walkPhase` itself, so legs, arms, footfall events and
-    // the retargeted clip all stay on one clock.
-    if (this._phaseLead == null) this._phaseLead = 0;
+    const yawB = this.group.rotation.y;              // includes the +Z facing flip
+    const sinY = Math.sin(yawB), cosY = Math.cos(yawB);
+    const toF = (x, z) => (x - ax) * sinY + (z - az) * cosY, toS = (x, z) => (x - ax) * cosY - (z - az) * sinY;
+    const place = (o, f, s) => { o.x = ax + f * sinY + s * cosY; o.z = az + f * cosY - s * sinY; return controls && controls.footClear ? controls.footClear(o) : o; };
     {
-      const dMag = Math.hypot(gaitFwd, gaitSide);
-      if (walkAmt > 0.25 && dMag > 0.3 && this._legSolved) {
-        const halfN = Math.min(legLen * 0.85, STANCE * strideLen);
+      if (this._yawWas == null || teleported) this._yawWas = yawB;
+      const turn = Math.atan2(Math.sin(yawB - this._yawWas), Math.cos(yawB - this._yawWas));
+      this._yawWas = yawB;
+      const k = Math.min(1, dtB * 14), v = 1 / Math.max(dtB, 0.004);
+      this._turnRate = (this._turnRate || 0) + (turn * v - (this._turnRate || 0)) * k;
+      this._goF = (this._goF || 0) + (this._stepFwd * v - (this._goF || 0)) * k;
+      this._goS = (this._goS || 0) + (this._stepSide * v - (this._goS || 0)) * k;
+    }
+    const turnRate = this._turnRate, going = Math.hypot(this._goF, this._goS);
+    // Where a foot stands when nobody is going anywhere: under its hip, one a
+    // hand's width of nothing ahead of the other, toes a little out. Kneeling,
+    // the front foot goes out before the body.
+    const homeF = (leg) => (this._kneelStep && leg.side !== this._kneelSide ? 0.385 * (legLen / 0.78) : leg.side * 0.013 * (legLen / 0.78));
+    // (With an animal close in front, that foot goes out beside it, the knee
+    // turned out after it: nobody kneels on the dog.)
+    this._crowded = false;
+    if (controls && controls.obstacles) for (const o of controls.obstacles) {
+      const f = toF(o.x, o.z), s = toS(o.x, o.z);
+      if (f > 0 && f - o.r < 0.50 && Math.abs(s) < o.r + 0.10) this._crowded = true;
+    }
+    this._kneelOut = (this._kneelOut || 0) + ((this._crowded ? 0.15 : 0.03) - (this._kneelOut || 0)) * Math.min(1, dtB * 6);
+    const out = (leg) => (this._kneelStep && leg.side !== this._kneelSide ? this._kneelOut : 0);
+    const homeS = (leg) => leg.side * (hipHalf - 0.012 * (legLen / 0.78) + out(leg));
+    const homeYaw = (leg) => leg.side * ((leg.side > 0 ? 0.07 : 0.02) + out(leg) * 2.2);
+    if (teleported || !this._footed) {
+      this._footed = true; this._striding = false;
+      for (const leg of this.legs) {
+        leg.at = place(leg.at || {}, homeF(leg), homeS(leg)); leg.at.yaw = yawB + homeYaw(leg);
+        leg.down = true; leg.step = null; leg.pitch = 0; leg.bend = 0;
+        leg.wx = leg.at.x; leg.wy = ay + ft.soleDrop; leg.wz = leg.at.z; leg.wyaw = leg.at.yaw;
+      }
+    }
+
+    // ---- walking, or standing? ----
+    // A walk ends before the body is quite still: once it is clearly dying the
+    // last step is the closing one, back foot up beside the front.
+    this._goTop = Math.max(going, (this._goTop || 0) * Math.exp(-dtB * 1.5));
+    const dying = walkAmt < (this._amtWas || 0) - 1e-4 && going < 0.62 * this._goTop;
+    this._amtWas = walkAmt;
+    const striding = walkAmt > 0.1 && going > (this._striding ? 0.05 : 0.09) && !dying;
+    if (striding && !this._striding) {
+      // The first step belongs to the foot that is already in the air, or else
+      // to the one that is further behind: put the phase where that foot swings.
+      let first = this.legs.find((l) => !l.down);
+      if (!first) {
+        const behind = (l) => -(toF(l.at.x, l.at.z) * gaitFwd + (toS(l.at.x, l.at.z) - l.side * hipHalf) * gaitSide) + 0.05 * l.side * gaitSide;
+        first = behind(this.legs[0]) > behind(this.legs[1]) ? this.legs[0] : this.legs[1];
+      }
+      const want = (STANCE + 0.21 * (1 - STANCE)) * Math.PI * 2 + Math.PI / 2 - (first.side > 0 ? 0 : Math.PI);
+      this._phaseLead = want - walkPhase;
+      this._phPrev = null;
+      this._stepBucketReset = true;
+      for (const leg of this.legs) if (leg.down && Math.abs(leg.pitch) > 0.02) leg._mix = { k: 1, pitch: leg.pitch };
+    }
+    if (!striding) this._phPrev = null;
+    this._striding = striding;
+    // ---- hurry step ----
+    // A stance that did not begin where a stride puts it (a reversal, a turn in
+    // mid-step) would end far out of reach. Nobody holds such a foot down and
+    // sinks; they take the next step sooner. So run the phase ahead until the
+    // foot leaves from an ordinary place. The lead goes into `walkPhase`
+    // itself: legs, arms and the sound of the step stay on one clock.
+    if (striding) {
+      const dMag = Math.hypot(gaitFwd, gaitSide), halfN = Math.min(legLen * 0.85, STANCE * strideLen);
+      if (dMag > 0.3 && halfN > 0.06) {
         let behind = 0;
-        if (halfN > 0.06) {
-          for (let i = 0; i < this.legs.length; i++) {
-            const T = legT[i];
-            if (!T.planted) continue;
-            // Foot position along the axis OPPOSITE to travel (behind = +).
-            const pos = -(T.alongF * gaitFwd + (T.alongS + this.legs[i].side * footInset) * gaitSide) / dMag;
-            const atLift = pos + 2 * halfN * (1 - T.s / STANCE);
-            // A normal stance leaves from (2 − start)·half behind: one half
-            // for a stride, more for the short-stepping lead leg of a
-            // side-step, less for the crossing one (`_latAmp`).
-            const la = this.legs[i]._latAmp == null ? 0.55 : this.legs[i]._latAmp;
-            const startK = (gaitFwd * gaitFwd + gaitSide * gaitSide * la) / (dMag * dMag);
-            // Margin: wider sideways, where the same channel also carries
-            // pelvic list and the step-width inset (±5 cm a stance) — a steady
-            // side-step must not trip this.
-            const margin = 0.07 + 0.07 * (gaitSide * gaitSide) / (dMag * dMag);
-            const over = atLift - ((2 - startK) * halfN + margin);
-            if (over > 0) behind = Math.max(behind, Math.min(0.3, over / (2 * halfN) * STANCE));
-          }
+        for (let i = 0; i < this.legs.length; i++) {
+          const leg = this.legs[i], T = legT[i];
+          if (!leg.down || T.s == null || T.s > STANCE) continue;
+          const pos = -(toF(leg.at.x, leg.at.z) * gaitFwd + (toS(leg.at.x, leg.at.z) - leg.side * (hipHalf - footInset)) * gaitSide) / dMag;
+          const la = leg._latAmp == null ? 0.55 : leg._latAmp;
+          const startK = (gaitFwd * gaitFwd * (1 - G.shift * Math.sign(gaitFwd)) + gaitSide * gaitSide * la) / (dMag * dMag);
+          const margin = 0.07 + 0.05 * (gaitSide * gaitSide) / (dMag * dMag);
+          const over = pos + 2 * halfN * (1 - T.s / STANCE) - ((2 - startK) * halfN + margin);
+          if (over > 0) behind = Math.max(behind, Math.min(0.3, over / (2 * halfN) * STANCE));
         }
         this._phaseLead += behind * Math.PI * 2 * Math.min(1, dtB * 8);
-      } else if (walkAmt < 0.2) {
-        // At rest, come back onto the controller's settle phase (legs parked at
-        // mid-stance / mid-swing) — forwards only, so no leg re-enters stance
-        // backwards.
-        let rest = Math.ceil(this._phaseLead / Math.PI - 1e-3) * Math.PI;
-        // Recovery step. Standing is not always stationary: the dog noses the
-        // traveler back, a collider slides them along a wall, the stop itself
-        // glides a few centimetres — and the planted foot, pinned to the floor
-        // as it should be, is left out in front or behind (40 cm of push
-        // measured beside the dog). Rather than slide it home or stand in a
-        // lunge, take a step: one more half-cycle lifts that foot and puts the
-        // other down under the hips. A scene pose (lean over the rail, crouch,
-        // kneel) moves the hips on purpose and keeps its feet.
-        const psR = this._postureSm;
-        const posed = !!this._kneeling || (psR && (psR.lean > 0.2 || psR.crouch > 0.1));
-        if (!posed && rest - this._phaseLead < 0.05) {
-          for (let i = 0; i < this.legs.length; i++) {
-            const T = legT[i];
-            if (T.planted && Math.hypot(T.alongF, T.alongS + this.legs[i].side * footInset) > 0.09) { rest += Math.PI; break; }
-          }
-        }
-        // Rate-limited (0.7 cycles/s) so a foot lifted on the way has time to
-        // travel rather than blink across.
-        this._phaseLead += Math.min((rest - this._phaseLead) * Math.min(1, dtB * 5), dtB * Math.PI * 2 * 0.7);
       }
-      // The legs' clock only runs forwards. The controller eases its phase to
-      // the NEAREST rest when the walk stops — backwards half the time — and a
-      // leg dragged back across lift-off re-plants at the contact pose, the far
-      // end of its stride: 60–70 cm in one frame (measured). Absorb any
-      // backward step into the lead; the rest branch above then brings the
-      // legs to their park by finishing the step instead of undoing it.
+      // A stride only runs forwards.
       let ph = walkPhase + this._phaseLead;
-      if (this._phPrev != null && ph < this._phPrev && this._phPrev - ph < Math.PI) {
-        this._phaseLead += this._phPrev - ph;
-        ph = this._phPrev;
-      }
+      if (this._phPrev != null && ph < this._phPrev) { this._phaseLead += this._phPrev - ph; ph = this._phPrev; }
       this._phPrev = ph;
       walkPhase = ph;
-    }
+    } else walkPhase += this._phaseLead || 0;
 
-    // ---- pass 1: where each foot has to be ----
+    // ---- where each foot is ----
+    for (let i = 0; i < this.legs.length; i++) {
+      const leg = this.legs[i], T = legT[i], hipS = leg.side * hipHalf;
+      let pitch = 0, bend = 0;
+      if (striding) {
+        let s = ((walkPhase + (leg.side > 0 ? 0 : Math.PI) - Math.PI / 2) / (Math.PI * 2)) % 1;
+        if (s < 0) s += 1;
+        // Side-steps: the leg on the side of travel leads (steps out, lands
+        // early); the other follows and passes in front of it.
+        const leadLeg = (leg.side > 0) === (gaitSide > 0);
+        if (s >= STANCE || leg._latAmp == null) leg._latAmp = 0.55 + latDom * (leadLeg ? 0.25 : 0.45);
+        // No two steps are the same length: ~3% from one to the next, and a
+        // standing 1–2% between left and right (everyone has a stronger leg).
+        if (leg._stepVar == null) { leg._stepVar = 1; leg._liftVar = 1; }
+        const halfL = half * leg._stepVar * (leg.side > 0 ? 1.014 : 0.986);
+        const landF = halfL * gaitFwd - shift + latDom * (leadLeg ? -0.03 : 0.08), landS = halfL * gaitSide * leg._latAmp - leg.side * footInset;
+        T.s = s; T.swingT = 0;
+        if (s < STANCE) {
+          pitch = pitchAt(s); bend = bendAt(pitch);
+          if (!leg.down) {
+            // Footfall. (A little of the stance may already be gone.)
+            const gone = 2 * halfL * s / STANCE;
+            place(leg.at, landF - gone * gaitFwd, hipS + landS - gone * gaitSide * leg._latAmp);
+            leg.at.yaw = yawB + leg.side * 0.02 + Math.max(-0.35, Math.min(0.35, turnRate * 0.16));
+            leg.down = true; leg.step = null; leg._mix = null;
+          }
+          // Coming out of a standstill the sole is still flat while the tables
+          // may already have the heel up: ease from the one to the other.
+          if (leg._mix) { leg._mix.k = Math.max(0, leg._mix.k - dtB / 0.16); pitch += (leg._mix.pitch - pitch) * leg._mix.k; bend = bendAt(pitch); if (!leg._mix.k) leg._mix = null; }
+        } else {
+          const u = (s - STANCE) / (1 - STANCE), way = (x) => (backw ? 1 - _curve(G.swing, 1 - x) : _curve(G.swing, x));
+          if (leg.down || !leg.from || leg.step) {
+            // It leaves the ground from wherever it really is.
+            const f = leg.from || (leg.from = {});
+            leg._stepVar = 1 + (Math.random() - 0.5) * 0.075;
+            leg._liftVar = 1 + (Math.random() - 0.5) * 0.22;
+            f.u = Math.min(0.85, u); f.w = way(f.u);
+            f.f = toF(leg.wx, leg.wz); f.s = toS(leg.wx, leg.wz) - hipS; f.yaw = leg.wyaw;
+            f.bend = leg.bend || 0; f.dPitch = (leg.pitch || 0) - pitchAt(s);
+            f.dh = Math.max(0, leg.wy - ay - _soleLow(ft, leg.pitch || 0, f.bend));
+            leg.down = false; leg.step = null; leg._mix = null;
+          }
+          const f = leg.from, v = Math.max(0, (u - f.u) / (1 - f.u)), w = (way(u) - f.w) / Math.max(1e-3, 1 - f.w), early = 1 - _sstep(0, 0.35, v);
+          const pLand = pitchAt(0), bLand = bendAt(pLand);
+          pitch = pitchAt(s) + f.dPitch * early;
+          bend = f.bend * (1 - _sstep(0, 0.30, v)) + bLand * _sstep(0.7, 1, v);
+          const toZ = landF + _rockZ(ft, pLand, bLand);
+          const clear = _curve(G.clear, backw ? 1 - u : u) * legLen * walkAmt * (0.55 + 0.45 * Math.min(1, pace)) * leg._liftVar * (f.u > 0.05 ? _sstep(0, 0.3, v) : 1)
+            + run * 0.13 * legLen * Math.sin(Math.PI * u);
+          const fN = f.f + (toZ - f.f) * w, sN = f.s + (landS - f.s) * w, land = yawB + leg.side * 0.02 + Math.max(-0.35, Math.min(0.35, turnRate * 0.16));
+          place(T, fN, hipS + sN);
+          T.y = ay + _soleLow(ft, pitch, bend) + clear + f.dh * early;
+          T.yaw = f.yaw + Math.atan2(Math.sin(land - f.yaw), Math.cos(land - f.yaw)) * _sstep(0, 0.85, v);
+          T.swingT = u; T.landF = toZ; T.landS = landS; T.landY = _soleLow(ft, pLand, bLand);
+        }
+      } else {
+        T.s = null; T.swingT = 0;
+        leg._mix = null; leg.from = null;
+        if (!leg.down && !leg.step) {
+          // Stopped in mid-stride: finish the step, down to where it belongs.
+          const far = Math.hypot(toF(leg.wx, leg.wz) - homeF(leg), toS(leg.wx, leg.wz) - homeS(leg));
+          leg.step = { t: 0, dur: 0.15 + Math.min(0.15, far * 0.45), x: leg.wx, z: leg.wz, yaw: leg.wyaw, pitch: leg.pitch || 0, bend: leg.bend || 0,
+            dh: Math.max(0, leg.wy - ay - _soleLow(ft, leg.pitch || 0, leg.bend || 0)), up: 0.012, far };
+        }
+        // What a stride left under this foot (a raised heel) settles.
+        pitch = leg.down ? (leg.pitch || 0) * Math.exp(-dtB * 11) : 0;
+        if (Math.abs(pitch) < 1e-3) pitch = 0;
+        if (leg.down && ps.crouch + (this._reachAssist ? this._reachAssist.crouch : 0) > 0.4) {
+          // Nobody squats that deep on flat feet: the heels come up.
+          pitch = Math.max(pitch, 0.34 * _sstep(0.5, 1, Math.max(ps.crouch, this._reachAssist ? this._reachAssist.crouch : 0)) * (1 - (this._kneelK || 0)));
+        }
+        bend = bendAt(pitch);
+      }
+      T.pitch = pitch; T.bend = bend;
+    }
+    // ---- single steps ----
+    if (!striding) {
+      const posed = !this._kneelStep && (ps.lean > 0.2 || ps.crouch > 0.25 || (ps.hinge || 0) > 0.25 || this._reachAssist.crouch > 0.25 || (this._kneelK || 0) > 0.05);
+      const still = going < 0.03 && Math.abs(turnRate) < 0.12;
+      this._stillT = still ? (this._stillT || 0) + dtB : 0;
+      if (!this.legs.some((l) => l.step)) {
+        // Which foot is worse off? A heading error counts for more turned in
+        // than turned out: that is what a hip has less of.
+        let worst = null, most = 1;
+        const fine = this._stillT > 0.3;
+        for (const leg of this.legs) {
+          if (this._kneelStep && leg.side === this._kneelSide) continue;
+          const offF = toF(leg.at.x, leg.at.z) - homeF(leg), offS = toS(leg.at.x, leg.at.z) - homeS(leg), off = Math.hypot(offF, offS);
+          const tw = Math.atan2(Math.sin(leg.at.yaw - yawB - homeYaw(leg)), Math.cos(leg.at.yaw - yawB - homeYaw(leg)));
+          // (One foot a little ahead of the other is how people stand; feet
+          // too close or too wide is not.)
+          const need = Math.max(posed ? off / (ps.lean > 0.2 && ps.crouch < 0.25 ? 0.15 : 0.24) : Math.hypot(offF / (fine && !leg.pitch ? 0.10 : 0.13), offS / (fine ? 0.05 : 0.09)), Math.abs(tw) * (tw * leg.side < 0 ? 1.25 : 1) / (posed ? 1.1 : fine ? 0.22 : 0.42));
+          if (need > most) { most = need; worst = leg; worst._far = off; worst._tw = Math.abs(tw); }
+        }
+        if (worst) {
+          const hurry = Math.min(0.14, Math.abs(turnRate) * 0.04 + going * 0.15 + (worst.pitch ? 0.08 : 0));
+          worst.step = { t: 0, dur: 0.40 - hurry + Math.min(0.08, worst._far * 0.2), x: worst.wx != null ? worst.wx : worst.at.x, z: worst.wz != null ? worst.wz : worst.at.z,
+            yaw: worst.at.yaw, pitch: worst.pitch || 0, bend: worst.bend || 0, dh: 0, up: 0.030 + Math.min(0.022, worst._far * 0.08 + worst._tw * 0.02), far: worst._far + worst._tw * 0.2 };
+          worst.down = false;
+        }
+      }
+      for (let i = 0; i < this.legs.length; i++) {
+        const leg = this.legs[i], T = legT[i], st = leg.step;
+        if (!st) continue;
+        st.t += dtB;
+        const u = Math.min(1, st.t / st.dur), left = Math.max(0, st.dur - st.t), e = _sstep(0, 1, u), lift = Math.sin(Math.PI * Math.min(1, u * 1.06));
+        const goF = homeF(leg) + Math.max(-0.12, Math.min(0.12, this._goF * left)), goS = homeS(leg) + Math.max(-0.12, Math.min(0.12, this._goS * left));
+        const yaw = yawB + homeYaw(leg) + Math.max(-0.55, Math.min(0.55, turnRate * (left + 0.10)));
+        place(T, goF, goS);
+        const x1 = T.x, z1 = T.z;
+        if (u >= 1) {
+          leg.at.x = x1; leg.at.z = z1; leg.at.yaw = yaw; leg.down = true; leg.step = null; leg.pitch = 0;
+          T.pitch = 0; T.bend = 0;
+          if (st.far > 0.10 && window.PhobiaAudio?.footstep) {
+            try { window.PhobiaAudio.footstep(0.16 + Math.min(0.16, st.far * 0.4), this.opts.surface, { side: leg.side, speed: 0.3, at: { x: x1, y: ay, z: z1 } }); } catch {}
+          }
+          continue;
+        }
+        const away = 1 - _sstep(0, 0.4, u);
+        T.pitch = st.pitch * away + 0.20 * Math.sin(Math.PI * Math.min(1, u * 1.5)) * (u < 0.667 ? 1 : 0) * Math.min(1, st.up / 0.03) - 0.05 * _sstep(0.6, 0.85, u) * (1 - _sstep(0.85, 1, u));
+        T.bend = st.bend * away;
+        T.x = st.x + (x1 - st.x) * e; T.z = st.z + (z1 - st.z) * e;
+        T.yaw = st.yaw + Math.atan2(Math.sin(yaw - st.yaw), Math.cos(yaw - st.yaw)) * e;
+        T.y = ay + _soleLow(ft, T.pitch, T.bend) + st.up * lift * (legLen / 0.78) + st.dh * away;
+      }
+    }
+    // ---- feet that stand ----
     for (let i = 0; i < this.legs.length; i++) {
       const leg = this.legs[i], T = legT[i];
-      const th = walkPhase + (leg.side > 0 ? 0 : Math.PI);
-      // s: 0 at initial contact, rising through stance then swing.
-      let s = ((th - Math.PI / 2) / (Math.PI * 2)) % 1;
-      if (s < 0) s += 1;
-      // Side-step roles: on a committed strafe the leg on the side of travel
-      // LEADS (steps out, lands early, shuffles low) while the trailing leg
-      // CROSSES in front of it — travelling further than the body did, with
-      // a real knee lift. Blended by latDom so diagonals sit between the two
-      // patterns. Latched per leg so stance and swing agree at footfall.
-      const leadLeg = (leg.side > 0) === (gaitSide > 0);
-      if (s >= STANCE || leg._latAmp == null) {
-        // The crossing leg travels further than the leading one, but not by the
-        // margin this used to claim: with the lateral reach now costing real hip
-        // height (it always did, on a real leg), 1.65× put the character into a
-        // half-squat every time it side-stepped.
-        leg._latAmp = latDom > 0.001
-          ? (leadLeg ? 0.55 + 0.25 * latDom : 0.55 + 0.55 * latDom)
-          : 0.55;
+      T.planted = leg.down;
+      if (leg.down) {
+        const at = leg.at;
+        // A foot can only be left behind so far, in heading or in distance:
+        // past that it turns on its ball, or is drawn along.
+        let tw = Math.atan2(Math.sin(at.yaw - yawB), Math.cos(at.yaw - yawB));
+        const inw = tw * leg.side < 0 ? 0.62 : 0.95;
+        if (Math.abs(tw) > inw) { tw = Math.sign(tw) * inw; at.yaw = yawB + tw; }
+        const rock = _rockZ(ft, T.pitch, T.bend), dx = Math.sin(at.yaw), dz = Math.cos(at.yaw);
+        const f = toF(at.x, at.z) + rock * Math.cos(tw), s = toS(at.x, at.z) - leg.side * hipHalf + rock * Math.sin(tw), far = Math.hypot(f, s), most = (A + Bl) * 0.90;
+        if (far > most) { const k = 1 - most / far; at.x -= (f * sinY + s * cosY) * k; at.z -= (f * cosY - s * sinY) * k; }
+        T.x = at.x + dx * rock; T.z = at.z + dz * rock; T.y = ay + _soleLow(ft, T.pitch, T.bend); T.yaw = at.yaw;
       }
-      const pitch = _solePitch(solePhase(s)) * rollK * pitchSign;
-      const planted = s < STANCE;
-      // No two steps are the same length. Real walking carries ~3% step-to-step
-      // variability and a standing 1–2% left/right asymmetry (everyone has a
-      // dominant leg); a cycle that repeats to the millimetre is the loudest
-      // robot tell there is, and it survives however correct the joint angles
-      // are. Rolled as the foot LEAVES the ground, so the swing trajectory and
-      // the stance that follows are sized by the same number.
-      if (leg._wasPlanted && !planted) {
-        leg._stepVar = 1 + (Math.random() - 0.5) * 0.075;
-        leg._liftVar = 1 + (Math.random() - 0.5) * 0.22;
-        // Where the foot actually WAS when it left the ground (T still holds
-        // last frame's solve). The swing below starts from the nominal toe-off
-        // pose, which is the same place on a steady stride — but not after a
-        // stop, a reversal or a hurried step, where the planted foot can be
-        // 30 cm from it and used to cross that gap in a single frame.
-        if (T.planted && T.alongF != null) {
-          leg._liftF = T.alongF; leg._liftS = T.alongS + leg.side * footInset; leg._liftH = T.ankleH;
-          leg._liftNew = true;
-        }
-      }
-      leg._wasPlanted = planted;
-      if (leg._stepVar == null) { leg._stepVar = 1; leg._liftVar = 1; }
-      // A fixed per-side bias on top: the same leg is always the slightly
-      // longer stepper, which is what makes a gait belong to a person.
-      const halfL = half * leg._stepVar * (leg.side > 0 ? 1.014 : 0.986);
-      // Which point of the sole carries the weight right now. Swapping at
-      // heel-off is what makes the body vault over the forefoot.
-      const pz = planted ? (s < heelOff ? leadZ : pushZ) : pushZ;
-      // Ankle offsets from the contact anchor. `A + pz(1−cos) + drop·sin` is
-      // the ankle of a rigid sole rotated by `pitch` about a pivot `pz` along
-      // it — at pitch 0 that collapses to the anchor itself, so a flat-footed
-      // strafe costs nothing.
-      const rockZ = pz * (1 - Math.cos(pitch)) + ft.soleDrop * Math.sin(pitch);
-      const rockY = ft.soleDrop * Math.cos(pitch) + pz * Math.sin(pitch);
-      let alongF, alongS, swingT = 0;
-      if (planted) {
-        // A fresh footfall: the leg was in swing, or the phase wrapped. NOT
-        // any backward step of `s` — the controller settles its phase to the
-        // NEAREST rest when the walk stops, which is backwards half the time,
-        // and treating each of those frames as a new footfall threw the plant
-        // away: the foot teleported to the contact pose (37 cm in one frame,
-        // measured) and then slid home as the stride shrank.
-        if (leg._plantS == null || s < leg._plantS - 0.25) {
-          leg._plantF = 0; leg._plantSd = 0;
-          leg._dirF = gaitFwd; leg._dirS = gaitSide;
-          leg._anchor = null;                              // re-anchor below
-        }
-        leg._plantS = s;
-        // Measured hip travel, not body travel. The body origin and the hip
-        // joint do NOT move together: pelvis yaw swings each hip fore and aft
-        // by ~1.7 cm per step, roll lifts it, the reach hinge carries it
-        // forward. Cancelling the body's motion leaves all of that as drift.
-        leg._plantF  += (leg._hipStepF != null ? leg._hipStepF : this._stepFwd);
-        leg._plantSd += (leg._hipStepS != null ? leg._hipStepS : this._stepSide);
-        // Standing still there is no stride for the loop to close around, but the
-        // servo keeps integrating hip micro-motion — breathing, the idle weight
-        // rock — and ten seconds of that is enough to leave one foot hanging a
-        // centimetre and a half in the air. Bleed the offset off once the walk
-        // has stopped; a live stride re-establishes it within one footfall.
-        if (walkAmt < 0.05) {
-          const keep = Math.exp(-dtB * 8);
-          leg._plantF *= keep; leg._plantSd *= keep;
-        }
-        alongF = halfL * leg._dirF - leg._plantF + rockZ;
-        alongS = halfL * leg._dirS * leg._latAmp - leg._plantSd;
-        T.ankleH = rockY;
-      } else {
-        leg._plantS = null;
-        swingT = (s - STANCE) / (1 - STANCE);
-        // Toe-off pose → next contact pose. The ankle does not travel straight
-        // between them: it stays high and BEHIND for the first third (the knee
-        // whip that gives swing its 60° of flexion), then skims forward low.
-        const pTO = _solePitch(G.stance - 1e-4) * rollK * pitchSign;
-        const pIC = G.pitchIC * rollK * pitchSign;
-        const zTO = -halfL * gaitFwd + pushZ * (1 - Math.cos(pTO)) + ft.soleDrop * Math.sin(pTO);
-        const yTO = ft.soleDrop * Math.cos(pTO) + pushZ * Math.sin(pTO);
-        const zIC =  halfL * gaitFwd + leadZ * (1 - Math.cos(pIC)) + ft.soleDrop * Math.sin(pIC);
-        const yIC = ft.soleDrop * Math.cos(pIC) + leadZ * Math.sin(pIC);
-        const zMid = zTO + (zIC - zTO) * 0.64;
-        // Mid-swing skim height. Scaled by walkAmt so the settle-step pose (which
-        // parks one leg at s ≈ 0.75, mid-swing) puts the foot back on the floor
-        // instead of leaving the character standing on one leg.
-        const lift = (0.055 + run * 0.14) * (legLen / 0.78) * walkAmt * leg._liftVar;
-        const low = ft.soleDrop + lift;
-        const kz = this._swZ, ky = this._swY;
-        kz[0][1] = zTO; kz[1][1] = zTO * 0.38; kz[2][1] = zMid; kz[3][1] = zIC;
-        // Peak clearance earlier in swing (clinical mid-swing ~30% of swing).
-        // The 1.35 applies to the LIFT, not to `low` — `low` carries soleDrop,
-        // the ankle's height when the sole is flat on the floor, and scaling
-        // that scales the floor: at walkAmt 0 the settle-step leg (parked at
-        // s ≈ 0.75) hung 18 mm in the air, which is the exact failure the
-        // comment above says this term exists to prevent.
-        ky[0][1] = yTO; ky[1][1] = low + lift * 0.35; ky[2][1] = low;  ky[3][1] = yIC;
-        alongF = _track(kz, swingT);
-        T.ankleH = _track(ky, swingT);
-        alongS = (-halfL + 2 * halfL * _sstep(0, 1, swingT)) * gaitSide * leg._latAmp;
-        // Carry the foot in from where it really lifted: the gap to the
-        // nominal toe-off pose is taken up over the first 30% of swing (done
-        // well before the s ≈ 0.75 rest park, so nothing is left hanging when
-        // the walk stops), with a little extra clearance when the gap is a
-        // real step rather than millimetres.
-        if (leg._liftNew) {
-          leg._liftNew = false;
-          leg._swOffF = leg._liftF - zTO;
-          leg._swOffS = leg._liftS - (-halfL * gaitSide * leg._latAmp);
-          leg._swOffH = leg._liftH - yTO;
-        }
-        if (leg._swOffF != null) {
-          const wOff = 1 - _sstep(0, 0.30, swingT);
-          if (wOff > 0) {
-            alongF += leg._swOffF * wOff;
-            alongS += leg._swOffS * wOff;
-            const gap = Math.hypot(leg._swOffF, leg._swOffS);
-            T.ankleH += leg._swOffH * wOff
-              + Math.max(0, Math.min(0.04, (gap - 0.03) * 0.25)) * Math.sin(Math.PI * Math.min(1, swingT / 0.30));
-          }
-        }
-        // Turning on the spot is foot WORK: alternating knee-ups, not a
-        // pirouette on frozen legs. `half` is ~0 here, so lift the ankle
-        // directly and let the IK fold the knee to match.
-        if (shufK > 0.001) T.ankleH += shufK * 0.055 * Math.sin(Math.PI * swingT);
-        // Where this foot is GOING to land. Known from the moment it leaves the
-        // ground, and pass 2 uses it to start lowering the pelvis early instead
-        // of waiting to be forced down at the instant of contact.
-        T.icZ = zIC; T.icY = yIC;
-        T.icS = halfL * gaitSide * leg._latAmp - leg.side * footInset;
-      }
-      alongS -= leg.side * footInset;
-      // Never ask for a foot the leg cannot reach. Drift in the closed loop —
-      // a collision sliding the body along a wall, a blocked walk, a hitch —
-      // can otherwise push the target past full extension, and `sqrt` of a
-      // negative reach then folds the pelvis onto the floor.
-      const maxH = (A + Bl) * 0.90;
-      const need = Math.hypot(alongF, alongS);
-      if (need > maxH) {
-        const k = maxH / need;
-        // Fold the correction into the closed loop so it settles over the next
-        // few frames instead of being re-clamped, and re-fought, forever.
-        if (planted) {
-          leg._plantF  += alongF * (1 - k);
-          leg._plantSd += alongS * (1 - k);
-        }
-        alongF *= k; alongS *= k;
-      }
-      if (planted) { T.icZ = null; T.icY = 0; T.icS = 0; }
-      T.s = s; T.planted = planted; T.pitch = pitch;
-      T.alongF = alongF; T.alongS = alongS; T.swingT = swingT; T.leadLeg = leadLeg;
-      T.pivotToe = planted && s >= heelOff;
+      T.f = toF(T.x, T.z); T.sd = toS(T.x, T.z) - leg.side * hipHalf;
+      leg.wx = T.x; leg.wy = T.y; leg.wz = T.z; leg.wyaw = T.yaw; leg.pitch = T.pitch; leg.bend = T.bend;
+      T.ankleH = T.y - ay;
     }
 
-    // ---- pass 2: how high the pelvis rides ----
-    // Not a hand-drawn bob curve: the highest the hip can sit while every
-    // planted foot still reaches its contact with the knee flexion a real leg
-    // carries at that point in the cycle. The vertical travel of a walk is a
-    // CONSEQUENCE of the leg geometry, and deriving it is what keeps both feet
-    // on the floor through double support.
-    const hipStand = legLen + ft.soleDrop;
+    // ---- how high the pelvis rides ----
+    // Not a hand-drawn bob: the highest the hips can sit while every standing
+    // foot is still reached with the bend a knee carries at that moment. The
+    // rise and fall of a walk is a CONSEQUENCE of the legs, and taking it from
+    // them is what keeps both feet down while both are on the ground.
+    const hipStand = legLen + ft.soleDrop, sinkMax = 0.135 * (legLen / 0.78);
+    // How high the pelvis can sit over an ankle at (f, sd, h) with that leg
+    // `L` long. The hip joints ride on a pelvis that lists, turns and sways.
+    const list = Math.sin(this.hips.rotation.z) * hipHalf, fore = -Math.sin(this.hips.rotation.y) * hipHalf, over = this._swayX || 0;
+    const capOver = (leg, L, f, sd, h) => { const a = f - fore * leg.side, b = sd - over; return h + Math.sqrt(Math.max(0, L * L - a * a - b * b)) - list * leg.side; };
+    // The lower of two, eased where they change over, or the pelvis has a
+    // corner there.
+    const lower = (a, b) => { const soft = 0.012, d = Math.abs(a - b); return Math.min(a, b) - (d < soft ? (soft - d) * (soft - d) / (4 * soft) : 0); };
     let hipH = Infinity;
-    // The pre-swing knee flexion in `kneeKeys` (0.26 → 0.82 rad over the last
-    // quarter of stance) is the knee's half of the FOREFOOT rocker: the heel
-    // rises ~10 cm over the toe at the same moment, and that rise is what pays
-    // for the shorter leg. Only a forward stride has a forefoot rocker. Going
-    // backwards the foot leaves the ground from the HEEL, out in front, on a
-    // flatter pitch (ankle up 3 cm, not 10), and a flat side-step has no rise
-    // at all — so the same 47° of flexion came straight out of pelvis height:
-    // a 4–5 cm squat in every double support, released in a single frame when
-    // the foot lifted (measured: hips 0.678 m against 0.717 forwards, and a
-    // 5.9 cm one-frame jump). Scale the late-stance flexion by how much of the
-    // stride is actually rolling forward over the toe; what is left is the
-    // modest bend a leg really carries as it is lifted off its heel.
-    {
-      const want = Math.max(0, Math.min(1, gaitFwd * 1.3));
-      this._preSwingK = this._preSwingK == null
-        ? want : this._preSwingK + (want - this._preSwingK) * Math.min(1, dtB * 8);
-    }
-    const preSwingK = 0.35 + 0.65 * this._preSwingK;
-    const kneeMidS = G.kneeKeys[2][0], kneeMid = G.kneeKeys[2][1];
-    for (const T of legT) {
-      if (!T.planted) continue;
-      const kneePhase = solePhase(T.s);
-      let kneeN = _track(G.kneeKeys, kneePhase) + run * 0.16 * Math.sin(Math.PI * T.s / STANCE);
-      if (kneePhase > kneeMidS && kneeN > kneeMid) kneeN = kneeMid + (kneeN - kneeMid) * preSwingK;
-      const L = _legReach(kneeN, A, Bl);
-      const horiz = T.alongF * T.alongF + T.alongS * T.alongS;
-      hipH = Math.min(hipH, T.ankleH + Math.sqrt(Math.max(0, L * L - horiz)));
-    }
-    if (!Number.isFinite(hipH)) hipH = hipStand;
-    // Terminal swing: the body is already lowering to meet the floor before the
-    // heel lands. Without it the pelvis holds high until contact and then drops
-    // three centimetres in a single frame — a visible hitch at every footfall.
-    for (const T of legT) {
-      if (T.planted) continue;
-      // Aim at the cap this foot will impose AT CONTACT, not the one its
-      // current mid-air position implies. The latter only drops below the
-      // standing leg's cap in the last fraction of the swing, so the pelvis got
-      // no warning and was forced down 26 mm in four frames — a sawtooth, and
-      // in first person a lurch at every step. Using the landing point spreads
-      // that descent across the whole swing, which is what a walking pelvis
-      // actually does. Descending early is always safe: a foot can only fail to
-      // reach when the pelvis is too HIGH.
-      if (T.icZ == null) continue;
-      const w = _sstep(0.05, 1, T.swingT);
-      if (w <= 0) continue;
-      const L = _legReach(G.kneeKeys[0][1], A, Bl);
-      const horiz = T.icZ * T.icZ + T.icS * T.icS;
-      const cand = T.icY + Math.sqrt(Math.max(0, L * L - horiz));
-      if (cand < hipH) hipH += (cand - hipH) * w;
-    }
-    // Walking never sinks the hips into a squat. A foot can be left out of reach
-    // — reverse direction mid-stance and the trailing one always is — and
-    // without this floor the pelvis chases it all the way down. Capped, the
-    // over-reaching foot simply lifts early, which is what a person does.
-    hipH = Math.max(hipH, hipStand - 0.135 * (legLen / 0.78));
-    hipH = hipStand + (hipH - hipStand) * walkAmt;
-    // …but fading the stride out must not lift the pelvis off a foot that is
-    // still planted where the walk left it. Standing height is the leg at FULL
-    // extension, so a foot pinned even 10 cm from under its hip cannot reach
-    // from there: the sole hung in the air (3.8 cm, measured after a stop),
-    // and the plant servo — seeing a foot that never arrives — pushed its
-    // target further out every frame until the reach clamp caught it at 28 cm.
-    // Keep the hips low enough for a straight leg to reach each planted foot;
-    // a staggered stance then simply stands a centimetre or two lower (until
-    // the recovery step above brings the feet back under). Not under a scene
-    // lean: that hinge shifts the hips on purpose and has its own balance.
-    if (!(this._postureSm && this._postureSm.lean > 0.2)) {
-      const Lmax = (A + Bl) * 0.9995;
-      let reachCap = Infinity;
-      for (const T of legT) {
+    if (striding) {
+      for (let i = 0; i < 2; i++) {
+        const T = legT[i];
         if (!T.planted) continue;
-        const horiz = T.alongF * T.alongF + T.alongS * T.alongS;
-        reachCap = Math.min(reachCap, T.ankleH + Math.sqrt(Math.max(0, Lmax * Lmax - horiz)));
+        hipH = lower(hipH, capOver(this.legs[i], _legReach(_curve(G.kneeKeys, table(T.s)) + run * 0.20 * Math.sin(Math.PI * Math.min(1, T.s / STANCE)), A, Bl), T.f, T.sd, T.ankleH));
       }
-      if (reachCap < hipH) hipH = Math.max(reachCap, hipStand - 0.135 * (legLen / 0.78));
+      if (!Number.isFinite(hipH)) hipH = hipStand;
+      // Before a foot lands the body is already on its way down to it.
+      for (let i = 0; i < 2; i++) {
+        const T = legT[i];
+        if (T.planted) continue;
+        const next = lower(hipH, capOver(this.legs[i], _legReach(_curve(G.kneeKeys, table(0)), A, Bl), T.landF, T.landS, T.landY));
+        hipH += (next - hipH) * _sstep(0.30, 1, T.swingT);
+      }
+      // Walking never sinks the hips into a squat; a foot that cannot be
+      // reached simply lifts early, as it would.
+      hipH = Math.max(hipH, hipStand - sinkMax);
+      hipH = hipStand + (hipH - hipStand) * walkAmt;
+    } else hipH = hipStand;
+    // Whatever the pace, a foot that stands is reached. (Not under a scene's
+    // own lean: that moves the hips on purpose.)
+    for (let i = 0; i < 2; i++) {
+      const T = legT[i];
+      if (!T.planted) continue;
+      const cap = capOver(this.legs[i], (A + Bl) * 0.9985, T.f, T.sd, T.ankleH);
+      if (cap < hipH) hipH = Math.max(cap, hipStand - sinkMax);
     }
-    // The cap above is a hard min over the planted feet, so the moment the
-    // limiting foot lifts it is free to jump — on a steady stride by a
-    // centimetre, after an over-reached stance by ten, in one frame. Let the
-    // pelvis RISE no faster than a walk ever asks (measured peak 0.63 m/s);
-    // sinking stays instant, because a foot can only fail to reach when the
-    // pelvis is too high.
-    if (this._hipHPrev != null && hipH > this._hipHPrev) {
-      hipH = Math.min(hipH, this._hipHPrev + 0.95 * dtB);
-    }
+    // The pelvis rises no faster than a walk ever asks; sinking is free, since
+    // a foot is only ever out of reach when the pelvis is too HIGH.
+    if (this._hipHPrev != null && hipH > this._hipHPrev) hipH = Math.min(hipH, this._hipHPrev + 0.95 * dtB);
     this._hipHPrev = hipH;
-    this._legSolved = true;
 
     // ---- trunk compliance ----
-    // A real spine absorbs most of the pelvis's rise and fall: the head
-    // oscillates roughly 40% of what the hips do. On a rigid chain the head
-    // follows the pelvis 1:1 (measured: 6.2 cm of head bob against 7.1 cm at
-    // the hip), and THAT is what leaves a kinematically correct walk still
-    // reading as a doll bouncing on springs. Absorbing it across the lumbar,
-    // thoracic and cervical joints is both the fix and what actually happens.
+    // A real spine absorbs most of the pelvis's rise and fall. On a rigid chain
+    // the head follows the pelvis one to one, and that leaves a correct walk
+    // still reading as a doll bouncing on springs.
     if (this._hipMean == null) this._hipMean = hipH;
     this._hipMean += (hipH - this._hipMean) * Math.min(1, dtB * 1.0);
-    // 0.28: absorb more pelvis bob into the spine so the head (and FP camera)
-    // stay steadier — the walk-cycle sheet's head barely oscillates vs hips.
     const bobDev = Math.max(-0.05, Math.min(0.05, hipH - this._hipMean)) * 0.28 * walkAmt;
     this.spine.position.y = this._spineY0 - bobDev * 0.42;
     this.chest.position.y = this._chestY0 - bobDev * 0.38;
     this.neck.position.y  = this._neckY0  - bobDev * 0.32;
 
-    // ---- pass 3: solve each leg ----
-    for (let i = 0; i < this.legs.length; i++) {
-      const leg = this.legs[i], T = legT[i];
-      const sol = _legIK(T.alongS, T.alongF, T.ankleH - hipH, A, Bl, this._ikOut);
-      leg.hip.rotation.x = sol.hip;
-      leg.knee.rotation.x = sol.knee;
-      leg.hip.rotation.z = sol.abduct;
-      // Crossing-leg twist: on a strafe the trailing thigh rotates across the
-      // midline during swing instead of describing a wide outward arc — the
-      // visible "cross" that separates a side-step from a sideways glide.
-      leg.hip.rotation.y = (!T.leadLeg && latDom > 0.001 && T.swingT > 0)
-        ? latDom * Math.sign(gaitSide) * Math.sin(Math.PI * T.swingT) * 0.30
-        : 0;
-      // The sole's WORLD pitch is the thing the rockers prescribe, so the ankle
-      // angle is whatever is left after the hip and knee have had their say.
-      leg._gaitPitch = T.pitch;
-      leg.foot.rotation.x = T.pitch - sol.hip - sol.knee;
-      leg.foot.rotation.z = -leg.hip.rotation.z;   // sole stays level sideways
-      // Remember which sole point is bearing weight — the closed-loop servo in
-      // the ground clamp anchors on it, and it has to re-anchor when the pivot
-      // migrates from heel to toe.
-      if (T.pivotToe !== leg._pivotToe) { leg._anchor = null; leg._pivotToe = T.pivotToe; }
-      leg._pivotPt = T.pivotToe ? leg.toePt : leg.heelPt;
+    // ---- weight ----
+    // Over the standing foot: the pelvis moves across to it and lists a little
+    // toward the leg that is in the air. Standing, the weight wanders slowly
+    // from one leg to the other, and the eased knee is the other one's.
+    const listing = Math.sin(walkPhase - 0.9) * walkAmt * this.bt.sway;
+    if (!striding) this._idleRockPh = (this._idleRockPh || 0) + dtB * (0.42 + fearK * 0.35);
+    {
+      const up = this.legs.find((l) => l.step), H = legLen / 0.78;
+      const want = striding ? -Math.cos(walkPhase) * 0.017 * walkAmt : up ? -up.side * 0.026 : Math.sin(this._idleRockPh || 0) * 0.020 * (1 - Math.min(1, ps.crouch * 2));
+      this._swayX = (this._swayX || 0) + (want * H - (this._swayX || 0)) * Math.min(1, dtB * (striding ? 10 : up ? 9 : 2.5));
     }
-    // Lateral weight shift over the planted foot, expressed as a ROLL of the
-    // pelvis and spine rather than a translation of the whole body. Sliding the
-    // body sideways drags the planted foot with it; leaning over it is both what
-    // a person actually does and what leaves the foot where it was.
-    // Split by source. The stride's roll belongs on the PELVIS — that is real
-    // pelvic list, and during single support only one foot is down so it costs
-    // nothing. The slow idle sway must NOT go there: standing still, both feet
-    // are on the floor, and rolling the pelvis lifts one hip ~4 mm, which with
-    // honest sole contact is a shoe visibly hanging in the air.
-    const rollWalk = Math.sin(walkPhase) * walkAmt * this.bt.sway;
-    const rollIdle = Math.sin(t * 0.45) * 0.55 * idleFactor;
-    const weightRoll = rollWalk + rollIdle;
+    const swayX = this._swayX, rollIdle = swayX / (0.020 * legLen / 0.78) * idleFactor;
+    const weightRoll = Math.sin(walkPhase) * walkAmt * this.bt.sway + rollIdle * 0.5;
 
     // ---------- Posture (smoothed lerp toward the scene's targets) ----------
-    const ps = this._postureSm;
     const pt = this.posture;
     const lerpRate = Math.min(1, dtB * 4.5);
     ps.lean       += (pt.lean       - ps.lean      ) * lerpRate;
@@ -1296,13 +1182,9 @@ class Body {
         side: r.hand === "left" ? 1 : (r.hand === "both" ? 0 : -1),
         world: hands._reachWorld,
         normal: r.normal || null,
-        palm: r.palm,
-        offset: r.offset,
-        spreadAxis: r.spreadAxis,
-        fingers: r.fingers,
+        spreadAxis: r.spreadAxis || r.axis,
         surface: r.contact,
-        grip: r.grip || "flat",
-        curl: r.curl != null ? r.curl : (r.grip === "wrap" ? 0.95 : 0.12),
+        r,
         // Two hands on a bar: each takes its own place along it (the lateral
         // half-gap the first-person hands already honour).
         spread: r.hand === "both" ? (r.spread || 0) : 0,
@@ -1315,33 +1197,38 @@ class Body {
                              contact.world.z - this.group.position.z);
       const need = Math.hypot(dxz, shY - contact.world.y);
       const over = need - armLen;
-      // Below the shoulder → drop into a crouch; out in front → hinge forward.
-      const lowness = _hsat((shY - contact.world.y) / 0.75);
-      contact.autoCrouch = _hsat(over / 0.40) * lowness * contact.k;
-      // Measured at a real pet: shoulder→target 0.67 m against a 0.52 m arm,
-      // with the crouch already saturated. The torso has to finish the job, so
-      // the hinge is allowed to commit further than it used to.
+      // The knees bend for what is low down; for a thing on a table, or higher,
+      // people fold at the hips and leave their knees alone.
+      const low = 1 - _sstep(0.42, 0.86, contact.world.y - this.group.position.y), lowness = _hsat((shY - contact.world.y) / 0.75);
+      contact.autoCrouch = _hsat(over / 0.40) * lowness * low * contact.k;
       contact.autoLean   = _hsat(over / 0.42) * (0.94 + 0.16 * (1 - lowness)) * contact.k;
+      // …and whatever the arm was still short by last frame, the back makes up.
+      let short = 0; for (const arm of this.arms) if (contact.side === 0 || contact.side === arm.side) short = Math.max(short, arm.short || 0);
+      this._leanMore = Math.max(0, Math.min(0.75, (this._leanMore || 0) + (contact.k > 0.4 ? (short > 0.002 ? Math.min(0.06, short) * 26 : over < 0 ? -0.9 : -0.10) : -1.2) * dtB));
+      contact.autoLean = Math.min(1.5, contact.autoLean + this._leanMore * contact.k);
+      // The floor itself is a long way down: fold right over the knee for it.
+      if (low > 0.3 && contact.k > 0.4 && short > 0.004 && this._leanMore > 0.4) this._foldMore = Math.min(1, (this._foldMore || 0) + Math.min(0.08, short) * 30 * dtB);
+      if (dxz > 0.05 && !(this._stepIn > 0)) { this._stepInX = (contact.world.x - this.group.position.x) / dxz; this._stepInZ = (contact.world.z - this.group.position.z) / dxz; }
+      if (contact.side && low > 0.2 && contact.k > 0.4 && short > 0.01 && this._leanMore > 0.45 && !this._crowded) this._stepIn = Math.min(0.30, (this._stepIn || 0) + Math.min(0.9, short * 9) * dtB);
+      // A wall can simply be walked up to, until it is a bent arm away.
+      if (contact.side && !this._crowded && low < 0.2 && contact.k > 0.2 && r.grip === "flat" && r.normal && Math.abs(r.normal.y) < 0.35) {
+        const want = Math.max(0, Math.min(0.30, dxz + (this._stepIn || 0) - 0.50));
+        if (want > 0.05 && want > (this._stepIn || 0)) this._stepIn = Math.min(want, (this._stepIn || 0) + 0.65 * dtB);
+      }
       // How hard is this reach, and has it actually LANDED? Both feed the face
       // below: reaching out to your limit is visible work, and the moment a
       // frightened hand lands on a warm animal is the emotional beat this whole
       // scene exists for. Touching something used to leave the face blank.
       //
-      // `strain` can use the geometric estimate, but "landed" cannot: `shY` is
-      // the UNCROUCHED shoulder, and the crouch + hip hinge below are exactly
-      // what closes the last 30 cm. Judged from that estimate the hand never
-      // counts as landed even while the palm is visibly on the animal. So it is
-      // measured from where the wrist actually ended up last frame, after the
-      // whole body has had its say.
-      // The band is set from the rig's own numbers: the palm sits ~5.5 cm past
-      // the wrist, so a wrist within ~11 cm of the surface point IS a hand
-      // resting on it, and 20 cm is a hand still on its way.
+      // "Landed" is measured, from where the palm really was last frame, after
+      // the whole body has had its say.
       contact.strain = _hsat(over / 0.30) * contact.k;
-      const gap = this._contactGap == null ? 9 : this._contactGap;
-      const landed = contact.palm ? _hsat((0.10 - gap) / 0.07) : _hsat((0.20 - gap) / 0.09);
+      const gap = this._contactGap == null ? 9 : this._contactGap, landed = _hsat((0.10 - gap) / 0.07);
       contact.landed = contact.surface ? landed * contact.k : 0;
     }
-    if (!contact) this._contactGap = null;
+    if (!(contact && contact.k > 0.4)) this._foldMore = Math.max(0, (this._foldMore || 0) - 1.8 * dtB);
+    if (!contact && this._stepIn > 0) this._stepIn = Math.max(0, this._stepIn - 0.6 * dtB);
+    if (!contact) { this._contactGap = null; this._leanMore = Math.max(0, (this._leanMore || 0) - 1.2 * dtB); }
     this._contactStrain = (this._contactStrain || 0)
       + ((contact ? contact.strain : 0) - (this._contactStrain || 0)) * Math.min(1, dtB * 4);
     this._contactLanded = (this._contactLanded || 0)
@@ -1394,14 +1281,14 @@ class Body {
     // direction. Side-steps and pivots get the same counter-twist (scaled a
     // touch softer), which the old fwd-only gate froze out.
     const hipTwistTarget = Math.sin(walkPhase) * walkAmt
-      * Math.max(fwdShare, sideShare * 0.8, shufK * 0.6);
+      * Math.max(fwdShare, sideShare * 0.8);
     this._hipTwist += (hipTwistTarget - this._hipTwist) * Math.min(1, dtB * 15);
     // Pelvic lead trimmed to clinical range: ±0.085 rad ≈ ±4.9° at full
     // stride (gait-lab norm ±4–5°; the old 0.105 measured ±5.6° on the live
     // rig and, combined with the chest overshoot below, read as a swagger
     // from the third-person back view).
     const pelvisYaw = -this._hipTwist * 0.085;
-    const gaitRoll = rollWalk;
+    const gaitRoll = listing;
     const commitLean = (this._startLeanSm || 0) * (this.cameraMode === "tp" ? 1 : 0.25);
     // ---- bank into the turn ----
     // Walk a curve and you lean into it; the faster and tighter the turn, the
@@ -1434,64 +1321,22 @@ class Body {
     const wobSpineZ = _wob(wobT, 4.1) * wobA;
     const wobChestY = _wob(wobT, 7.3) * wobA * 0.9;
     const wobNeckX = _wob(wobT, 11.9) * wobA * 0.7;
-    this.hips.rotation.set(hinge * 0.45 + commitLean * 0.35, pelvisYaw, gaitRoll * 0.070 + bank * 0.30);
+    this.hips.rotation.set(hinge * 0.45 + commitLean * 0.35, pelvisYaw, gaitRoll * 0.070 + rollIdle * 0.040 + bank * 0.30);
     this.spine.rotation.set(totalLean * 0.35 + hinge * 0.35 + commitLean * 0.40 + wobSpineX, -pelvisYaw * 0.9,
-      -gaitRoll * 0.026 + rollIdle * 0.030 + bank * 0.42 + wobSpineZ);
+      -gaitRoll * 0.030 - rollIdle * 0.030 + bank * 0.42 + wobSpineZ);
     // Chest local −0.6 lands WORLD thorax at −0.5× pelvis (chain: hips +1,
     // spine −0.9, chest −0.6 → −0.5): anti-phase but half-amplitude, which is
     // the physiological ratio. The old −1.15 put the shoulders at 105% of
     // pelvis amplitude — equal-and-opposite shoulder whip, the single
     // strongest "video-game walk" tell when viewed from behind.
     this.chest.rotation.set(totalLean * 0.65 + hinge * 0.20 + commitLean * 0.55, -pelvisYaw * 0.6 + wobChestY,
-      -gaitRoll * 0.042 + rollIdle * 0.022 + bank * 0.28);
+      -gaitRoll * 0.042 - rollIdle * 0.016 + bank * 0.28);
 
-    // Crouch — bent KNEES, not a shrunken torso: the thigh pitches forward,
-    // the shin folds back, and the whole body drops by exactly the geometric
-    // shortening of the bent leg, so the feet stay planted.
+    // Crouch — bent KNEES, not a shrunken torso: the hips drop by what a leg
+    // folded that far has lost (see "the legs"), and the feet stay where they are.
     const crouchAmt = Math.max(ps.crouch, assistCrouch);
-    // ---- Idle soft knees + weight rock ----
-    // A standing person never locks both knees; weight drifts slowly side to
-    // side. Without this, idle TP characters read as mannequins planted on
-    // stilts — especially visible while waiting for a dog to approach.
-    const idleSoft = idleFactor * (1 - Math.min(1, crouchAmt * 2));
-    if (idleSoft > 0.05) {
-      this._idleRockPh = (this._idleRockPh || 0) + dtB * (0.55 + fearK * 0.35);
-      const rock = Math.sin(this._idleRockPh) * idleSoft;
-      const softKnee = 0.06 * idleSoft;
-      for (const leg of this.legs) {
-        // Slightly more bend on the loaded leg (the side weight is over).
-        const load = 1 + rock * leg.side * 0.55;
-        leg.knee.rotation.x += softKnee * load;
-        leg.hip.rotation.x -= softKnee * 0.35 * load;
-        leg.hip.rotation.z += rock * leg.side * 0.018;
-        // Re-level: the sole holds the pitch the rockers asked for, whatever
-        // the layers above just did to the hip and knee.
-        leg.foot.rotation.x = (leg._gaitPitch || 0) - leg.hip.rotation.x - leg.knee.rotation.x;
-        leg.foot.rotation.z = -leg.hip.rotation.z;
-      }
-      // The sway rides on the SPINE, not the pelvis. Rolling the pelvis lifts one
-      // hip ~3 mm, and with the sole now actually meeting the floor that shows up
-      // as a foot hanging in the air while the character stands still. Carried on
-      // the spine the weight shift reads the same and both feet stay down.
-      if (this.spine) this.spine.rotation.z += rock * 0.020;
-      if (this.chest) this.chest.rotation.z += rock * 0.012;
-    }
     if (crouchAmt > 0.01) {
       const c = crouchAmt;
-      // A full crouch is a real squat: ~40 cm of drop. The old angles gave 8 cm,
-      // so "crouch to pet the dog" barely moved the character and the hand
-      // could never get near the animal.
-      const hipBend = c * 1.10;
-      const kneeBend = c * 2.15;
-      for (const leg of this.legs) {
-        leg.hip.rotation.x -= hipBend;
-        leg.knee.rotation.x += kneeBend;
-        // Soles stay flat on the floor through the squat. The old 0.85 left the
-        // sole 9° toe-down at full crouch, which with real sole contact would
-        // stand the character on its toes and lift it out of the crouch.
-        leg.foot.rotation.x = (leg._gaitPitch || 0) * (1 - c)
-          - leg.hip.rotation.x - leg.knee.rotation.x;
-      }
       // Squatting tips the torso forward — sitting bolt upright in a deep
       // crouch is a pose no balanced human holds.
       this.spine.rotation.x += c * 0.24;
@@ -1510,122 +1355,63 @@ class Body {
       const kk = this._kneelK;
       if (kk < 0.02) this._kneelSide = contact && contact.side ? contact.side : 1;
       this._kneeling = kk > 0.3 ? this._kneelSide : 0;
+      // The other foot steps out in front first; coming up it is drawn back.
+      this._kneelStep = kneelWant > 0.15 && this._kneelK < 0.999 || kk > 0.55;
       if (kk > 0.001) {
         const e = kk * kk * (3 - 2 * kk);
-        // Angles are WORLD angles: the pelvis is already pitched by the reach
-        // hinge, and a thigh set "level" in pelvis space sat 13° off level,
-        // which floated the kneeling knee 19 cm off the floor.
-        const pp = this.hips.rotation.x;
-        for (const leg of this.legs) {
-          const down = leg.side === this._kneelSide;
-          // Kneeling leg: thigh near vertical, shin along the floor behind,
-          // shoe lying on its laces. Front leg: thigh level, shin upright,
-          // sole flat, knee turned a little out to clear the torso.
-          const tH = down ? 0.04 - pp : -1.50 - pp;
-          const tK = down ? Math.PI / 2 - 0.02 - (tH + pp) : -(tH + pp) + 0.04;
-          const tZ = down ? leg.side * 0.03 : leg.side * 0.20;
-          leg.hip.rotation.x += (tH - leg.hip.rotation.x) * e;
-          leg.knee.rotation.x += (tK - leg.knee.rotation.x) * e;
-          leg.hip.rotation.z += (tZ - leg.hip.rotation.z) * e;
-          const flat = -pp - leg.hip.rotation.x - leg.knee.rotation.x;
-          const laces = 2.95 - pp - leg.hip.rotation.x - leg.knee.rotation.x;
-          leg.foot.rotation.x += ((down ? laces : flat) - leg.foot.rotation.x) * e;
-          leg.foot.rotation.z += (-leg.hip.rotation.z - leg.foot.rotation.z) * e;
-          // Don't let the plant servo integrate the pose change as drift.
-          leg._anchor = null;
-        }
         // Kneeling, the back is upright under the head, not folded over it.
         this.spine.rotation.x -= e * crouchAmt * 0.14;
         this.chest.rotation.x -= e * crouchAmt * 0.12;
       }
+      const fold = _sstep(0, 1, this._foldMore || 0);
+      this.hips.rotation.x += fold * 0.36; this.spine.rotation.x += fold * 0.18;
+      this._sit = fold * kk * 0.62;
     }
 
-    // ---------- ground clamp ----------
-    // Whatever the legs are doing — striding, crouching, strafing — the pelvis
-    // sits at the height that puts the LOWEST foot exactly on the floor. This
-    // is one rule replacing two fudges (a hand-tuned step bob and a separate
-    // crouch drop), and it is what stops feet floating above the ground at the
-    // ends of a stride or sinking into it in a squat.
+    // ---------- the legs ----------
+    // Everything above them is where it will be this frame: now put the pelvis
+    // at the height the feet allow and reach for each foot. Solved in the world,
+    // so a pelvis that tips, lists and turns takes nothing off a standing sole.
+    const floorY = this._floorY = ay;
     {
-      // Measure, don't predict. Asking the scene graph where the lowest bit of
-      // SOLE actually ended up absorbs everything that moves a hip joint —
-      // pelvis roll, hip twist, the spine hinge, the crouch — which a
-      // closed-form guess misses, and those misses are what make a planted foot
-      // drift. The heel and toe (not the ankle joint) are the points that touch:
-      // measuring the joint left the toe 3 cm under the floor at every push-off
-      // and the whole foot hanging in the air at every heel strike.
-      const floorY = this.group.position.y;
+      // Crouched, the hips drop by exactly what bent legs lose, and go back a
+      // little, as they must to stay over the feet.
+      const c = crouchAmt, kk = this._kneelK || 0, e = kk * kk * (3 - 2 * kk);
+      const squat = (A + Bl) - (A * Math.cos(1.10 * c) + Bl * Math.cos(1.05 * c)), soft = 0.0022 * idleFactor * (1 - c);
+      let hipY = hipH - squat - soft * (legLen / 0.78);
+      hipY += (A * Math.cos(this._sit || 0) + 0.050 * (legLen / 0.78) - hipY) * e;      // on one knee: a thigh, and the knee under it
+      this.hips.position.set(this._hips0.x + swayX * (1 - e), this._hips0.y, this._hips0.z - (0.085 * c * (1 - e) + 0.05 * hinge * (1 - c)) * (legLen / 0.78));
+      this.group.position.y = floorY + hipY - this._hips0.y;
+      this.hips.updateWorldMatrix(true, false);
+      let over = 0;
+      for (let i = 0; i < this.legs.length; i++) {
+        const leg = this.legs[i], T = legT[i];
+        if (!T.planted || (e > 0.02 && leg.side === this._kneelSide)) continue;
+        _bV1.copy(leg.hip.position).applyMatrix4(this.hips.matrixWorld);
+        const L = (A + Bl) * 0.9992, dx = T.x - _bV1.x, dz = T.z - _bV1.z;
+        over = Math.max(over, _bV1.y - T.y - Math.sqrt(Math.max(0, L * L - dx * dx - dz * dz)));
+      }
+      if (over > 1e-5) { this.group.position.y -= Math.min(0.2, over); this.hips.updateWorldMatrix(true, false); }
+      // Short flight between one foot leaving and the other landing, at a run.
+      if (striding && STANCE < 0.5) {
+        const air = Math.min(legT[0].s, legT[1].s);
+        if (air > STANCE) { this.group.position.y += Math.sin(Math.PI * (air - STANCE) / (0.5 - STANCE)) * 0.042 * run; this.hips.updateWorldMatrix(true, false); }
+      }
+      this.hips.matrixWorld.decompose(_bV2, _bQ1, _bV3);
+      _bQ1.invert();
+      for (let i = 0; i < this.legs.length; i++) {
+        const leg = this.legs[i], T = legT[i];
+        _bV1.copy(leg.hip.position).applyMatrix4(this.hips.matrixWorld);
+        placeLeg(leg, _bQ1, T.x - _bV1.x, T.y - _bV1.y, T.z - _bV1.z, T.yaw, T.pitch, T.bend, A, Bl, leg.side === this._kneelSide ? e : 0, yawB, this._sit || 0);
+      }
       this.group.updateMatrixWorld(true);
-      let lowest = Infinity;
-      for (const leg of this.legs) {
-        // A kneeling leg rests on its knee and laces, not its sole: the front
-        // foot alone sets the height (see the kneel above).
-        if (this._kneeling && leg.side === this._kneeling) continue;
-        _bV1.copy(leg.heelPt).applyMatrix4(leg.foot.matrixWorld);
-        if (_bV1.y < lowest) lowest = _bV1.y;
-        _bV1.copy(leg.toePt).applyMatrix4(leg.foot.matrixWorld);
-        if (_bV1.y < lowest) lowest = _bV1.y;
-      }
-      // While the world matrices are fresh, record how far each hip joint moved
-      // along the body's axes. The leg solve consumes this next frame (a single
-      // frame of lag, ~0.15% of a step) to keep its planted foot exactly still.
-      {
-        const yawB = this.group.rotation.y;
-        const fx = Math.sin(yawB), fz = Math.cos(yawB);
-        const rx = Math.cos(yawB), rz = -Math.sin(yawB);
-        for (const leg of this.legs) {
-          leg.hip.getWorldPosition(_bV2);
-          if (leg._hipPrev) {
-            const dx = _bV2.x - leg._hipPrev.x, dz = _bV2.z - leg._hipPrev.z;
-            leg._hipStepF = dx * fx + dz * fz;
-            leg._hipStepS = dx * rx + dz * rz;
-          } else {
-            leg._hipPrev = new THREE.Vector3();
-            leg._hipStepF = 0; leg._hipStepS = 0;
-          }
-          leg._hipPrev.copy(_bV2);
-          // Servo the planted foot to where it landed. Feeding hip travel
-          // forward gets most of the way, but any unmodelled millimetre still
-          // accumulates over a whole stance; measuring the ACTUAL world error
-          // and handing it back closes the loop without having to enumerate
-          // every source.
-          // Anchored on the sole point currently bearing weight (heel, then toe
-          // after heel-off) — that is the thing physically pinned to the floor.
-          // Anchoring on the ankle fought the rockers, which move the ankle
-          // several centimetres on purpose while the contact stands still.
-          if (leg._plantS != null) {
-            _bV3.copy(leg._pivotPt || leg.heelPt).applyMatrix4(leg.foot.matrixWorld);
-            if (!leg._anchor) leg._anchor = _bV3.clone();
-            else {
-              const ex = _bV3.x - leg._anchor.x, ez = _bV3.z - leg._anchor.z;
-              leg._plantF  += ex * fx + ez * fz;
-              leg._plantSd += ex * rx + ez * rz;
-            }
-          } else {
-            leg._anchor = null;
-          }
-        }
-      }
-      // Short flight between toe-off and the opposite footfall.
-      const airPhase = Math.min(legT[0].s, legT[1].s);
-      const flight = STANCE < 0.5 && airPhase > STANCE
-        ? Math.sin(Math.PI * (airPhase - STANCE) / (0.5 - STANCE)) * 0.042 * run
-        : 0;
-      const clampDy = floorY + flight - lowest;
-      this.group.position.y += clampDy;
-      // The clamp moves the group ORIGIN below the floor as the legs fold (the
-      // feet are what stay put), so the contact shadow has to be pushed back up
-      // or it sinks through the ground in a crouch.
-      if (this.shadow) this.shadow.position.y = 0.005 - clampDy;
+      // (The group's origin sinks as the legs fold: the contact shadow stays.)
+      if (this.shadow) { this.shadow.position.y = 0.005 - (this.group.position.y - floorY); }
       // Publish the head's own vertical travel, relative to its running mean.
       // This IS the walk's bob — the pelvis's rise and fall after the spine has
       // absorbed most of it — and the FP camera rides it (setBobSource) so the
-      // view and the body can never tell different stories. Measured here, one
-      // line after the clamp, because `clampDy` is what makes it true.
+      // view and the body can never tell different stories.
       if (this.head) {
-        // getWorldPosition() refreshes the ancestors from their CURRENT local
-        // transforms, so this is already post-clamp — adding clampDy here
-        // double-counted it and reported ~3× the real bob.
         this.head.getWorldPosition(_bV1);
         const headY = _bV1.y;
         // Head height over the floor while standing, learned live, so the TP
@@ -1839,6 +1625,7 @@ class Body {
       // used to trigger. Half a step out, the step you heard landed while the
       // feet were passing each other in mid-air.
       const stepBucket = Math.floor((walkPhase - Math.PI / 2) / Math.PI);
+      if (this._stepBucketReset) { this._stepBucketReset = false; this._lastStepBucket = stepBucket; }
       if (stepBucket !== this._lastStepBucket) {
         if (this._lastStepBucket != null && window.PhobiaAudio?.footstep) {
           // Even buckets are the side>0 leg's contact (its phase offset is 0).
@@ -1912,6 +1699,8 @@ class Body {
       this.spine.rotation.y += twist * 0.5 * contact.k;
     }
 
+    // An arm with nothing to do hangs plumb, however far its shoulder leans.
+    const plumb = Math.max(0, this.hips.rotation.x + this.spine.rotation.x + this.chest.rotation.x - 0.10) * 0.88;
     for (let i = 0; i < this.arms.length; i++) {
       const arm = this.arms[i];
       const side = arm.side;
@@ -1923,12 +1712,10 @@ class Body {
       const armPhase = walkPhase + (side > 0 ? 0 : Math.PI);
       // Arms do not swing to a metronome either — a slow drift on amplitude,
       // different per side, keeps the two from mirroring each other exactly.
-      // Amplitude matched to the protagonist walk-cycle sheet: clearer
-      // opposite-arm counter-swing (~42–50° shoulder arc at full stride) and
-      // a soft elbow lead so the forearm trails the upper arm like a whip.
+      // A creep barely moves them; the swing comes with the length of the step.
       const armVar = 1 + _wob(t * 0.6, side > 0 ? 2.9 : 6.2) * 0.13;
-      const swing = Math.sin(armPhase) * (side > 0 ? 0.72 : 0.78)
-        * walkAmt * strideK * armVar * (1 - 0.2 * run) + 0.16 * run;
+      const sw = _armSwing(armPhase, walkAmt * Math.pow(Math.min(1.1, pace), 1.5) * armVar * (side > 0 ? 0.95 : 1.03), run * walkAmt);
+      const swing = sw.swing;
       const shoulderTarget = side > 0 ? rS : lS;
       const elbowTarget    = side > 0 ? rE : lE;
       const gestureWeight = this.cameraMode === "tp" ? gestureStrength : 0;
@@ -1950,134 +1737,62 @@ class Body {
       const rotX =
           shoulderTarget * gestureWeight
         + reachShoulder  * reachWeight
-        + (swing + 0.05 * idle + idleSway * 0.6) * swingWeight
+        + (swing + idleSway * 0.6 - plumb * (1 - thighBrace)) * swingWeight
         + thighBrace * 0.55;                     // upper arm drops toward thigh
       const spreadZ = side * (0.95 * spreadStrength + (idleArm ? 0.18 * contact.k : 0)
         - thighBrace * 0.35);
-      const naturalZ = side * (0.10 + (this.bt.armOut || 0)) + Math.sin(armPhase * 0.5) * 0.04 * walkAmt + idleSway;
-      // The forearm TRAILS the upper arm by ~0.5 rad of phase (whip-like
-      // follow-through) — an elbow that bends in sync reads as one rigid rod.
-      // A walking arm carries 20–40° of elbow flexion, most of it on the
-      // FORWARD swing; parked near 15° the whole cycle the arms read as two
-      // straight sticks hinged at the shoulder.
-      const passiveBend = 0.42 + Math.max(0, Math.sin(armPhase - 0.55)) * 0.48 * walkAmt
-        + run * 0.92 + fearK * 0.22 + idleSway * 0.5;
+      const naturalZ = side * (0.10 + (this.bt.armOut || 0) - sw.inward) + idleSway;
+      const passiveBend = sw.elbow + fearK * 0.22 + idleSway * 0.5;
       const elbX =
           elbowTarget   * gestureWeight
         + reachElbow    * reachWeight
         + passiveBend   * swingWeight
         + thighBrace * 0.85;                     // elbow folds so hand finds thigh
-      arm.root.rotation.set(rotX, 0, spreadZ + naturalZ * (1 - spreadStrength));
+      arm.root.rotation.set(rotX, -side * sw.turn * swingWeight, spreadZ + naturalZ * (1 - spreadStrength));
       this._elbowFlex(arm, elbX);
       // Carrying angle (see BODY_TYPES_3D) — only while the arm hangs or
       // swings; gestures, reaches and the thigh brace own the whole arm.
       const restK = swingWeight * (1 - thighBrace);
       arm.elbow.rotation.z = side * (this.bt.carry || 0) * restK;
-      arm.wrist.rotation.set(thighBrace * 0.35, 0, side * (thighBrace * 0.20 - WRIST_REST_FOLD * restK));
-      // …and then PUT the hand there. The brace above is a fixed backward
-      // tilt of the upper arm, which only lands on the thigh for an upright
-      // torso; crouched and leaning in to a dog (chest pitched ~50°) the same
-      // tilt threw the free hand up behind the back. The arm IK plants the
-      // wrist on top of the same-side knee instead, whatever the torso does.
-      if (thighBrace > 0.02 && this.rig && this.rig.B) {
-        const Bk = this.rig.B;
-        const sp = arm.root.getWorldPosition(this._braceS || (this._braceS = new THREE.Vector3()));
-        const kA = Bk.L_knee, kB = Bk.R_knee;
-        if (kA && kB) {
-          const pa = kA.getWorldPosition(this._braceA || (this._braceA = new THREE.Vector3()));
-          const pb = kB.getWorldPosition(this._braceB || (this._braceB = new THREE.Vector3()));
-          const knee = (Math.hypot(pa.x - sp.x, pa.z - sp.z) < Math.hypot(pb.x - sp.x, pb.z - sp.z)) ? pa : pb;
-          const tgt = this._braceT || (this._braceT = new THREE.Vector3());
-          tgt.copy(knee); tgt.y += 0.07;
-          this.chest.updateMatrixWorld();
-          this.chest.worldToLocal(tgt);
-          this._armIK(arm, tgt, Math.min(1, thighBrace));
-        }
+      arm.wrist.rotation.set(thighBrace * 0.35 + sw.wrist * restK, 0, side * (thighBrace * 0.20 - WRIST_REST_FOLD * restK));
+      // …and then PUT the hand there: flat on the thigh above the knee, whatever
+      // the torso does. Down on one knee it is the raised one.
+      if (thighBrace > 0.02) {
+        let leg = this.legs.find((q) => q.side === side); if (this._kneeling) leg = this.legs.find((q) => q.side !== this._kneelSide) || leg;
+        const K = leg.knee.getWorldPosition(_bV5), Hp = leg.hip.getWorldPosition(_bV6), aim = arm.brace || (arm.brace = newAim());
+        _bV4.subVectors(K, Hp).normalize();
+        const deep = _sstep(0, 1, this._foldMore || 0);
+        // (Bent right down, the shoulder is over the knee and the hand is on the outside of it.)
+        const n = _bV7.set(0, 1, 0).addScaledVector(_bV8.setFromMatrixColumn(this.group.matrixWorld, 0), side * (0.30 + 2.2 * deep)); n.addScaledVector(_bV4, -n.dot(_bV4)).normalize();
+        this._braceR || (this._braceR = { grip: "flat", radius: 0.085 }); this._braceR.normal = n; this._braceR.fingers = _bV4.addScaledVector(_bV8, -side * 0.35);
+        const at = _bV5.lerp(Hp, 0.24 * (1 - deep)); if (deep > 0) at.lerp(leg.ankle.getWorldPosition(_bV8), 0.34 * deep);
+        aimHand(this._braceR, at.addScaledVector(n, (0.074 - 0.012 * deep) * this.bt.h), -side, arm.root.getWorldPosition(_bV8), aim);
+        const shy = aim.clear || (aim.clear = { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0 });
+        leg.knee.getWorldPosition(shy.a); shy.b.copy(Hp); shy.r = 0.115 * this.bt.h;
+        this._placeHand(arm, aim, Math.min(1, thighBrace), dtB);
       }
 
       // Contact overrides the layered pose for the reaching arm(s).
       const hk = this._handK[i];
-      let wantCurl = 0, wantSpread = 0;
+      let wantCurl = 0, wantSpread = 0, holdK = 0, close = 0;
       if (contact && (contact.side === 0 || contact.side === side)) {
-        const k = contact.k;
-        // Aim the WRIST at a point one palm-depth off the surface so the palm
-        // itself — not the wrist joint — is what lands on the object.
-        const n = contact.normal;
-        const tgt = _bV3.copy(contact.world);
-        // One palm-depth off the surface, less a compliance press that breathes
-        // with the stroke: a hand resting on an animal sinks into it and the
-        // pressure varies. Holding a fixed stand-off is what makes a pet look
-        // like a hand hovering a centimetre above a statue.
-        // Stand-off is measured from the WRIST, so it tracks the hand's size —
-        // the palm now sits ~3 cm past the wrist rather than ~2.2.
-        const give = 0.070 - (contact.landed || 0) * (0.018 + 0.008 * Math.sin(t * 3.1));
-        const palmAim = contact.palm && n && arm.hand;
-        if (palmAim) {
-          _palmZ.copy(n).normalize();
-          if (contact.fingers) _palmY.copy(contact.fingers).negate();
-          else this.group.getWorldDirection(_palmY).negate();
-          _palmY.addScaledVector(_palmZ, -_palmY.dot(_palmZ));
-          if (_palmY.lengthSq() < 1e-6) {
-            _palmY.set(Math.abs(_palmZ.y) < 0.9 ? 0 : 1, Math.abs(_palmZ.y) < 0.9 ? 1 : 0, 0);
-            _palmY.addScaledVector(_palmZ, -_palmY.dot(_palmZ));
-          }
-          _palmY.normalize();
-          _palmX.crossVectors(_palmY, _palmZ);
-          _palmQ.setFromRotationMatrix(_bM1.makeBasis(_palmX, _palmY, _palmZ));
-          _wristQ.copy(arm.hand.quaternion).invert().premultiply(_palmQ);
-          _bV4.set(0, -0.038, -0.014).multiply(arm.hand.scale);
-          _bV4.z -= contact.offset;
-          _bV4.applyQuaternion(_palmQ);
-          _bV4.add(_bV5.copy(arm.hand.position).applyQuaternion(_wristQ));
-          tgt.sub(_bV4);
-        } else if (n) tgt.addScaledVector(n, give);
-        else tgt.y += give;
-        // Both hands on one bar used to be sent to the SAME point: two fists
-        // stacked on the centre line. Each goes out to its own side instead,
-        // along the body's left-right axis.
-        if (!arm._cOff) arm._cOff = new THREE.Vector3();
-        arm._cOff.set(0, 0, 0);
+        const k = contact.k, r = contact.r, aim = arm.aim || (arm.aim = newAim()), at = _bV7.copy(contact.world);
+        // Both hands on one bar: each takes its own place along it.
         if (contact.spread) {
-          this.group.updateMatrixWorld();
-          _bV4.setFromMatrixColumn(this.group.matrixWorld, 0).normalize();
-          _bV5.setFromMatrixPosition(arm.root.matrixWorld)
-            .sub(_bV6.setFromMatrixPosition(this.chest.matrixWorld));
-          if (contact.spreadAxis) arm._cOff.copy(contact.spreadAxis).multiplyScalar(-side * contact.spread);
-          else arm._cOff.copy(_bV4).multiplyScalar(Math.sign(_bV5.dot(_bV4)) * contact.spread);
-          tgt.add(arm._cOff);
+          _bV8.setFromMatrixColumn(this.group.matrixWorld, 0).normalize();
+          if (contact.spreadAxis) { _bV4.copy(contact.spreadAxis).normalize(); if (_bV4.dot(_bV8) < 0) _bV4.negate(); _bV8.copy(_bV4); }
+          at.addScaledVector(_bV8, side * contact.spread);
         }
-        this.chest.updateMatrixWorld();
-        this.chest.worldToLocal(tgt);
-        if (this._armIK(arm, tgt, k)) {
-          // Roll the palm onto the surface: the hand's palm side is local −Z.
-          if (palmAim) {
-            arm.wrist.parent.getWorldQuaternion(_bQ2).invert().multiply(_wristQ);
-            arm.wrist.quaternion.slerp(_bQ2, k);
-          } else if (n) {
-            arm.wrist.updateMatrixWorld();
-            const nl = _bV4.copy(n);
-            arm.wrist.parent.updateMatrixWorld();
-            // normal → the wrist's parent space (direction only)
-            _bM1.copy(arm.wrist.parent.matrixWorld).invert();
-            nl.transformDirection(_bM1).normalize();
-            // The palm faces −Z in hand space; the hand is a direct child of
-            // the wrist bone, so its quaternion maps that into the wrist's
-            // frame exactly. (This used to be a yaw constant plus a ±1.45
-            // fudge tuned against mirrored hands — see buildHumanRig.)
-            const palmLocal = _bV5.set(0, 0, -1);
-            if (arm.hand) palmLocal.applyQuaternion(arm.hand.quaternion);
-            _bQ2.setFromUnitVectors(palmLocal.normalize(), nl.multiplyScalar(-1).normalize());
-            arm.wrist.quaternion.slerp(_bQ2, k * 0.8);
-          }
-          wantCurl = contact.curl;
-          wantSpread = contact.grip === "flat" ? 0.65 : 0;
-        }
-        // Measure the pose after IK, including reaches clamped at full extension.
-        if (palmAim) this.palmPoint(_bV6, contact.offset, side);
-        else arm.wrist.getWorldPosition(_bV6);
-        const gapNow = _bV6.sub(arm._cOff).distanceTo(contact.world);
-        this._contactGap = this._contactGap == null
-          ? gapNow : this._contactGap + (gapNow - this._contactGap) * Math.min(1, dtB * 8);
+        aimHand(r, at, -side, arm.root.getWorldPosition(_bV8), aim);
+        // Fur and flesh give under a hand, a little more and less as it strokes.
+        if (r.soft) aim.at.addScaledVector(aim.n, -r.soft * (contact.landed || 0) * (0.75 + 0.25 * Math.sin(t * 3.1)));
+        this._placeHand(arm, aim, k, dtB);
+        // Measured from the pose itself, reaches at full stretch included.
+        const gapNow = this._handGap(arm, aim);
+        this._contactGap = this._contactGap == null ? gapNow : this._contactGap + (gapNow - this._contactGap) * Math.min(1, dtB * 8);
+        // The hand comes open and closes as it arrives.
+        holdK = _sstep(0.10, 0.75, k) * (r.contact || aim.kind !== "flat" ? 1 : 0.7); close = r.contact ? 1 - _sstep(0.008, 0.070, gapNow) : k;
+        wantCurl = 0.05; wantSpread = aim.kind === "flat" ? 0.4 : 0;
       } else if (gestureWeight > 0.3 && side > 0) {
         wantCurl = gesture === "grab" ? 0.7 : 0.18;
       } else {
@@ -2095,9 +1810,15 @@ class Body {
         wantCurl = 0.06 + fearK * 0.34 + swingTight;
         wantSpread = 0.04 * (1 - fearK);
       }
+      if (!contact || holdK === 0) arm.short = 0;
+      if (holdK === 0 && thighBrace > 0.02) { holdK = thighBrace; close = 0.85; }
       hk.curl += (wantCurl - hk.curl) * Math.min(1, dtB * 8);
       hk.spread += (wantSpread - hk.spread) * Math.min(1, dtB * 8);
-      if (arm.hand.userData.setCurl) arm.hand.userData.setCurl(hk.curl, hk.spread);
+      hk.hold += (holdK - hk.hold) * Math.min(1, dtB * (holdK > hk.hold ? 14 : 6));
+      hk.close += (close - hk.close) * Math.min(1, dtB * 11);
+      const hu = arm.hand.userData;
+      hu.setCurl(hk.curl, hk.spread);
+      if (hk.hold > 0.01) { const aim = contact && (contact.side === 0 || contact.side === side) ? arm.aim : thighBrace > 0.02 ? arm.brace : hk.aim; if (aim) { hk.aim = aim; hu.setGrip(aim.kind, aim, hk.hold, hk.close); } }
     }
 
     // ---------- Wind flutter (hair) ----------
@@ -2139,82 +1860,6 @@ class Body {
         const k = p < 0.35 ? p / 0.35 : Math.max(0, 1 - (p - 0.35) / 0.65);
         this.face.setBlink(k * k * (3 - 2 * k) * (frozen ? 0.7 : 1));
         if (this._blinkPhase <= 0) this.face.setBlink(0);
-      }
-    }
-
-    // ---- Retargeted upper body (CC0 motion library) ----
-    // Runs LAST, so it overwrites the procedural torso and arm pose that the
-    // rest of update() just computed, while every leg decision above it — the
-    // ground probes, the two-bone IK, the foot planting — survives untouched.
-    // See RETARGET_UPPER for why the split falls exactly there.
-    //
-    // The clip is driven by this body's OWN walkPhase rather than by wall
-    // time. That is the difference between arms that swing and arms that swing
-    // *with the legs*: sample the clip on its own clock and the swing drifts in
-    // and out of step with a stride whose length depends on this traveler's
-    // shins, which reads worse than not swinging at all.
-    {
-      const m = (typeof _humanMotion !== "undefined") ? _humanMotion : null;
-      if (m && m.has) {
-        const moving = (walkAmt || 0) > 0.06;
-        // Walk clip only. The library's Idle_Loop holds the arms out in a
-        // loose A-pose with the palms turned forward — on this character that
-        // read as a gunslinger standing in the middle of the room, and the
-        // player spends most of every trial standing still. Standing is the
-        // procedural idle (arms hanging, palms to the thighs); the walk clip's
-        // arm swing fades out over ~0.2 s when the feet stop, sampled at the
-        // phase the stride ended on so nothing snaps.
-        const clipName = HUMAN_CLIPS.walk;
-        const clip = m.clips[clipName];
-        if (clip) {
-          // Walk: map gait phase → clip time so one stride is one cycle.
-          // Idle: free-run, it has no relationship to the legs.
-          // The library ships no backward or strafe clips — only Walk/Jog/
-          // Sprint forward — so sideways travel is handled by turning the body
-          // to face it (above) and backward travel by running this same clip
-          // in reverse. Both are what a forward-only clip set can honestly do.
-          //
-          // The clip runs a QUARTER-CYCLE ahead of walkPhase. Walk_Loop swings
-          // its .L foot furthest forward at clip phase ≈0.02; this body's L
-          // leg (side < 0, contact at walkPhase 3π/2) gets there at ≈0.77.
-          // Sampled in step, the arms swung a quarter-cycle late — neither
-          // with nor against the legs (arm/leg correlation 0.17, where a
-          // human walk is strongly negative). Measured by a first-harmonic fit
-          // of both ankles: +0.2465 forward, and 0.254 as the pivot of the
-          // reversed clip walking backwards.
-          let frac = ((walkPhase / (Math.PI * 2)) % 1 + 1) % 1;
-          frac = this._travelReversed ? 0.25 - frac : frac + 0.25;
-          frac = (frac % 1 + 1) % 1;
-          if (moving) this._clipFrac = frac;
-          const time = (this._clipFrac != null ? this._clipFrac : frac) * clip.duration;
-          if (this._motionBlend > 0.004 || moving) {
-          if (m.poseAt(clipName, time)) {
-            // Reaching out to pet is hand-authored IK aimed at a real point in
-            // the world — a clip has no idea the dog is there, so the arms are
-            // handed back the moment a reach is live, and only the torso keeps
-            // taking the clip.
-            const reaching = !!contact && contact.k > 0.02;
-            const mask = reaching ? RETARGET_TORSO_ONLY : RETARGET_UPPER;
-            // A posture the SCENE asked for — reaching toward the dog, the
-            // crouch with the free hand braced on the thigh, arms out for
-            // balance on a ledge — is intent, and outranks the clip's idle
-            // arms. Blended by how much of the posture is in: the library
-            // used to override all of it whenever no contact point was live,
-            // so the free arm of a crouching traveler hung wherever the idle
-            // clip left it (and, with the heading bug above, flung back).
-            const ps2 = this._postureSm || {};
-            const posedK = Math.max(0, Math.min(1, Math.max(
-              (ps2.reach || 0) * 2.2, ((ps2.crouch || 0) - 0.15) * 2, (ps2.armSpread || 0) * 2.2)));
-            // Ease in so the first frame after the library streams in does not
-            // snap, and ease the arms back over ~0.2 s when a reach starts.
-            const want = (moving ? Math.min(1, (walkAmt || 0) * 1.6) : 0) * (1 - posedK) * (1 - run);
-            this._motionBlend = (this._motionBlend == null)
-              ? 0
-              : this._motionBlend + (want - this._motionBlend) * Math.min(1, dtB * 5);
-            applyRetarget(this.rig, m, this._motionBlend, mask);
-          }
-          }
-        }
       }
     }
 
@@ -2410,20 +2055,20 @@ class Body {
 
   palmPoint(out, radius = 0, side = -1) {
     const hand = this.arms.find(arm => arm.side === side).hand;
-    out.set(0, -0.038, -0.014 - radius / hand.scale.z);
+    out.copy(hand.userData.palm); out.z -= radius / hand.scale.z;
     return hand.localToWorld(out);
   }
 
   // Step length for these legs AT 1 m/s; the phase engine scales it by √speed.
-  // 0.72 × leg length reproduces the measured step length / leg length ratio of
-  // ordinary walking, so at this scene's 1.45 m/s the character takes ~0.68 m
-  // steps at ~2.1 per second — a walk, where the old fixed 0.62 m gave 2.35, a
-  // march.
-  strideBase() { return (this.opts.hipY - this.opts.ankleY) * 0.72; }
+  // At the walk's top speed this comes to 0.8 leg lengths, about 125 steps a
+  // minute: the step the gait tables were fitted for (_GAIT.step).
+  strideBase() { return (this.opts.hipY - this.opts.ankleY) * 0.76; }
 
   setWindExposure(amount) {
     this.opts.windExposure = Math.max(0, Math.min(1.4, amount || 0));
   }
+  // How high something is for this person standing: 0 the floor, 1 the shoulder.
+  heightFor(y) { return this._floorY == null ? 0 : (y - this._floorY) / this.opts.chestTopY; }
   // Set posture targets — the body smoothly lerps toward these in update().
   // Pass any subset of { lean, crouch, armSpread, reach, reachHeight }.
   setPosture(opts) {

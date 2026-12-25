@@ -295,8 +295,8 @@ const PhobiaGrab = (() => {
     } else {
       camera.localToWorld(_target.set(0.23, -0.52, -0.37));
     }
-    hands.setReachTarget(_target, { grip: "wrap", curl: held ? 1.12 : 0.45,
-      normal: held ? _down : _up, palm: true, contact: false, maxReach: 0.79 });
+    hands.setReachTarget(_target, { grip: "ball", radius: Math.min(0.06, (held || pickup.rec).gripRadius),
+      normal: held ? _down : _up, contact: false, maxReach: 0.79 });
     ownsReach = hands._reach;
   }
 

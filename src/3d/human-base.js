@@ -49,49 +49,89 @@ function _wob(t, seed) {
 }
 
 // ---- gait shaping -------------------------------------------------------
-// Clinical 4-phase walk cycle (see assets/refs/protagonist-walk-cycle.png):
-//   1. heel-strike (s≈0)  2. midstance flat (s≈flat..heelOff)
-//   3. toe-off (s≈stance) 4. mid-swing flexed knee (s≈0.81)
-// Phase s ∈ [0,1), s = 0 at initial contact. Body.update turns these into
-// joint angles by inverse kinematics rather than posing the joints directly.
+// One stride of one leg. Phase s ∈ [0,1): s = 0 as the heel touches, the foot
+// stands until `stance`, then swings through to the next contact.
+//
+// The tables were fitted, not drawn: a model of this leg was run through the
+// stride and the numbers moved until thigh, knee and sole followed the curves
+// gait laboratories publish for an ordinary walk (within about 3° on average).
+// Two things matter more than the rest, and both used to be missing. The foot
+// lands CLOSER to the body than it leaves it (`shift`), so the leg behind
+// really trails and both knees straighten; and the heel is well off the ground
+// before the other foot arrives, rolling over the ball of the foot. With a
+// stride centred under the hips and a sole that stayed flat, the back knee had
+// to stay bent at 40° where a person's is at 15° — a permanent shuffle.
+const _D = Math.PI / 180;
 const _GAIT = {
-  stance: 0.62,      // duty factor — clinical walk, slightly longer plant
-  flat: 0.12,        // heel rocker complete: the sole is flat (midstance start)
-  heelOff: 0.42,     // forefoot rocker begins: heel lifts toward toe-off
-  pitchIC: -0.40,    // sole pitch at heel-strike (clearer toe-up)
-  pitchTO: 0.78,     // at toe-off (toe down, heel high) — clearer push-off
-  pitchSwing: -0.12, // mid-swing clearance
-  // Stance knee flexion (rad): loading-response dip → midstance re-extend →
-  // pre-swing flex that throws the leg into mid-swing peak flexion.
-  // Peak flexion sits at 0.76 of the cycle (clinical mid-swing is ~0.75, and
-  // the reference sheet's MID-SWING pose lands there); the old 0.81 peak read
-  // as a late, marchy knee-lift just before footfall.
-  kneeKeys: [[0, 0.12], [0.12, 0.36], [0.32, 0.10], [0.48, 0.26], [0.62, 0.82], [0.76, 1.05], [1.0, 0.12]],
+  stance: 0.62,      // share of the stride a foot is on the ground
+  heelOff: 0.30,     // the heel starts to lift
+  shift: 0.228,      // how far behind centre the stance lies, in half-sweeps
+  step: 0.80,        // the step the tables were made for, in leg lengths
+  ballBend: 0.42,    // how far the ball of the foot bends before the toe tips
+  // World pitch of the sole (+ = toe down).
+  pitch: [[0, -20 * _D], [0.05, -3.2 * _D], [0.10, 0], [0.30, 0], [0.40, 6 * _D], [0.50, 23.2 * _D], [0.56, 39.9 * _D], [0.62, 66 * _D],
+    [0.68, 57 * _D], [0.75, 35 * _D], [0.82, 9.5 * _D], [0.90, -10 * _D], [1, -20 * _D]],
+  // How straight a standing knee would like to be: this sets the hip's height.
+  kneeKeys: [[0, 2 * _D], [0.06, 9.8 * _D], [0.14, 17 * _D], [0.30, 7.5 * _D], [0.40, 4.1 * _D], [0.50, 9.4 * _D], [0.62, 2 * _D]],
+  // The swing: share of the way from lift-off to landing, seen from the hip,
+  // and how far the lowest point of the sole clears the floor (in leg lengths).
+  swing: [[0, 0], [0.2, 0.14], [0.4, 0.336], [0.6, 0.683], [0.8, 0.97], [1, 1]],
+  clear: [[0, 0], [0.2, 0.068], [0.4, 0.056], [0.6, 0.035], [0.8, 0.016], [1, 0]],
 };
-// Piecewise-smoothstep through [[x, y], …] keyframes.
-function _track(keys, u) {
-  for (let i = 1; i < keys.length; i++) {
-    if (u <= keys[i][0]) {
-      const a = keys[i - 1], b = keys[i];
-      return a[1] + (b[1] - a[1]) * _sstep(a[0], b[0], u);
-    }
-  }
-  return keys[keys.length - 1][1];
+// A smooth curve through [[x, y], …] that never overshoots a key.
+function _curve(K, u) {
+  const n = K.length - 1;
+  if (u <= K[0][0]) return K[0][1];
+  if (u >= K[n][0]) return K[n][1];
+  let i = 1;
+  while (u > K[i][0]) i++;
+  const x0 = K[i - 1][0], y0 = K[i - 1][1], h = K[i][0] - x0, y1 = K[i][1], d = (y1 - y0) / h, t = (u - x0) / h;
+  const hold = (m) => (d * m <= 0 ? 0 : Math.sign(d) * Math.min(Math.abs(m), 3 * Math.abs(d)));
+  const m0 = hold(i > 1 ? (y1 - K[i - 2][1]) / (K[i][0] - K[i - 2][0]) : d) * h;
+  const m1 = hold(i < n ? (K[i + 1][1] - y0) / (K[i + 1][0] - x0) : d) * h;
+  return y0 + t * (m0 + t * (3 * (y1 - y0) - 2 * m0 - m1 + t * (m0 + m1 - 2 * (y1 - y0))));
 }
-// World pitch of the sole across the cycle (+ = toe down).
-function _solePitch(s) {
-  const G = _GAIT;
-  if (s < G.flat) return G.pitchIC * (1 - _sstep(0, G.flat, s));
-  if (s < G.heelOff) return 0;
-  if (s < G.stance) {
-    // Heel-off breaks gently, then the push accelerates.
-    const u = (s - G.heelOff) / (G.stance - G.heelOff);
-    return G.pitchTO * _sstep(0, 1, u) * (0.30 + 0.70 * u);
-  }
-  const u = (s - G.stance) / (1 - G.stance);
-  return u < 0.30
-    ? G.pitchTO + (G.pitchSwing - G.pitchTO) * _sstep(0, 0.30, u)
-    : G.pitchSwing + (G.pitchIC - G.pitchSwing) * _sstep(0.30, 1, u);
+// World pitch of the sole across the stride (+ = toe down).
+function _solePitch(s) { return _curve(_GAIT.pitch, s); }
+// Pitch of the toes under a sole at `pitch`: flat until the ball of the foot
+// has bent as far as it goes, then they tip with it.
+function _toePitch(pitch, bend = _GAIT.ballBend) {
+  const x = pitch - bend, w = 0.12;
+  return x < -w ? 0 : x > w ? x : (x + w) * (x + w) / (4 * w);
+}
+// How high the ankle is over the lowest point of its foot. `bend` is how far
+// the toes are turned up against the sole. (`ft` is the rig's `dims.foot`.)
+function _soleLow(ft, pitch, bend) {
+  const c = Math.cos(pitch), n = Math.sin(pitch), tau = pitch - bend, ct = Math.cos(tau), nt = Math.sin(tau);
+  const joint = (ft.drop - ft.ballY) * c + ft.ballZ * n;
+  return Math.max(ft.drop * c + ft.heelZ * n, joint + ft.ballY * ct, joint + (ft.ballY - ft.spring) * ct + (ft.toeZ - ft.ballZ) * nt);
+}
+// How far the ankle of a STANDING foot has moved forward from where it is when
+// the foot lies flat: back over the heel, or forward over the ball and the toe.
+function _rockZ(ft, pitch, bend) {
+  const c = Math.cos(pitch), n = Math.sin(pitch);
+  if (pitch <= 0) return ft.heelZ * (1 - c) + ft.drop * n;
+  const tl = ft.toeZ - ft.ballZ, up = ft.ballY - ft.spring, tau = pitch - bend, on = Math.atan2(ft.spring, tl);
+  const tip = (q) => tl * Math.cos(q) - up * Math.sin(q);
+  return ft.ballZ + (tau > on ? tip(on) - tip(tau) : 0) - ft.ballZ * c + (ft.drop - ft.ballY) * n;
+}
+
+// ---- arms ---------------------------------------------------------------
+// An arm on a walk is a pendulum with a soft elbow: about 30° at the shoulder,
+// further back than forward; the elbow closing as the hand comes through and
+// opening behind, a moment later than the shoulder; the forearm turned in a
+// little, so the hand passes the thigh with its palm toward it and never points
+// ahead. `ph` is the phase of the leg on the same side (they go opposite ways),
+// `k` how much of a full walk this is, `run` 0…1.
+const _armOut = { swing: 0, elbow: 0, turn: 0, wrist: 0, inward: 0 };
+function _armSwing(ph, k, run = 0, out = _armOut) {
+  const s = Math.sin(ph), late = Math.sin(ph - 0.45), fore = Math.max(0, -s);
+  out.swing = 0.035 + k * (-0.02 + 0.285 * s) + run * (0.10 + 0.24 * s);
+  out.elbow = 0.17 + k * (0.21 - 0.19 * late) + run * (1.05 - 0.10 * late);
+  out.turn = 0.10 + k * 0.10 + run * 0.12;       // forearm turned in, toward the middle
+  out.wrist = k * 0.09 * Math.sin(ph - 1.0);     // the hand trails the forearm
+  out.inward = k * 0.035 * fore + run * 0.05;    // …and comes in a touch in front
+  return out;
 }
 // Hip→ankle distance for a two-segment leg at a given knee flexion.
 function _legReach(k, a, b) { return Math.hypot(a + b * Math.cos(k), b * Math.sin(k)); }
@@ -107,9 +147,11 @@ function _legIK(tx, tz, ty, a, b, out) {
   let c = (L * L - a * a - b * b) / (2 * a * b);
   c = c < -1 ? -1 : c > 1 ? 1 : c;
   out.knee = Math.acos(c);
-  const psi = Math.atan2(b * Math.sin(out.knee), a + b * Math.cos(out.knee));
-  out.abduct = Math.asin(Math.max(-0.85, Math.min(0.85, L > 1e-6 ? tx / L : 0)));
-  out.hip = -(Math.atan2(tz, -ty) + psi);
+  // Sideways first: the leg leans out as a whole, by its length down to the
+  // ankle seen from the front, and what is left of it swings fore and aft.
+  const down = a + b * c;
+  out.abduct = Math.asin(Math.max(-0.85, Math.min(0.85, down > 1e-6 ? tx / down : 0)));
+  out.hip = -(Math.atan2(tz, -ty) + Math.atan2(b * Math.sin(out.knee), down * Math.cos(out.abduct)));
   return out;
 }
 
@@ -503,4 +545,4 @@ function weldParts(root) {
   return root;
 }
 
-export { surfaceDetail, clothFolds, skinDetail, wornCloth, weldParts, _hsat, _sstep, _falloff, _wob, _GAIT, _track, _solePitch, _legReach, _legIK, SkinGeom, _sweep, WRIST_REST_FOLD, BODY_TYPES_3D, pbrMat, _NOISE_GLSL };
+export { surfaceDetail, clothFolds, skinDetail, wornCloth, weldParts, _hsat, _sstep, _falloff, _wob, _GAIT, _curve, _solePitch, _toePitch, _soleLow, _rockZ, _armSwing, _legReach, _legIK, SkinGeom, _sweep, WRIST_REST_FOLD, BODY_TYPES_3D, pbrMat, _NOISE_GLSL };

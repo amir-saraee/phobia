@@ -8,6 +8,7 @@ import { rng } from "../textures.js";
 import { _hexMix } from "../creature-kit.js";
 import { makeCreatureCoach } from "../coach.js";
 import { buildHand } from "../human-rig.js";
+import { holdAt } from "../grip.js";
 import { bodyShade } from "../human-body.js";
 import { active } from "../live.js";
 
@@ -1115,10 +1116,10 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     callBall = mesh(new THREE.SphereGeometry(0.030, 18, 14), std(0x8f3a1c, 0.55), bx, by, bz, false); callBall.scale.set(1, 0.9, 1.25); P.add(callBall);
     try {
       const flesh = std(me.skin, 0.62, 0, { envMapIntensity: 0.25 }); bodyShade(flesh, { skin: true });
-      const h = buildHand(1, flesh, std(0xb9bdb9, 0.8, 0, { envMapIntensity: 0.1 }), { scale: 1, forearm: true, forearmMat: flesh, cuff: true });
+      const h = buildHand(1, flesh, std(0xb9bdb9, 0.8, 0, { envMapIntensity: 0.1 }), { scale: 1.45, forearm: 0.27, forearmMat: flesh, cuff: true });
       const Y = new THREE.Vector3(0.62, -0.30, 0.72).normalize(), Zv = new THREE.Vector3(0, 1, 0).addScaledVector(Y, -Y.y).normalize(), Xv = new THREE.Vector3().crossVectors(Y, Zv);
-      h.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(Xv, Y, Zv)); h.position.set(bx, by + 0.034, bz).addScaledVector(Y, 0.052);
-      if (h.userData.setCurl) h.userData.setCurl(0.62, 0.1, 0.5);
+      h.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(Xv, Y, Zv)); h.position.set(bx, by, bz).sub(holdAt("ball", 0.030 / 1.45, 1, new THREE.Vector3()).multiplyScalar(1.45).applyQuaternion(h.quaternion));   // the ball in the palm
+      h.userData.setCurl(0.2); h.userData.setGrip("ball", { radius: 0.030 }, 1);
       h.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } }); P.add(h); handOn = h;
       // the gown's sleeve, from halfway up the forearm back to the shoulder
       const s = (t, dy) => [h.position.x + Y.x * t, h.position.y + Y.y * t + dy, h.position.z + Y.z * t], tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([s(0.13, 0), s(0.20, -0.002), s(0.275, -0.006), [0.232, 0.085, -0.27], [0.205, 0.125, -0.12], [0.15, 0.13, 0.0]].map((q) => new THREE.Vector3(...q))), LOW ? 14 : 34, 0.050, LOW ? 9 : 16);
@@ -1441,7 +1442,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
       if (chest) chest.scale.y = 1 + 0.014 * Math.sin(clock * 1.5);
       if (squeezeT > 0) squeezeT -= d;
       const sq = squeezeT > 0 ? 1 - Math.abs(squeezeT - 0.6) / 0.6 : 0;
-      if (sq !== squeezed) { squeezed = sq; if (handOn && handOn.userData.setCurl) handOn.userData.setCurl(0.62 + 0.18 * sq, 0.1, 0.5 + 0.2 * sq); if (callBall) callBall.scale.set(1 + 0.06 * sq, 0.9 - 0.28 * sq, 1.25 + 0.08 * sq); }
+      if (sq !== squeezed) { squeezed = sq; if (handOn) { handOn.userData.setCurl(0.2 + 0.8 * sq); handOn.userData.setGrip("ball", { radius: 0.030 - 0.007 * sq }, 1); } if (callBall) callBall.scale.set(1 + 0.06 * sq, 0.9 - 0.28 * sq, 1.25 + 0.08 * sq); }
       if (mirror && r && (mirror.first || (clock > mirror.next && controls.pitch > -0.42))) {
         // A real reflection, but only a few times a second and only when it
         // is in view: it is ten centimetres wide.
@@ -1499,16 +1500,17 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
         if (reachT > 0 && doorPivot) {
           _wp.set(px, controls.position.y, pz);
           const side = doorPivot.worldToLocal(_wp).z < 0 ? -1 : 1;
-          doorPivot.localToWorld(_wp.set(L.door.w - (rung === 1 ? 0.085 : 0.135), rung === 1 ? 1.0 : 1.03, side * (rung === 1 ? 0.052 : 0.068)));
-          _n.set(0, 0, side).transformDirection(doorPivot.matrixWorld);
-          hands.setReachTarget(_wp, { grip: "wrap", normal: _n, palm: true, maxReach: 0.8 });
+          doorPivot.localToWorld(_wp.set(L.door.w - (rung === 1 ? 0.087 : 0.137), rung === 1 ? 1.0 : 1.03, side * (rung === 1 ? 0.050 : 0.066)));
+          // the glass door has an upright bar, the others a lever
+          (rung === 1 ? _n.set(0, 1, 0) : _n.set(1, 0, 0)).transformDirection(doorPivot.matrixWorld);
+          hands.setReachTarget(_wp, { grip: "wrap", radius: rung === 1 ? 0.011 : 0.009, axis: _n, maxReach: 0.8 });
         } else if (touchT > 0 && inside && touchWall) {
           // The wall chosen at the touch, tracked as you shift, a little to the
           // hand's own side of you; fingers up the wall, as a hand lies on one.
           const w = touchWall, back = w[0] === "back", rx = Math.cos(controls.yaw), rz = -Math.sin(controls.yaw);
           const toward = back ? -rz : (w[0] === "right" ? rx : -rx), side = toward < -0.6 ? -1 : 1;
-          const wx = back ? Math.max(I.x0 + 0.16, Math.min(I.x1 - 0.16, px + side * rx * 0.13)) : w[1], wz = back ? w[2] : Math.max(I.z0 + 0.16, pz + side * rz * 0.13);
-          if (Math.hypot(px - wx, pz - wz) < 0.95) { _wp.set(wx, 0.44, wz); _n.set(w[3], 0, w[4]); hands.setReachTarget(_wp, { hand: side < 0 ? "left" : "right", grip: "flat", normal: _n, palm: true, fingers: _up, maxReach: 0.85 }); }
+          const wx = back ? Math.max(I.x0 + 0.16, Math.min(I.x1 - 0.16, px + side * rx * 0.13)) : w[1], wz = back ? w[2] : Math.max(I.z0 + 0.16, pz + side * rz * 0.13 - Math.cos(controls.yaw) * (controls.cameraMode === "tp" ? 0.18 : 0.60));   // (and ahead of you, where you can see it)
+          if (Math.hypot(px - wx, pz - wz) < 0.95) { _wp.set(wx, 0.44, wz); _n.set(w[3], 0, w[4]); hands.setReachTarget(_wp, { hand: side < 0 ? "left" : "right", grip: "flat", normal: _n, fingers: _up, maxReach: 0.85 }); }
           else hands.clearReachTarget();
         } else hands.clearReachTarget();
       }

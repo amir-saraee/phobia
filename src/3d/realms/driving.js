@@ -199,7 +199,7 @@ function setupDriving(scene, camera, level) {
   const wheelGroup = new THREE.Group();
   wheelTilt.add(wheelGroup);
   const wheelGrip = new THREE.Vector3();
-  const wheelNormal = new THREE.Vector3();
+  const wheelUp = new THREE.Vector3();
   const wheelAcross = new THREE.Vector3();
   const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.025, 10, 28), wheelMat);
   wheelGroup.add(wheel);
@@ -535,11 +535,11 @@ function setupDriving(scene, camera, level) {
     bloom: { strength: 0.25, threshold: 0.92 },
     interact(controls, hands) {
       if (dragging || controls?.pitch < -0.2) {
-        wheelGroup.localToWorld(wheelGrip.set(0, 0.06, 0.018));
-        wheelNormal.set(0, 0, 1).transformDirection(wheelGroup.matrixWorld);
+        wheelGroup.localToWorld(wheelGrip.set(0, 0.06, 0));
+        wheelUp.set(0, 1, 0).transformDirection(wheelGroup.matrixWorld);
         wheelAcross.set(1, 0, 0).transformDirection(wheelGroup.matrixWorld);
-        hands.setReachTarget(wheelGrip, { hand: "both", grip: "wrap", normal: wheelNormal,
-          spread: 0.192, spreadAxis: wheelAcross, palm: true, maxReach: 0.78 });
+        hands.setReachTarget(wheelGrip, { hand: "both", grip: "wrap", radius: 0.025, axis: wheelUp,
+          spread: 0.192, spreadAxis: wheelAcross, maxReach: 0.78 });
         return { gesture: "rest", hint: "drag the wheel to steer · brake / mirror buttons available" };
       }
       hands.clearReachTarget();

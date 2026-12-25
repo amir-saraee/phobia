@@ -37,7 +37,7 @@ export function sew(m, lines) {
     const D = new Array(n), V = new Array(n);
     for (let i = 0; i < n; i++) {
       const p = [ pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2] ];
-      V[i] = i < n0 && i >= outer ? 0 : clamp(line.v(...p)) * near[i];
+      V[i] = i < n0 && i >= outer ? 0 : clamp(line.v(...p, i)) * near[i];
       D[i] = V[i] > 0 ? line.d(...p) : 9;
     }
     // a point just beside the line may be out of sight itself: it still needs to know how far it is
@@ -127,6 +127,23 @@ export function sew(m, lines) {
   };
 }
 
+// which points of a sheet lie within `far` of these loops, measured along the cloth
+function along(m, loops, far) {
+  const P = m.pos, n = P.length / 3, nb = L.neighbours(n, m.tri), to = toLoops(loops), D = new Float64Array(n).fill(9), todo = [];
+  for (let i = 0; i < n; i++) if (to(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]) < .001) {
+    D[i] = 0;
+    todo.push(i);
+  }
+  for (let q = 0; q < todo.length; q++) for (const j of nb[todo[q]]) {
+    const i = todo[q], d = D[i] + Math.hypot(P[i * 3] - P[j * 3], P[i * 3 + 1] - P[j * 3 + 1], P[i * 3 + 2] - P[j * 3 + 2]);
+    if (d < D[j] - 1e-6 && d < far) {
+      D[j] = d;
+      todo.push(j);
+    }
+  }
+  return D;
+}
+
 // ---- which lines a garment has ----
 export function lines(A, F, m, edges, style = "tee") {
   const {K: K} = A, hem = toLoops(edges || []);
@@ -187,12 +204,15 @@ export function lines(A, F, m, edges, style = "tee") {
   }
   if (m.name === "shirt") {
     const lean = .1, c = Math.cos(lean), s = Math.sin(lean), ax = K.S[0] + .008, ay = 1.372, arm = (x, y) => -((Math.abs(x) - ax) * c + (y - ay) * s);
+    // The hem of a sleeve hangs beside the ribs: each hem goes by its own edge,
+    // and a sleeve's is found along the cloth, not across the gap.
+    const wide = P => Math.abs(P.reduce((a, q) => a + q[0], 0) / P.length) > .1, low = P => P.reduce((a, q) => a + q[1], 0) / P.length < 1.02, arms = (edges || []).filter(wide), foot = toLoops((edges || []).filter(low)), wrist = toLoops(arms), on = along(m, arms, .06);
     return [ {
-      d: (x, y, z) => {
-        const e = A.armAt(Math.abs(x), y, z)[0];
-        return y < 1.02 || Math.abs(x) > .1 && e > .08 ? hem(x, y, z) - .019 : 9;
-      },
-      v: (x, y, z) => y < 1.02 || Math.abs(x) > .1 && A.armAt(Math.abs(x), y, z)[0] > .09 ? 1 : 0
+      d: (x, y, z) => wrist(x, y, z) - .019,
+      v: (x, y, z, i) => on[i] < .06 ? 1 : 0
+    }, {
+      d: (x, y, z) => y < 1.02 ? foot(x, y, z) - .019 : 9,
+      v: (x, y) => y < 1.02 ? 1 : 0
     }, {
       d: (x, y) => arm(x, y),
       v: (x, y) => y > 1.13 ? 1 : 0
@@ -201,7 +221,7 @@ export function lines(A, F, m, edges, style = "tee") {
       v: (x, y, z) => y > 1.33 ? smooth(-.004, .012, arm(x, y)) : 0
     }, {
       d: (x, y, z) => z + .006,
-      v: (x, y, z) => y < 1.2 && arm(x, y) > .004 ? smooth(.5, .78, Math.abs(x) / (K.S[0] + .01)) : 0
+      v: (x, y, z) => y < 1.2 && arm(x, y) > .004 ? smooth(.5, .78, Math.abs(x) / (K.S[0] + .01)) * smooth(.004, -.006, A.trunk(Math.abs(x), y, z) - A.arm(Math.abs(x), y, z)) : 0
     } ];
   }
   return null;

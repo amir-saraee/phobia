@@ -486,7 +486,8 @@ function buildHead(o) {
   });
   if (!low) skinDetail(faceM, { warm: 0.05, pore: 0.00016 });
   faceShade(faceM, u);
-  const skin = new THREE.SkinnedMesh(new THREE.BufferGeometry(), faceM);
+  // (No points at all until the head is here: a shape without the list itself stops the drawing of everything.)
+  const skin = new THREE.SkinnedMesh(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([], 3)), faceM);
   skin.name = "face"; skin.castShadow = skin.receiveShadow = true; skin.frustumCulled = false;
   const eyeU = { uLook: { value: new THREE.Vector4() }, uIris: { value: new THREE.Color(o.eyeColor).multiplyScalar(1.35) }, uPupil: { value: 1 } };
   grp.userData.neckPart = skin;

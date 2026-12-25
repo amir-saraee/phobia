@@ -162,9 +162,9 @@ function createVR(ctx) {
     // pair the game reaches out with.
     const own = ctx.hands, skin = (own && own.skin) || new THREE.MeshStandardMaterial({ color: 0xd4a07a, roughness: 0.62 }), arm = (own && own._forearmMat) || skin;
     const hands = ["left", "right"].map((side) => {
-      const sgn = side === "left" ? -1 : 1, hand = buildHand(sgn, skin, arm, { scale: 0.94, forearm: true, forearmMat: arm, cuff: arm !== skin }), hold = new THREE.Group(), h = new THREE.Group();
+      const sgn = side === "left" ? -1 : 1, hand = buildHand(sgn, skin, arm, { scale: 1.45, forearm: 0.27, forearmMat: arm, cuff: arm !== skin }), hold = new THREE.Group(), h = new THREE.Group();
       hold.quaternion.setFromAxisAngle(v.set(0, 1, 1).normalize(), Math.PI);   // fingers ahead, palm down (as in hands.js)
-      hold.add(hand); hold.position.set(0, 0, 0.075);
+      hold.add(hand); hold.position.set(0, 0.035, 0.069);   // the middle of the controller is the middle of the grip
       const roll = new THREE.Group(); roll.rotation.z = sgn * -0.95; roll.add(hold); h.add(roll);
       const ray = new THREE.Mesh(new THREE.CylinderGeometry(0.0012, 0.0022, 1, 6, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.5), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.34, depthWrite: false, fog: false, toneMapped: false }));
       ray.position.z = -0.06; ray.scale.z = 0.7; h.add(ray);
@@ -377,7 +377,7 @@ function createVR(ctx) {
       const g = held.has(s) ? 1 : 0; own.grip += (g - own.grip) * 0.3;
       // Closed round the controller, with the first finger lying along the ray
       // and bending when you pull the trigger.
-      const U = own.hand.userData; U.setCurl(0.62, 0, 0.75);
+      const U = own.hand.userData; U.setCurl(0); U.setGrip("bar", { r: 0.019 });
       const F = U.fingers[0].seg, c = own.grip; F[0].rotation.x = 0.10 + 0.32 * c; F[1].rotation.x = 0.12 + 0.62 * c; F[2].rotation.x = 0.08 + 0.34 * c;
       own.ray.visible = own.root.visible; own.ray.scale.z = h ? Math.max(0.05, h.far - 0.06) : 0.7;
     }

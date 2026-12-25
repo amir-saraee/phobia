@@ -14,7 +14,7 @@ import { buildAvatarFigure } from "../avatar.js";
 import { warmHead } from "../human-head.js";
 import { warmCabin, makeInside, makeKit, buildCabin, passenger, seated, makeAir, buildAirport, buildOwnWing, rainPane, dimEnvironment, terrazzoMaps, pic, rowZ, wallX, WIN } from "../cabin.js";
 
-const G = 9.81, UP = new THREE.Vector3(0, 1, 0);
+const G = 9.81, UP = new THREE.Vector3(0, 1, 0), ALONG = new THREE.Vector3(1, 0, 0);
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mix = (a, b, k) => a + (b - a) * k, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 // Uneven, never repeating within a trial: three sines that share no period.
@@ -353,7 +353,7 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
       },
       hands(c, hands) {
         const yw = c.yaw - Math.round(c.yaw / 6.2832) * 6.2832, both = Math.abs(yw) < 0.95;
-        if (lastDist < 0.34 && Math.abs(yw) < 2.0 && !offRail) { v1.set(c.position.x - (both ? 0 : Math.sign(yw) * 0.20), -1 + RAIL.y + RAIL.r, RAIL.z); hands.setReachTarget(v1, { hand: both ? "both" : yw > 0 ? "right" : "left", grip: "wrap", normal: UP, palm: true, spread: 0.24, maxReach: 0.78 }); } else hands.clearReachTarget();
+        if (lastDist < 0.34 && Math.abs(yw) < 2.0 && !offRail) { v1.set(c.position.x - (both ? 0 : Math.sign(yw) * 0.20), -1 + RAIL.y, RAIL.z); hands.setReachTarget(v1, { hand: both ? "both" : yw > 0 ? "right" : "left", grip: "wrap", radius: RAIL.r, axis: ALONG, spread: both ? 0.24 : 0, maxReach: 0.78 }); } else hands.clearReachTarget();
       },
     };
   }

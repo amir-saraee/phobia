@@ -247,14 +247,14 @@ function setupWater(scene, camera, level, levelIdx, ctx) {
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw), wl = lake.surf.position.y;
     if (S.touch && rung === 0) {
       const w = 0.03 * Math.sin(clock * 1.7) * smooth(0.6, 1.2, S.touchT); handAt.set(px + fx * 0.58 - fz * 0.20 + w, wl - 0.004, pz + fz * 0.58 + fx * 0.20);
-      hh.setReachTarget(handAt, { hand: "right", grip: "flat", normal: _n.set(0, 1, 0), palm: true, fingers: _f.set(fx, -0.1, fz), maxReach: 0.92, curl: 0.12 });
+      hh.setReachTarget(handAt, { hand: "right", grip: "flat", normal: _n.set(0, 1, 0), fingers: _f.set(fx, -0.1, fz), maxReach: 0.92 });
     } else if (S.touch) {
       handAt.set(px + fx * 0.47, wl + 0.004, pz + fz * 0.47);
-      hh.setReachTarget(handAt, { hand: "both", grip: "flat", normal: _n.set(0, 1, 0), palm: true, fingers: _f.set(fx, 0, fz), spread: (tall ? 0.125 : 0.17) + 0.02 * Math.sin(clock * 0.9), spreadAxis: _x.set(-fz, 0, fx), maxReach: 0.86, curl: 0.10 });
+      hh.setReachTarget(handAt, { hand: "both", grip: "flat", normal: _n.set(0, 1, 0), fingers: _f.set(fx, 0, fz), spread: (tall ? 0.125 : 0.17) + 0.02 * Math.sin(clock * 0.9), spreadAxis: _x.set(-fz, 0, fx), maxReach: 0.86 });
     } else if (STILL && S.held && fk < 0.4) {
-      if (NIGHT) { const [gx, gy, gz] = BOAT.line(GRIP); lake.boat.updateMatrixWorld(); lake.boat.localToWorld(handAt.set(gx, gy, gz)); _n.set(px - handAt.x, 0.10, pz - handAt.z).normalize(); hh.setReachTarget(handAt, { hand: "right", grip: "wrap", normal: _n, palm: true, offset: 0.010, fingers: _f.set(-_n.x * 0.25, 0.95, -_n.z * 0.25).normalize(), maxReach: 0.72, curl: 1.15 }); }
-      else if (MID) { handAt.set(R.ROPES[1] - 0.012, 0.035 + lake.heightAt(R.ROPES[1], pz - 0.36), pz - 0.36); hh.setReachTarget(handAt, { hand: "right", grip: "wrap", normal: _n.set(-0.42, 0.90, 0.10).normalize(), palm: true, offset: 0.034, fingers: _f.set(0.88, 0.22, -0.42).normalize(), maxReach: 0.74, curl: 0.95 }); }
-      else { handAt.set(RAIL.x - 0.015, 0.13, RAIL.z0 + 0.012); hh.setReachTarget(handAt, { hand: "right", grip: "wrap", normal: _n.set(-0.80, 0.05, 0.60).normalize(), palm: true, offset: 0.004, fingers: _f.set(0.62, 0.05, -0.78).normalize(), maxReach: 0.80, curl: 1.05 }); }
+      if (NIGHT) { const [gx, gy, gz] = BOAT.line(GRIP); lake.boat.updateMatrixWorld(); lake.boat.localToWorld(handAt.set(gx, gy, gz)); _n.set(px - handAt.x, 0.10, pz - handAt.z).normalize(); hh.setReachTarget(handAt, { hand: "right", grip: "wrap", normal: _n, radius: 0.010, offset: 0.010, fingers: _f.set(-_n.x * 0.25, 0.95, -_n.z * 0.25).normalize(), maxReach: 0.72 }); }
+      else if (MID) { handAt.set(R.ROPES[1] - 0.012, 0.035 + lake.heightAt(R.ROPES[1], pz - 0.36), pz - 0.36); hh.setReachTarget(handAt, { hand: "right", grip: "wrap", normal: _n.set(-0.42, 0.90, 0.10).normalize(), radius: 0.034, offset: 0.034, fingers: _f.set(0.88, 0.22, -0.42).normalize(), maxReach: 0.74 }); }
+      else { handAt.set(RAIL.x - 0.015, 0.13, RAIL.z0 + 0.012); hh.setReachTarget(handAt, { hand: "right", grip: "wrap", normal: _n.set(-0.80, 0.05, 0.60).normalize(), radius: 0.018, fingers: _f.set(0.62, 0.05, -0.78).normalize(), maxReach: 0.80 }); }
     } else hh.clearReachTarget();
   }
   // Afloat, the engine's standing pose is only a starting point: the whole

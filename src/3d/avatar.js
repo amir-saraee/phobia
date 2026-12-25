@@ -3,10 +3,9 @@
 
 import * as THREE from "three";
 import { resolveQuality, getRoomEnvMap, trackRenderer } from "./renderer.js";
-import { _GAIT, _track, _solePitch, _legIK, WRIST_REST_FOLD, BODY_TYPES_3D } from "./human-base.js";
-import { ANKLE_Y, KNEE_Y, HIP_Y, WAIST_Y, NECK_Y, CHEST_TOP_Y, SHOULDER_HALF, buildHumanRig, loadPerson as fetchPerson, makeContactShadow, personHere } from "./human-rig.js";
+import { WRIST_REST_FOLD, BODY_TYPES_3D } from "./human-base.js";
+import { ANKLE_Y, KNEE_Y, HIP_Y, WAIST_Y, NECK_Y, CHEST_TOP_Y, SHOULDER_HALF, buildHumanRig, placeLeg, walkInPlace, loadPerson as fetchPerson, makeContactShadow, personHere } from "./human-rig.js";
 import { makeGrassMaps } from "./textures.js";
-import { HUMAN_CLIPS, loadHumanMotion, RETARGET_LIMBS, applyRetarget } from "./human-motion.js";
 
 // What a figure is made of: the shape of its head, the clothes it stands in.
 const lowTier = () => resolveQuality(false) === "low";
@@ -48,104 +47,58 @@ function buildAvatarFigure(c, mode = "walk") {
   // Soft contact shadow so the figure stands on something.
   group.add(makeContactShadow(0.46, 0.5));
 
-  // Idle loop — breath, blink, weight shift, a slow scan of the room, and a
-  // soft in-place walk demo that reuses the shared _GAIT / _legIK helpers so
-  // the creator preview shows the same clinical walk the scenes use.
+  // Breath, blink, a slow scan of the room; standing, the weight settling from
+  // one leg to the other; walking, the same stride the scenes use.
   let blinkAt = 1.5, blinkP = 0, last = 0;
   const walkPhase0 = Math.random() * Math.PI * 2;
-  const ikOut = { hip: 0, knee: 0, abduct: 0 };
   // Idle state: which leg carries the weight, re-settled every several
   // seconds the way a person actually stands.
   let idleSide = Math.random() < 0.5 ? -1 : 1;
   let idleSwapAt = 5 + Math.random() * 4;
   let idleW = idleSide;
-  // Ask for the CC0 motion library the moment a figure exists. It streams in
-  // the background; until it lands (or if it fails) the procedural animation
-  // below runs unchanged, so nothing ever waits on the download.
-  let motion = null;
-  try {
-    loadHumanMotion().then((m) => { motion = m || null; });
-  } catch { motion = null; }
-  // Fade the retarget in over the first half-second rather than snapping the
-  // pose the instant the file arrives.
-  let motionBlend = 0;
+  const lift = new THREE.Quaternion(), hipAt = new THREE.Vector3(), restY = rig.pelvis.position.y;
 
   group.userData.animate = function (t) {
     const dt = Math.min(0.05, Math.max(0.001, t - last)); last = t;
     const br = Math.sin(t * 1.35);
     if (rig.breath) rig.breath.scale.set(1 + br * 0.020, 1 + br * 0.014, 1 + br * 0.026);
 
-    // ---- Retargeted motion ----
-    // When the library is available it owns the whole skeleton, so it runs
-    // FIRST and the procedural passes below layer on top of its pose (breath
-    // scale, blink, hair flutter and gaze are all things the clip does not
-    // carry). Where it is not available every one of those passes still works
-    // against the rest pose exactly as it did before.
-    // Standing figures keep the procedural idle: the library's Idle_Loop
-    // holds the arms out in an A-pose with the palms forward (see Body.update).
-    const clip = mode === "idle" ? null : HUMAN_CLIPS.walk;
-    if (clip && motion && motion.has(clip)) {
-      motionBlend = Math.min(1, motionBlend + dt * 2.2);
-      if (motion.poseAt(clip, t)) applyRetarget(rig, motion, motionBlend, RETARGET_LIMBS);
-    } else {
-      motionBlend = 0;
-    }
-    // Limbs only — the spine chain still wants its procedural pass, so the
-    // branches below run their torso work and skip only what the clip owns.
-    const retargeted = motionBlend > 0.999;
-    // Torso lateral motion for the shared hair-flutter tail below — the walk
-    // branch overwrites it with its stride shift. (It used to be a const
-    // inside the walk branch, which the idle path then referenced: every
-    // idle animate() threw "shift is not defined", the shell's per-tick
-    // try/catch swallowed it, and the landing froze with the camera at the
-    // origin — staring into the trees.)
-    let shift = 0;
-    if (retargeted) {
-      // The clip owns the limbs, so the limb writes below are skipped — running
-      // both means the last writer wins per bone and the result is neither
-      // pose. The TORSO still gets its procedural contrapposto, because the
-      // retarget deliberately does not touch the spine (see RETARGET_LIMBS),
-      // and so do the things no clip carries: hair drape, finger curl (the
-      // library has finger bones, this rig does not), breath and blink.
+    let shift = 0;      // sideways, for the hair below
+    if (mode === "idle") {
+      // ---- standing: contrapposto, breath, and nothing else ----
+      // Weight settles onto one leg; the pelvis moves over it and tips, the
+      // spine counter-curves back, the other knee eases. Every few seconds it
+      // settles to the other side. The feet stay where they are.
       if (t > idleSwapAt) { idleSide = -idleSide; idleSwapAt = t + 6 + Math.random() * 4; }
       idleW += (idleSide - idleW) * Math.min(1, dt * 0.8);
-      const w = idleW;
+      const w = idleW, d = rig.dims, H = d.H, A = d.thighLen, B = d.shinLen, over = w * 0.022 * H;
+      const sway = Math.sin(t * 0.5) * 0.010 + Math.sin(t * 0.23) * 0.007;
       shift = w * 0.028;
       rig.pelvis.rotation.set(0.015, w * 0.045, w * 0.050);
       rig.spine.rotation.set(0.030, -w * 0.028, -w * 0.030);
       rig.chest.rotation.set(0.020, -w * 0.020, -w * 0.022);
-      rig.group.position.y = br * 0.004;
-      rig.arms.forEach((a) => {
-        if (a.hand.userData.setCurl) a.hand.userData.setCurl(0.14 + br * 0.02, 0);
-      });
-    } else if (mode === "idle") {
-      // ---- standing idle: contrapposto, breath, and nothing else ----
-      // Weight settles onto one leg; the pelvis tips over it and the spine
-      // counter-curves back. Every few seconds the weight re-settles to the
-      // other side. No leg cycling — feet stay planted.
-      if (t > idleSwapAt) { idleSide = -idleSide; idleSwapAt = t + 6 + Math.random() * 4; }
-      idleW += (idleSide - idleW) * Math.min(1, dt * 0.8);
-      const w = idleW;
-      const sway = Math.sin(t * 0.5) * 0.010 + Math.sin(t * 0.23) * 0.007;
-      shift = w * 0.028;   // hair drapes gently toward the weighted side
-      rig.pelvis.rotation.set(0.015, w * 0.045, w * 0.050);
-      rig.spine.rotation.set(0.030, -w * 0.028, -w * 0.030);
-      rig.chest.rotation.set(0.020, -w * 0.020, -w * 0.022);
-      rig.legs.forEach((leg) => {
-        const bearing = (leg.side > 0 ? w : -w) > 0;   // this leg carries the weight
-        leg.hip.rotation.set(bearing ? 0.015 : 0.045, 0, leg.side * (bearing ? -0.015 : 0.030));
-        leg.knee.rotation.x = bearing ? 0.030 : 0.140;
-        // Sole stays flat on the ground: cancel the chain above it.
-        leg.foot.rotation.x = -(leg.hip.rotation.x + leg.knee.rotation.x) * 0.9;
-      });
-      rig.group.position.y = br * 0.004;
+      rig.pelvis.position.x = over;
+      lift.copy(rig.pelvis.quaternion).invert();
+      // As high as the straighter leg lets it.
+      let hipY = restY;
+      const hipHalf = Math.abs(rig.legs[0].hip.position.x), foot = (l) => ({ x: l.side * (hipHalf + 0.004 * H), z: l.side * 0.016 * H, yaw: l.side * (l.side > 0 ? 0.10 : 0.04) });
+      for (const l of rig.legs) {
+        const f = foot(l); hipAt.copy(l.hip.position).applyQuaternion(rig.pelvis.quaternion);
+        const L = (A + B) * 0.9995, dx = f.x - over - hipAt.x, dz = f.z - hipAt.z;
+        hipY = Math.min(hipY, d.foot.soleDrop + Math.sqrt(L * L - dx * dx - dz * dz) - hipAt.y);
+      }
+      rig.group.position.y = hipY - restY;
+      for (const l of rig.legs) {
+        const f = foot(l); hipAt.copy(l.hip.position).applyQuaternion(rig.pelvis.quaternion);
+        placeLeg(l, lift, f.x - over - hipAt.x, d.foot.soleDrop - hipY - hipAt.y, f.z - hipAt.z, f.yaw, 0, 0, A, B);
+      }
       // Arms hang. Elbows carry their resting bend, hands their resting curl,
       // and the two sides drift slightly out of phase so they never mirror.
       rig.arms.forEach((a) => {
         a.root.rotation.set(
           0.045 + sway * (a.side > 0 ? 1.0 : -0.7),
-          0,
-          a.side * (0.082 + (bt.armOut || 0)) + br * 0.006
+          -a.side * 0.10,
+          a.side * (0.082 + (bt.armOut || 0)) + br * 0.006 - w * 0.02
         );
         a.elbow.rotation.x = -(0.16 + Math.max(0, sway) * 0.25);
         a.elbow.rotation.z = a.side * (bt.carry || 0);
@@ -153,50 +106,11 @@ function buildAvatarFigure(c, mode = "walk") {
         if (a.hand.userData.setCurl) a.hand.userData.setCurl(0.12 + br * 0.015, 0);
       });
     } else {
-    // Soft walk demo: ~0.55 of full stride so proportions stay readable while
-    // still showing heel-strike / mid-swing clearly against the refs.
-    const walkAmt = 0.62;
-    const walkPhase = walkPhase0 + t * 3.55;
-    const G = _GAIT;
-    const thigh = (rig.dims && rig.dims.thighLen) || 0.38;
-    const shin = (rig.dims && rig.dims.shinLen) || 0.38;
-    const half = 0.18 * walkAmt;
-    rig.legs.forEach((leg) => {
-      const th = walkPhase + (leg.side > 0 ? 0 : Math.PI);
-      let s = ((th - Math.PI / 2) / (Math.PI * 2)) % 1;
-      if (s < 0) s += 1;
-      const planted = s < G.stance;
-      const swingT = planted ? 0 : (s - G.stance) / (1 - G.stance);
-      const along = planted
-        ? half * (1 - 2 * (s / G.stance))
-        : -half + 2 * half * swingT;
-      const lift = planted ? 0 : Math.sin(Math.PI * swingT) * 0.085 * walkAmt;
-      _legIK(0, along, -(thigh + shin) + lift + 0.02, thigh, shin, ikOut);
-      const kneeWant = planted ? _track(G.kneeKeys, s) : Math.max(ikOut.knee, _track(G.kneeKeys, s));
-      leg.hip.rotation.set(ikOut.hip * 0.92, 0, ikOut.abduct * 0.4);
-      leg.knee.rotation.x = kneeWant;
-      leg.foot.rotation.x = _solePitch(s) * walkAmt * 0.85 - (leg.hip.rotation.x + leg.knee.rotation.x) * 0.15;
-    });
-    shift = Math.sin(walkPhase) * 0.045;
-    rig.pelvis.rotation.set(0.02, shift * 0.62, Math.sin(walkPhase) * 0.03);
-    rig.spine.rotation.set(0.035, -shift * 0.40, -shift * 0.025);
-    rig.chest.rotation.set(0.025, -shift * 0.52, -shift * 0.03);
-    rig.group.position.y = br * 0.004 + Math.abs(Math.sin(walkPhase)) * 0.016 * walkAmt;
-    // Opposite-arm counter-swing: right arm with left leg. Shoulder arc and
-    // trailing elbow match Body.update / the walk-cycle reference sheet.
-    rig.arms.forEach((a) => {
-      const armPhase = walkPhase + (a.side > 0 ? 0 : Math.PI);
-      const swing = Math.sin(armPhase) * (a.side > 0 ? 0.72 : 0.78) * walkAmt;
-      a.root.rotation.set(
-        swing + 0.05,
-        0,
-        a.side * (0.10 + (bt.armOut || 0)) + Math.sin(armPhase * 0.5) * 0.04 * walkAmt
-      );
-      a.elbow.rotation.x = -(0.42 + Math.max(0, Math.sin(armPhase - 0.55)) * 0.48 * walkAmt);
-      a.elbow.rotation.z = a.side * (bt.carry || 0);
-      if (a.wrist) a.wrist.rotation.z = -a.side * WRIST_REST_FOLD;
-      if (a.hand.userData.setCurl) a.hand.userData.setCurl(0.05 + Math.max(0, Math.sin(armPhase)) * 0.07, 0.04);
-    });
+      // ---- walking on the spot ----
+      const phase = walkPhase0 + t * 5.4;
+      group.userData.ground = walkInPlace(rig, phase, 0.85) * 5.4;      // m/s, for whatever goes by underneath
+      shift = Math.sin(phase) * 0.030;
+      rig.arms.forEach((a) => { if (a.hand.userData.setCurl) a.hand.userData.setCurl(0.12 + Math.max(0, Math.sin(phase + (a.side > 0 ? 0 : Math.PI))) * 0.05, 0.03); });
     }
     // Head + eyes scan slowly; eyes lead, head follows. Shared by both modes.
     const look = Math.sin(t * 0.33) * 0.18 + Math.sin(t * 0.11) * 0.08;
@@ -369,6 +283,11 @@ const AvatarPreview = (() => {
       elapsed += dt;
       // Slow turntable rotation (paused while the user is dragging)
       if (!dragging) figure.rotation.y += dt * 0.30;
+      // The grass goes by under the feet, or they would slide on it.
+      if (floorMat.map && figure.userData.ground) {
+        const go = figure.userData.ground * dt / (2 * 1.15), r = figure.rotation.y;
+        for (const tex of [floorMat.map, floorMat.normalMap, floorMat.roughnessMap]) if (tex) { tex.offset.x += Math.sin(r) * go * tex.repeat.x; tex.offset.y -= Math.cos(r) * go * tex.repeat.y; }
+      }
       // Run idle animation (breathing, blinking, head sway, arm sway)
       if (figure.userData && typeof figure.userData.animate === "function") {
         try { figure.userData.animate(elapsed); } catch {}

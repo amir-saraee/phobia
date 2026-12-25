@@ -8,6 +8,7 @@ import { IS_LOW_POWER, sceneQuality, texAniso } from "./renderer.js";
 import { rng } from "./textures.js";
 import { buildAvatarFigure } from "./avatar.js";
 import { HEAD_LIFT, warmHead } from "./human-head.js";
+import { POSES } from "./grip.js";
 
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const smooth = (a, b, x) => { const k = clamp01((x - a) / (b - a)); return k * k * (3 - 2 * k); };
@@ -744,28 +745,17 @@ function reachArm(rig, arm, W, q, pole) {
   arm.wrist.quaternion.setFromAxisAngle(_X, -half).multiply(_Q3);
 }
 const clamp1 = (x) => Math.max(-1, Math.min(1, x));
-// Thumb and first finger really meet, pad to pad, with a barrel's width left
-// between them (solved from the hand's own bones); the rest fold behind.
-const PINCH = { index: [0.919, 1.372, 0.749], rest: [0.87, 1.29, 0.66], thumb: [0.415, 0.141], root: [-0.072, 0.040, -0.083] };
-const THUMB_ROOT = [-0.34, -0.48];
+// How the nurse's (and your own) fingers take hold of things: grip.js.
 function gripHand(hand, name, k = 1) {
   const u = hand.userData; if (!u.setCurl) return;
-  const tr = u.thumb[0].parent, sd = Math.sign(tr.position.x) || 1, L = (o, v) => { o.rotation.x += (v - o.rotation.x) * k; };
-  tr.rotation.x = THUMB_ROOT[0]; tr.rotation.y = sd * THUMB_ROOT[1];
-  if (name === "pinch") {
-    u.setCurl(0.62 * k, 0, 0.55);
-    PINCH.index.forEach((v, i) => L(u.fingers[0].seg[i], v)); for (let f = 1; f < 4; f++) PINCH.rest.forEach((v, i) => L(u.fingers[f].seg[i], v * (0.97 + f * 0.03))); PINCH.thumb.forEach((v, i) => L(u.thumb[i], v));
-    L(tr, PINCH.root[0]); tr.rotation.y += (sd * PINCH.root[1] - tr.rotation.y) * k; tr.rotation.z += (sd * PINCH.root[2] - tr.rotation.z) * k;
-  } else if (name === "fist") u.setCurl(1.0 * k, 0, 0.7 * k);
-  else if (name === "flat") u.setCurl(0.02, 0.35 * k, 0);
-  else if (name === "tap") { u.setCurl(0.75, 0, 0.6); [0.34, 0.42, 0.22].forEach((v, i) => L(u.fingers[0].seg[i], v)); }
-  else u.setCurl(0.18, 0, 0.1);
+  if (name === "pinch") { u.setCurl(0.15); u.setPose("pinch", k); }
+  else if (name === "fist") u.setCurl(1.0 * k);
+  else if (name === "flat") { u.setCurl(0.02, 0.2); u.setGrip("flat", null, k); }
+  else if (name === "tap") { u.setCurl(0.15); u.setPose("point", k); }
+  else u.setCurl(0.10);
 }
 // The point between finger and thumb, in the hand's own space.
-function pinchPoint(hand, out) {
-  gripHand(hand, "pinch"); hand.updateWorldMatrix(true, true); const u = hand.userData, f = u.fingers[0];
-  _A.set(0, -f.spec.len[2] * 0.62, 0); f.seg[2].localToWorld(_A); _B.set(0, -0.0127, 0); u.thumb[1].localToWorld(_B); out.copy(_A).add(_B).multiplyScalar(0.5); return hand.worldToLocal(out);
-}
+const pinchPoint = (hand, out) => out.set(POSES.pinch.at[0] * hand.userData.side, POSES.pinch.at[1], POSES.pinch.at[2]);
 // The tip of a pointing first finger, in the hand's own space.
 function tapPoint(hand, out) {
   gripHand(hand, "tap"); hand.updateWorldMatrix(true, true); const f = hand.userData.fingers[0]; f.seg[2].localToWorld(out.set(0, -f.spec.len[2] * 0.8, -f.spec.r * 0.7)); return hand.worldToLocal(out);

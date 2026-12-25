@@ -5,7 +5,7 @@ import { OUT, pack } from "./pack.mjs";
 
 import * as L from "./lib.mjs";
 
-import { handSculpt, SPEC } from "./hand.mjs";
+import { handSculpt, SPEC, THUMB } from "./hand.mjs";
 
 const {clamp: clamp, smooth: smooth, smax: smax} = L, dir = process.argv[2] || OUT, hd = handSculpt(), {org: org, mats: mats} = hd;
 
@@ -14,7 +14,7 @@ const whole = hd.sdf;
 
 hd.sdf = (x, y, z) => smax(whole(x, y, z), y - .0085, .005);
 
-export const JOINTS = [ "hand", ...[ "index", "middle", "ring", "little" ].flatMap(n => [ 1, 2, 3 ].map(k => n + k)), "thumb1", "thumb2" ];
+export const JOINTS = [ "hand", ...[ "index", "middle", "ring", "little" ].flatMap(n => [ 1, 2, 3 ].map(k => n + k)), "thumb0", "thumb1", "thumb2" ];
 
 const inv = (m, p) => {
   const x = p[0] - m[3], y = p[1] - m[7], z = p[2] - m[11];
@@ -28,13 +28,13 @@ const NAIL = [ ...SPEC.map((f, i) => ({
   h: .0054,
   r: .0056
 })), {
-  m: mats[14],
-  y: -.0118,
-  h: .0064,
-  r: .0068
+  m: mats[15],
+  y: -(THUMB.len[2] - .0074),
+  h: .0060,
+  r: .0060
 } ];
 
-const TIP = [ 3, 6, 9, 12, 14 ];
+const TIP = [ 3, 6, 9, 12, 15 ];
 
 const nailAt = (x, y, z, W) => {
   let b = 0;
@@ -51,13 +51,13 @@ SPEC.forEach((f, i) => {
   for (let s = 0; s < 3; s++) JN.push([ org[1 + i * 3 + s], s ? .0052 : .0078, s ? 1 : .8 ]);
 });
 
-JN.push([ org[14], .0062, 1 ], [ org[13], .0085, .6 ]);
+JN.push([ org[15], .0062, 1 ], [ org[14], .0085, .6 ]);
 
 const knuckle = (x, y, z) => {
   let k = 0;
   for (const [o, r, a] of JN) k = Math.max(k, a * smooth(1.7, .5, Math.hypot(x - o[0], y - o[1], z - o[2]) / r));
   for (let i = 0; i < 5; i++) {
-    const e = hd.end(TIP[i], i === 4 ? .015 : SPEC[i].len[2] - .004);
+    const e = hd.end(TIP[i], i === 4 ? THUMB.len[2] - .004 : SPEC[i].len[2] - .004);
     k = Math.max(k, .75 * smooth(1.6, .5, Math.hypot(x - e[0], y - e[1], z - e[2]) / .0072));
   }
   return k;
@@ -80,10 +80,10 @@ function finish(target, name) {
     rays: 40,
     reach: .03,
     bias: .0012
-  }), W = new Float64Array(n * 15), nail = new Float32Array(n * 2), kn = new Float32Array(n);
+  }), W = new Float64Array(n * 16), nail = new Float32Array(n * 2), kn = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const p = [ m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2] ], w = hd.weigh(...p);
-    W.set(w, i * 15);
+    W.set(w, i * 16);
     const q = nailAt(...p, w);
     nail[i * 2] = q[0];
     nail[i * 2 + 1] = q[1];
@@ -155,7 +155,7 @@ function glb(m) {
     C[i * 4 + 1] = Math.round(255 * clamp(m.nail[i * 2] / 4 + .5));
     C[i * 4 + 2] = Math.round(255 * clamp(m.nail[i * 2 + 1] / 4 + .5));
     C[i * 4 + 3] = Math.round(255 * .88 * (1 - clamp(m.kn[i])));
-    const w = [ ...Array(15).keys() ].map(b => [ m.W[i * 15 + b], b ]).sort((a, b) => b[0] - a[0]).slice(0, 4), s = w.reduce((a, q) => a + q[0], 0) || 1;
+    const w = [ ...Array(16).keys() ].map(b => [ m.W[i * 16 + b], b ]).sort((a, b) => b[0] - a[0]).slice(0, 4), s = w.reduce((a, q) => a + q[0], 0) || 1;
     let left = 255;
     for (let d = 3; d > 0; d--) {
       const v = Math.round(255 * w[d][0] / s);
@@ -174,7 +174,7 @@ function glb(m) {
     WEIGHTS_0: put(WW, "VEC4", 5121, 34962, false, true)
   }, idx = put(Uint16Array.from(m.tri), "SCALAR", 5123, 34963);
   // joints as nodes: local = parent^-1 * own (column major, as glTF wants)
-    const par = [ -1, 0, 1, 2, 0, 4, 5, 0, 7, 8, 0, 10, 11, 0, 13 ], full = mats.map(a => [ a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], 0, 0, 0, 1 ]), rinv = a => {
+    const par = [ -1, 0, 1, 2, 0, 4, 5, 0, 7, 8, 0, 10, 11, 0, 13, 14 ], full = mats.map(a => [ a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], 0, 0, 0, 1 ]), rinv = a => {
     const o = new Array(16).fill(0);
     for (let r = 0; r < 3; r++) {
       for (let c = 0; c < 3; c++) o[r * 4 + c] = a[c * 4 + r];
@@ -197,7 +197,7 @@ function glb(m) {
       } : {}
     };
   });
-  const ibm = new Float32Array(15 * 16);
+  const ibm = new Float32Array(16 * 16);
   full.forEach((a, i) => ibm.set(col(rinv(a)), i * 16));
   nodes.push({
     name: "skin",
@@ -211,7 +211,7 @@ function glb(m) {
     },
     scene: 0,
     scenes: [ {
-      nodes: [ 0, 15 ]
+      nodes: [ 0, 16 ]
     } ],
     nodes: nodes,
     meshes: [ {

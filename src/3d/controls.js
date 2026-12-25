@@ -1121,6 +1121,7 @@ class FPControls {
     w.phase = this._walkPhase || 0;
     // Shuffle weight raised: a look-turn is real alternating footwork.
     w.amount = Math.max(this._walkAmt || 0, (this._shuffleAmt || 0) * 0.72);
+    w.travel = this._walkAmt || 0;      // …and the part of it that goes somewhere
     w.fwd = this._moveFwd == null ? 1 : this._moveFwd;
     w.side = this._moveSide || 0;
     w.shuffle = this._shuffleAmt || 0;
@@ -1162,7 +1163,7 @@ class FPControls {
     // near the unhurried-walk arc, so the extra pace comes out of CADENCE
     // rather than vault height. Scenes can still ask for anything SLOWER
     // (wading, a fear creep) — this only stops them outrunning the legs.
-    this._walkCap = Math.sqrt(0.22 * 9.81 * (m / 0.72));
+    this._walkCap = Math.sqrt(0.22 * 9.81 * (m / 0.76));
   }
 
   // ---- Event-driven camera startle (FP only) ----
@@ -1244,6 +1245,36 @@ class FPControls {
         this.camera.rotation.z += nz * amp * 0.6;
       }
     }
+  }
+
+  // Where a foot may stand: the last step up to a rail or a wall is a short
+  // one. (`p` is the ankle; the shoe goes on in front of it.)
+  footClear(p) {
+    const b = this.opts.mode !== "lookOnly" && this.opts.bounds, q = this.position, m = 0.03;
+    if (b) {
+      if (q.x > b.minX - 0.4 && q.x < b.maxX + 0.4) p.x = Math.max(b.minX - m, Math.min(b.maxX + m, p.x));
+      if (q.z > b.minZ - 0.4 && q.z < b.maxZ + 0.4) p.z = Math.max(b.minZ - m, Math.min(b.maxZ + m, p.z));
+    }
+    // Beside a dog that has come up close, not under it: off to the side the
+    // foot is on already.
+    if (this.obstacles) for (const o of this.obstacles) {
+      const r = o.r * 0.72, dx = p.x - o.x, dz = p.z - o.z;
+      if (dx * dx + dz * dz >= r * r) continue;
+      let ux = q.x - o.x, uz = q.z - o.z; const l = Math.hypot(ux, uz); if (l < r) continue;
+      ux /= l; uz /= l;
+      const along = dx * ux + dz * uz, side = dx * uz - dz * ux, want = Math.sqrt(Math.max(0, r * r - along * along)) * (side < 0 ? -1 : 1);
+      if (Math.abs(want - side) < 0.16) { p.x += (want - side) * uz; p.z -= (want - side) * ux; } else { p.x = o.x + ux * r + side * uz; p.z = o.z + uz * r - side * ux; }
+    }
+    if (this._staticColliders) {
+      const r = Math.min(0.15, this.bodyRadius * 0.6);
+      for (const c of this._staticColliders) {
+        if (p.x <= c.minX - r || p.x >= c.maxX + r || p.z <= c.minZ - r || p.z >= c.maxZ + r) continue;
+        // …back out on the side the body is on
+        const dx = q.x < c.minX ? c.minX - r - p.x : q.x > c.maxX ? c.maxX + r - p.x : null, dz = q.z < c.minZ ? c.minZ - r - p.z : q.z > c.maxZ ? c.maxZ + r - p.z : null;
+        if (dx != null && (dz == null || Math.abs(dx) <= Math.abs(dz))) p.x += dx; else if (dz != null) p.z += dz;
+      }
+    }
+    return p;
   }
 
   // Static XZ box colliders {minX,maxX,minZ,maxZ} auto-collected from the

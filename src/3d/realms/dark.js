@@ -1080,7 +1080,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
   camera.add(torch);
   const _pinch = new THREE.Vector3(), _torchOff = new THREE.Vector3(), _flame = new THREE.Vector3(), MATCH_AT = [0.174, -0.133, -0.372], TORCH_AT = [0.165, -0.150, -0.42];
   const MATCH_HOLD = { pos: [0.174, -0.133, -0.372], rot: [0.41, -0.24, -0.80], grip: "pinch" };
-  const TORCH_HOLD = { pos: [0.165, -0.150, -0.42], rot: [0.22, 1.20, 0.0], grip: "fist" };
+  const TORCH_HOLD = { pos: [0.165, -0.150, -0.42], rot: [0.22, 1.20, 0.0], grip: "fist", radius: 0.0145 }, TORCH_IN = { kind: "bar", r: 0.0145 };
 
   // ---- The coach ----
   const D_COACH = [
@@ -1275,7 +1275,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
       const near = Math.hypot(px - COAT.x, pz - COAT.z) < 1.05 && lookingAt(COAT.x, 0.35, COAT.z, 0.75), hh = active && active.hands;
       if (near) {
         dareT += d;
-        if (hh && hh.setReachTarget) hh.setReachTarget(_hand.set(COAT.x - 0.07 + 0.25 * _palmN.x, 0.34, COAT.z + 0.265 * _palmN.z), { hand: "right", grip: "flat", normal: _palmN, palm: true, fingers: _fingers, maxReach: 0.9 });
+        if (hh && hh.setReachTarget) hh.setReachTarget(_hand.set(COAT.x - 0.07 + 0.25 * _palmN.x, 0.34, COAT.z + 0.265 * _palmN.z), { hand: "right", grip: "flat", soft: 0.012, normal: _palmN, fingers: _fingers, maxReach: 0.9 });
         if (dareT > 0.9) { if (!coatTouch) snd("coat"); coatTouch = 1; }
         if (dareT > 1.8) { hh?.clearReachTarget?.(); coach.dareDone(); }
       } else if (dareT > 0) { dareT = 0; hh?.clearReachTarget?.(); }
@@ -1398,7 +1398,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
       const showTorch = held === TORCH_HOLD && hk > 0.25 && (wantTorch || hk > 0.5);
       if (showTorch) {
         torch.quaternion.copy(hh.right.quaternion);
-        torch.position.copy(_torchOff.set(0, -0.026, -0.036).applyQuaternion(hh.right.quaternion)).add(hh.right.position);
+        torch.position.copy(hh.right.userData.middle(TORCH_IN, _torchOff).applyQuaternion(hh.right.quaternion)).add(hh.right.position);
       }
       torch.visible = !!showTorch;
       // The beam leaves the lens, not the eye: from the eye it lit the

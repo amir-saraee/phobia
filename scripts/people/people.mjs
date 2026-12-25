@@ -155,14 +155,14 @@ export function anatomy(type) {
   };
   const girdle = (x, y, z) => cone(x, y, z, [ .03, 1.398, -.02 ], [ K.S[0] - .01, K.S[1] - .008, -.006 ], D.trap, D.shoulderR - .003);
   // the bare figure (a tailor's dummy: what the cloth lies on)
-    const skin = (X, y, z) => {
+    const skin = (X, y, z, pit = .042) => {
     const x = Math.abs(X);
     let d = trunk(x, y, z);
     if (y > 1.2) {
       d = smin(d, neck(x, y, z), .03);
       d = smin(d, girdle(x, y, z), .035);
     }
-    if (x > .06) d = smin(d, arm(x, y, z), y > 1.2 ? .042 : .004);
+    if (x > .06) d = smin(d, arm(x, y, z), y > 1.2 ? pit < .042 && armAt(x, y, z)[1] < 0 ? mix(.042, pit, smooth(0, -.02, armAt(x, y, z)[1])) : .042 : .004);
     if (y < .95) d = smin(d, leg(x, y, z), .006 + .034 * smooth(.12, .03, x));
     return d;
   };

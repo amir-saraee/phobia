@@ -3,9 +3,10 @@
 // sunbeam.
 
 import * as THREE from "three";
-import { surfaceDetail, skinDetail, wornCloth, BODY_TYPES_3D, pbrMat } from "./human-base.js";
+import { surfaceDetail, skinDetail, wornCloth, BODY_TYPES_3D, pbrMat, WRIST_REST_FOLD, _sstep, _GAIT, _curve, _solePitch, _toePitch, _soleLow, _rockZ, _armSwing, _legReach, _legIK } from "./human-base.js";
+import { FINGER_SPEC, THUMB_SPEC, THUMB_LIES, PALM, POSES, thumbLie, mirrorQ, gripFor } from "./grip.js";
 import { HEAD_LIFT, buildHead, attachHead, loadHead, headHere } from "./human-head.js";
-import { BONE_AT, loadBody, bodyHere, loadHands, handHere, bodyShade } from "./human-body.js";
+import { BALL, BONE_AT, loadBody, bodyHere, loadHands, handHere, bodyShade } from "./human-body.js";
 
 // ---- hands --------------------------------------------------------------
 // Four fingers and a thumb, each with three real phalanges on nested pivots.
@@ -13,18 +14,18 @@ import { BONE_AT, loadBody, bodyHere, loadHands, handHere, bodyShade } from "./h
 // close around a rail or splay flat on a dog's back instead of the hand
 // staying a frozen mitt that happens to be near the object.
 //
-// Proportions: the palm is the LONG part of a hand — wrist to knuckles is
-// ~56% of hand length, the middle finger ~44%. The first build had that
-// inverted (a 0.0455 palm under a 0.070 finger), which is the whole "spidery
-// claw" read: long thick rods hanging off a stub of a palm. The knuckles sit
-// at −0.061 now, the fingers are ~16% shorter and ~12% slimmer, and
-// HAND_SCALE still lands the whole hand on the anthropometric length.
-// Radii stay a little larger than the root spacing so adjacent fingers merge
-// into one hand mass at rest instead of standing apart as four separate rods —
-// real fingers touch. `rest` is each finger's share of the relaxed curl: a
-// hanging hand cups toward the pinky and the index stays the straightest. The
-// splay values are the natural fan of a relaxed hand and are small; the
-// `spread` argument to setCurl is what opens them into a flat palm.
+// Where the joints are matters more than anything the skin does. A knuckle's
+// joint lies well above the crease the finger is seen to start at: from there
+// to the fingertip is a good half of a hand (the hand was built with its joints
+// AT the creases, and nothing it held ever looked held: the fingers were a fifth
+// too short to go round it). The four of them lie on an arc. And the thumb has
+// three bones, not two: it is the first one, down at the wrist, that swings the
+// thumb across the palm to meet the fingers.
+//
+// `rest` is each finger's share of the relaxed curl: a hanging hand cups toward
+// the little finger and the index stays the straightest. `splay` is the fan of
+// an open hand, away from the middle finger; the `spread` argument to setCurl
+// opens it further into a palm laid flat.
 //
 // CHIRALITY: buildHand(+1) is an anatomical RIGHT hand — palm −Z, fingers −Y,
 // thumb +X (hold your right hand up palm-away, fingers down: the thumb is on
@@ -34,21 +35,14 @@ import { BONE_AT, loadBody, bodyHere, loadHands, handHere, bodyShade } from "./h
 // wrong hand on an arm no wrist yaw can be right: palm to the thigh puts the
 // thumb backward, thumb forward turns the palm outward — which is what
 // shipped for months, and why the hands read as paddles from every angle.
-const FINGER_SPEC = [
-  { name: "index",  x: -0.0174, len: [0.0256, 0.0164, 0.0118], r: 0.0084, splay: -0.055, rest: 0.90 },
-  { name: "middle", x: -0.0058, len: [0.0281, 0.0181, 0.0126], r: 0.0086, splay: -0.012, rest: 1.00 },
-  { name: "ring",   x:  0.0058, len: [0.0252, 0.0168, 0.0118], r: 0.0081, splay:  0.025, rest: 1.10 },
-  { name: "pinky",  x:  0.0168, len: [0.0197, 0.0126, 0.0101], r: 0.0070, splay:  0.075, rest: 1.22 },
-];
-const KNUCKLE_Y = -0.0610;
-// Resting phalanx angles (MCP / PIP / DIP) at curl 0 — the pose a hand falls
-// into under nothing but its own tendon tension: ~19° / 41° / 11°. setCurl's
+// The tables, and how a hand closes on a thing, are in grip.js.
+// Resting angles of the three finger joints at curl 0 — the pose a hand falls
+// into under nothing but its own tendons: about 18° / 30° / 11°. setCurl's
 // k = 0 is exactly this; keep the two in step through this one table.
-const REST_CURL = [0.34, 0.72, 0.20];
+const REST_CURL = [0.32, 0.52, 0.20];
+const _lieA = new THREE.Quaternion(), _lieB = new THREE.Quaternion();
 
-const THUMB_AT = [0.0215, -0.0300, 0.0005], THUMB_LEN = 0.0240;
-
-// One skin over fifteen joints (assets/models/people/hand.glb, shaped by
+// One skin over sixteen joints (assets/models/people/hand.glb, shaped by
 // scripts/people): the joints are made here, because everything that poses a
 // hand asks for them by name, and the skin is hung on them.
 function buildHand(side, skinM, sleeveM, opts = {}) {
@@ -58,8 +52,7 @@ function buildHand(side, skinM, sleeveM, opts = {}) {
   const fingers = [];
   for (const spec of FINGER_SPEC) {
     const root = new THREE.Group();
-    root.position.set(side * -spec.x, KNUCKLE_Y, 0.0015);
-    root.rotation.z = side * spec.splay;
+    root.position.set(side * spec.at[0], spec.at[1], spec.at[2]);
     hand.add(root);
     const seg = [];
     let parent = root;
@@ -70,25 +63,15 @@ function buildHand(side, skinM, sleeveM, opts = {}) {
       seg.push(pivot); joints.push(pivot);
       parent = pivot;
     }
-    // A relaxed hand is never straight — this is the resting curl, cupped a
-    // little more toward the pinky. The same table drives setCurl's k = 0.
-    seg[0].rotation.x = REST_CURL[0] * spec.rest;
-    seg[1].rotation.x = REST_CURL[1] * spec.rest;
-    seg[2].rotation.x = REST_CURL[2] * spec.rest;
-    fingers.push({ spec, seg });
+    fingers.push({ spec, seg, root });
   }
-  // Thumb — rooted low on the side of the palm and rotated out of its plane.
-  // At rest it lies toward the index finger (~40° abducted, a little flexed),
-  // not stuck straight out like a hitch-hiker's.
   const thumbRoot = new THREE.Group();
-  thumbRoot.position.set(side * THUMB_AT[0], THUMB_AT[1], THUMB_AT[2]);
-  thumbRoot.rotation.set(-0.34, side * -0.48, side * 0.52);
+  thumbRoot.position.set(side * THUMB_SPEC.at[0], THUMB_SPEC.at[1], THUMB_SPEC.at[2]);
   hand.add(thumbRoot);
   const thumbSeg = [new THREE.Group(), new THREE.Group()];
   thumbRoot.add(thumbSeg[0]); thumbSeg[0].add(thumbSeg[1]);
-  thumbSeg[1].position.y = -THUMB_LEN;
-  thumbSeg[0].rotation.x = 0.34; thumbSeg[1].rotation.x = 0.38;
-  joints.push(...thumbSeg);
+  thumbSeg[0].position.y = -THUMB_SPEC.len[0]; thumbSeg[1].position.y = -THUMB_SPEC.len[1];
+  joints.push(thumbRoot, ...thumbSeg);
 
   // The hand can be asked for before its file is here (a headset switched on
   // in the first second): the joints work at once and the skin follows.
@@ -104,9 +87,10 @@ function buildHand(side, skinM, sleeveM, opts = {}) {
 
   // Optional forearm stub, running back up +Y, for a hand with no body behind
   // it (a headset's, the one on the scanner's call ball). An arm is an oval at
-  // the wrist and rounder toward the elbow; closed at the far end.
+  // the wrist and rounder toward the elbow; closed at the far end. (`forearm`: how
+  // long, in metres.)
   if (opts.forearm) {
-    const fa = new THREE.Mesh(forearmGeometry(0.300), opts.forearmMat || sleeveM || skinM);
+    const fa = new THREE.Mesh(forearmGeometry((opts.forearm > 0 && opts.forearm !== true ? opts.forearm : 0.300) / hand.scale.x), opts.forearmMat || sleeveM || skinM);
     fa.position.y = 0.004;
     hand.add(fa);
   }
@@ -118,36 +102,54 @@ function buildHand(side, skinM, sleeveM, opts = {}) {
     hand.add(cuff);
   }
 
-  // curl 0 = open/relaxed, 1 = closed fist; spread pushes the fingers apart
-  // (a flat palm laid on a surface), tuck folds the thumb in.
+  // curl 0 = the hand at rest, 1 = a closed fist; spread pushes the fingers
+  // apart and straightens them (a flat palm laid on a surface); thumb folds the
+  // thumb over them (as far as the fingers are curled, unless told otherwise).
   hand.userData.setCurl = function (curl, spread = 0, thumb = null) {
-    const k = Math.max(0, Math.min(1.35, curl));
+    const k = Math.max(0, Math.min(1.35, curl)), sp = Math.max(0, Math.min(1, spread));
     for (let i = 0; i < fingers.length; i++) {
-      const f = fingers[i];
-      // Ring and pinky lead a natural closing sequence.
-      const lead = 1 + (i >= 2 ? 0.12 : 0) - (i === 0 ? 0.06 : 0);
-      // k = 0 is the hand's POSITION OF REST (REST_CURL × the finger's own
-      // share). It used to be 11°/14°/9°, which is not a resting hand, it is a
-      // hand being held open — and with the fingers fanned that is the "stop"
-      // gesture, which is exactly why they read as claws hanging off the
-      // wrists. Gains carry k = 1 to a real closed fist (~85°/100°/70°), so
-      // callers keep the 0..1 contract. `spread` flattens the rest curl away
-      // in the same proportion, so a palm laid on a surface goes flat for
-      // every finger, not only the index.
-      const rest = f.spec.rest;
-      f.seg[0].rotation.x = REST_CURL[0] * rest + k * 1.14 * lead - spread * 0.30 * rest;
-      f.seg[1].rotation.x = REST_CURL[1] * rest + k * 1.03 * lead - spread * 0.44 * rest;
-      f.seg[2].rotation.x = REST_CURL[2] * rest + k * 1.02 * lead - spread * 0.16 * rest;
-      f.seg[0].rotation.z = side * f.spec.splay * (1 + spread * 1.9);
+      const f = fingers[i], rest = f.spec.rest * (1 - sp * 0.92);
+      // Ring and little finger lead a natural closing.
+      const lead = 1 + (i >= 2 ? 0.06 : 0) - (i === 0 ? 0.05 : 0), kk = Math.min(1.12, k);
+      f.seg[0].rotation.x = REST_CURL[0] * rest + kk * 1.16 * lead;
+      f.seg[1].rotation.x = REST_CURL[1] * rest + kk * 1.20 * lead;
+      f.seg[2].rotation.x = REST_CURL[2] * rest + kk * 0.98 * lead;
+      f.root.rotation.z = side * f.spec.splay * (1 + sp * 1.9) * (1 - 0.7 * Math.min(1, k));
     }
-    const tk = thumb == null ? k : thumb;
-    thumbSeg[0].rotation.x = 0.34 + tk * 0.54;
-    thumbSeg[1].rotation.x = 0.38 + tk * 0.69;
-    // A flat palm abducts the thumb out of the way; a fist tucks it in.
-    thumbRoot.rotation.z = side * (0.52 - tk * 0.10 + spread * 0.40);
+    const tk = Math.max(0, Math.min(1, thumb == null ? k : thumb)), R = THUMB_LIES.rest.bend, F = THUMB_LIES.flat.bend, C = THUMB_LIES.fist.bend;
+    thumbLie("rest", side, thumbRoot.quaternion).slerp(thumbLie("flat", side, _lieA), sp * (1 - tk)).slerp(thumbLie("fist", side, _lieA), tk);
+    for (let i = 0; i < 2; i++) { const b = R[i] + (F[i] - R[i]) * sp; thumbSeg[i].rotation.x = b + (C[i] - b) * tk; }
   };
+  hand.userData.setCurl(0);
+  // …and k 0…1 of the way from there into a hold on a real thing, touching it:
+  //   setGrip("bar",  { r: metres })   round a rail, a handle, a jar
+  //   setGrip("flat", { r })           the palm laid on it (r: how round it is)
+  //   setGrip("ball", { r })
+  // `close` 0…1: a hand on its way opens wider than the thing, then closes.
+  // The thing touches the palm at hand.userData.palm.
+  hand.userData.setGrip = function (kind, opts, k = 1, close = 1) {
+    const r = opts && (opts.r || opts.radius) || 0;
+    return pose(gripFor(kind, { r: r / hand.scale.x }), k, close);
+  };
+  // "pinch" or "point" (POSES in grip.js), the same way.
+  hand.userData.setPose = (name, k = 1) => pose(POSES[name], k, 1);
+  function pose(G, k, close) {
+    const open = 1 - close;
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 3; j++) { const seg = fingers[i].seg[j], want = G.f[i][j] - open * (j === 0 ? 0.30 : 0.34) * Math.min(1, 0.35 + G.f[i][j]); seg.rotation.x += (want - seg.rotation.x) * k; }
+      const z = fingers[i].root.rotation; z.z += (side * G.splay[i] - z.z) * k;
+    }
+    mirrorQ(_lieA.copy(G.q), side);
+    if (open > 0) _lieA.slerp(thumbLie("flat", side, _lieB), open * 0.45);
+    thumbRoot.quaternion.slerp(_lieA, k);
+    for (let i = 0; i < 2; i++) thumbSeg[i].rotation.x += (G.bend[i] * (1 - open * 0.6) - thumbSeg[i].rotation.x) * k;
+    return G;
+  }
+  hand.userData.palm = new THREE.Vector3(0, PALM.y, PALM.z);
   hand.userData.fingers = fingers;
   hand.userData.thumb = thumbSeg;
+  hand.userData.thumbRoot = thumbRoot;
+  hand.userData.side = side;
   return hand;
 }
 
@@ -201,9 +203,9 @@ const THIGH_FRAC  = (HIP_Y - KNEE_Y) / (HIP_Y - ANKLE_Y);   // ≈ 0.50
 // The arm pivot sits inboard, centred on the sleeve.
 const SHOULDER_HALF = +((0.115 * _STATURE) / 1.16).toFixed(4);   // 0.164
 // Hand length is 0.108 x stature (wrist crease to middle fingertip). The hand
-// mesh is authored at 0.128 m, so it needs scaling up to reach a real 0.179 —
-// small hands were part of why the figure read as slightly doll-like.
-const HAND_SCALE = +((0.108 * _STATURE) / 0.1277).toFixed(3);   // ~1.40
+// mesh is authored at 0.120 m, so it needs scaling up to reach a real 0.179.
+// (scripts/people/hand.mjs has the same number: the forearms end in this wrist.)
+const HAND_SCALE = 1.5;
 
 // What a person is made of comes from files: the head they were born with and
 // the clothes they stand in. Fetched before the figure is built.
@@ -262,6 +264,21 @@ function buildHumanRig(o = {}) {
     const kn = bone(tag + "_knee", hp, 0, -thighLen, 0);
     const an = bone(tag + "_ankle", kn, 0, -shinLen, 0);
     legBones.push({ hp, kn, an, side: sx });
+  }
+  // The ball of the foot, last so that every number above stays what it was.
+  // Without it a shoe is a plank: the heel cannot rise while the toes stay
+  // down, and a walk without that is a shuffle.
+  const footH = { drop: L.ankleY, heelZ: BALL.heel * H, ballZ: BALL.z * H, toeZ: BALL.toe * H, ballY: BALL.y * H, spring: BALL.spring * H };
+  for (const g of legBones) {
+    const st = Math.sin(g.side * BALL.out), ct = Math.cos(g.side * BALL.out);
+    g.toe = bone((g.side > 0 ? "R" : "L") + "_toe", g.an, footH.ballZ * st, footH.ballY - footH.drop, footH.ballZ * ct);
+  }
+
+  // A forearm turns over along its whole length: see turnForearms in
+  // human-body.js. These two follow the hand by themselves, whoever poses it.
+  for (const g of armBones) for (const [name, part] of [["_fore", 0.5], ["_cuff", 1]]) {
+    const b = bone((g.side > 0 ? "R" : "L") + name, g.el, 0, 0, 0), q = g.wr.quaternion;
+    b.updateMatrix = function () { let a = 2 * Math.atan2(q.y, q.w); if (a > Math.PI) a -= Math.PI * 2; else if (a < -Math.PI) a += Math.PI * 2; a *= part * 0.5; this.quaternion.set(0, Math.sin(a), 0, Math.cos(a)); THREE.Bone.prototype.updateMatrix.call(this); };
   }
 
   // ---------- clothes, shoes, skin ----------
@@ -374,18 +391,18 @@ function buildHumanRig(o = {}) {
   // Sole landmarks in ANKLE-LOCAL space. The shoe is skinned rigid to the ankle
   // bone, so these points travel with it exactly — which is what lets the gait
   // engine roll the foot heel-to-toe and the ground clamp measure real contact
-  // instead of guessing from the ankle joint. Derived from the same numbers the
-  // shoe was swept with above (sole plane 0.004, heel −0.082, toe 0.174, plus
-  // the baked-in out-toe yaw) so the two can never drift apart.
+  // instead of guessing from the ankle joint (BALL, in human-body.js, has the
+  // numbers: the skin is divided at the same place).
   // (The sole lies on the ground when the figure stands at rest; its toe
   // springs up a little, as a real one does.)
   const soleDrop = L.ankleY;
   const legs = legBones.map((g) => {
-    const st = Math.sin(g.side * 0.09), ct = Math.cos(g.side * 0.09);
+    const st = Math.sin(g.side * BALL.out), ct = Math.cos(g.side * BALL.out);
     const pt = (z, up = 0) => new THREE.Vector3(z * H * st, -soleDrop + up * H, z * H * ct);
+    // (ballPt and toePt belong to the toe bone, which bends: in its own space)
     return {
-      hip: g.hp, knee: g.kn, foot: g.an, ankle: g.an, side: g.side,
-      heelPt: pt(-0.082), ballPt: pt(0.100), toePt: pt(0.174, 0.0087),
+      hip: g.hp, knee: g.kn, foot: g.an, ankle: g.an, toe: g.toe, side: g.side,
+      heelPt: pt(BALL.heel), ballPt: pt(BALL.z).sub(g.toe.position), toePt: pt(BALL.toe, BALL.spring).sub(g.toe.position),
     };
   });
 
@@ -399,9 +416,85 @@ function buildHumanRig(o = {}) {
     arms, legs, bt,
     dims: {
       upperLen, foreLen, thighLen, shinLen, H, shoulderX: shoulderX * armAxis, armY, chestY, L,
-      foot: { soleDrop, heelZ: -0.082 * H, ballZ: 0.100 * H, toeZ: 0.174 * H },
+      foot: Object.assign(footH, { soleDrop }),
     },
   };
+}
+
+// ---------- a leg, from the hip to a foot that is where it is ----------
+// Sets hip, knee, ankle and toes so that the ankle comes to (dx, dy, dz) from
+// the hip joint, with the sole at heading `yaw`, pitched `pitch` toe-down and
+// the toes bent up by `bend`. All of it in a level frame; `lift` is the inverse
+// of the pelvis's rotation in that frame, so a pelvis that tips, lists and
+// turns takes nothing off the sole. `kneel` 0…1 folds the leg down onto its
+// knee instead, facing `kneelYaw`, sitting back towards the heel by `sit` (rad).
+const _plE = new THREE.Euler(), _plQ = new THREE.Quaternion(), _plF = new THREE.Quaternion(), _plK = new THREE.Quaternion(), _plS = { hip: 0, knee: 0, abduct: 0 };
+function placeLeg(leg, lift, dx, dy, dz, yaw, pitch, bend, thigh, shin, kneel = 0, kneelYaw = 0, sit = 0) {
+  const sn = Math.sin(yaw), cs = Math.cos(yaw), sol = _legIK(dx * cs - dz * sn, dx * sn + dz * cs, dy, thigh, shin, _plS);
+  let knee = sol.knee;
+  _plQ.setFromEuler(_plE.set(sol.hip, yaw, sol.abduct, "YXZ"));
+  _plF.setFromEuler(_plE.set(pitch, yaw, 0, "YXZ"));
+  if (kneel > 0.001) {
+    // Thigh upright, shin along the floor behind, the shoe on its laces.
+    _plQ.slerp(_plK.setFromEuler(_plE.set(0.04 - sit, kneelYaw, leg.side * 0.03, "YXZ")), kneel);
+    knee += (Math.PI / 2 - 0.02 + sit - knee) * kneel;
+    _plF.slerp(_plK.setFromEuler(_plE.set(2.95, kneelYaw, 0, "YXZ")), kneel);
+  }
+  leg.hip.quaternion.copy(lift).multiply(_plQ);
+  leg.knee.rotation.set(knee, 0, 0);
+  _plQ.multiply(leg.knee.quaternion);
+  leg.foot.quaternion.copy(_plQ).invert().multiply(_plF);
+  leg.toe.rotation.set(-bend, 0, 0);
+}
+
+// ---------- a walk on the spot ----------
+// The stride of _GAIT for a figure that stays where it is while the ground
+// goes by under it: the creator's turntable. (The traveler in a trial walks for
+// real, and Body.update plants each foot in the world.) `phase` is the walk's
+// phase, `k` 0…1 how long the steps are. Returns how far the ground has to move
+// per radian of phase.
+const _wpT = [{}, {}], _wpV = new THREE.Vector3(), _wpQ = new THREE.Quaternion();
+function walkInPlace(rig, phase, k = 1) {
+  const d = rig.dims, ft = d.foot, A = d.thighLen, B = d.shinLen, leg = A + B, G = _GAIT, S = G.stance, pace = 0.45 + 0.55 * k;
+  const step = G.step * leg * pace, half = S * step, shift = G.shift * half, sway = rig.bt.sway;
+  const pitchAt = (s) => _solePitch(s) * pace, bendAt = (p) => (p > 0 ? p - _toePitch(p) : 0);
+  const list = Math.sin(phase - 0.9) * 0.070 * sway, turn = -Math.sin(phase - 0.35) * 0.075 * k, hipHalf = Math.abs(rig.legs[0].hip.position.x), over = -Math.cos(phase) * 0.017 * (leg / 0.78);
+  const capOver = (l, T, L) => { const f = T.z + Math.sin(turn) * hipHalf * l.side, b = T.x - over - hipHalf * l.side; return T.y + Math.sqrt(Math.max(0, L * L - f * f - b * b)) - Math.sin(list) * hipHalf * l.side; };
+  const lower = (a, b) => { const x = Math.abs(a - b); return Math.min(a, b) - (x < 0.012 ? (0.012 - x) * (0.012 - x) / 0.048 : 0); };
+  let hipH = Infinity, next = null, nextK = 0;
+  rig.legs.forEach((l, i) => {
+    const T = _wpT[i], land = half - shift, x = l.side * 0.046 * (leg / 0.78);
+    let s = ((phase + (l.side > 0 ? 0 : Math.PI) - Math.PI / 2) / (Math.PI * 2)) % 1; if (s < 0) s += 1;
+    T.x = x; T.pitch = pitchAt(s);
+    if (s < S) {
+      T.bend = bendAt(T.pitch); T.z = land - 2 * half * s / S + _rockZ(ft, T.pitch, T.bend); T.y = _soleLow(ft, T.pitch, T.bend);
+      hipH = lower(hipH, capOver(l, T, _legReach(_curve(G.kneeKeys, s), A, B)));
+    } else {
+      const u = (s - S) / (1 - S), p1 = pitchAt(S - 1e-6), b1 = bendAt(p1), p0 = pitchAt(0), from = land - 2 * half + _rockZ(ft, p1, b1), to = land + _rockZ(ft, p0, 0);
+      T.bend = b1 * (1 - _sstep(0, 0.30, u));
+      T.z = from + (to - from) * _curve(G.swing, u); T.y = _soleLow(ft, T.pitch, T.bend) + _curve(G.clear, u) * leg * pace;
+      next = { l, T: { x, z: to, y: _soleLow(ft, p0, 0) } }; nextK = _sstep(0.30, 1, u);
+    }
+  });
+  if (next) hipH += (lower(hipH, capOver(next.l, next.T, _legReach(_curve(G.kneeKeys, 0), A, B))) - hipH) * nextK;
+  rig.pelvis.rotation.set(0.03, turn, list);
+  rig.pelvis.position.x = over;
+  rig.group.position.y = hipH - rig.pelvis.position.y;
+  _wpQ.copy(rig.pelvis.quaternion).invert();
+  rig.legs.forEach((l, i) => {
+    const T = _wpT[i];
+    _wpV.copy(l.hip.position).applyQuaternion(rig.pelvis.quaternion);
+    placeLeg(l, _wpQ, T.x - over - _wpV.x, T.y - hipH - _wpV.y, T.z - _wpV.z, l.side * 0.02, T.pitch, T.bend, A, B);
+  });
+  rig.spine.rotation.set(0.020, -turn * 0.55, -list * 0.43);
+  rig.chest.rotation.set(0.015, -turn * 1.15, -list * 0.57);
+  rig.arms.forEach((a) => {
+    const w = _armSwing(phase + (a.side > 0 ? 0 : Math.PI), Math.pow(pace, 1.5));
+    a.root.rotation.set(w.swing, -a.side * w.turn, a.side * (0.10 + (rig.bt.armOut || 0) - w.inward));
+    a.elbow.rotation.set(-w.elbow, 0, a.side * (rig.bt.carry || 0));
+    if (a.wrist) a.wrist.rotation.set(w.wrist, 0, -a.side * WRIST_REST_FOLD);
+  });
+  return step / Math.PI;
 }
 
 // ---------- Contact shadow disc ----------
@@ -650,4 +743,4 @@ function makeSoftSunbeam(origin, dir, len, opts = {}) {
   return beam;
 }
 
-export { loadPerson, personHere, buildHand, forearmGeometry, ANKLE_Y, KNEE_Y, HIP_Y, WAIST_Y, NECK_Y, CHEST_TOP_Y, SHOULDER_HALF, buildHumanRig, angleGap, makePrivateRig, applyPrivateRig, makeContactShadow, makeSoftSunbeam };
+export { loadPerson, personHere, buildHand, forearmGeometry, ANKLE_Y, KNEE_Y, HIP_Y, WAIST_Y, NECK_Y, CHEST_TOP_Y, SHOULDER_HALF, buildHumanRig, placeLeg, walkInPlace, angleGap, makePrivateRig, applyPrivateRig, makeContactShadow, makeSoftSunbeam };

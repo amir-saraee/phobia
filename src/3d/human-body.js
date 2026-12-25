@@ -5,7 +5,7 @@
 // For the water there are shorts, trousers rolled to the calf, and the bare
 // legs and feet that go with either.
 //
-// The hand is a file too, on its own fifteen joints.
+// The hand is a file too, on its own sixteen joints.
 //
 // Here they are fetched, joined into one geometry per outfit and shared by
 // every figure that wears it; human-rig.js hangs it on its skeleton.
@@ -13,13 +13,20 @@
 import * as THREE from "three";
 import { loadGLTF } from "./assets.js";
 import { shareGeometry } from "./renderer.js";
+import { BODY_TYPES_3D, _sstep } from "./human-base.js";
 
 const SLOT = { skin: 0, shirt: 1, trousers: 2, shoe: 3, trim: 4, sole: 5 };
 // The order buildHumanRig makes its bones in: a shared geometry points at them by number.
 const RIG_BONES = ["pelvis", "spine", "chest", "breath", "neck", "head",
   "L_shoulder", "L_elbow", "L_wrist", "L_hip", "L_knee", "L_ankle",
-  "R_shoulder", "R_elbow", "R_wrist", "R_hip", "R_knee", "R_ankle"];
+  "R_shoulder", "R_elbow", "R_wrist", "R_hip", "R_knee", "R_ankle", "L_toe", "R_toe",
+  "L_fore", "L_cuff", "R_fore", "R_cuff"];
+// The sole of a grown man's foot, measured from under the ankle, in metres:
+// back of the heel, the ball (and the height of its joint), the tip of the toe,
+// how far that springs off the ground, and how far the foot turns out.
+const BALL = { heel: -0.082, z: 0.100, y: 0.013, toe: 0.174, spring: 0.0087, out: 0.09 };
 
+const _bind = new THREE.Matrix4();
 const BONE_AT = Object.fromEntries(RIG_BONES.map((b, i) => [b, i]));
 
 const buildOf = (bodyType) => (bodyType === "woman" || bodyType === "boy" || bodyType === "girl" ? bodyType : "man");
@@ -39,7 +46,9 @@ function piecesOf(gltf) {
     if (!o.isSkinnedMesh) return;
     const g = o.geometry, n = g.attributes.position.count, A = g.attributes;
     const bone = o.skeleton.bones.map((b) => Math.max(0, RIG_BONES.indexOf(b.name)));
-    const p = { slot: SLOT[o.material.name] ?? 0, n, index: g.index.array,
+    // (how high the elbows and wrists were when the skin was laid on them)
+    const heightOf = (name) => { const i = o.skeleton.bones.findIndex((b) => b.name === name); return i < 0 ? null : _bind.copy(o.skeleton.boneInverses[i]).invert().elements[13]; };
+    const p = { slot: SLOT[o.material.name] ?? 0, n, index: g.index.array, elbowY: heightOf("R_elbow"), wristY: heightOf("R_wrist"),
       position: new Float32Array(n * 3), normal: new Float32Array(n * 3), uv: new Float32Array(n * 2),
       shade: new Uint8Array(n * 4), skinIndex: new Uint16Array(n * 4), skinWeight: new Float32Array(n * 4) };
     for (let i = 0; i < n; i++) {
@@ -58,6 +67,47 @@ function piecesOf(gltf) {
     out.push(p);
   });
   return out;
+}
+
+// The files know nothing of the ball of the foot (nothing in them bends there),
+// so what lies in front of it is handed to the toes here.
+function bendToes(pieces, bodyType) {
+  const b = BODY_TYPES_3D[bodyType] || BODY_TYPES_3D.man, H = b.h, from = (BALL.z - 0.020) * H, to = (BALL.z + 0.014) * H;
+  for (const side of [-1, 1]) {
+    const ankle = BONE_AT[side > 0 ? "R_ankle" : "L_ankle"], toe = BONE_AT[side > 0 ? "R_toe" : "L_toe"], st = Math.sin(side * BALL.out), ct = Math.cos(side * BALL.out);
+    for (const p of pieces) for (let i = 0; i < p.n; i++) {
+      const z = (p.position[i * 3] - side * 0.10 * b.hip) * st + p.position[i * 3 + 2] * ct; if (z <= from) continue;
+      for (let k = 0; k < 4; k++) if (p.skinIndex[i * 4 + k] === ankle && p.skinWeight[i * 4 + k] > 0) {
+        const w = p.skinWeight[i * 4 + k], t = _sstep(from, to, z);
+        if (t > 0.999) { p.skinIndex[i * 4 + k] = toe; break; }
+        let free = -1; for (let q = 0; q < 4; q++) if (!(p.skinWeight[i * 4 + q] > 0)) { free = q; break; }
+        if (free < 0) break;
+        p.skinWeight[i * 4 + k] = w * (1 - t); p.skinIndex[i * 4 + free] = toe; p.skinWeight[i * 4 + free] = w * t;
+        break;
+      }
+    }
+  }
+  return pieces;
+}
+
+// A forearm turns over along its whole length, the wrist end all the way and
+// the elbow end not at all: two bones turn with the hand and never bend. (With
+// the turn left to the wrist alone, a palm turned up wrung the skin there like
+// a sweet wrapper.)
+function turnForearms(pieces) {
+  for (const p of pieces) {
+    if (p.elbowY == null || p.wristY == null) continue;
+    const from = p.elbowY - 0.03, to = p.wristY + 0.03;
+    for (let i = 0; i < p.n; i++) for (let k = 0; k < 4; k++) {
+      const b = p.skinIndex[i * 4 + k], w = p.skinWeight[i * 4 + k], S = b === BONE_AT.L_elbow ? "L" : b === BONE_AT.R_elbow ? "R" : null; if (!S || !(w > 0)) continue;
+      const g = Math.max(0, Math.min(1, (from - p.position[i * 3 + 1]) / (from - to))) * 2, near = g < 1 ? b : BONE_AT[S + "_fore"], far = BONE_AT[S + (g < 1 ? "_fore" : "_cuff")], f = g < 1 ? g : g - 1;
+      let free = -1; for (let q = 0; q < 4; q++) if (!(p.skinWeight[i * 4 + q] > 0)) { free = q; break; }
+      if (free < 0) { p.skinIndex[i * 4 + k] = f > 0.5 ? far : near; break; }
+      p.skinIndex[i * 4 + k] = near; p.skinWeight[i * 4 + k] = w * (1 - f); p.skinIndex[i * 4 + free] = far; p.skinWeight[i * 4 + free] = w * f;
+      break;
+    }
+  }
+  return pieces;
 }
 
 // One geometry out of many pieces, a group for each material.
@@ -180,7 +230,7 @@ function loadBody(bodyType, topStyle, low, legs) {
   const build = buildOf(bodyType), below = legsOf(legs), files = [fileOf(build, below, low), fileOf(build, topOf(topStyle), low)];
   if (below !== "legs") files.push(`assets/models/people/${build}-bare.glb`);
   const p = Promise.all([loadHands(), ...files.map((f) => loadGLTF(f))]).then(([, ...parts]) => {
-    const made = { body: shareGeometry(join(parts.flatMap(piecesOf))) };
+    const made = { body: shareGeometry(join(turnForearms(bendToes(parts.flatMap(piecesOf), build)))) };
     Object.assign(made, clothesOf(made.body));
     _made.set(key, made); _coming.delete(key);
     return made;
@@ -252,4 +302,4 @@ diffuseColor.rgb *= 1.0 - ${seam.toFixed(3)} * smH;`)
   material.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : "") + "|shade" + seam + (skin ? "s" : ""); };
 }
 
-export { SLOT, BONE_AT, buildOf, piecesOf, fieldOf, softSkin, loadBody, bodyHere, loadHands, handHere, bodyShade };
+export { SLOT, BALL, BONE_AT, buildOf, piecesOf, fieldOf, softSkin, loadBody, bodyHere, loadHands, handHere, bodyShade };

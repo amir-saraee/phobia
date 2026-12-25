@@ -250,22 +250,26 @@ export function refine(m, body, gap, pinY = 9, times = 1) {
 
 export function tee(A, F, {h: h = .0135, steps: steps = 190, over: over = null, under: under = null} = {}) {
   const t = F.tee, {K: K} = A, w = track(t.w), f = track(t.f), b = track(t.b), ys = [];
-  for (let y = .86; y <= 1.385; y += .02) ys.push([ y, w(y), f(y), b(y), 2.45 ]);
+  // Under the arm a T-shirt is cut close to the ribs, and up high: a sleeve has
+  // an underside, and it leaves the body well above its own hem.
+  const ribs = track(A.D.trunk.map(r => [ r[0], r[1] ])), pit = y => smooth(1.13, 1.2, y) * smooth(1.34, 1.3, y);
+  for (let y = .86; y <= 1.385; y += .02) ys.push([ y, mix(w(y), Math.min(w(y), ribs(y) + .0045), pit(y)), f(y), b(y), 2.45 ]);
   const trunk = slab(ys), sl = s => mix(t.sr[0], t.sr[1], smooth(.02, t.sleeve, s));
   const sleeve = (x, y, z) => {
-    const [s, u, v] = A.armAt(x, y, z), r = sl(s) * 1, o = Math.max(-s, s - (t.sleeve + .01), 0), q = Math.hypot(u / (r * .93), (v + .003) / (r * 1.05), o / r);
+    const [s, u, v] = A.armAt(x, y, z), r0 = sl(s), near = Math.min(r0, A.aX(clamp(s, 0, .5)) + .008) / .93, r = u < 0 ? mix(near, r0, smooth(.09, t.sleeve, s)) : r0, o = Math.max(-s, s - (t.sleeve + .01), 0), q = Math.hypot(u / (r * .93), (v + .003) / (r * 1.05), o / r);
     return Math.hypot(u, v + .003, o) * (1 - 1 / Math.max(q, 1e-6));
   };
   const form = symm((x, y, z) => {
     let d = trunk(x, y, z);
     const up = smin(smin(A.neck(x, y, z) - .004, A.girdle(x, y, z) - .0055, .05), A.trunk(x, y, z) - .0055, .03);
-    d = smin(d, up, .03);
-    if (x > .05) d = smin(d, sleeve(x, y, z), .03);
+    const [s, u] = A.armAt(x, y, z), under = smooth(.012, -.018, u) * smooth(.015, .06, s);
+    d = smin(d, up, mix(.03, .006, under));
+    if (x > .05) d = smin(d, sleeve(x, y, z), mix(.03, .007, under));
     return d;
   });
   const lay = under ? L.sheetField(under, [ -.24, .8, -.17, .24, 1.03, .17 ], .006, over) : over;
   const body = gridded((x, y, z) => {
-    let d = A.skin(x, y, z);
+    let d = A.skin(x, y, z, .008);
     if (y < 1.02 && lay) d = Math.min(d, lay(x, y, z) - .003);
     return d;
   }, [ -.32, .8, -.17, .32, 1.5, .18 ], .005);

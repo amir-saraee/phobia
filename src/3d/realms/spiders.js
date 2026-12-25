@@ -666,6 +666,9 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     if (lb.textContent !== want) lb.textContent = want;
   }
   const JAR_Y = Math.max(0.2, Math.min(0.5, jarScale * 1.1));   // 17–42 cm tall
+  let jarBend = 0, jarBent = false;
+  const _jarPalm = new THREE.Vector3(), _jarMid = new THREE.Vector3();
+  const JAR_ARM = 1.12;   // near enough to hold it (bending down to it)
   function buildJar() {
     const g = new THREE.Group();
     // Glass is what it does at its edges: almost nothing where you look
@@ -740,6 +743,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     if (!onWall) { rest.x = x; rest.z = z; }
     jar.userData.rest = rest;
     placeJar(rest, 0);
+    { const me = active && active.controls && active.controls.position; jar.userData.inHand = !!me && Math.hypot(jar.position.x - me.x, jar.position.z - me.z) < JAR_ARM; }
     jarPhase = "falling";
     jarLifeT = 0;
     // The intensity as the glass comes down (before its own startle): held there
@@ -1103,15 +1107,16 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     surface: "hard",   // flagstones
     groundY: -1,       // feet + eye line anchored to the floor
     interact(controls, hands) {
-      if (jar && (jarPhase === "falling" || jarPhase === "lifting")) {
-        // Laid against the wall the closed end faces you: a palm on it would
-        // hide the spider, so the hand takes the low right side instead.
-        jar.localToWorld(onWall ? jarGrip.set(0.30, 0.55, 0.32) : jarGrip.set(0, 0.85, 0));
-        if (Math.hypot(jarGrip.x - controls.position.x, jarGrip.z - controls.position.z) < 0.95) {
-          (onWall ? jarNormal.set(0.68, 0, 0.73) : jarNormal.set(0, 1, 0)).transformDirection(jar.matrixWorld);
-          hands.setReachTarget(jarGrip, { grip: "wrap", palm: true, normal: jarNormal, maxReach: 0.88 });
-        } else hands.clearReachTarget();
-      } else hands.clearReachTarget();
+      if (jar && (jarPhase === "falling" || jarPhase === "lifting" || (jarPhase === "held" && jarLifeT < 0.45))) {
+        // Round the side of the glass, half way up, where it hides nothing.
+        jar.localToWorld(jarGrip.set(0, onWall ? 0.55 : 0.46, 0));
+        if (Math.hypot(jarGrip.x - controls.position.x, jarGrip.z - controls.position.z) < JAR_ARM) {
+          if (!onWall) jarBend = Math.min(0.52, Math.max(0, controls.position.y - jarGrip.y - 0.62));
+          hands.setReachTarget(jarGrip, { grip: "wrap", radius: 0.436 * jarScale, axis: jarNormal.set(0, 1, 0).transformDirection(jar.matrixWorld), maxReach: 1.02 });
+        } else { hands.clearReachTarget(); jarBend = 0; }
+      } else { hands.clearReachTarget(); jarBend = 0; }
+      // (in first person too, you get down to it)
+      if (controls && controls.setEyeDrop && (jarBend > 0 || jarBent)) { controls.setEyeDrop(jarBend); jarBent = jarBend > 0; }
       if (scriptedGesture && performance.now() < scriptedGestureUntil) {
         return { gesture: scriptedGesture, hint: "" };
       }
@@ -1245,7 +1250,15 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
 
       // ---- Glass jar physics ----
       if (jar && jarPhase === "falling") {
-        jarLifeT += d;
+        // Within arm's length it goes down in your hand: the hand gets to it
+        // first, and it moves no faster than you can bend.
+        let pace = 1;
+        if (jar.userData.inHand && (jar.userData.wait = (jar.userData.wait || 0) + d) < 1.0) {
+          const rig = controls && controls.cameraMode === "tp" ? active?.body : active?.hands;
+          const gap = rig && rig.palmPoint ? rig.palmPoint(_jarPalm).distanceTo(jar.localToWorld(_jarMid.set(0, onWall ? 0.55 : 0.46, 0))) - 0.436 * jarScale : 0;
+          pace = 0.10 + 0.60 * Math.max(0, Math.min(1, (0.16 - gap) / 0.10));
+        }
+        jarLifeT += d * pace;
         const k = Math.min(1, jarLifeT / 0.5);
         placeJar(jar.userData.rest, k);
         if (k >= 1) {

@@ -10,7 +10,6 @@ import { DOG_MODELS, CREATURE_MODELS, loadGLTF } from "./assets.js";
 import { sceneQuality, resolveQuality, syncTier } from "./renderer.js";
 import { warmHead } from "./human-head.js";
 import { loadPerson } from "./human-rig.js";
-import { loadHumanMotion } from "./human-motion.js";
 import { REALMS, PARTS } from "./realms/index.js";
 import { loadRoom, roomReady, roomOf } from "./places.js";
 import "./avatar.js";        // window.AvatarPreview
@@ -205,7 +204,6 @@ function prefetch(opts = {}) {
       if (realm === "spiders") url = CREATURE_MODELS.spider;
       if (realm === "snakes") url = CREATURE_MODELS.snake;
       if (url) loadGLTF(url).catch(() => {});
-      loadHumanMotion();   // (how the traveler walks)
       await makeReady(realm, level, placeOf(realm), whenQuiet, stopped);
     }).catch((e) => console.warn("[prefetch]", e));
   }, { timeout: 4000 });

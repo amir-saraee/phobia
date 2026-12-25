@@ -129,7 +129,6 @@ function setupSpeaking(scene, camera, level, levelIdx, ctx) {
   const glassHeld = new THREE.Vector3();
   const lecternGrip = new THREE.Vector3(0, 0.035, -0.33);
   const up = new THREE.Vector3(0, 1, 0);
-  const towardPlayer = new THREE.Vector3(0, 0, 1);
   let sipReachT = 0;
   let sipPhase = 0;       // 0 = on podium, 1 = at lips, fades back down
   let sipsTaken = 0;
@@ -543,13 +542,13 @@ function setupSpeaking(scene, camera, level, levelIdx, ctx) {
         const arc = sipPhase > 0 ? Math.sin((1 - sipPhase) * Math.PI) : 0;
         glassGrip.set(glassRest.x - arc * 0.22, glassRest.y + 0.055 + arc * 0.28,
           glassRest.z + arc * 0.19);
-        hands.setReachTarget(glassGrip, { grip: "wrap", normal: towardPlayer,
-          palm: true, offset: 0.047, contact: false, maxReach: 0.85 });
+        hands.setReachTarget(glassGrip, { grip: "wrap", radius: 0.043, axis: up,
+          contact: false, maxReach: 0.85 });
         return { gesture: "rest" };
       }
       if (controls.pitch < -0.15) {
-        hands.setReachTarget(lecternGrip, { hand: "both", grip: "wrap", normal: up,
-          palm: true, spread: 0.24, maxReach: 0.74 });
+        hands.setReachTarget(lecternGrip, { hand: "both", grip: "wrap", radius: 0.022, normal: up,
+          spread: 0.24, maxReach: 0.74 });
         return { gesture: "rest", hint: "click the glass to sip · grip the lectern" };
       }
       hands.clearReachTarget();

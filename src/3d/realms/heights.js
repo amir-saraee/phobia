@@ -183,6 +183,7 @@ const GRATE_FRAG = `{ vec3 gv = normalize(vPW - cameraPosition); float dx = gv.x
   float z = mod(vPW.z, .10), rod = mix(clamp(min(z, .007 - z) / wz + .5, 0., 1.), .07, smoothstep(.02, .06, wz));
   float cov = 1. - (1. - bar) * (1. - rod); diffuseColor.rgb *= mix(.34, 1.25, clamp((top + rod) / max(cov, .01), 0., 1.)); diffuseColor.a = cov; }`;
 
+const _RIGHT = new THREE.Vector3(1, 0, 0);   // the way the rail runs
 const RAIL_R = 0.0255;   // a tube a hand closes right round
 function buildPerch(scene, { rung, H, T, platLen, glassDepth, uT, uGust }) {
   const hl = platLen / 2, low = sceneQuality() === "low", night = H.night, R = lcg(97 + rung);
@@ -1391,11 +1392,9 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
               }
               if (best) { gripY = best.position.y; gripZ = best.position.z; }
             }
-            // (The palm lies on TOP of the tube: aimed at its centre, both
-            // hands sat inside the metal and only the forearms showed.)
-            _railGrip.set(controls.position.x, gripY + RAIL_R, gripZ);
+            _railGrip.set(controls.position.x, gripY, gripZ);
             active.hands.setReachTarget(_railGrip, {
-              hand: "both", grip: "wrap", normal: _UP, palm: true, spread: 0.24, maxReach: 0.74,
+              hand: "both", grip: "wrap", radius: RAIL_R, axis: _RIGHT, spread: 0.24, maxReach: 0.74,
             });
             _gripSteady = reach;
           } else {
@@ -1422,7 +1421,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
         coinDropAnim.t += dt || 0.016;
         if (active.hands && active.hands.setReachTarget) {
           active.hands.setReachTarget(coinDropAnim.pos, {
-            hand: "right", grip: "wrap", curl: 0.5, normal: _UP, palm: true, contact: false, maxReach: 0.7,
+            hand: "right", grip: "ball", radius: 0.013, normal: _UP, contact: false, maxReach: 0.7,
           });
         }
       }

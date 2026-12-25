@@ -693,8 +693,8 @@ function setupNeedles(scene, camera, level, levelIdx, ctx) {
         if (hh) {
           camera.getWorldDirection(_f); const fl = Math.max(0.2, Math.hypot(_f.x, _f.z)), fx = _f.x / fl, fz = _f.z / fl;
           if (held && !tpv) { HOLD.pos[0] = 0.135 - 0.050 * leanK; HOLD.pos[1] = -0.150 + 0.045 * leanK - 0.02 * onArm + Math.max(0, -controls.pitch - 0.5) * 0.10; HOLD.pos[2] = -0.330 + 0.045 * leanK - 0.02 * onArm; hh.setHold(HOLD); } else if (hh._hold) hh.clearHold();
-          if (armRest && held) { _p.set(px + fx * 0.36 + fz * 0.02, tpv ? 0.16 : 0.30 + Math.max(-0.12, controls.pitch * 0.18), pz + fz * 0.36 - fx * 0.02); hh.setReachTarget(_p, { hand: "left", grip: "flat", normal: _n.set(0, -1, 0), palm: true, fingers: _x.set(fx * 0.55 - fz * 0.8, 0.05, fz * 0.55 + fx * 0.8).normalize(), contact: false, maxReach: 0.8, curl: 0.12 }); }
-          else if (held && tpv) { _p.set(px + fx * 0.40 - fz * 0.10, 0.22, pz + fz * 0.40 + fx * 0.10); hh.setReachTarget(_p, { hand: "right", grip: "wrap", normal: _n.set(0.2 * fx, -1, 0.2 * fz), palm: true, fingers: _x.set(fx + fz * 0.4, 0.1, fz - fx * 0.4).normalize(), contact: false, maxReach: 0.8, curl: 0.55 }); }
+          if (armRest && held) { _p.set(px + fx * 0.36 + fz * 0.02, tpv ? 0.16 : 0.30 + Math.max(-0.12, controls.pitch * 0.18), pz + fz * 0.36 - fx * 0.02); hh.setReachTarget(_p, { hand: "left", grip: "flat", normal: _n.set(0, -1, 0), fingers: _x.set(fx * 0.55 - fz * 0.8, 0.05, fz * 0.55 + fx * 0.8).normalize(), contact: false, maxReach: 0.8 }); }
+          else if (held && tpv) { _p.set(px + fx * 0.40 - fz * 0.10, 0.22, pz + fz * 0.40 + fx * 0.10); hh.setReachTarget(_p, { hand: "right", grip: "wrap", radius: 0.012, normal: _n.set(0.2 * fx, -1, 0.2 * fz), fingers: _x.set(fx + fz * 0.4, 0.1, fz - fx * 0.4).normalize(), contact: false, maxReach: 0.8 }); }
           else if (!held && clock - pickAt > 0.1 && hh._reach) hh.clearReachTarget();
         }
         if (coach.dareOpen) { dareT = armRest && onArm > 0.95 ? dareT + d : 0; if (dareT > 4) coach.dareDone(); }
