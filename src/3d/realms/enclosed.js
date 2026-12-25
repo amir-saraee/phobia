@@ -8,6 +8,7 @@ import { rng } from "../textures.js";
 import { _hexMix } from "../creature-kit.js";
 import { makeCreatureCoach } from "../coach.js";
 import { buildHand } from "../human-rig.js";
+import { bodyShade } from "../human-body.js";
 import { active } from "../live.js";
 
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -1113,7 +1114,8 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     const bx = 0.055, bz = -0.62, by = hAt(bz) + 0.028;
     callBall = mesh(new THREE.SphereGeometry(0.030, 18, 14), std(0x8f3a1c, 0.55), bx, by, bz, false); callBall.scale.set(1, 0.9, 1.25); P.add(callBall);
     try {
-      const h = buildHand(1, std(me.skin, 0.62, 0, { envMapIntensity: 0.25 }), std(0xb9bdb9, 0.8, 0, { envMapIntensity: 0.1 }), { scale: 1, forearm: true, forearmMat: std(me.skin, 0.62, 0, { envMapIntensity: 0.25 }), cuff: true });
+      const flesh = std(me.skin, 0.62, 0, { envMapIntensity: 0.25 }); bodyShade(flesh, { skin: true });
+      const h = buildHand(1, flesh, std(0xb9bdb9, 0.8, 0, { envMapIntensity: 0.1 }), { scale: 1, forearm: true, forearmMat: flesh, cuff: true });
       const Y = new THREE.Vector3(0.62, -0.30, 0.72).normalize(), Zv = new THREE.Vector3(0, 1, 0).addScaledVector(Y, -Y.y).normalize(), Xv = new THREE.Vector3().crossVectors(Y, Zv);
       h.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(Xv, Y, Zv)); h.position.set(bx, by + 0.034, bz).addScaledVector(Y, 0.052);
       if (h.userData.setCurl) h.userData.setCurl(0.62, 0.1, 0.5);
@@ -1749,5 +1751,11 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     },
   };
 }
+
+// The one-time work of a first visit, in pieces (main.js does it ahead).
+setupEnclosed.warm = (rung) => [
+  grimeSheet, placeArt, SURF.paint,
+  ...[["lino", "ceil", "grain"], ["carpet", "ceil", "felt", "grain"], ["steel", "lino", "rubber"], ["block", "lino", "board", "grain"], ["ceil", "lino", "grain", "waffle"]][rung].map((k) => SURF[k]),
+];
 
 export { setupEnclosed };

@@ -3,18 +3,21 @@
 // is worth saying or offering now; src/app/hud.js decides how one thing at a
 // time is shown. The goals and the ratings are in the lantern panel, a goal's
 // button comes up when it can be done, a question about the moment waits behind
-// one small button, and lines share the message lane. Only the check-in ("how
-// scared are you right now?") opens itself: two or three times a trial.
+// one small button, and lines share the message lane. Only the fear scale ("how
+// scared are you right now?") opens itself, at the edge of the room: twice a
+// trial, now and then once more.
+
+import { active } from "./live.js";
 
 // =============================================================================
-// ---------- The coach: check-ins, the trial card, reading the moment ----------
+// ---------- The coach: the fear scale, the trial card, reading the moment -----
 // =============================================================================
 //   • how scared the player is comes from ONE place: what they tap, 0 to 10.
 //     The game can't see it. This file used to model an "alarm" from distance
 //     and time, draw it as "your alarm" and say it had settled: a number the
 //     player never gave, praised as theirs. What they rate now finishes the
 //     trial, draws the chart and writes every line about how it went;
-//   • no number is the right one. A star is for staying and checking in twice,
+//   • no number is the right one. A star is for staying and saying it twice,
 //     whatever was tapped, and a high last number never holds anyone back for
 //     long (see holdPolicy);
 //   • the scene's INTENSITY — closeness, size, sudden events, wearing off as
@@ -35,9 +38,9 @@
 // (optional) is what the card's footer shows.
 function makeDogCoach(opts) { return makeCreatureCoach(Object.assign({ kit: creatureKit("dogs") }, opts)); }
 function makeCreatureCoach(opts) {
-  // Eleven numbers, one tap: the check-in and the lantern panel use the same row.
-  const fearChips = (cls) => `<div class="fear-chips" role="group" aria-label="${esc(t("dc.askQ", "How scared are you right now?"))}">${Array.from({ length: 11 }, (_, v) =>
-    `<button type="button" class="${cls} fc" data-v="${v}" style="--c:${window.sudsColor(v)}">${window.fnum(v)}</button>`).join("")}</div>`;
+  // Eleven numbers, one tap: in the lantern panel, and on the scale (openAsk).
+  const fearNums = (cls) => Array.from({ length: 11 }, (_, v) =>
+    `<button type="button" class="${cls}" data-v="${v}" style="--c:${window.sudsColor(v)}">${window.fnum(v)}</button>`).join("");
   const o = Object.assign({
     stage: null, levelIdx: 0, intensity: "calm", dogName: "the dog", title: null,
     inZoneDist: 3.0, sizeMul: 0.6, tau: 16, hFloor: 0.35, minHold: 12,
@@ -102,7 +105,7 @@ function makeCreatureCoach(opts) {
     <div class="dc-felt">
       <div class="dc-head"><span class="dc-title">${t("dc.felt", "Your fear, as you rate it")}</span><b class="dc-word"></b></div>
       <div class="dc-chart"></div>
-      ${fearChips("fear-chip")}
+      <div class="fear-chips" role="group" aria-label="${esc(t("dc.askQ", "How scared are you right now?"))}">${fearNums("fear-chip fc")}</div>
       <div class="fc-ends"><span>${t("scale.calm", "0 calm")}</span><span>${t("scale.panic", "10 panic")}</span></div>
       <div class="dc-foot"><span class="dc-dog">${esc(o.title || o.dogName)}</span><span class="dc-trust" title="${esc(t("dc.trustTip", "How well you two know each other"))}"></span></div>
     </div>`;
@@ -116,9 +119,8 @@ function makeCreatureCoach(opts) {
   callout.setAttribute("role", "status"); callout.setAttribute("aria-live", "polite");
   const readBox = document.createElement("div");
   readBox.className = "dc-read";
-  readBox.addEventListener("click", () => { if (readResultT > 0) readResultT = Math.min(readResultT, 0.05); });
   // A question about the moment never opens itself: this button comes up in the
-  // action spot, stays a while, and goes. (The check-in does: see openAsk.)
+  // action spot, stays a while, and goes. (The fear scale does: see openAsk.)
   const readButton = document.createElement("button");
   readButton.type = "button";
   readButton.className = "dc-read-offer";
@@ -126,10 +128,16 @@ function makeCreatureCoach(opts) {
   if (!o.coarse) readButton.setAttribute("aria-keyshortcuts", "J");
   readButton.hidden = true;
   readButton.addEventListener("click", (e) => { e.stopPropagation(); openRead(); });
+  const scale = document.createElement("div");
+  scale.className = "dc-scale";
+  scale.innerHTML = `
+    <div class="ds-head"><p class="ds-q" role="status"></p><button type="button" class="ds-x" aria-label="${esc(t("dc.readSkip", "Skip"))}">✕</button></div>
+    <div class="ds-row" role="group" aria-label="${esc(t("dc.askQ", "How scared are you right now?"))}">${fearNums("ds-n")}<span class="ds-end top" aria-hidden="true">${t("scale.panicW", "panic")}</span><span class="ds-end low" aria-hidden="true">${t("scale.calmW", "calm")}</span><b class="ds-big" aria-hidden="true"></b></div>`;
   if (hudEl) {
     hudEl.querySelector(".hs-coach").appendChild(root);
     hudEl.querySelector(".hud-act").appendChild(readButton);
     hudEl.appendChild(readBox);
+    hudEl.appendChild(scale);
   }
   if (stage) stage.appendChild(callout);
   const onSheet = () => drawFelt();
@@ -176,7 +184,7 @@ function makeCreatureCoach(opts) {
   // shows and gone a moment after it isn't, so pacing at the edge of reach
   // doesn't blink it. Nobody getting anywhere gets the line again, twice at
   // most, with a nudge from the lantern (where it is always written).
-  let upGoal = null, readyT = 0, awayT = 0, shownFor = null, stuckT = 0, reminded = 0, beginT = 0;
+  let upGoal = null, readyT = 0, awayT = 0, shownFor = null, stuckT = 0, reminded = 0, beginT = 0, begun = 0, wasX = 0, wasZ = 0;
   let entryT = 0, inT = 0;      // seconds since you walked in / since the exposure began
   const goalLine = (g) => `<span class="dc-star" aria-hidden="true">${g === dare ? "🔥" : "☆"}</span> ${esc(g.text)}`;
   function offerGoal(dt, blocked) {
@@ -441,7 +449,7 @@ function makeCreatureCoach(opts) {
   if (o.expect && o.expect.fear) nameThePrediction(o.expect);
 
   // ---------------- reading the dog ----------------
-  let readOpen = null;       // { id, t0, until }
+  let readOpen = null;       // { id, until }
   let readOffer = null;      // { id, until }
   let readWanted = false;    // tapped while a safety line was up: it opens when that clears
   // seconds before the first prompt may appear. A traveler's first trial
@@ -463,35 +471,37 @@ function makeCreatureCoach(opts) {
     return true;
   }
   function clearReadOffer() {
-    readOffer = null; readWanted = false;
+    readOffer = null; readWanted = false; readButton.classList.remove("busy");
     readButton.hidden = true;
     if (HUD) HUD.want("read", null);
   }
-  function hideRead() { readBox.classList.remove("show", "result", "ask"); if (HUD) HUD.asking(false); }
+  function hideRead() { readBox.classList.remove("show", "result"); if (HUD) HUD.asking(false); }
+  const warning = (L) => !!L && L.busy("safety") && L.kind === "safety" && L.upFor < 1500;
   function openRead() {
-    if (!readOffer || readStarDone() || asking()) return;
+    if (!readOffer || readStarDone()) return;
+    if (asking()) closeAsk(true);          // (one question at a time: the one they tapped)
     if (stage?.classList.contains("breathing") || window.PhobiaFear?.isGrounding?.()) return;
     const L = lane();
-    // (A tap is never lost: the question waits its turn behind a safety line.)
-    if (L && L.busy("safety")) { readWanted = true; readOffer.until = Math.max(readOffer.until, clock + 12); return; }
+    // A tap is never lost, and never seems to be: a safety line that has only
+    // just come up gets a second and a half to be read, then makes way.
+    if (warning(L)) { readWanted = true; readButton.classList.add("busy"); readOffer.until = Math.max(readOffer.until, clock + 12); return; }
     const openFor = o.coarse ? 14 : 12;
     if (L && !L.claim("read", (openFor + 4) * 1000, null)) return;
     const { id } = readOffer;
     clearReadOffer();
-    readOpen = { id, t0: clock, until: clock + openFor };
+    readOpen = { id, until: clock + openFor };
     readBox.innerHTML = `
       <div class="dc-read-q">${tf(K.readQKey || "dc.readQ", K.readQ || "<b>{dog}</b>: {look}. How is it feeling?", { dog: esc(o.title || o.dogName), look: esc(K.place ? (() => { const l = K.signalText(id, "look"); return l.charAt(0).toUpperCase() + l.slice(1); })() : K.signalText(id, "look")) })}</div>
       <div class="dc-read-opts">${Object.keys(K.classes).map((c) =>
         `<button type="button" class="dc-opt dc-${K.classes[c].tone || c}" data-c="${c}"><span class="dc-dot">${K.classes[c].dot}</span><span>${esc(K.classLabel(c))}</span>${o.coarse ? "" : ` <kbd>${K.classes[c].key}</kbd>`}</button>`).join("")}</div>
-      <button type="button" class="dc-read-skip" aria-label="${esc(t("dc.readSkip", "Skip"))}">✕</button>
-      <div class="dc-read-timer"><i></i></div>`;
+      <button type="button" class="dc-read-skip" aria-label="${esc(t("dc.readSkip", "Skip"))}">✕</button>`;
     readBox.querySelectorAll(".dc-opt").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); answer(b.dataset.c); }));
     readBox.querySelector(".dc-read-skip").addEventListener("click", (e) => {
       e.stopPropagation();
       closeRead();
       readCooldown = 20;
     });
-    readBox.classList.remove("result", "ask");
+    readBox.classList.remove("result");
     readBox.classList.add("show");
     if (HUD) HUD.asking(true);
     try { if (window.PhobiaFX && window.PhobiaFX.haptic) window.PhobiaFX.haptic(8); } catch {}
@@ -519,9 +529,11 @@ function makeCreatureCoach(opts) {
         <div class="dc-res-top">${right ? "✓" : "↺"} <b>${esc(K.signalText(id, "name"))}</b> · ${cl.dot} ${esc(K.classLabel(S.cls))}${isNew ? ` <span class="dc-new">${t("dc.newSignal", "new in your field guide")}</span>` : ""}</div>
         <div class="dc-res-means">${esc(K.signalText(id, "means"))}</div>
       </div>`;
+    // The answer is a line of words, like any other: the walking and the tools
+    // are back at once. It stays long enough to read.
     readBox.classList.add("result");
-    // Long enough to read (a longer line stays longer); a tap puts it away.
-    readResultT = Math.max(4, Math.min(8, 2 + readBox.textContent.trim().split(/\s+/).length * 0.24));
+    if (HUD) HUD.asking(false);
+    readResultT = Math.max(3, Math.min(6, 1.4 + readBox.textContent.trim().split(/\s+/).length * 0.2));
     { const L = lane(); if (L) L.claim("read", (readResultT + 4) * 1000, null); }
     readCooldown = 10;
     if (right && ev.readsRight === 1) teach("firstRead", K.texts.firstRead(), 6500);
@@ -533,7 +545,6 @@ function makeCreatureCoach(opts) {
   // it): the spider's crouch warning sat 4.5 s behind "✓ A sudden dash" and
   // the jump came unannounced. An open question is left alone.
   function endReadResult() {
-    if (askOpen) { closeAsk(true); return true; }     // (it asks again once the jump is over)
     if (!(readResultT > 0)) return false;
     readResultT = 0; hideRead();
     const L = lane(); if (L) L.release("read");
@@ -571,13 +582,15 @@ function makeCreatureCoach(opts) {
     if (ev.marks.length > 200) ev.marks.shift();
   }
 
-  // ---------------- the check-in ----------------
-  // "How scared are you right now?", eleven numbers, one tap. Once just after
-  // the exposure begins, once when the time asked for is up, then every dozen
-  // seconds while the player says it is still loud. It folds itself away if
-  // nobody answers, and after two of those it stops asking: the numbers are
-  // always in the lantern panel.
-  let askOpen = null;        // { t0, until }
+  // ---------------- the fear scale ----------------
+  // "How scared are you right now?": 0 to 10 in a slim column at the edge of
+  // the room, above the hand. One tap answers it. Nothing stops for it: you can
+  // walk, look, and use what is offered beside it. It comes once just after the
+  // exposure begins, once when the time asked for is up, and now and then while
+  // the player says it is still loud. It folds itself away if nobody answers,
+  // and after two of those it stops asking: the numbers are always in the
+  // lantern panel.
+  let askOpen = null;        // { until }
   let askFlashT = 0;         // the tapped number stays lit a moment
   let askOne = 0;            // a "1" typed, waiting to be 10
   let asked = false, askedAtHold = false, askForced = false;
@@ -591,39 +604,82 @@ function makeCreatureCoach(opts) {
   let lastHoldSec = 0;       // the hold timer's own credited seconds (wall clock)
   const asking = () => !!askOpen || askFlashT > 0;
   const canRate = () => engaged || (everEngaged && !!window.__rungHoldComplete);
+  const nums = [...scale.querySelectorAll(".ds-n")], numRow = scale.querySelector(".ds-row"), bigNum = scale.querySelector(".ds-big");
+  const lightNum = (cls, v) => nums.forEach((b) => b.classList.toggle(cls, +b.dataset.v === v));
   function openAsk() {
-    const L = lane(), openFor = o.coarse ? 13 : 11;
-    if (L && !L.claim("read", (openFor + 4) * 1000, null)) return false;
+    // (One thing to read at a time: it takes its turn among the lines.)
+    const L = lane();
+    if (L && !L.claim("scale", 90000, () => { if (askOpen) closeAsk(true); })) return false;
     asked = true; askForced = false; askDueAt = 0; askOne = 0;
     // (A first question that comes late is still the first: the second is owed.)
     if (lastHoldSec >= o.minHold && felt.length) askedAtHold = true;
-    askOpen = { t0: clock, until: clock + openFor };
-    if (readOffer) readOffer.until += openFor;       // (its button is out of sight meanwhile)
-    readBox.innerHTML = `
-      <div class="dc-read-q"><b>${t("dc.askQ", "How scared are you right now?")}</b> <small>${t("dc.askAny", "Any number is right.")}</small></div>
-      ${fearChips("dc-opt")}
-      <div class="fc-ends"><span>${t("scale.calm", "0 calm")}</span><span>${t("scale.panic", "10 panic")}</span></div>
-      <button type="button" class="dc-read-skip" aria-label="${esc(t("dc.readSkip", "Skip"))}">✕</button>
-      <div class="dc-read-timer"><i></i></div>`;
-    readBox.querySelectorAll(".dc-opt").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); rate(+b.dataset.v); }));
-    readBox.querySelector(".dc-read-skip").addEventListener("click", (e) => { e.stopPropagation(); ignored++; closeAsk(); });
-    readBox.classList.remove("result");
-    readBox.classList.add("ask", "show");
-    if (HUD) HUD.asking(true);
+    askOpen = { until: clock + 15 };
+    scale.querySelector(".ds-q").innerHTML = `<b>${t("dc.askQ", "How scared are you right now?")}</b>${felt.length ? "" : ` <small>${t("dc.askAny", "Any number is right.")}</small>`}`;
+    lightNum("on", null);
+    scale.classList.add("show");
+    if (HUD) HUD.scale(true);
     try { if (window.PhobiaFX && window.PhobiaFX.haptic) window.PhobiaFX.haptic(8); } catch {}
     return true;
   }
-  // `again`: the moment took it away (a jump, the grounding exercise, a step
-  // out), not the player. It counts as never asked.
+  // `again`: the moment took it away (the grounding exercise, a step out), not
+  // the player. It counts as never asked.
   function closeAsk(again = false) {
     if (!asking()) return false;
     if (again && askOpen) { if (askedAtHold) askedAtHold = false; else if (!felt.length) asked = false; }
     askOpen = null; askFlashT = 0; askOne = 0; lastAskEnd = real();
-    hideRead();
+    const L = lane(); if (L) L.release("scale");
+    endSlide();
+    scale.classList.remove("show");
+    if (HUD) HUD.scale(false);
     readCooldown = Math.max(readCooldown, 3);
-    const L = lane(); if (L) L.release("read");
     return true;
   }
+  // A thumb is wider than a number. Press anywhere on the column and the number
+  // under it shows large beside the thumb; slide to the one you mean and let
+  // go. Slide right off it, and nothing is said.
+  let slide = null, slidAt = -1e9;
+  function numAt(e) {
+    const a = nums[0].getBoundingClientRect(), b = nums[10].getBoundingClientRect();
+    const ax = a.left + a.width / 2, ay = a.top + a.height / 2, dx = b.left + b.width / 2 - ax, dy = b.top + b.height / 2 - ay;
+    const L2 = dx * dx + dy * dy; if (!L2) return null;
+    const px = e.clientX - ax, py = e.clientY - ay;
+    if (Math.abs(px * dy - py * dx) / Math.sqrt(L2) > 96) return null;
+    return Math.max(0, Math.min(10, Math.round((px * dx + py * dy) / L2 * 10)));
+  }
+  function slideTo(v) {
+    if (!slide || slide.v === v) return;
+    slide.v = v;
+    lightNum("at", v);
+    bigNum.textContent = v == null ? "" : window.fnum(v);
+    if (v != null) { bigNum.style.setProperty("--v", v); bigNum.style.setProperty("--c", window.sudsColor(v)); }
+    try { if (v != null && window.PhobiaFX && window.PhobiaFX.haptic) window.PhobiaFX.haptic(4); } catch {}
+  }
+  function endSlide() { if (slide) slideTo(null); slide = null; }
+  numRow.addEventListener("pointerdown", (e) => {
+    // (A headset's press has no place on the page: its click answers, below.)
+    if (!askOpen || slide || e.button > 0 || !e.isTrusted) return;
+    e.stopPropagation(); e.preventDefault();
+    slide = { id: e.pointerId, v: undefined };
+    try { numRow.setPointerCapture(e.pointerId); } catch {}
+    slideTo(numAt(e));
+  });
+  numRow.addEventListener("pointermove", (e) => { if (slide && slide.id === e.pointerId) slideTo(numAt(e)); });
+  numRow.addEventListener("pointerup", (e) => {
+    if (!slide || slide.id !== e.pointerId) return;
+    slidAt = performance.now();
+    const v = numAt(e);
+    endSlide();
+    if (askOpen && v != null) rate(v);
+  });
+  numRow.addEventListener("pointercancel", endSlide);
+  // Enter or Space on a number, and a headset's board. (The click that follows
+  // a finger has been answered already.)
+  numRow.addEventListener("click", (e) => {
+    const b = e.target.closest(".ds-n");
+    e.stopPropagation();
+    if (b && askOpen && performance.now() - slidAt > 500) rate(+b.dataset.v);
+  });
+  scale.querySelector(".ds-x").addEventListener("click", (e) => { e.stopPropagation(); ignored++; closeAsk(); });
   function rate(v) {
     v = Math.max(0, Math.min(10, Math.round(+v)));
     if (!canRate() || !Number.isFinite(v)) return false;
@@ -635,7 +691,8 @@ function makeCreatureCoach(opts) {
     ignored = 0; askForced = false; lastAskEnd = real();
     if (askOpen) {
       askOpen = null; askOne = 0; askFlashT = 0.45;
-      readBox.querySelectorAll(".dc-opt").forEach((b) => b.classList.toggle("on", +b.dataset.v === v));
+      const L = lane(); if (L) L.release("scale");      // (what is said back can come at once)
+      lightNum("on", v);
     }
     drawFelt();
     const g = goals.find((x) => x.id === "settle");
@@ -664,28 +721,30 @@ function makeCreatureCoach(opts) {
     if (askFlashT > 0) { askFlashT -= dt; if (askFlashT <= 0) { askFlashT = 0.001; closeAsk(); } return; }
     const resting = !!(stage && stage.classList.contains("breathing"));
     if (askOpen) {
-      const bar = readBox._bar && readBox._bar.isConnected ? readBox._bar : (readBox._bar = readBox.querySelector(".dc-read-timer i"));
-      if (bar) bar.style.transform = `scaleX(${Math.max(0, (askOpen.until - clock) / (askOpen.until - askOpen.t0)).toFixed(3)})`;
-      if (resting) askOpen.until += dt;                // it waits out a breath
+      // It waits under anything that covers it, and for a thumb still choosing.
+      if (resting || slide || (HUD && (HUD.open || HUD.resting || HUD.asked))) askOpen.until += dt;
       if (clock > askOpen.until) { ignored++; closeAsk(); }
       return;
     }
     const due = askForced ? canRate()
       : window.__rungHoldComplete || !engaged || ignored >= 2 ? false
       : !asked && !felt.length ? engagedSec > 3
-      : lastHoldSec >= o.minHold && !eased() && real() - lastAskEnd > (askedAtHold ? 12 : felt.length || ignored ? 8 : 4);
+      : lastHoldSec >= o.minHold && !eased() && real() - lastAskEnd > (askedAtHold ? 20 : felt.length || ignored ? 8 : 4);
     if (!due) { askDueAt = 0; return; }
     if (!askDueAt) askDueAt = real();
     const L = lane();
     if (!HUD || HUD.open || HUD.resting || HUD.pressing || grounding || resting || groundQuietT > 0
         || readOpen || readResultT > 0 || s.exposureBlocked || (L && L.busy("safety"))
         || document.querySelector(".hud-held.show, .tour-overlay:not(.dismiss), .countdown")) return;
-    // Better between things than on top of them: while a line is up, you're
-    // walking or choosing, or the creature is about to spring, it waits — a while.
-    if (real() - askDueAt < 7) {
+    // Better between things than on top of them: while a line is up, while
+    // you're walking or choosing, or the creature is about to spring, it
+    // waits — a little.
+    const waited = real() - askDueAt;
+    if (waited < 6.5 && L && L.busy("prompt")) return;
+    if (waited < 4) {
       let calmBeat = true;
       try { calmBeat = !window.__holdCelebrationGate || !!window.__holdCelebrationGate(); } catch {}
-      if (!calmBeat || readOffer || moveV > 0.35 || (L && L.busy("caption")) || document.querySelector(".hud-trayed")) return;
+      if (!calmBeat || readOffer || moveV > 0.35) return;
     }
     openAsk();
   }
@@ -743,7 +802,7 @@ function makeCreatureCoach(opts) {
     const d = Math.min(0.1, dt || 0.016);
     clock += d;
     if (readCooldown > 0) readCooldown -= d;
-    if (readWanted && readOffer) { const L = lane(); if (!L || !L.busy("safety")) openRead(); }
+    if (readWanted && readOffer && !warning(lane())) openRead();
     if (readOffer && clock > readOffer.until) {
       clearReadOffer();
       readCooldown = 12;
@@ -811,7 +870,7 @@ function makeCreatureCoach(opts) {
     if (s.dogGazing && dist < 5) ev.stareSec += d;
 
     // Your own movement over the last moments (+ = away from the animal):
-    // the escape test below. How fast you're moving at all: a check-in waits
+    // the escape test below. How fast you're moving at all: the scale waits
     // until you stand still.
     if (s.px != null) {
       if (lastPX != null) moveV += (Math.min(6, Math.hypot(s.px - lastPX, s.pz - lastPZ) / Math.max(d, 1e-3)) - moveV) * Math.min(1, d * 5);
@@ -839,7 +898,7 @@ function makeCreatureCoach(opts) {
       heldWait += d;
       let calmBeat = true;
       try { calmBeat = !window.__holdCelebrationGate || !!window.__holdCelebrationGate(); } catch {}
-      if (heldWait > 1.4 && rested && !asking() && !readOpen && readResultT <= 0 && !HUD.open && !HUD.pressing && (calmBeat || heldWait > 7)) raiseHeld();
+      if (heldWait > 0.7 && rested && !asking() && !readOpen && readResultT <= 0 && !HUD.open && !HUD.pressing && (calmBeat || heldWait > 7)) raiseHeld();
     }
 
     // (The needle room's lesson is what to do if you go faint: it doesn't
@@ -875,9 +934,6 @@ function makeCreatureCoach(opts) {
 
     // read prompt lifetime
     if (readOpen) {
-      const k = Math.max(0, (readOpen.until - clock) / (readOpen.until - readOpen.t0));
-      const bar = readBox._bar && readBox._bar.isConnected ? readBox._bar : (readBox._bar = readBox.querySelector(".dc-read-timer i"));
-      if (bar) bar.style.transform = `scaleX(${k.toFixed(3)})`;
       if (stage && stage.classList.contains("breathing")) readOpen.until += d;   // the question waits out a breath
       if (clock > readOpen.until) closeRead();
     }
@@ -885,9 +941,17 @@ function makeCreatureCoach(opts) {
     offerAsk(d, s, grounding);
     if (HUD && HUD.open && root.querySelector(".fear-chip").disabled === canRate()) drawFelt();
     offerGoal(d, grounding);
-    // Nobody has gone in yet and the opening line is long gone: how to begin,
-    // once more, with the zone in it.
-    if (!everEngaged && !grounding && beginT >= 0 && (beginT += d) > 42) { beginT = -1; const L = holdPolicy.label(0, o.minHold, false, false); if (L) nudge("goal", esc(L.label), 6000); }
+    // They have stopped before going in, and the opening line left with their
+    // first step: how to begin, with the place in it. Stopping half-way is what
+    // fear does, so it comes soon (it used to take 42 s), then twice more,
+    // further apart.
+    if (!everEngaged && !grounding && begun < 3) {
+      const p = active && active.controls && active.controls.position, x = p ? p.x : 0, z = p ? p.z : 0;
+      const walked = Math.hypot(x - wasX, z - wasZ) > 0.25 * d;
+      wasX = x; wasZ = z;
+      if (walked || introHintUp()) beginT = 0; else beginT += d;
+      if (beginT > [10, 25, 45][begun]) { begun++; beginT = 0; const L = holdPolicy.label(0, o.minHold, false, false); if (L) nudge("goal", esc(L.label), 6000); }
+    }
     // Once per device: what the lantern in the corner is.
     if (tipDue && engagedSec > 9 && !asking() && !readOpen && readResultT <= 0) {
       tipDue = false;
@@ -967,8 +1031,8 @@ function makeCreatureCoach(opts) {
     window.removeEventListener("hud-sheet", onSheet);
     { const b = verbBtn(litVerb); if (b) b.classList.remove("cmd-goal"); litVerb = null; }
     { const L = lane(); if (L) { L.release("read"); L.release("callout"); } }
-    if (HUD) { HUD.want("verb", null); HUD.want("read", null); HUD.asking(false); }
-    try { root.remove(); callout.remove(); readBox.remove(); readButton.remove(); } catch {}
+    if (HUD) { HUD.want("verb", null); HUD.want("read", null); HUD.asking(false); HUD.scale(false); }
+    try { root.remove(); callout.remove(); readBox.remove(); readButton.remove(); scale.remove(); } catch {}
   }
   return {
     update, pulse, signal, answer, note, teach, retire, goalDone, goalCount, setVerb, setTrust, setFoot, safety,
@@ -983,7 +1047,10 @@ function makeCreatureCoach(opts) {
     get engaged() { return engaged; }, get alarm() { return alarm; },
     get felt() { return felt.map((f) => f.v); },
     get asking() { return !!askOpen; },
-    get reading() { return !!readOpen || asking() || readResultT > 0; },
+    // `reading`: a question or its answer is on screen. `readOpen`: one is
+    // waiting for the player, the fear scale included (a realm keeps its next
+    // readable moment for after it).
+    get reading() { return !!readOpen || readResultT > 0; },
     get readOpen() { return !!readOpen || asking(); },
     get readId() { return readOpen ? readOpen.id : null; },
     get stars() { return starsDone(); }, get starsTotal() { return goals.length; },

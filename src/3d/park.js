@@ -8,9 +8,10 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { FENCE, GATE, SKY_FRAG, FRONT_NORMAL, KEEP_ALPHA, baked, bakeNoise, canvas, cutout, finish, dirOf, fitShadow, vnoise } from "./yard.js";
-import { FLOOR, clamp01, mix, smooth, isLow, nz, rng, bakedOnce, surface, makeWood, at, box, lathe, cyl, rod, bar, Room } from "./room-kit.js";
+import { FLOOR, clamp01, mix, smooth, isLow, nz, noise as kitNoise, rng, bakedOnce, surface, makeWood, at, box, lathe, cyl, rod, bar, Room } from "./room-kit.js";
 import { sceneQuality } from "./renderer.js";
 import { buildAvatarFigure } from "./avatar.js";
+import { warmHead } from "./human-head.js";
 
 const col = (h) => new THREE.Color(h);
 
@@ -533,4 +534,12 @@ function build(scene, { rung = 0, spots, renderer = null, tint = 0, calm = false
   };
 }
 
-export { build, SET };
+// Everything painted here, a sheet at a time, for whoever wants it done before
+// the first visit rather than all at once inside it (main.js).
+const warm = () => [
+  () => baked("noise", bakeNoise), kitNoise, makeGravel, makeWood, () => baked("park-town", bakeTown), () => baked("park-lawn", bakeLawn),
+  () => baked("park-leaves", bakeLeaves), () => baked("park-trees", bakeFarTrees), ...(isLow() ? [] : [() => baked("park-blades", bakeBlades)]),
+  () => warmHead({ bodyType: "man", hairStyle: "short", facialHair: "beard" }),   // (the owner's)
+];
+
+export { build, SET, warm };

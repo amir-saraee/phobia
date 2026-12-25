@@ -423,9 +423,6 @@ function resetActiveProgress() {
 }
 // Refresh state when the user switches/creates/deletes a character
 window.addEventListener("character-changed", () => { activateCharacterState(); });  // (activateCharacterState checks the trial in flight's owner)
-// Non-persisted prediction (cleared on submit-rate). Drives the post-rung
-// "you expected X, you felt Y" comparison that powers prediction-error learning.
-let pendingPrediction = null;
 // Outcome of the most recent hold — written EVERY tick by the hold timer so
 // leaving at any moment captures the honest state: how long they held, what
 // the target was, whether they finished. Makes "finished the hold" and
@@ -434,14 +431,8 @@ let lastRungOutcome = null;   // { heldSec, minHold, finished, phobia, level }
 // Active background pad handle, if music is enabled.
 let ambientPad = null;
 
-// The trial in flight — prediction, the hold's outcome, the scene's evidence —
-// lived only in memory, so a reload (or a phone discarding the tab) between
-// the scene and the rating lost the prediction and logged a finished trial
-// as "left early". Mirrored to sessionStorage: it survives a reload of this
-// tab, and dies with it.
-const TRIAL_SNAP_KEY = "fobia.trialSnap";
-// Whose trial it is. The trial in flight was nobody's: switch traveler on the
-// rate page and the next traveler rated — and logged — the last one's trial.
+// Whose trial it is: switch traveler in another tab with a trial still open in
+// this one, and it would be logged to the wrong person.
 let trialOwner = null;
 function activeTravelerId() {
   try {
@@ -450,48 +441,40 @@ function activeTravelerId() {
   } catch {}
   try { return localStorage.getItem("fobia.activeCharacter.v1") || "default"; } catch { return "default"; }
 }
-function saveTrialSnap() {
-  trialOwner = activeTravelerId();
-  try {
-    sessionStorage.setItem(TRIAL_SNAP_KEY, JSON.stringify({
-      o: lastRungOutcome, p: pendingPrediction, e: pendingExpect,
-      ev: window.__lastTrialEvidence || null, c: trialOwner,
-    }));
-  } catch {}
-}
-function clearTrialSnap() { try { sessionStorage.removeItem(TRIAL_SNAP_KEY); } catch {} }
-// Forget the trial in flight: its outcome, guess, named fear and evidence.
-// For a trial the player walked out of (Back, Home) rather than stepped out
-// of to rate, and for one that belongs to another traveler.
+// Forget the trial in flight: its outcome, the fear they named, what the scene
+// saw. For a trial walked out of (Back, Home), one that has just been logged,
+// and one that belongs to another traveler.
 function dropTrialInFlight() {
-  lastRungOutcome = null; pendingPrediction = null; pendingExpect = null;
+  lastRungOutcome = null; pendingExpect = null;
   window.__pendingExpect = null; window.__lastTrialEvidence = null;
-  clearTrialSnap();
 }
 // A traveler switch (in this tab, or the active id changed in another while
 // this one held a trial) drops a trial that was someone else's.
 function syncTrialOwner() {
   const id = activeTravelerId();
-  if (trialOwner && trialOwner !== id && (lastRungOutcome || pendingPrediction || pendingExpect)) dropTrialInFlight();
+  if (trialOwner && trialOwner !== id && (lastRungOutcome || pendingExpect)) dropTrialInFlight();
   trialOwner = id;
 }
-(function restoreTrialSnap() {
-  try {
-    const s = JSON.parse(sessionStorage.getItem(TRIAL_SNAP_KEY));
-    if (!s) return;
-    trialOwner = s.c || null;
-    if (s.o) lastRungOutcome = s.o;
-    if (s.p) pendingPrediction = s.p;
-    if (s.e) { pendingExpect = s.e; window.__pendingExpect = s.e; }
-    if (s.ev && !window.__lastTrialEvidence) window.__lastTrialEvidence = s.ev;
-  } catch {}
-})();
-
-// What a prediction is measured against: the fear at its worst in the scene,
-// not the "right now" rating after it. Older entries without a peak fall back.
+// ---- The player's own numbers for one session ----
+// Any of them may be missing: rating is a tap in the room, and optional. `null`
+// means they gave none, and every average or chart leaves that session out.
+//   feltFor   the fear at its worst in there (older sessions without one fall
+//             back on the number a page used to ask for afterwards)
+//   endFear   the last number: that same page's, or the last one tapped inside
 function feltFor(l) {
-  return (l && typeof l.peak === "number" && !Number.isNaN(l.peak)) ? l.peak : l.suds;
+  const n = l && (Number.isFinite(l.peak) ? l.peak : l.suds);
+  return Number.isFinite(n) ? n : null;
 }
+function endFear(l) {
+  if (l && Number.isFinite(l.suds)) return l.suds;
+  const felt = (l && l.ev && Array.isArray(l.ev.felt) ? l.ev.felt : []).map((f) => f && f.v).filter(Number.isFinite);
+  if (!felt.length) return null;
+  const n = Math.max(0, Math.min(10, Math.round(felt[felt.length - 1])));
+  return Number.isFinite(l.peak) ? Math.min(n, l.peak) : n;   // (the worst may have been corrected since)
+}
+function lastEntryOf(phobiaKey, levelIdx) { return [...(state.log || [])].reverse().find((l) => l.phobia === phobiaKey && l.level === levelIdx) || null; }
+function ratedOnly(list) { return list.filter((l) => feltFor(l) != null); }
+function meanFelt(list) { const r = ratedOnly(list); return r.length ? r.reduce((s, l) => s + feltFor(l), 0) / r.length : null; }
 function loadState() {
   try {
     return sanitizeState(JSON.parse(localStorage.getItem(STATE_KEY)));
@@ -543,12 +526,13 @@ function _cleanArrMap(m, each) {
 function _wordId(v) { return typeof v === "string" && /^[A-Za-z]{1,20}$/.test(v); }
 function _said(v) { return v === "yes" || v === "part" || v === "no"; }
 // One session in the log, its numbers coerced: a string "suds" drew NaN into
-// every chart. An entry with no usable fear rating, trial or time is dropped.
+// every chart. An entry with no usable trial or time is dropped; one with no
+// fear rating is an ordinary session nobody rated.
 function _cleanEntry(l) {
   if (!_isObj(l) || !_fearKey(l.phobia)) return false;
-  for (const f of ["suds", "level", "ts"]) { const n = _num(l[f]); if (n == null) return false; l[f] = n; }
+  for (const f of ["level", "ts"]) { const n = _num(l[f]); if (n == null) return false; l[f] = n; }
   // (A null is the app's own "none" — kept as it is.)
-  for (const f of ["peak", "heldSec", "minHold", "stars"]) { if (l[f] == null) continue; const n = _num(l[f]); if (n == null) delete l[f]; else l[f] = n; }
+  for (const f of ["suds", "peak", "heldSec", "minHold", "stars"]) { if (l[f] == null) continue; const n = _num(l[f]); if (n == null) delete l[f]; else l[f] = n; }
   if (l.dare != null) {
     if (_isObj(l.dare) && typeof l.dare.text === "string") l.dare = { id: String(l.dare.id || "").slice(0, 40), text: l.dare.text.slice(0, 90) };
     else delete l.dare;
@@ -809,9 +793,9 @@ function roundNow(phobiaKey, levelIdx) {
   if (!s || Math.abs(Date.now() - s[s.length - 1].ts) > VISIT_GAP_MS) return 1;
   return s.filter((l) => l.phobia === phobiaKey && l.level === levelIdx && placeOfEntry(l) === here).length + 1;
 }
-// What the player said a round was at its worst: their rating after it, else
-// the highest number they tapped in the room. Not the "right now" rating,
-// which answers another question. null when they said neither.
+// What the player said a round was at its worst, or null. Older sessions may
+// hold only the "right now" number a page asked for afterwards: that answers
+// another question, so it is not used here (feltFor falls back on it).
 function roundFear(l) {
   const whole = (n) => Math.max(0, Math.min(10, Math.round(n)));
   if (Number.isFinite(l.peak)) return whole(l.peak);
@@ -824,15 +808,25 @@ function roundFear(l) {
 const BACK_GAPS = [1, 2, 3, 5, 7, 14];
 function dayStart(ts) { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); }
 function daysBetween(a, b) { return Math.round((b - a) / 864e5); }   // of two day starts (a clock change is an hour, not a day)
+// The days of practice, oldest first. A visit belongs to the day it began: a
+// late evening that runs past midnight is one day, not two.
 function daysPractised(phobiaKey) {
   const today = dayStart(Date.now());
   const days = new Set();
-  for (const l of state.log) {
-    if (phobiaKey && l.phobia !== phobiaKey) continue;
-    const d = dayStart(l.ts);
-    if (d > 0 && d <= today) days.add(d);   // (an impossible date is NaN, and fails both)
+  for (const s of sittings()) {
+    if (phobiaKey && !s.some((l) => l.phobia === phobiaKey)) continue;
+    const l = s.find((l) => { const d = dayStart(l.ts); return d > 0 && d <= today; });   // (an impossible date is NaN, and fails both)
+    if (l) days.add(dayStart(l.ts));
   }
   return [...days].sort((a, b) => a - b);
+}
+// Days since the last of them: 0 while that visit is still going, even just
+// past midnight; null before the first.
+function daysSince(phobiaKey) {
+  const last = daysPractised(phobiaKey).pop();
+  if (last == null) return null;
+  const going = state.log.some((l) => (!phobiaKey || l.phobia === phobiaKey) && Math.abs(Date.now() - l.ts) <= VISIT_GAP_MS);
+  return going ? 0 : daysBetween(last, dayStart(Date.now()));
 }
 // { state, since, wait, level }: practised "today"; "early" (a longer gap would
 // do more, in `wait` days); "due"; or "long" ago. `level` is a trial they have
@@ -843,9 +837,7 @@ function comeBack(phobiaKey) {
   let run = 1;
   for (let i = days.length - 1; i > 0 && daysBetween(days[i - 1], days[i]) <= 21; i--) run++;
   const gap = BACK_GAPS[Math.min(run, BACK_GAPS.length) - 1];
-  // (Just past midnight, the evening's rounds are still today's.)
-  const fresh = state.log.some((l) => l.phobia === phobiaKey && Math.abs(Date.now() - l.ts) < VISIT_GAP_MS);
-  const since = fresh ? 0 : daysBetween(days[days.length - 1], dayStart(Date.now()));
+  const since = daysSince(phobiaKey);
   const state_ = since < 1 ? "today" : since < gap ? "early" : since < gap + 10 ? "due" : "long";
   const last = [...state.log].reverse().find((l) => l.phobia === phobiaKey && l.finished !== false && p.levels[l.level]);
   const level = !last ? null : state_ === "long" ? Math.max(0, last.level - 1) : last.level;
@@ -891,14 +883,11 @@ function markCompleted(...args) {
     if (lastAward) lastAward.badges = sink.filter((b) => b.kind === "trial").map((b) => `${b.icon} ${b.title}`).concat(held);
   }
 }
-function recordCompletion(phobiaKey, levelIdx, suds, predicted, peak, outcome, extra) {
+function recordCompletion(phobiaKey, levelIdx, peak, outcome, extra) {
   const p = getProgress(phobiaKey);
   // Ladder honesty: the marker only advances on a real finish. An early exit
   // is logged (and still earns), but doesn't tick the ladder — otherwise
   // "clicked continue at second two" and "held the full time" read the same.
-  // A rating with no trial behind it (a refreshed or deep-linked rate page)
-  // is not a finish: it used to advance the ladder, pay double courage and
-  // deal a Spark for a trial that never happened.
   const outcomeOk = !!(outcome && outcome.phobia === phobiaKey && outcome.level === levelIdx);
   const finished = outcomeOk && outcome.finished !== false;
   const wasNew = finished && levelIdx > p.highestCompleted;
@@ -920,7 +909,7 @@ function recordCompletion(phobiaKey, levelIdx, suds, predicted, peak, outcome, e
     if (c) { ctxLabel = c.label; ctxKey = c.hour + "/" + c.weather; }
   } catch {}
   const entry = Object.assign({
-    phobia: phobiaKey, level: levelIdx, suds, predicted, peak, ts: Date.now(),
+    phobia: phobiaKey, level: levelIdx, peak, ts: Date.now(),
     heldSec: outcomeOk ? outcome.heldSec : null,
     minHold: outcomeOk ? outcome.minHold : null,
     finished: outcomeOk ? !!outcome.finished : false,
@@ -979,7 +968,8 @@ function recordCompletion(phobiaKey, levelIdx, suds, predicted, peak, outcome, e
   }
   // Award a brave-face if anxiety was high but you stayed (a full hold —
   // the badge would ring false on an early exit)
-  if (finished && suds >= 7) showAchievement(t("ach.held", "Held the line"), tf("ach.heldP", "Anxiety {n}/10 and you stayed.", { n: suds }), "🫁", "trial");
+  const end = endFear(entry);
+  if (finished && end >= 7) showAchievement(t("ach.held", "Held the line"), tf("ach.heldP", "Anxiety {n}/10 and you stayed.", { n: end }), "🫁", "trial");
 }
 
 // ---------- Progress milestones ----------

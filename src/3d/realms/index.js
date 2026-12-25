@@ -2,6 +2,12 @@
 // is its own module, fetched the first time the realm is entered — a visit
 // only pays for the realms it actually plays.
 
+// What a realm's module imports that nothing before it has: fetched along with
+// it (main.js). smoke.cjs checks the lists.
+export const PARTS = {
+  heights: ["coach", "city"], water: ["coach", "lake"], dogs: ["coach", "dog-controller", "yard"], spiders: ["coach", "cellar"],
+  enclosed: ["coach"], flying: ["coach", "cabin"], needles: ["coach", "clinic"], snakes: ["coach"], dark: ["coach"],
+};
 export const REALMS = {
   heights:  () => import("./heights.js").then((m) => m.setupHeights),
   water:    () => import("./water.js").then((m) => m.setupWater),

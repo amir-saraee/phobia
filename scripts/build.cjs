@@ -18,7 +18,7 @@ const esbuild = require("esbuild");
 
 const ROOT = path.join(__dirname, ".."), OUT = path.resolve(process.argv[2] || path.join(ROOT, "dist"));
 const SHIP = ["index.html", "privacy.html", "sw.js", "manifest.json", "manifest.fa.json", "icon.svg", "robots.txt", "landing", "src", "assets"];
-const SKIP = [/^assets\/refs(\/|$)/, /(^|\/)\.[^/]+$/, /\.md$/];
+const SKIP = [/^assets\/refs(\/|$)/, /^assets\/models\/heads(\/|$)/, /(^|\/)\.[^/]+$/, /\.md$/];
 const ship = (rel) => !SKIP.some((r) => r.test(rel));
 
 const files = [];

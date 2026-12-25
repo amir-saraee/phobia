@@ -192,6 +192,7 @@ class FPControls {
     this.tpDistance = 2.5;     // length of the camera's arm behind the shoulder, m
     this.tpHeight = 0.10;      // pivot above the eye line, m
     this.tpShoulder = 0.48;    // sideways to the shoulder, m (right is +)
+    this.eyesOn = null;        // {x, y, z} a scene wants kept in the picture while you walk up to it
     this.tpSubject = null;     // {x, z[, y]} a scene wants kept in the TP shot (two-shot framing)
     // Solid obstacles the player can't walk through (props, the dog). Each is
     // {x, z, r}; scenes set them via setObstacles(). The player has its own
@@ -313,6 +314,33 @@ class FPControls {
       this.yaw = y;
       this.pitch = p;
     }
+  }
+  // ---- Eyes on it ----
+  // Something small on the floor leaves the bottom of the picture as you walk
+  // up to it, and someone who only walks (one thumb on the stick, one finger on
+  // W) was left facing a wall over the thing they came for. A scene that sets
+  // `eyesOn` = {x, y, z} has the gaze go with it: only as far as keeps it in the
+  // picture, only on the way, never standing still (to look away is the player's
+  // choice), and any hand on the view wins.
+  _keepInView(dt) {
+    const it = this.eyesOn, y0 = this._yawT ?? this.yaw, p0 = this._pitchT ?? this.pitch;
+    const own = this.dragging || Math.abs(y0 - (this._eyY ?? y0)) > 1e-4 || Math.abs(p0 - (this._eyP ?? p0)) > 1e-4;
+    this._eyRest = own ? 1.2 : Math.max(0, (this._eyRest || 0) - dt);
+    this._eyWalk = (this._walkAmt || 0) > 0.3 ? 0.7 : Math.max(0, (this._eyWalk || 0) - dt);
+    if (it && !this._eyRest && this._eyWalk > 0 && !this.vr && (this.tpBlend || 0) < 0.3) {
+      const P = this.position, ex = it.x - P.x, ez = it.z - P.z, flat = Math.hypot(ex, ez);
+      const w = Math.atan2(-ex, -ez) - y0, dy = Math.atan2(Math.sin(w), Math.cos(w));
+      if (Math.abs(dy) < 0.9 && flat < 9) {
+        const dp = Math.atan2(it.y - P.y, Math.max(0.3, flat)) - p0;
+        const hv = this.camera.fov * Math.PI / 360, hh = Math.atan(Math.tan(hv) * (this.camera.aspect || 1));
+        // (The bottom third of the picture is words and buttons.)
+        const up = Math.max(0, dp - hv * 0.5) + Math.min(0, dp + hv * 0.22);
+        const across = Math.sign(dy) * Math.max(0, Math.abs(dy) - hh * 0.42);
+        const k = 1 - Math.exp(-dt * 2.4);
+        if (up || across) this._lookTo(y0 + across * k, p0 + up * k);
+      }
+    }
+    this._eyY = this._yawT ?? this.yaw; this._eyP = this._pitchT ?? this.pitch;
   }
   // Gyroscope look — relative orientation deltas, routed through the same
   // clamps and smoothing as drag so both inputs compose instead of fighting.
@@ -451,6 +479,7 @@ class FPControls {
       const tilt = (this.keys.PageUp ? 1 : 0) - (this.keys.PageDown ? 1 : 0);
       this._lookTo((this._yawT ?? this.yaw) + turn * 1.8 * dt, (this._pitchT ?? this.pitch) + tilt * 1.2 * dt);
     }
+    this._keepInView(dt);
     // Smoothed look: filter yaw/pitch toward the input targets. At the
     // 10 Hz cutoff the lag is ~1.5 frames — imperceptible latency that kills
     // the per-pixel stair-stepping of raw mouse deltas.
@@ -944,17 +973,19 @@ class FPControls {
     let D = this.tpDistance * (tall ? 1.35 : 1) * (1 + 0.7 * iq) + 0.16 * (this._walkAmt || 0);
 
     // ---- Keeping the subject in the picture ----
-    // A creature right in front of the traveler is hidden by them from any
-    // camera behind them. A scene that sets `tpSubject` = {x, z[, y]} gets a
-    // two-shot when it is close: the shoulder swings wider, the arm shortens
-    // a little, and the view turns part-way toward it.
-    let S = this.tpShoulder, needS = 0, near = 0;
+    // A creature in front of the traveler is hidden by them from any camera
+    // behind them. A scene that sets `tpSubject` = {x, z[, y]} gets a two-shot:
+    // the shoulder swings wide enough to see past them for the whole walk up to
+    // it, and close to, the arm shortens a little and the view turns part-way
+    // toward it.
+    let S = this.tpShoulder, needS = 0, near = 0, wide = false;
     const sj = this.tpSubject;
     if (sj) {
       const ox = sj.x - P.x, oz = sj.z - P.z;
       const lz = -(ox * sinY + oz * cosY), lx = ox * cosY - oz * sinY;
       const dd = Math.hypot(lx, lz);
-      if (lz > -0.35 && dd < 3.4 && Math.abs(lx) < 2.4) {
+      wide = lz > 0.6 && dd < 12;
+      if (wide || (lz > -0.35 && dd < 3.4 && Math.abs(lx) < 2.4)) {
         near = 1 - THREE.MathUtils.smoothstep(dd, 1.0, 3.4);
         // Stand on the side the subject leans to, wide enough that the line to
         // it clears the body (similar triangles). It has to be plainly on the
@@ -963,7 +994,7 @@ class FPControls {
         if (lx * this._tpSide < -0.28) this._tpSide = -this._tpSide;
         const k = D / (D + Math.max(0.45, lz));
         const clearS = Math.max(this.tpShoulder, Math.min(1.45, (0.46 - lx * this._tpSide * k) / (1 - k)));
-        needS = (clearS * this._tpSide - this.tpShoulder) * near;
+        needS = (clearS * this._tpSide - this.tpShoulder) * (wide ? 1 : near);
       } else this._tpSide = 1;
     }
     this._tpSubjS = (this._tpSubjS || 0) + (needS - (this._tpSubjS || 0)) * ease(2.2);
@@ -971,8 +1002,14 @@ class FPControls {
     S += this._tpSubjS;
     D *= 1 - 0.10 * this._tpNear;
     // A phone held upright is under a metre wide at the traveler's distance:
-    // the shoulder is held to what keeps them on the screen.
-    if (tall) { const mx = Math.max(0.1, tanH * asp * D * 0.42); S = Math.max(-mx, Math.min(mx, S)); }
+    // the shoulder is held to what keeps them on the screen. Swung wide for a
+    // subject, the view turns back a little, so that the two share the frame.
+    let lean = 0;
+    if (tall) {
+      const hw = tanH * asp * D, mx = Math.max(0.1, hw * (wide ? 0.82 : 0.42));
+      S = Math.max(-mx, Math.min(mx, S));
+      if (wide) lean = Math.sign(S) * Math.atan(Math.max(0, Math.abs(S) / hw - 0.52) * tanH * asp);
+    }
 
     // ---- Direction ----
     const view = Math.max(-1.35, Math.min(1.2, this.pitch * 0.96 - 0.085));
@@ -1049,6 +1086,7 @@ class FPControls {
       yOff = Math.max(-0.55, Math.min(0.55, spare(da, hh * 0.38))) * this._tpNear;
       pOff = Math.max(-0.5, Math.min(0.25, spare(el - view, hv * 0.16))) * this._tpNear;
     }
+    yOff += lean;
     this._tpYOff = (this._tpYOff || 0) + (yOff - (this._tpYOff || 0)) * ease(3);
     this._tpPOff = (this._tpPOff || 0) + (pOff - (this._tpPOff || 0)) * ease(3);
 

@@ -10,12 +10,13 @@
 //   1. first run: home asks which fear (nine tiles, no notice over them) →
 //      tap Dogs → consent → straight into trial 1: its opening card stands
 //      over the room (holding still), tells the chapter's opening as one
-//      card, and a tapped number is the guess and the step in
+//      card, asks nothing, and its one button steps in
 //   2. trial 1: no orientation card and no blinking chrome; walk to the dog,
 //      stay and rate your fear when it asks (never two messages on screen at
-//      once), and it ends on those numbers,
-//      rate (tap the two readings), complete — with its trial stars logged and
-//      shown, and the creator offered for the traveler made on the way in
+//      once), and it ends on those numbers. Stepping out keeps the trial by
+//      itself: the results are the next page, with nothing to fill in, its
+//      stars logged and shown, and the creator offered for the traveler made
+//      on the way in
 //   3. the hardest dog trial mounts and runs; a spider and a snake trial run
 //      the same coach and complete; so do a heights, a dark and a tight-space
 //      trial (walk in — and close the door behind you), and a clinic, an
@@ -41,8 +42,10 @@
 //      ratings, round by round and against the last visit, in words that hold
 //      whichever way they went; "Another round" sits beside the way on; home
 //      and the realm say when to come back; damaged old logs still render
-//  10. the safety check (safety, safetyTrials): never on a first trial's card,
-//      once on the second; each answer changes something; lights that flash
+//  10. the fear scale: over nothing you need however the phone is held; a slide,
+//      a tap, a typed number and ✕ all do what they say
+//  11. the safety check (safety, safetyTrials): never on a first trial's card,
+//      one line on the second; each answer changes something; lights that flash
 //      stop at once; a headset asks first; no answer in a backup, report,
 //      picture, feedback note, address or error log unless a box is ticked
 // Without a GPU (software WebGL) the high tier crawls at a few fps — too slow
@@ -112,7 +115,7 @@ async function newPage(browser, { mobile = false } = {}) {
       const C = window.__coach; if (!C) return;
       if (C.asking) {
         const F = window.__fears, v = F[Math.min(C.felt.length, F.length - 1)];
-        const b = v == null ? null : document.querySelector(`.dc-read.ask.show .dc-opt[data-v="${v}"]`); b && b.click();
+        const b = v == null ? null : document.querySelector(`.dc-scale.show .ds-n[data-v="${v}"]`); b && b.click();
         return;
       }
       document.querySelector(".dc-read-offer:not([hidden])")?.click();
@@ -154,16 +157,22 @@ async function storyPage(page, beat, ms = 3000) {
   return shown;
 }
 
-// The trial's opening card: name a fear (optional), tap a number — that is
-// stepping in. Returns once the card is gone and the room is live.
-async function stepIn(page, v = 6, fear = true) {
+// The trial's opening card: name a fear (optional), then its one button.
+// Returns once the card is gone and the room is live.
+async function stepIn(page, fear = true) {
   await page.evaluate((fear) => {
     if (!fear) return;
     const c = document.querySelector('#trialIntro [data-action="pick-fear"][data-fear="stay"]') || document.querySelector("#trialIntro .expect-chip");
     c && c.click();
   }, fear);
-  await page.evaluate((v) => { const pc = document.querySelector(`#trialIntro .suds-chips[data-for="predictedSuds"] .sc[data-v="${v}"]`); pc && pc.click(); }, v);
+  await page.evaluate(() => { const b = document.querySelector("#trialIntro .ti-go"); b && b.click(); });
   return waitFor(page, () => !document.getElementById("trialIntro") && !document.querySelector("#stage.pre-start"), 4000);
+}
+
+// Step out, and wait for the results. Nothing is asked on the way.
+async function stepOut(page) {
+  await page.evaluate(() => document.getElementById("continueBtn").click());
+  return waitFor(page, () => /\/done\//.test(location.hash) && !!document.querySelector(".victory-panel .vc-cta .btn-primary"), 6000);
 }
 
 async function firstRunAndTrial(browser, base) {
@@ -187,9 +196,10 @@ async function firstRunAndTrial(browser, base) {
   }, 20000));
   check("first run: a traveler was made for the chosen fear", await page.evaluate(() => { const c = window.Character.loadCharacter(); return !!c && c.primaryPhobia === "dogs"; }));
   await shot(page, "01-gate");
-  check("card: a tapped number steps in", await stepIn(page, 6));
+  check("card: a first-ever card asks nothing, and has one button", await page.evaluate(() => !document.querySelector("#trialIntro :is(.expect-chip, .sc, input, .pl-row)") && document.querySelectorAll("#trialIntro .db-primary").length === 1));
+  check("card: its button steps in", await stepIn(page));
   check("trial 1: scene mounts", await waitFor(page, () => !!(window.__active && window.__active.scene && window.__dogCoach), 15000));
-  check("card: stepping in turns the chapter's opening, keeps the guess", await page.evaluate(() => window.Story.isSeen("dogs.open") && pendingPrediction && pendingPrediction.predicted === 6));
+  check("card: stepping in turns the chapter's opening", await page.evaluate(() => window.Story.isSeen("dogs.open")));
   // The room comes in almost bare: one opening line, Step out and Calm in one
   // corner, the lantern in the other. No tour card, no countdown, and every
   // action, goal and setting put away until it is useful (src/app/hud.js). A
@@ -207,7 +217,7 @@ async function firstRunAndTrial(browser, base) {
     const vis = (e) => { if (!e) return false; const cs = getComputedStyle(e); return cs.display !== "none" && cs.visibility !== "hidden" && +cs.opacity > 0.1; };
     window.__msgWatch = setInterval(() => {
       const st = document.getElementById("stage"); if (!st) return;
-      const on = [".captions.show", ".ctx-prompt.visible", ".dc-callout.show", ".dc-read.show", ".reach-hint", ".controls-hint", ".hud-held.show"].filter((q) => { const e = document.querySelector(".stage-wrap " + q); return vis(e) && !!(e.textContent || "").trim(); });
+      const on = [".captions.show", ".ctx-prompt.visible", ".dc-callout.show", ".dc-read.show", ".dc-scale.show", ".reach-hint", ".controls-hint", ".hud-held.show"].filter((q) => { const e = document.querySelector(".stage-wrap " + q); return vis(e) && !!(e.textContent || "").trim(); });
       if (on.length > window.__maxMsgs) { window.__maxMsgs = on.length; window.__overlap = on.join(" + "); }
       if (st.classList.contains("chrome-hidden")) window.__chromeHid = true;
     }, 120);
@@ -256,24 +266,11 @@ async function firstRunAndTrial(browser, base) {
   const quiet = await page.evaluate(() => { clearInterval(window.__msgWatch); return { max: window.__maxMsgs, hid: !!window.__chromeHid, at: window.__overlap }; });
   check("trial 1: one message at a time, chrome never blinks", quiet.max <= 1 && !quiet.hid, JSON.stringify(quiet));
   await shot(page, "03-trial-met");
-  await click(page, "#continueBtn");
-  check("rate page renders", await waitFor(page, () => /#\/dogs\/rate\/0/.test(location.hash) && !!document.getElementById("sudsPeak"), 6000), await hash(page));
-  // The two readings are tap-a-number chips; Save waits for both.
-  await click(page, '.suds-chips[data-for="sudsPeak"] .sc[data-v="4"]');
-  const saveAfterOne = await page.evaluate(() => document.getElementById("rateSubmit").disabled);
-  await click(page, '.suds-chips[data-for="suds"] .sc[data-v="3"]');
-  const rated = await page.evaluate(() => ({ disabled: document.getElementById("rateSubmit").disabled, peak: document.getElementById("sudsPeak").value, now: document.getElementById("suds").value }));
-  check("rate: tapping both readings enables Save", saveAfterOne && !rated.disabled && rated.peak === "4" && rated.now === "3", JSON.stringify(rated));
-  await click(page, "#rateSubmit");
-  await sleep(1500);
-  // A reality check may sit between rate and complete; step through it.
-  for (let i = 0; i < 3 && !/\/done\//.test(await hash(page)); i++) {
-    await page.evaluate(() => { const b = [...document.querySelectorAll("button.btn-primary")].find((x) => x.offsetParent); b && b.click(); });
-    await sleep(1200);
-  }
+  check("step out: straight to the results, nothing to fill in", await stepOut(page) && await page.evaluate(() => !document.querySelector("#app input, #app .suds-chips")), await hash(page));
   check("complete page renders", /#\/dogs\/done\/0/.test(await hash(page)), await hash(page));
-  check("complete: primer, Mirror and the creator offered after trial 1", await page.evaluate(() =>
-    !!document.querySelector(".first-next [data-action='open-primer']") && !!document.querySelector(".first-next [data-action='edit-character']")));
+  // One way on, in view without scrolling, and no other call for attention.
+  const lead = await page.evaluate(() => { const b = document.querySelectorAll(".vc-cta .btn-primary"), r = b[0].getBoundingClientRect(); return { n: b.length, seen: r.top >= 0 && r.bottom <= innerHeight, asks: document.querySelectorAll("#app :is(.fb-ask, .mirror-invite, .story-ov)").length }; });
+  check("complete: one next step, in view, and nothing else asked of a new player", lead.n === 1 && lead.seen && !lead.asks, JSON.stringify(lead));
   const starInfo = await page.evaluate(() => {
     const l = state.log[state.log.length - 1];
     return { logged: l && l.stars, goals: l && Array.isArray(l.goals) ? l.goals.length : 0, felt: ((l && l.ev && l.ev.felt) || []).map((f) => f.v).join(), chart: document.querySelectorAll(".wave-card .wave-svg circle").length, said: (document.querySelector(".wave-card") || {}).textContent || "", lit: document.querySelectorAll(".vc-stars i.on").length, cta: !!document.querySelector(".vc-cta [data-action='next-level']") && !!document.querySelector(".vc-cta [data-action='start-level'][data-level='0']") };
@@ -304,7 +301,7 @@ async function hardestTrial(browser, base) {
   await page.goto(base + "/#/dogs/predict/4", { waitUntil: "load" });
   await sleep(800);
   check("trial 5: the old gate address opens the trial", await waitFor(page, () => location.hash === "#/dogs/exposure/4" && !!document.getElementById("trialIntro"), 4000), await hash(page));
-  await stepIn(page, 6, false);
+  await stepIn(page, false);
   check("trial 5: scene mounts", await waitFor(page, () => !!(window.__active && window.__active.scene), 15000));
   await page.keyboard.down("KeyW"); await sleep(2500); await page.keyboard.up("KeyW");
   await sleep(4000);
@@ -331,7 +328,7 @@ async function hardestTrial(browser, base) {
   await page.evaluate(() => localStorage.setItem("fobia.countdown", "1"));   // opt-in since the launch pass
   await page.goto(base + "/#/heights/exposure/0", { waitUntil: "load" }); await sleep(900);
   check("Persian: the trial card reads right to left", await page.evaluate(() => { const c = document.querySelector("#trialIntro .ti-card"); return !!c && getComputedStyle(c).direction === "rtl" && /[؀-ۿ]/.test(c.textContent); }));
-  await stepIn(page, 6);
+  await stepIn(page);
   await waitFor(page, () => !!document.querySelector(".countdown .label"), 8000);
   const cd = await page.evaluate(() => (document.querySelector(".countdown .label") || {}).textContent || "");
   await waitFor(page, () => ((document.querySelector(".controls-hint") || {}).textContent || "").length > 10, 8000);
@@ -357,11 +354,11 @@ async function creatures(browser, base) {
   });
   for (const [realm, rung, stop] of [["spiders", 1, 1.2], ["snakes", 1, 3.0]]) {
     await page.goto(`${base}/?r=${Date.now()}#/${realm}/exposure/${rung}`, { waitUntil: "load" }); await sleep(800);
-    // A traveler's first trial ever asks one question: no fears to pick on that
-    // card (and so no verdict after it). They join from the second trial on.
+    // A traveler's first card ever asks nothing (and so there is no verdict
+    // after it). From the second trial on it may be told a fear.
     const novice = await page.evaluate(() => !(state.log && state.log.length));
-    check(`${realm}: ${novice ? "a first-ever card asks only the number" : "the card leads with coping fears"}`, await page.evaluate((nv) => { const n = document.querySelectorAll("#trialIntro .expect-chip").length; return nv ? n === 0 && !!document.querySelector("#trialIntro .sc") : __copingFirst(); }, novice));
-    await stepIn(page, 6);
+    check(`${realm}: ${novice ? "a first-ever card asks nothing" : "the card leads with coping fears"}`, await page.evaluate((nv) => { const n = document.querySelectorAll("#trialIntro .expect-chip").length; return nv ? n === 0 && !!document.querySelector("#trialIntro .ti-go") : __copingFirst(); }, novice));
+    await stepIn(page);
     check(`${realm}: scene + coach mount`, await waitFor(page, () => !!(window.__active && window.__active.scene && window.__coach && document.querySelector(".dog-coach")), 15000));
     await sleep(2500);
     await soundsLikeThePlace(page, realm);
@@ -394,10 +391,7 @@ async function creatures(browser, base) {
     }, 75000, stop);
     check(`${realm}: staying completes the trial`, met, `${dist.toFixed(2)} m`);
     await shot(page, `08-${realm}`);
-    await page.evaluate(() => document.getElementById("continueBtn").click());
-    await sleep(1200);
-    await page.evaluate(() => { document.querySelectorAll('input[type="range"]').forEach((r) => { r.value = "3"; r.dispatchEvent(new Event("input", { bubbles: true })); r.dispatchEvent(new Event("change", { bubbles: true })); }); const b = document.getElementById("rateSubmit"); b && b.click(); });
-    await sleep(1500);
+    await stepOut(page);
     check(`${realm}: ${novice ? "the complete page" : "the complete page says they stayed"}`, await page.evaluate((nv) => /\/done\//.test(location.hash) && (nv || /You expected: “I won't be able to stay”\s+That didn't happen\. (You stayed|You took a break once, and stayed) to the end\./.test((document.querySelector(".reality-card") || {}).innerText || "")), novice), await page.evaluate(() => `${location.hash} ${(document.querySelector(".reality-card") || { innerText: "" }).innerText.replace(/\s+/g, " ")}`));
   }
   check("spider + snake trials: no page errors", page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
@@ -427,11 +421,11 @@ async function playPlaces(browser, base, list, no) {
   });
   for (const [realm, rung, walk] of list) {
     await page.goto(`${base}/?r=${Date.now()}#/${realm}/exposure/${rung}`, { waitUntil: "load" }); await sleep(800);
-    // A traveler's first trial ever asks one question: no fears to pick on that
-    // card (and so no verdict after it). They join from the second trial on.
+    // A traveler's first card ever asks nothing (and so there is no verdict
+    // after it). From the second trial on it may be told a fear.
     const novice = await page.evaluate(() => !(state.log && state.log.length));
-    check(`${realm}: ${novice ? "a first-ever card asks only the number" : "the card leads with coping fears"}`, await page.evaluate((nv) => { const n = document.querySelectorAll("#trialIntro .expect-chip").length; return nv ? n === 0 && !!document.querySelector("#trialIntro .sc") : __copingFirst(); }, novice));
-    await stepIn(page, 6);
+    check(`${realm}: ${novice ? "a first-ever card asks nothing" : "the card leads with coping fears"}`, await page.evaluate((nv) => { const n = document.querySelectorAll("#trialIntro .expect-chip").length; return nv ? n === 0 && !!document.querySelector("#trialIntro .ti-go") : __copingFirst(); }, novice));
+    await stepIn(page);
     // Two of them don't answer like the rest: one never rates, one stays at 8.
     // Neither may keep a player in a room.
     await page.evaluate((r) => { window.__fears = { heights: [], dark: [8] }[r] || [6, 3]; }, realm);
@@ -469,10 +463,7 @@ async function playPlaces(browser, base, list, no) {
     const said = await page.evaluate(() => window.__coach.felt);
     check(`${realm}: only the ratings the player gave`, realm === "heights" ? !said.length : realm === "dark" ? said.length >= 2 && said.every((v) => v === 8) : said.join() === "6,3", said.join());
     await shot(page, `${String(no).padStart(2, "0")}-${realm}`);
-    await page.evaluate(() => document.getElementById("continueBtn").click());
-    await sleep(1200);
-    await page.evaluate(() => { document.querySelectorAll('input[type="range"]').forEach((r) => { r.value = "3"; r.dispatchEvent(new Event("input", { bubbles: true })); r.dispatchEvent(new Event("change", { bubbles: true })); }); const b = document.getElementById("rateSubmit"); b && b.click(); });
-    await sleep(1500);
+    await stepOut(page);
     check(`${realm}: ${novice ? "the complete page" : "the complete page says they stayed"}`, await page.evaluate((nv) => /\/done\//.test(location.hash) && (nv || /You expected: “I won't be able to stay”\s+That didn't happen\. (You stayed|You took a break once, and stayed) to the end\./.test((document.querySelector(".reality-card") || {}).innerText || "")), novice), await page.evaluate(() => `${location.hash} ${(document.querySelector(".reality-card") || { innerText: "" }).innerText.replace(/\s+/g, " ")}`));
   }
   check("place trials: no page errors", page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
@@ -486,8 +477,8 @@ async function phone(browser, base) {
   check("phone: all nine fears on the first screen, no sideways scroll", land.n === 9 && land.onScreen && land.sideways <= 1, JSON.stringify(land));
   await click(page, ".fear-tile[data-phobia='spiders']"); await sleep(400);
   await click(page, "I understand"); await sleep(1500);
-  const g = await page.evaluate(() => { const ns = [...document.querySelectorAll('#trialIntro .suds-chips .sc')]; return { route: location.hash, numbersVisible: ns.length === 11 && ns.every((b) => { const r = b.getBoundingClientRect(); return r.bottom <= innerHeight + 1 && r.top >= 0; }), sideways: document.documentElement.scrollWidth - window.innerWidth }; });
-  check("phone: a fear tile lands in its trial, the guess in reach, no sideways scroll", g.route === "#/spiders/exposure/0" && g.numbersVisible && g.sideways <= 1, JSON.stringify(g));
+  const g = await page.evaluate(() => { const b = document.querySelector("#trialIntro .ti-go"), r = b && b.getBoundingClientRect(); return { route: location.hash, inReach: !!r && r.top >= 0 && r.bottom <= innerHeight + 1 && r.height >= 44, sideways: document.documentElement.scrollWidth - window.innerWidth }; });
+  check("phone: a fear tile lands in its trial, the way in within reach, no sideways scroll", g.route === "#/spiders/exposure/0" && g.inReach && g.sideways <= 1, JSON.stringify(g));
   await shot(page, "07-phone-card");
   await page.goto(base + "/?r=2#/traveler", { waitUntil: "load" }); await sleep(2500);
   const m = await page.evaluate(() => ({ route: location.hash, sideways: document.documentElement.scrollWidth - window.innerWidth, stage: !!document.querySelector("#travelerStage canvas") }));
@@ -519,7 +510,7 @@ async function phoneTouch(browser, base) {
     localStorage.setItem("fobia.skipCountdown", "1");
   });
   await page.goto(base + "/#/enclosed/exposure/4", { waitUntil: "load" }); await sleep(900);
-  await stepIn(page, 6);
+  await stepIn(page);
   check("phone MRI: scene + coach mount", await waitFor(page, () => !!(window.__active && window.__active.scene && window.__coach), 15000));
   await sleep(2000);
   // The stage grows and the page scrolls it into view as the scene starts;
@@ -609,17 +600,18 @@ async function story(browser, base) {
   await ctx.close();
 }
 
-// Rounds in a visit and visits over days, from planted logs: no 3D needed, the
-// rating page takes the trial from sessionStorage as it does after a reload.
+// Rounds in a visit and visits over days, from planted logs: no 3D needed, a
+// trial is handed to logTrial() as the room leaves it, the way "Step out" does.
 async function rounds(browser, base) {
   const { ctx, page } = await newPage(browser);
   let n = 0;
   // log rows: [level, peak, days ago, minutes ago, finished]; `raw` goes in as is.
-  // `slice` adds to the traveler's saved slice; rate.fear and rate.ev are what the
-  // trial left behind, rate.suds the "now" number.
+  // `slice` adds to the traveler's saved slice. `rate` is a trial that has just
+  // ended: rate.fear and rate.ev are what it left behind, rate.peak and rate.now
+  // the two numbers tapped in there (peak null: none).
   const plant = async (log, { go = "#/", rate = null, raw = [], lang = "en", done = 1, slice = {} } = {}) => {
     await page.goto(base + "/privacy.html", { waitUntil: "load" });   // (a live game would write over what's planted)
-    await page.evaluate((log, rate, raw, lang, done, slice) => {
+    await page.evaluate((log, raw, lang, done, slice) => {
       const now = Date.now(), noon = new Date().setHours(12, 0, 0, 0);   // (earlier days at midday, so no hour of night shifts them)
       const c = { id: "c-r", name: "Smoke", bodyType: "man", skinTone: "tan", hairColor: "black", hairStyle: "short", topColor: "navy", topStyle: "tee", eyeColor: "brown", glasses: "none", facialHair: "none", headwear: "none", primaryPhobia: "dogs", additionalPhobias: [], createdAt: now };
       const keep = { "fobia.consent.v1": "1", "fobia.travelerMade": "1", "fobia.reducedMotion": "1", "fobia.lang": lang, "fobia.activeCharacter.v1": c.id, "fobia.characters.v2": JSON.stringify([c]) };
@@ -628,16 +620,18 @@ async function rounds(browser, base) {
       for (const k in keep) localStorage.setItem(k, keep[k]);
       const rows = log.map(([level, peak, d, m, fin = true]) => ({ phobia: "dogs", level, peak, suds: 3, predicted: 6, ts: (d ? noon - d * 864e5 : now) - m * 6e4, finished: fin }));
       localStorage.setItem("fobia.state.v1", JSON.stringify({ _charScoped: true, byCharacter: { "c-r": { progress: { dogs: { highestCompleted: done } }, courage: 40, goals: {}, log: [...raw, ...rows], story: { seen: { prologue: now, "dogs.open": now } }, care: { a: [], said: "skip" }, ...slice } } }));
-      if (rate) sessionStorage.setItem("fobia.trialSnap", JSON.stringify({ o: { heldSec: rate.early ? 6 : 20, minHold: 15, finished: !rate.early, phobia: "dogs", level: rate.level }, p: { phobia: "dogs", level: rate.level, predicted: 6, ts: now }, e: rate.fear ? { phobia: "dogs", level: rate.level, fear: rate.fear, ts: now } : null, ev: rate.ev || null, c: c.id }));
-    }, log, rate, raw, lang, done, slice);
-    await page.goto(`${base}/?r=${++n}${rate ? `#/dogs/rate/${rate.level}` : go}`, { waitUntil: "load" });
-    if (!rate) return waitFor(page, () => !!document.querySelector(".home-next, .realm-view, .stat-tile, .report-view"), 5000);
-    await waitFor(page, () => !!document.querySelector('.suds-chips[data-for="suds"] .sc'), 5000);
-    await page.evaluate((v, now) => {
-      document.querySelector(`.suds-chips[data-for="sudsPeak"] .sc[data-v="${v}"]`).click();
-      document.querySelector(`.suds-chips[data-for="suds"] .sc[data-v="${now}"]`).click();
-      document.getElementById("rateSubmit").click();
-    }, rate.peak, rate.suds == null ? 3 : rate.suds);
+    }, log, raw, lang, done, slice);
+    await page.goto(`${base}/?r=${++n}${rate ? "#/dogs" : go}`, { waitUntil: "load" });
+    const up = await waitFor(page, () => !!document.querySelector(".home-next, .realm-view, .stat-tile, .report-view"), 5000);
+    if (!rate) return up;
+    await page.evaluate((r) => {
+      const at = { phobia: "dogs", level: r.level }, now = r.now == null ? Math.min(3, r.peak) : r.now;
+      trialOwner = activeTravelerId();
+      lastRungOutcome = { ...at, heldSec: r.early ? 6 : 20, minHold: 15, finished: !r.early };
+      pendingExpect = r.fear ? { ...at, fear: r.fear, ts: Date.now() } : null;
+      window.__lastTrialEvidence = { ...at, ts: Date.now(), dur: 30, engagedSec: 25, felt: r.peak == null ? [] : [{ t: 5, v: r.peak }, { t: 20, v: now }], ...(r.ev || {}) };
+      logTrial("dogs", r.level); goReplace("complete", at);
+    }, rate);
     return waitFor(page, () => !!document.querySelector(".victory-panel .vc-cta"), 5000);
   };
   const seen = () => page.evaluate(() => {
@@ -701,6 +695,20 @@ async function rounds(browser, base) {
   await plant([[1, 7, 30, 60]]);
   const long = await strip();
   check("coming back: after a month, one step easier and nothing lost", /normal after a break/.test(long.say) && long.go === "0" && long.on, JSON.stringify(long));
+  // Rounds at ten to twelve and at five past are one visit, so one day. On a
+  // clock of our own, to check it whatever the hour is here.
+  await plant([]);
+  const late = await page.evaluate(() => {
+    const real = Date.now, log = state.log, midnight = new Date().setHours(0, 0, 0, 0);
+    const at = (hour, ...mins) => {
+      Date.now = () => midnight + hour * 36e5;
+      state.log = mins.map((m) => ({ phobia: "dogs", level: 1, peak: 5, suds: 3, finished: true, ts: midnight + m * 6e4 }));
+      const p = comeBack("dogs");
+      return [daysPractised().length, p.state, p.wait, /a night to settle/.test(Story.morningNoteHTML())].join();
+    };
+    try { return [at(0.2, -20, -10), at(0.2, -10, 5), at(19, -10, 5)]; } finally { Date.now = real; state.log = log; }
+  });
+  check("coming back: an evening that runs past midnight is one day", late.join(" | ") === "1,today,1,false | 1,today,1,false | 1,due,1,true", late.join(" | "));
   await plant([[1, 7, 5, 60], [1, 5, 1, 55]], { go: "#/profiles" });
   check("coming back: days are counted, not a streak", await page.evaluate(() => /days practised/.test(document.querySelector(".stat-tile .stat-lbl").textContent) && document.querySelector(".stat-tile .stat-num").textContent === "2" && !/streak/i.test(document.getElementById("app").textContent)));
 
@@ -739,7 +747,7 @@ async function guesses(page, plant) {
     const cards = await page.evaluate((lang) => Object.keys(CREATURE_KITS).flatMap((k) => PHOBIAS[k].levels.map((_, i) => {
       const box = document.createElement("div"); box.innerHTML = trialIntroHTML(k, i);
       const chips = [...box.querySelectorAll(".expect-chip")];
-      const ok = chips.slice(0, 3).map((c) => c.dataset.fear).join() === "stay,spiral,bear" && chips[chips.length - 1].dataset.fear === "none" && chips.length <= 7
+      const ok = chips.slice(0, 3).map((c) => c.dataset.fear).join() === "stay,spiral,bear" && chips.length <= 6
         && !chips.some((c) => /^(bite|fall|crash|under|someone|air|panic)$/.test(c.dataset.fear)) && chips.every((c) => /[A-Za-z]/.test(c.textContent) === (lang === "en"));
       return ok ? null : `${k}.${i}: ${chips.map((c) => c.textContent)}`;
     })), lang);
@@ -768,11 +776,11 @@ async function guesses(page, plant) {
   await plant([], { rate: { level: 1, peak: 6, fear: "stay", early: true } });
   const left = await card();
   check("guesses: leaving early says that happened, kindly", /That happened\. You stepped out before the end\. At its worst you said 6 out of 10\. That's always allowed/.test(left.say) && !/fail|wrong|gave up/i.test(left.body), left.say);
-  await plant([], { rate: { level: 1, peak: 9, suds: 9, fear: "spiral" } });
+  await plant([], { rate: { level: 1, peak: 9, now: 9, fear: "spiral" } });
   const nine = await card();
-  await plant([], { rate: { level: 1, peak: 5, suds: 2, fear: "spiral" } });
+  await plant([], { rate: { level: 1, peak: 5, now: 2, fear: "spiral" } });
   const five = await card();
-  check("guesses: staying at 9 says it happened, and pays the same as a guess that didn't", /That happened\. You said 9 at its worst, and 9 after/.test(nine.say) && /That didn't happen\./.test(five.say) && nine.paid > 0 && nine.paid === five.paid, JSON.stringify([nine.say, nine.paid, five.say, five.paid]));
+  check("guesses: staying at 9 says it happened, and pays the same as a guess that didn't", /That happened\. You said 9 at its worst, and 9 later on/.test(nine.say) && /That didn't happen\./.test(five.say) && nine.paid > 0 && nine.paid === five.paid, JSON.stringify([nine.say, nine.paid, five.say, five.paid]));
   await plant([], { rate: { level: 1, peak: 6, fear: "bear" } });
   const asked = await card();
   await page.evaluate(() => document.querySelectorAll("#expectCard .rc-chip")[1].click());
@@ -787,9 +795,11 @@ async function guesses(page, plant) {
   const now = Date.now();
   await plant([], { raw: [{ phobia: "dogs", level: 1, peak: 6, suds: 3, predicted: 6, ts: now - 5 * 6e4, finished: true, expect: { fear: "bark", belief: 80 } }, { phobia: "dogs", level: 1, peak: 6, suds: 3, predicted: 6, ts: now - 3 * 6e4, finished: true, expect: { fear: "bear", said: "part" } }] });
   await page.evaluate(() => { location.hash = "#/dogs/exposure/1"; });
-  await waitFor(page, () => !!document.querySelector("#trialIntro .sc"), 5000);
-  const round = await page.evaluate(() => ({ line: (document.querySelector("#trialIntro .ti-picked") || {}).innerText, folded: !!document.querySelector("#trialIntro .ti-ask.answered"), sc: document.querySelector("#trialIntro .sc").offsetParent !== null }));
-  check("guesses: a new round keeps the last one's fear, one tap from going in", /Same as last round: “I won't be able to stand the feeling”/.test(round.line) && round.folded && round.sc, JSON.stringify(round));
+  await waitFor(page, () => !!document.querySelector("#trialIntro .ti-go"), 5000);
+  const round = await page.evaluate(() => ({ says: document.querySelector("#trialIntro .ti-q").textContent.replace(/\s+/g, " "), on: [...document.querySelectorAll("#trialIntro .expect-chip.on")].map((c) => c.dataset.fear + c.getAttribute("aria-pressed")).join(), picked: pickedFear() }));
+  await page.evaluate(() => document.querySelector("#trialIntro .expect-chip.on").click());
+  round.off = await page.evaluate(() => !document.querySelector("#trialIntro .expect-chip.on") && !pickedFear());
+  check("guesses: a new round keeps the last one's fear, and a tap lets it go", /Same as last round/.test(round.says) && round.on === "beartrue" && round.picked === "bear" && round.off, JSON.stringify(round));
 
   // The small in-scene tests: the scene's own behaviour is not a result.
   await plant([[1, 5, 0, 9]], { go: "#/dogs", slice: { evidence: { dogs: [{ id: "bark", ts: now, rung: 2, predIdx: 0, predicted: "A bark means a bite is next", note: "He barked. No bite came." }, { id: "watch", ts: now, rung: 1, can: "no" }, { id: "gone", ts: now }, null] } } });
@@ -889,7 +899,7 @@ async function realSteps(page, plant) {
     await pick("happened", "no"); await pick("cope", "part"); await rate("wsSuds", 5); await step("#wsSave"); fa.push(await fits());
     await shot(page, `09-step-fa-${width}`);
     fa[fa.length - 1].order = await page.evaluate(() => { const [a, b] = document.querySelectorAll(".ws-modal .ws-ba > div"); return a.getBoundingClientRect().x > b.getBoundingClientRect().x; });
-    await plant([], { lang: "fa", rate: { level: 1, peak: 9, suds: 9, fear: "bear" } });
+    await plant([], { lang: "fa", rate: { level: 1, peak: 9, now: 9, fear: "bear" } });
     await shot(page, `09-guess-fa-${width}`);
     fa.push(await page.evaluate(() => { const c = document.getElementById("expectCard"); return { latin: (c.innerText.match(/[A-Za-z0-9]+/) || [""])[0], in: document.documentElement.scrollWidth <= innerWidth, wide: 0, small: [...c.querySelectorAll("button")].filter((b) => b.getBoundingClientRect().height < 44).length, rtl: getComputedStyle(c).direction }; }));
   }
@@ -915,7 +925,7 @@ async function stickAndHeadset(browser, base) {
     await page.evaluateOnNewDocument(TRAVELER);
     await page.evaluateOnNewDocument('window.__XRKIND = "cardboard";\n' + HEADSET);
     await page.goto(base + "/#/enclosed/exposure/0", { waitUntil: "load" }); await sleep(900);
-    await stepIn(page, 6);
+    await stepIn(page);
     await waitFor(page, inTrial, 15000);
     check("phone: VR is a row in the lantern, not a button over the room", await waitFor(page, () => !!document.querySelector("#hudSheet .vr-row") && !document.getElementById("VRButton"), 6000));
     const at = await page.evaluate(() => {
@@ -944,8 +954,8 @@ async function stickAndHeadset(browser, base) {
   check("VR: the opening card offers the headset", await waitFor(page, () => !!document.querySelector("#trialIntro .ti-vr"), 15000));
   await page.evaluate(() => document.querySelector("#trialIntro .ti-vr").click());
   const start = await page.evaluate(() => window.__active.controls.position.toArray());
-  await stepIn(page, 6);
-  check("VR: the guess steps you in, headset on", await waitFor(page, () => window.__active.renderer.xr.isPresenting && !!window.__active.vr.kit, 8000));
+  await stepIn(page);
+  check("VR: the card's button steps you in, headset on", await waitFor(page, () => window.__active.renderer.xr.isPresenting && !!window.__active.vr.kit, 8000));
   // The first frame readies every material, seconds of it on a busy machine,
   // behind black. Look once the black has lifted, as a player would.
   check("VR: the view clears", await waitFor(page, () => window.__active.vr.kit.shade.material.uniforms.all.value === 0, 20000));
@@ -987,9 +997,9 @@ async function stickAndHeadset(browser, base) {
   const nums = await page.evaluate(() => window.__active.vr.kit.ui.buttons.filter((b) => b.num).map((b) => b.text).join());
   check("VR: the fear question is on the board, and a trigger answers it", asked && nums === "0,1,2,3,4,5,6,7,8,9,10" && await press("7") && await page.evaluate(() => window.__coach.felt.join()) === "7", nums);
   // (The answered card folds away and the board's buttons move: look first.)
-  await waitFor(page, () => !document.querySelector(".dc-read.show"), 3000); await sleep(500);
+  await waitFor(page, () => !document.querySelector(".dc-scale.show"), 3000); await sleep(500);
   await press("Step out");
-  check("VR: Step out leaves VR and goes to the rating", await waitFor(page, () => /\/rate\//.test(location.hash) && !window.__XR.session, 5000), await hash(page));
+  check("VR: Step out leaves VR and goes to the results", await waitFor(page, () => /\/done\//.test(location.hash) && !window.__XR.session, 5000), await hash(page));
   const xr = await page.evaluate(() => ({ errors: window.__XR.errors.slice(0, 2), outside: window.__XR.outside.slice(0, 3) }));
   check("VR: no errors, nothing fetched from anywhere else", !page.errors.length && !xr.errors.length && !xr.outside.length, JSON.stringify([page.errors.slice(0, 3), xr]));
   await ctx.close();
@@ -1022,9 +1032,9 @@ async function safety(browser, base) {
     const back = await page.evaluate(() => ({ care: !!document.querySelector(".care-overlay"), notice: !!document.getElementById("consentOk"), focus: document.activeElement.id }));
     check("safety: a line on the first notice opens it, and Esc comes back to the notice", over.top && over.within && over.crisis && !back.care && back.notice && back.focus === "consentCare", JSON.stringify([over, back]));
     await click(page, "#consentOk");
-    const card = await waitFor(page, () => !!document.querySelector("#trialIntro .sc"), 15000);
-    const first = await page.evaluate(() => ({ asks: !!document.querySelector(".ti-careq"), sc: document.querySelector("#trialIntro .sc").offsetParent !== null, a: careOf().a, line: (document.querySelector("#trialIntro .ti-care") || {}).innerText }));
-    check("safety: the first card asks nothing new, and what was said on the notice comes along", card && !first.asks && first.sc && first.a.join() === "panic" && /peaks and then it passes/.test(first.line), JSON.stringify(first));
+    const card = await waitFor(page, () => !!document.querySelector("#trialIntro .ti-go"), 15000);
+    const first = await page.evaluate(() => ({ offers: !!document.querySelector(".ti-safe"), a: careOf().a, line: (document.querySelector("#trialIntro .ti-care") || {}).innerText }));
+    check("safety: the first card has nothing new, and what was said on the notice comes along", card && !first.offers && first.a.join() === "panic" && /peaks and then it passes/.test(first.line), JSON.stringify(first));
     check("safety, first visit: no page errors", page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
     await ctx.close();
   }
@@ -1039,24 +1049,27 @@ async function safety(browser, base) {
   });
   let n = 0;
   const go = async (hash) => { await page.goto(`${base}/?s=${++n}${hash}`, { waitUntil: "load" }); };
-  const card = async () => { await go("#/needles/exposure/2"); await waitFor(page, () => !!document.querySelector("#trialIntro .ti-ask"), 8000); };
-  const looks = () => page.evaluate(() => ({ asks: !!document.querySelector(".ti-careq"), own: [...document.querySelectorAll("#trialIntro .expect-chip")].some((c) => c.offsetParent !== null), skip: !!document.querySelector("#trialIntro .ti-skip").offsetParent, lines: [...document.querySelectorAll("#trialIntro .ti-care p")].map((p) => p.textContent), focus: document.activeElement.className }));
+  const card = async () => { await go("#/needles/exposure/2"); await waitFor(page, () => !!document.querySelector("#trialIntro .ti-go"), 8000); };
+  const looks = () => page.evaluate(() => { const l = document.querySelector("#trialIntro .ti-safe"), g = document.querySelector("#trialIntro .ti-go"); return { offers: l ? l.innerText : "", under: !!l && l.getBoundingClientRect().top >= g.getBoundingClientRect().bottom, go: !!g.offsetParent && !g.disabled, own: [...document.querySelectorAll("#trialIntro .expect-chip")].some((c) => c.offsetParent !== null), lines: [...document.querySelectorAll("#trialIntro .ti-care p")].map((p) => p.textContent) }; });
   await card();
-  const asked = await looks();
-  await page.focus('[data-care-end="none"]'); await page.keyboard.press("Enter");
+  const offered = await looks();
+  await page.focus("#trialIntro .ti-safe"); await page.keyboard.press("Enter"); await sleep(200);
+  await click(page, ".care-overlay [data-care-none]");
+  await click(page, ".care-overlay .btn-primary[data-dismiss]"); await sleep(100);
   const none = await looks();
-  check("safety: the second card asks once, and one key says none of these", asked.asks && !asked.own && asked.skip && !none.asks && none.own && /expect-chip/.test(none.focus) && (await careNow(page)).said === "none" && !none.lines.length, JSON.stringify([asked, none]));
+  check("safety: the second card offers it in one line under the button, and one tap says none of these", /Safety check/.test(offered.offers) && offered.under && offered.go && offered.own && !none.offers && none.go && (await careNow(page)).said === "none" && !none.lines.length, JSON.stringify([offered, none]));
   await card();
-  check("safety: once answered, it isn't asked again", !(await looks()).asks);
-  // Walked past, three times: it stops asking.
+  check("safety: once answered, it isn't offered again", !(await looks()).offers);
+  // Walked past, three times: it stops offering.
   const past = await page.evaluate(() => { careSet([], ""); const out = []; for (let i = 0; i < 4; i++) { out.push(careAsks()); careIgnored(); } return out.join(); });
-  check("safety: walked past three times, it stops asking", past === "true,true,true,false", past);
+  check("safety: walked past three times, it goes away", past === "true,true,true,false", past);
   await page.evaluate(() => careSet([], "")); await card();
-  await click(page, '[data-care="faint"]'); await click(page, '[data-care="seizure"]');
-  const picked = await page.evaluate(() => ({ done: !document.querySelector('[data-care-end="done"]').hidden, none: document.querySelector('[data-care-end="none"]').hidden, pressed: [...document.querySelectorAll('.ti-careq [aria-pressed="true"]')].map((b) => b.dataset.care).join() }));
-  await click(page, '[data-care-end="done"]');
+  await click(page, "#trialIntro .ti-safe");
+  await click(page, '.care-overlay [data-care="faint"]'); await click(page, '.care-overlay [data-care="seizure"]');
+  const picked = await page.evaluate(() => [...document.querySelectorAll('.care-overlay [data-care][aria-pressed="true"]')].map((b) => b.dataset.care).join());
+  await click(page, ".care-overlay .btn-primary[data-dismiss]"); await sleep(100);
   const two = await looks();
-  check("safety: answers are kept as they're tapped, and the card says what they mean here", picked.done && picked.none && picked.pressed === "faint,seizure" && two.lines.length === 2 && /Sit or lie down/.test(two.lines[0]) && /held steady/.test(two.lines[1]) && (await careNow(page)).a.join() === "faint,seizure", JSON.stringify([picked, two]));
+  check("safety: answers are kept as they're tapped, and the card says what they mean here", picked === "faint,seizure" && !two.offers && two.lines.length === 2 && /Sit or lie down/.test(two.lines[0]) && /held steady/.test(two.lines[1]) && (await careNow(page)).a.join() === "faint,seizure", JSON.stringify([picked, two]));
   await shot(page, "10-safety-card");
 
   // ---- the places to change it, and to delete it ----
@@ -1139,13 +1152,19 @@ async function safety(browser, base) {
   const steps = await page.evaluate(() => { const at = (k) => { const d = document.createElement("div"); d.innerHTML = careStepsHTML(k); return d.textContent; }; return { here: document.querySelector(".care-note").textContent, water: at("water"), dogs: at("dogs"), heights: at("heights") }; });
   check("safety: the real steps say what matters for each", /tell the nurse/.test(steps.here) && /tell the lifeguard/.test(steps.water) && /solid rail/.test(steps.heights) && !/nurse|swim|rail/.test(steps.dogs) && /professional/.test(steps.dogs), JSON.stringify(steps));
   const lead = async (care, peak) => {
-    await page.evaluate((care) => { careSet(care, care.length ? "" : "none"); state.log.length = 0; saveState(); sessionStorage.setItem("fobia.trialSnap", JSON.stringify({ o: { heldSec: 20, minHold: 15, finished: true, phobia: "needles", level: 1 }, p: { phobia: "needles", level: 1, predicted: 6, ts: Date.now() }, e: null, ev: null, c: "c-s" })); }, care);
     // (Three rounds already today: without a trauma, moving on would lead.)
-    await page.evaluate(() => { const now = Date.now(); state.log.push(...[9, 7, 5].map((m) => ({ phobia: "needles", level: 1, peak: 6, suds: 3, predicted: 6, ts: now - m * 6e4, finished: true }))); saveState(); });
-    await go("#/needles/rate/1"); await waitFor(page, () => !!document.querySelector('.suds-chips[data-for="suds"] .sc'), 5000);
-    await page.evaluate((v) => { document.querySelector(`.suds-chips[data-for="sudsPeak"] .sc[data-v="${v}"]`).click(); document.querySelector('.suds-chips[data-for="suds"] .sc[data-v="3"]').click(); document.getElementById("rateSubmit").click(); }, peak);
-    await waitFor(page, () => !!document.querySelector(".vc-cta .btn-primary"), 5000);
-    return page.evaluate(() => ({ gold: document.querySelector(".vc-cta .btn-primary").dataset.action, next: !!document.querySelector('.vc-cta [data-action="next-level"]') }));
+    await page.evaluate((care, peak) => {
+      const now = Date.now(), at = { phobia: "needles", level: 1 };
+      careSet(care, care.length ? "" : "none"); state.log.length = 0;
+      state.log.push(...[9, 7, 5].map((m) => ({ ...at, peak: 6, suds: 3, predicted: 6, ts: now - m * 6e4, finished: true }))); saveState();
+      trialOwner = activeTravelerId(); lastRungOutcome = { ...at, heldSec: 20, minHold: 15, finished: true };
+      window.__lastTrialEvidence = { ...at, ts: now, dur: 30, felt: [{ t: 5, v: peak }, { t: 20, v: 3 }] };
+      logTrial("needles", 1); goReplace("complete", at);
+    }, care, peak);
+    await waitFor(page, () => /\/done\//.test(location.hash) && !!document.querySelector(".vc-cta .btn-primary"), 5000);
+    const out = await page.evaluate(() => ({ gold: document.querySelector(".vc-cta .btn-primary").dataset.action, next: !!document.querySelector('.vc-cta [data-action="next-level"]') }));
+    await go("#/needles"); await waitFor(page, () => !!document.querySelector(".realm-view"), 5000);
+    return out;
   };
   const usual = await lead([], 6), gentle = await lead(["trauma"], 6), low = await lead(["trauma"], 3);
   check("safety: with a trauma behind it, a loud trial never leads on to the next, and never locks it", usual.gold === "next-level" && gentle.gold !== "next-level" && gentle.next && low.gold === "next-level", JSON.stringify([usual, gentle, low]));
@@ -1154,7 +1173,8 @@ async function safety(browser, base) {
   const fa = await page.evaluate(() => {
     I18n.setLang("fa"); careSet(["faint", "trauma", "panic", "seizure"], "");
     const box = document.createElement("div"); openCare();
-    box.innerHTML = careAskHTML() + ["needles", "water", "heights"].map(careStepsHTML).join("") + careCardHTML("needles", 4) + careCardHTML("dogs", 4) + PhobiaCare.lineAt(9);
+    careSet([], ""); const offer = careLineHTML(); careSet(["faint", "trauma", "panic", "seizure"], "");
+    box.innerHTML = offer + ["needles", "water", "heights"].map(careStepsHTML).join("") + careCardHTML("needles", 4) + careCardHTML("dogs", 4) + PhobiaCare.lineAt(9);
     const say = document.querySelector(".care-overlay").innerText + box.innerText;
     document.querySelector(".care-overlay").remove();
     PhobiaCare.beforeVR(() => {}); const vr = document.querySelector(".care-overlay").innerText; document.querySelector(".care-overlay").remove();
@@ -1180,8 +1200,8 @@ async function safetyTrials(browser, base) {
     const { ctx, page } = await newPage(browser);
     await page.evaluateOnNewDocument(careTraveler, { care: { a: [], said: "none" } });
     await page.goto(base + "/#/flying/exposure/4", { waitUntil: "load" });
-    await waitFor(page, () => !!document.querySelector("#trialIntro .sc"), 15000);
-    await stepIn(page, 6); await waitFor(page, inTrial, 15000);
+    await waitFor(page, () => !!document.querySelector("#trialIntro .ti-go"), 15000);
+    await stepIn(page); await waitFor(page, inTrial, 15000);
     const usual = await swing(page);
     await page.evaluate(() => careSet(["seizure"], "")); await sleep(300);
     const held = await swing(page), still = await page.evaluate(() => document.querySelector(".stage .heart").classList.contains("still"));
@@ -1211,7 +1231,7 @@ async function safetyTrials(browser, base) {
     await click(page, "#trialIntro .ti-vr"); await click(page, "#careVrGo");
     const yes = await vr();
     check("seizures: a headset waits for a doctor's OK, and never refuses", before[0] === "true" && after[0] === "false" && /unless your doctor says it's OK/.test(warn) && /Sit down before/.test(warn) && no === "false" && yes === "true", JSON.stringify([before, after, warn, no, yes]));
-    await stepIn(page, 6);
+    await stepIn(page);
     await waitFor(page, () => window.__active.renderer.xr.isPresenting && !!window.__active.vr.kit, 8000);
     await waitFor(page, () => window.__active.vr.kit.shade.material.uniforms.all.value === 0, 20000);
     await page.evaluate(() => TrialHud.calm());
@@ -1223,16 +1243,21 @@ async function safetyTrials(browser, base) {
   }
 }
 
-// ---- the ready-made heads (scripts/bake-heads.cjs) still fit the sculpt ----
+// ---- the people (assets/models/people): every head, outfit and pair of legs a figure can ask for ----
 async function heads(browser, base) {
   const { ctx, page } = await newPage(browser);
   await page.goto(base + "/", { waitUntil: "load" });
   const bad = await page.evaluate(async () => {
-    const H = await import("./src/3d/human-head.js"), out = [];
-    for (const b of ["woman", "man", "other"]) for (const lo of [true, false]) if (!(await H.loadHeadBake(b, lo))) out.push(b + (lo ? "-lo" : "-hi"));
+    const H = await import("./src/3d/human-head.js"), B = await import("./src/3d/human-body.js"), out = [];
+    const good = (g) => { g.computeBoundingBox(); const b = g.boundingBox, n = g.attributes.position.count; return n > 300 && isFinite(b.min.x + b.max.y) && g.index.array.every((i) => i < n); };
+    for (const who of ["woman", "man", "boy", "girl"]) for (const lo of [true, false]) {
+      const say = (what) => out.push([who, what, lo ? "lo" : "hi"].join("-"));
+      await H.loadHead(who, lo).then((h) => { if (!good(h.geo) || h.geo.morphAttributes.position.length !== 12 || !(h.headPoint.radius(0, 1.4) > 0.05)) say("head"); }, () => say("head (missing)"));
+      for (const [top, legs] of [["tee", "legs"], ["hoodie", "legs"], ["jacket", "legs"], ["tee", "shorts"], ["tee", "rolled"]]) await B.loadBody(who, top, lo, legs).then((m) => { if (!good(m.body)) say(top + "+" + legs); }, () => say(top + "+" + legs + " (missing)"));
+    }
     return out;
   });
-  check("the ready-made heads match the sculpt", !bad.length, bad.length ? "run scripts/bake-heads.cjs: " + bad.join(", ") : "6 files");
+  check("the people load: every build, outfit and head, light and full", !bad.length, bad.join(", ") || "4 builds, 48 combinations");
   await ctx.close();
 }
 
@@ -1247,6 +1272,76 @@ const placeTraveler = (log = [], places = {}, lang = "en") => {
   const rows = log.map(([phobia, level, peak, ago, place]) => ({ phobia, level, peak, suds: 3, predicted: 6, ts: Date.now() - ago * 6e4, finished: true, ...(place ? { place } : {}) }));
   localStorage.setItem("fobia.state.v1", JSON.stringify({ _charScoped: true, byCharacter: { "c-pl": { progress: { spiders: { highestCompleted: 1 } }, courage: 0, goals: {}, log: rows, places, story: { seen: { prologue: 1 } } } } }));
 };
+// The fear scale: in reach and over nothing you need, whichever way the phone
+// is held; a slide answers with the number it was let go on, sliding off it says
+// nothing, ✕ is fine; and the results let you put the number right.
+async function fearScale(browser, base) {
+  const problems = (page) => page.evaluate(() => {
+    const bad = [], mid = (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+    const ns = [...document.querySelectorAll(".dc-scale.show .ds-n")];
+    if (ns.length !== 11) bad.push(ns.length + " numbers");
+    for (const b of [...ns, document.querySelector(".ds-x")]) { const [x, y] = mid(b), h = document.elementFromPoint(x, y); if (!h || (h !== b && !b.contains(h))) bad.push((b.dataset.v || "✕") + " covered by " + (h ? h.id || h.className : "the edge")); }
+    for (const q of [".joystick", "#continueBtn", "#calmBtn", "#hudMore", "#hudDo"]) { const e = document.querySelector(".stage-wrap " + q); if (!e || !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue; const [x, y] = mid(e), h = document.elementFromPoint(x, y); if (h && h.closest(".dc-scale")) bad.push(q + " is under it"); }
+    if (document.documentElement.scrollWidth > innerWidth + 1) bad.push("scrolls sideways");
+    return bad;
+  });
+  const asked = (page) => waitFor(page, () => window.__coach.asking && !!document.querySelector(".dc-scale.show"), 30000);
+  const felt = (page) => page.evaluate(() => window.__coach.felt.join());
+  for (const lang of ["en", "fa"]) {
+    const { ctx, page } = await newPage(browser, { mobile: true });
+    await page.evaluateOnNewDocument(placeTraveler, [["dark", 0, 7, 30]], {}, lang);
+    await page.goto(base + "/#/dark/exposure/0", { waitUntil: "load" });
+    await waitFor(page, () => !!document.querySelector("#trialIntro .ti-go"), 15000);
+    await stepIn(page); await waitFor(page, inTrial, 15000);
+    await page.keyboard.down("KeyW"); await sleep(2200); await page.keyboard.up("KeyW");
+    const came = await asked(page); await sleep(450);
+    const upright = await problems(page);
+    await page.setViewport({ width: 844, height: 390, deviceScaleFactor: 2, isMobile: true, hasTouch: true }); await sleep(400);
+    const sideways = await problems(page);
+    await shot(page, `17-scale-sideways-${lang}`);
+    await page.setViewport({ width: 360, height: 640, deviceScaleFactor: 2, isMobile: true, hasTouch: true }); await sleep(400);
+    const small = await problems(page);
+    await shot(page, `17-scale-${lang}`);
+    check(`scale (${lang}): in reach and over nothing you need, upright, sideways and on a small phone`, came && ![...upright, ...sideways, ...small].length, JSON.stringify({ came, upright, sideways, small }));
+    if (lang === "en") {
+      const cdp = await page.createCDPSession(), touch = (type, p) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: p ? [{ x: p[0], y: p[1] }] : [] });
+      const at = (v) => page.evaluate((v) => { const r = document.querySelector(`.ds-n[data-v="${v}"]`).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, v);
+      const a = await at(2), b = await at(8), yaw = () => page.evaluate(() => window.__active.controls.yaw);
+      const y0 = await yaw();
+      await touch("touchStart", a); for (let i = 1; i <= 6; i++) { await touch("touchMove", [a[0], a[1] + (b[1] - a[1]) * i / 6]); await sleep(25); }
+      const big = await page.evaluate(() => document.querySelector(".ds-big").textContent);
+      await touch("touchEnd"); await sleep(200);
+      check("scale: a thumb slides to its number, sees it large, and lets go: one answer, and the view hasn't turned", big === "8" && await felt(page) === "8" && Math.abs(await yaw() - y0) < 0.01, JSON.stringify([big, await felt(page)]));
+      const again = await asked(page); await sleep(450);
+      const c = await at(3);
+      await touch("touchStart", c); await touch("touchMove", [c[0] - 90, c[1]]); await sleep(40); await touch("touchMove", [c[0] - 170, c[1]]); await sleep(40); await touch("touchEnd"); await sleep(200);
+      const off = [await felt(page), await page.evaluate(() => window.__coach.asking)];
+      const x = await page.evaluate(() => { const r = document.querySelector(".ds-x").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+      await page.touchscreen.tap(x[0], x[1]); await sleep(250);
+      check("scale: sliding off it says nothing, and ✕ puts it away", again && off[0] === "8" && off[1] && await felt(page) === "8" && !(await page.evaluate(() => window.__coach.asking)), JSON.stringify([again, off, await felt(page)]));
+      await stepOut(page);
+      const line = await page.evaluate(() => { document.querySelector('#rateLine [data-action="rate-line"]').click(); const n = document.querySelectorAll('#rateLine [data-action="rate-set"]'); const on = document.querySelector("#rateLine .sc.on"); n[6].click(); const l = state.log[state.log.length - 1]; return { n: n.length, was: on && on.dataset.v, now: l.peak, says: document.getElementById("rateLine").innerText.replace(/\s+/g, " "), felt: l.ev.felt.map((f) => f.v).join() }; });
+      check("results: the number can be put right in one tap", line.n === 11 && line.was === "8" && line.now === 6 && /worst 6/.test(line.says) && !/left/.test(line.says) && line.felt === "8", JSON.stringify(line));
+    }
+    check(`scale (${lang}): no page errors`, page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
+    await ctx.close();
+  }
+  // Typed, on a computer: 1 then 0 is ten.
+  const { ctx, page } = await newPage(browser);
+  await page.evaluateOnNewDocument(placeTraveler, [["dark", 0, 7, 30]]);
+  await page.goto(base + "/#/dark/exposure/0", { waitUntil: "load" });
+  await waitFor(page, () => !!document.querySelector("#trialIntro .ti-go"), 15000);
+  await page.keyboard.press("Enter");
+  check("card: Enter steps in", await waitFor(page, () => !document.getElementById("trialIntro"), 4000));
+  await waitFor(page, inTrial, 15000);
+  await page.keyboard.down("KeyW"); await sleep(2200); await page.keyboard.up("KeyW");
+  await asked(page); await sleep(300);
+  await page.keyboard.press("1"); await sleep(120); await page.keyboard.press("0"); await sleep(200);
+  check("scale: 1 then 0 is ten", await felt(page) === "10", await felt(page));
+  check("scale, typed: no page errors", page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
+  await ctx.close();
+}
+
 // Choosing one, its words in both languages, its records, and every trial's
 // room on the low tier.
 async function everyday(browser, base) {
@@ -1302,7 +1397,7 @@ async function everyday(browser, base) {
         await page.evaluate((r, i) => { location.hash = `#/${r}/exposure/${i}`; }, realm, i);
         await waitFor(page, (h) => location.hash === h && !!document.getElementById("trialIntro"), 5000, `#/${realm}/exposure/${i}`);
         const ready = await waitFor(page, () => !!window.__active && document.getElementById("stage").dataset.sceneReady === "1", 20000);
-        const inn = await stepIn(page, 5); await sleep(900);
+        const inn = await stepIn(page); await sleep(900);
         const at = await page.evaluate(() => ({ place: Scene3D.currentContext().place, sound: PhobiaAudio.where, calls: window.__active.renderer.info.render.calls, side: document.documentElement.scrollWidth - innerWidth, outcome: lastRungOutcome && lastRungOutcome.place }));
         cost.push(at.calls);
         if (!ready || !inn || at.place !== place || at.outcome !== place || !at.sound || at.side > 1) bad.push(`${i}: ${JSON.stringify({ ready, inn, ...at })}`);
@@ -1324,7 +1419,7 @@ async function playEveryday(browser, base, list) {
   for (const [realm, rung, walk, stop] of list) {
     const place = EVERYDAY[realm];
     await page.goto(`${base}/?r=${Date.now()}#/${realm}/exposure/${rung}`, { waitUntil: "load" }); await sleep(800);
-    await stepIn(page, 6);
+    await stepIn(page);
     await waitFor(page, () => !!(window.__active && window.__active.scene && window.__coach && document.querySelector(".dog-coach")), 15000);
     await sleep(2500);
     await soundsLikeThePlace(page, place);
@@ -1344,9 +1439,7 @@ async function playEveryday(browser, base, list) {
     }
     check(`${place}: staying completes the trial, on the player's own ratings`, met && await page.evaluate(() => window.__coach.felt.join()) === "6,3", `${d.toFixed(2)} m, ${((Date.now() - t0) / 1000).toFixed(0)} s, ${await page.evaluate(() => window.__coach.felt.join())}`);
     await shot(page, `16-${place}`);
-    await page.evaluate(() => document.getElementById("continueBtn").click()); await sleep(1200);
-    await page.evaluate(() => { document.querySelectorAll('input[type="range"]').forEach((r) => { r.value = "3"; r.dispatchEvent(new Event("input", { bubbles: true })); r.dispatchEvent(new Event("change", { bubbles: true })); }); const b = document.getElementById("rateSubmit"); b && b.click(); });
-    await sleep(1500);
+    await stepOut(page);
     const end = await page.evaluate(() => { const l = state.log[state.log.length - 1]; return { hash: location.hash, place: l.place, phobia: l.phobia, stayed: /That didn't happen\. (You stayed|You took a break once, and stayed) to the end\./.test((document.querySelector(".reality-card") || {}).innerText || "") }; });
     check(`${place}: the results page, and the place is saved with the trial`, /\/done\//.test(end.hash) && end.place === place && end.phobia === realm && end.stayed, JSON.stringify(end));
   }
@@ -1378,21 +1471,39 @@ function staticChecks() {
     const key = importMap[spec] ? spec : Object.keys(importMap).filter((k) => k.endsWith("/") && spec.startsWith(k)).sort((a, b) => b.length - a.length)[0];
     return key ? path.posix.normalize(importMap[key] + spec.slice(key.length)) : null;
   };
-  const want = new Set(), stack = ["src/3d/main.js"];
-  while (stack.length) {
-    const f = stack.pop();
-    if (want.has(f)) continue;
-    want.add(f);
-    if (!isFile(f)) continue;
-    for (const m of read(f).matchAll(/^import\s(?:[^;]*?\sfrom\s*)?["']([^"']+)["']/gm)) {
-      const dep = resolve(m[1], f);
-      if (dep) stack.push(dep);
+  const graphOf = (entry) => {
+    const seen = new Set(), stack = [entry];
+    while (stack.length) {
+      const f = stack.pop();
+      if (seen.has(f)) continue;
+      seen.add(f);
+      if (!isFile(f)) continue;
+      for (const m of read(f).matchAll(/^import\s(?:[^;]*?\sfrom\s*)?["']([^"']+)["']/gm)) {
+        const dep = resolve(m[1], f);
+        if (dep) stack.push(dep);
+      }
     }
-  }
+    return seen;
+  };
+  const want = graphOf("src/3d/main.js");
   const have = new Set([...html.matchAll(/<link rel="modulepreload" href="([^"]+)"/g)].map((m) => path.posix.normalize(m[1])));
   const unlisted = [...want].filter((f) => !have.has(f)), stale = [...have].filter((f) => !want.has(f));
   check("index.html: modulepreload matches main.js's static imports", !unlisted.length && !stale.length,
     [unlisted.length && "not preloaded: " + unlisted.join(", "), stale.length && "stale: " + stale.join(", ")].filter(Boolean).join(" · ") || `${want.size} files`);
+
+  // The same for what is fetched on demand: the engine's and the realms' own
+  // imports, which main.js asks for together with them.
+  const names = (src, key) => [...((src.match(new RegExp(key + "[^\\[\\n]*?\\[([^\\]]*)\\]")) || [])[1] || "").matchAll(/["']([^"']+)["']/g)].map((m) => `src/3d/${m[1]}.js`);
+  const engineGraph = graphOf("src/3d/engine.js"), late = [], extra = (graph, entry, ...known) => [...graph].filter((f) => f !== entry && !known.some((k) => k.has(f)));
+  const compare = (who, real, listed) => { const a = real.filter((f) => !listed.includes(f)), b = listed.filter((f) => !real.includes(f)); if (a.length || b.length) late.push(`${who}: ${[a.length && "not listed " + a.join(", "), b.length && "stale " + b.join(", ")].filter(Boolean).join(" · ")}`); };
+  compare("engine", extra(engineGraph, "src/3d/engine.js", want), names(read("src/3d/main.js"), "ENGINE_PARTS\\s*="));
+  const parts = (read("src/3d/realms/index.js").match(/PARTS\s*=\s*\{([\s\S]*?)\}/) || [])[1] || "";
+  const realms = [...parts.matchAll(/(\w+)\s*:/g)].map((m) => m[1]);
+  for (const r of realms) compare(r, extra(graphOf(`src/3d/realms/${r}.js`), `src/3d/realms/${r}.js`, want, engineGraph), names(parts, r + "\\s*:"));
+  check("main.js: what the engine and each realm import is fetched with them", realms.length >= 9 && !late.length, late.join(" | ") || `${realms.length} realms`);
+  // The low tier never uses the finishing passes, so nothing a phone must wait for may pull them in.
+  const passes = [...want, ...engineGraph].filter((f) => /postprocessing|postfx|post-passes/.test(f));
+  check("engine.js: the finishing passes are fetched on their own", !passes.length, passes.join(", "));
 }
 
 (async () => {
@@ -1417,7 +1528,7 @@ function staticChecks() {
     // SMOKE_ONLY=creatures,story runs just those flows, so the suite can be
     // split across processes (each flow has its own browser context).
     const only = (process.env.SMOKE_ONLY || "").split(",").filter(Boolean);
-    const flows = [firstRunAndTrial, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, stickAndHeadset, story, rounds, safety, safetyTrials, heads, everyday, everydayTrials, everydayAnimals];
+    const flows = [firstRunAndTrial, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, fearScale, stickAndHeadset, story, rounds, safety, safetyTrials, heads, everyday, everydayTrials, everydayAnimals];
     const unknown = only.filter((n) => !flows.some((f) => f.name === n));
     if (unknown.length) check("SMOKE_ONLY names real flows", false, unknown.join(", "));
     for (const flow of only.length ? flows.filter((f) => only.includes(f.name)) : flows) {

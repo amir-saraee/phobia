@@ -1346,4 +1346,8 @@ function buildCellar(opts) {
   };
 }
 
-export { buildCellar, ROOM as CELLAR_ROOM, PIER as CELLAR_PIER };
+// Everything painted here, a sheet at a time, for whoever wants it done before
+// the first visit rather than all at once inside it (main.js).
+const warmCellar = (rung) => [noise, makeStone, makeFlags, makeWood, makeWeave, makeSilk, makeShaft, makeSoft, ...(rung === 0 ? [makePanes] : [])];
+
+export { buildCellar, warmCellar, ROOM as CELLAR_ROOM, PIER as CELLAR_PIER };

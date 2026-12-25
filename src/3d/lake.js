@@ -859,4 +859,8 @@ function smoothed(g) {
   return g;
 }
 
-export { buildLake, WATER_WORDS, FOG_WORDS, SWELL_WORDS, WOBBLE, rippleWords, wetter, soak, waterLife, airMaps, sat, mix, smooth, seeded, bed, shoreZ, outAt, JETTY, LADDER, POST, BOAT, Soup, IRON, IRON_DARK };
+// Everything painted here, a sheet at a time, for whoever wants it done before
+// the first visit rather than all at once inside it (main.js).
+const warmLake = (rung) => [airMaps, () => countryMap(rung === 4), shingleMaps, timberMaps, paintMaps, grimeMaps, firMap];
+
+export { buildLake, warmLake, WATER_WORDS, FOG_WORDS, SWELL_WORDS, WOBBLE, rippleWords, wetter, soak, waterLife, airMaps, sat, mix, smooth, seeded, bed, shoreZ, outAt, JETTY, LADDER, POST, BOAT, Soup, IRON, IRON_DARK };

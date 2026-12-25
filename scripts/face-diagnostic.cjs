@@ -90,16 +90,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await snap("face-noeyes");
     await page.evaluate(() => { window.__hidden.forEach((o) => (o.visible = true)); });
 
-    // Report whether the face material actually has the baked map bound.
+    // What the face is made of: its colour, and the muscles it can move.
     const info = await page.evaluate(() => {
-      const out = { hasMap: false, vertexColors: null, matColor: null };
+      const out = { points: 0, moves: [], color: null };
       window.__avatarFigure.traverse((o) => {
-        if (o.isMesh && o.material && o.material.isMeshPhysicalMaterial && o.morphTargetDictionary?.jawOpen != null && o.geometry.attributes.color) {
-          out.hasMap = !!o.material.map;
-          out.vertexColors = o.material.vertexColors;
-          out.matColor = o.material.color.getHexString();
+        if (o.isMesh && o.morphTargetDictionary?.jawOpen != null) {
+          out.points = o.geometry.attributes.position.count;
+          out.moves = Object.keys(o.morphTargetDictionary);
+          out.color = o.material.color.getHexString();
         }
       });
+      if (!out.moves.length) throw Error("no face on the figure");
       return out;
     });
     console.log("face material:", JSON.stringify(info));

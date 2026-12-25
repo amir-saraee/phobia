@@ -2,7 +2,8 @@
 // pet, grab and toss.
 
 import * as THREE from "three";
-import { buildHand, makePrivateRig, applyPrivateRig } from "./human-rig.js";
+import { buildHand, forearmGeometry, makePrivateRig, applyPrivateRig } from "./human-rig.js";
+import { bodyShade } from "./human-body.js";
 import { skinDetail, clothFolds, surfaceDetail, wornCloth } from "./human-base.js";
 import { IS_LOW_POWER } from "./renderer.js";
 
@@ -31,7 +32,7 @@ const _tossP = new THREE.Vector3();
 // can never be in frame: whatever the hand does, the arm runs out through the
 // bottom/side edge of the screen. Past full stretch the upper arm lengthens
 // rather than letting go of the shoulder.
-const ARM_FORE = 0.245, ARM_UPPER = 0.29;
+const ARM_FORE = 0.245, ARM_UPPER = 0.29, HAND_SIZE = 0.76;
 const _ARM_SHOULDER = [0.25, -0.36, 0.08];     // camera-local, × side on x
 const _aS = new THREE.Vector3(), _aW = new THREE.Vector3(), _aE = new THREE.Vector3();
 const _aD = new THREE.Vector3(), _aP = new THREE.Vector3(), _aX = new THREE.Vector3();
@@ -99,6 +100,7 @@ class Hands {
       sleeve.addEventListener("dispose", () => sleeve.bumpMap.dispose());
       clothFolds(sleeve);
     }
+    bodyShade(skin, { skin: true });
     this.skin = skin;
     this._forearmMat = this.opts.longSleeve ? sleeve : skin;
     this.left  = this._buildHand(skin, sleeve, -1);
@@ -145,7 +147,7 @@ class Hands {
     // separate builds that had quietly drifted apart.
     // No forearm stub from the shared builder: the arm is this file's own
     // two-segment chain (_buildArm / _solveArm).
-    const hand = buildHand(side, skin, sleeve, { scale: 0.76 });
+    const hand = buildHand(side, skin, sleeve, { scale: HAND_SIZE });
     // Rig hands hang along −Y with the palm facing −Z. First person wants
     // fingers pointing away from the camera (−Z) with the palm DOWN (−Y): a
     // 180° turn about the Y+Z diagonal swaps those two axes, which is a proper
@@ -184,10 +186,8 @@ class Hands {
     const lathe = (prof, mat) => new THREE.Mesh(
       new THREE.LatheGeometry(prof.map(([y, r]) => new THREE.Vector2(r, y)), 18), mat);
     const armMat = this._forearmMat;
-    // Slim at the wrist, a belly of muscle toward the elbow.
-    const fore = lathe([[0.000, 0.0], [0.000, 0.0180], [0.025, 0.0190], [0.070, 0.0222], [0.130, 0.0268],
-      [0.185, 0.0290], [0.225, 0.0288], [ARM_FORE, 0.0286]], armMat);
-    fore.scale.z = 0.88;
+    // Slim and flat at the wrist, a belly of muscle toward the elbow.
+    const fore = new THREE.Mesh(forearmGeometry(ARM_FORE, { closed: false, wrist: armMat === sleeve ? 1.06 : HAND_SIZE }), armMat);
     const upper = lathe([[0.000, 0.0286], [0.060, 0.0292], [0.150, 0.0325], [0.230, 0.0340],
       [0.275, 0.0325], [0.288, 0.0210], [ARM_UPPER, 0.0]], armMat);
     upper.scale.z = 0.89;
@@ -199,8 +199,8 @@ class Hands {
     }
     const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.0284, 18, 12), armMat);
     elbow.scale.z = 0.88;
-    const wrist = new THREE.Mesh(new THREE.SphereGeometry(0.0176, 14, 10), skin);
-    wrist.scale.set(1, 1, 0.86);
+    const wrist = new THREE.Mesh(new THREE.SphereGeometry(0.0158 * HAND_SIZE, 16, 12), skin);
+    wrist.scale.set(1, 1, 0.78);
     for (const m of [fore, upper, elbow, wrist]) { m.userData.noPick = true; this.group.add(m); }
     return { fore, upper, elbow, wrist };
   }

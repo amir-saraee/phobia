@@ -85,7 +85,7 @@ async function shoot(browser, base, name, tmp) {
     st.textContent = "body *{visibility:hidden!important}#stage,#stage>canvas:first-of-type,#stage canvas[data-engine]{visibility:visible!important}#stage{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;border:0!important;border-radius:0!important;z-index:99999}#stage>*:not(canvas){display:none!important}";
     document.head.appendChild(st);
     const c = document.querySelector("#trialIntro .expect-chip"); if (c) c.click();
-    const n = document.querySelector('#trialIntro .suds-chips[data-for="predictedSuds"] .sc[data-v="5"]'); if (n) n.click();
+    const go = document.querySelector("#trialIntro .ti-go"); if (go) go.click();
     window.dispatchEvent(new Event("resize"));
   });
   await sleep(s.wait);

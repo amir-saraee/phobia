@@ -1460,5 +1460,12 @@ function fitShadow(key) {
 }
 
 // (The second line is what the park, ./park.js, is made with too.)
-export { buildYard, FENCE, GATE,
+// Everything painted here, a sheet at a time, for whoever wants it done before
+// the first visit rather than all at once inside it (main.js).
+const warmYard = () => [
+  () => baked("noise", bakeNoise), () => bakedSet("props", bakeProps), () => bakedSet("ground", bakeGround),
+  () => baked("weeds", bakeWeeds), () => baked("trees", bakeTrees), () => baked("wire", bakeWire),
+];
+
+export { buildYard, warmYard, FENCE, GATE,
   SKY_FRAG, FRONT_NORMAL, KEEP_ALPHA, baked, bakeNoise, canvas, cutout, finish, dirOf, fitShadow, vnoise };

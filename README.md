@@ -28,14 +28,14 @@ Nine realms, five 3D trials each. Three have animals that read how you move; the
 
 Every trial has **three stars** — its skill (let the dog come to you, stand on the glass…), reading the moment, and staying while you rate your own fear, twice — earned live in the scene and kept as your best on the map, so there's always a reason to go back (repetition is the part of exposure that does the work). Stars only ever reward approach and attention, never speed or a low rating. Face all of a dog's trials and it comes to rest by your campfire.
 
-Your custom character walks every scene. In the place realms the coach reads your body and the room instead of an animal: name a tight breath, a creak or a gust as *body*, *place* or *danger*. Nothing in them ever moves toward you — the walls stay put and the door always opens (opening it counts as relief, not learning). The older prototype realms (water, flying…) are still behind `LAUNCH_OPEN` in `src/app/realm-data.js`; add `?all=1` to the URL to play them for QA.
+Your custom character walks every scene. In the place realms the coach reads your body and the room instead of an animal: name a tight breath, a creak or a gust as *body*, *place* or *danger*. Nothing in them ever moves toward you — the walls stay put and the door always opens (opening it counts as relief, not learning). The older prototype realms (speaking, driving, storms) are still behind `LAUNCH_OPEN` in `src/app/realm-data.js`; add `?all=1` to the URL to play them for QA.
 
 ## Built on real psychology
 
 Lanternwalk is a game shell around genuine CBT graded-exposure mechanics:
 
-- **Your fear, in your own numbers** — a few seconds in, and every so often after, the scene asks how afraid you are, 0–10. The game never guesses it for you: the chart on the results page, the finish rule and the log use only what you tapped. A trial ends once your number has come down, or, if it stays high, after a longer stay — staying is the skill either way
-- **Guess → face → see** — say what you fear will happen ("I won't be able to stay", "I won't be able to stand it"), then see how it went. The verdict uses only what you did and what you tapped, and it can say "that happened". A real-life step gets the same two questions, before and after, side by side
+- **Your fear, in your own numbers** — twice in a trial a slim 0–10 scale comes up at the edge of the room. One tap answers it, nothing stops while it's there, and it goes by itself if you leave it. The game never guesses the number for you: the chart on the results page, the finish rule and the log use only what you tapped. A trial ends once your number has come down, or, if it stays high, after a longer stay — staying is the skill either way
+- **Name it → face it → see** — say what you fear will happen ("I won't be able to stay", "I won't be able to stand it"), then see how it went. The verdict uses only what you did and what you tapped, and it can say "that happened". A real-life step gets the same two questions, before and after, side by side
 - **Reading the moment** — a dog relaxed / alert / asking for space; a spider resting / going somewhere / startled; a snake at ease / curious / defensive; and in the place realms, telling a body alarm from the building's ordinary noise from a real danger — collected in a field guide per realm
 - **🌍 The Real Path** — every in-game trial unlocks a matching tiny *real-world* step (worth more than any game trial)
 - **🪞 The Mirror** — a 5-item fear-severity self-check (rated about real life) that shows your baseline → now change in numbers
@@ -57,7 +57,8 @@ Where things live:
 | `src/app/*.js` | the app shell — router, views, trials, progress, audio. Classic scripts that run in `index.html` order and share one global scope (a file can only use what an earlier file defines while it loads) |
 | `src/story.js` | the story: its pages, Persian, the page player and the book (DOM + SVG only, no WebGL) |
 | `src/3d/main.js` | the 3D entry: menu vignettes, the creator turntable, and `window.Scene3D` |
-| `src/3d/engine.js` | the exposure engine (`mount` / `unmount`) plus the body, hands, controls, physics and post-fx it imports — fetched when the first trial needs it |
+| `src/3d/engine.js` | the exposure engine (`mount` / `unmount`) plus the body, hands, controls and physics it imports — fetched when the first trial needs it |
+| `src/3d/post-passes.js` | the finishing passes (bloom, contact shadows, edge smoothing, the grade), fetched only above the low graphics tier |
 | `src/3d/realms/*.js` | one module per realm's scene, fetched the first time that realm is entered (`realms/index.js` is the registry) |
 
 ## Run locally
@@ -97,7 +98,7 @@ Trials can be played in a headset through the browser (WebXR), or on an Android 
 
 ## Feedback
 
-Players can write feedback from the menu, Settings, About and the results page (five faces after the 1st, 3rd, 6th and 10th trial, until they send one). Nothing is sent automatically. "Send" posts the rating, the words, the trial, the `?ref=` link they came from and (if the box stays ticked) technical details to `api/feedback.mjs`, a Vercel function that keeps each note as a private text file under `feedback/<day>/` in Vercel Blob.
+Players can write feedback from the menu, Settings, About and the results page (five faces after the 3rd and the 10th trial, until they send one). Nothing is sent automatically. "Send" posts the rating, the words, the trial, the `?ref=` link they came from and (if the box stays ticked) technical details to `api/feedback.mjs`, a Vercel function that keeps each note as a private text file under `feedback/<day>/` in Vercel Blob.
 
 It works once a **private** Blob store is connected to the Vercel project (Storage → Create → Blob → Private → connect, then redeploy). Until then `GET /api/feedback` answers `{"on":false}` and the box offers "Email it" (to `SUPPORT_EMAIL` in `src/app/boot-guards.js`) and "Copy note" instead. Use links such as `/?ref=reddit` when sharing, so notes say where the player came from.
 
@@ -105,7 +106,8 @@ It works once a **private** Blob store is connected to the Vercel project (Stora
 
 - `npm run build` (root) — `scripts/build.cjs` copies what the site needs into `dist/`, minified file for file, and stamps the service worker with a fingerprint of the content. Vercel runs it on every push to `main` (`vercel.json`); the pre-push hook builds and tests the same copy.
 - `landing/` — the landing page (static; English at `/landing/`, Persian at `/landing/fa/`). Its pictures and the store screenshots come from `scripts/render-store.cjs`, the share cards from `scripts/render-og.cjs`.
-- `scripts/bake-heads.cjs` — the ready-made head shapes in `assets/models/heads/`. Re-run it after changing the head sculpt, its shading or its grid sizes in `src/3d/human-head.js`. `scripts/render-cast.cjs` redraws the story portraits.
+- `scripts/people/` — the people. Bodies, clothes, hands and faces are sculpted by these scripts and saved in `assets/models/people/` as glTF models on one named skeleton. `scripts/people/build.sh` rebuilds all of them (about ten minutes), or only `outfits`, `swim`, `heads` or `hand`; run `heads` after changing `src/3d/human-face.js`. `RAW=1 OUT=some/folder scripts/people/build.sh` writes uncompressed copies, for looking at or working on in Blender. Hair, hats and glasses are made in the game (`src/3d/human-hair.js`, `src/3d/human-head.js`). `scripts/render-cast.cjs` redraws the story portraits.
+- `scripts/bake-heads.cjs` and `assets/models/heads/` belong to the figures before these. Nothing loads them any more, and the build leaves them out.
 - `privacy.html` — the privacy policy (static, Persian and English, cached for offline; linked from the first-run notice, Settings and About).
 - `docs/BAZAAR.md` — Cafe Bazaar: the readiness review, the TWA values, the listing text ready to paste, the reviewer note, and the server block for hosting from Iran. Store screenshots and the icon are in `docs/store/`.
 - `?lang=fa` / `?lang=en` open the game in that language (and save it); `?source=twa`, the Android app's start URL, opens it in Persian unless the player chose English.

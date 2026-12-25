@@ -1032,4 +1032,11 @@ function dimEnvironment(r, paint) {
   try { const gen = new THREE.PMREMGenerator(r), out = gen.fromEquirectangular(src); gen.dispose(); out.src = src; return out; } catch { return null; }
 }
 
-export { seeded, terrazzoMaps, makeInside, makeKit, buildCabin, passenger, seated, makeAir, lampCloud, buildAirport, buildOwnWing, rainPane, dimEnvironment, wing as wingPlan, strip, pic, rowZ, wallX, plainUV, SEATX, ARMX, WIN, WING_Y, STANDS };
+// Everything painted here, a sheet at a time, for whoever wants it done before
+// the first visit rather than all at once inside it (main.js).
+const warmCabin = (rung) => [
+  artMaps, fabricMaps, plasticMaps, carpetMaps, metalMaps, vinylMaps, wingMap,
+  ...(rung === 0 ? [terrazzoMaps] : []), ...(rung < 4 ? [tarMap, facadeMap, hullMap] : []), ...(rung === 3 ? [cityMap] : []),
+];
+
+export { warmCabin, seeded, terrazzoMaps, makeInside, makeKit, buildCabin, passenger, seated, makeAir, lampCloud, buildAirport, buildOwnWing, rainPane, dimEnvironment, wing as wingPlan, strip, pic, rowZ, wallX, plainUV, SEATX, ARMX, WIN, WING_Y, STANDS };

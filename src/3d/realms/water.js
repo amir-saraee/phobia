@@ -12,89 +12,59 @@ import * as THREE from "three";
 import { IS_COARSE_POINTER, sceneQuality } from "../renderer.js";
 import { makeCreatureCoach } from "../coach.js";
 import { buildAvatarFigure } from "../avatar.js";
+import { warmHead } from "../human-head.js";
+import { SLOT, bodyHere, loadBody } from "../human-body.js";
 import { active, steadyLight } from "../live.js";
-import { buildLake, bed, shoreZ, outAt, smooth, mix, sat, seeded, JETTY, LADDER, POST, BOAT, Soup, IRON, IRON_DARK } from "../lake.js";
+import { buildLake, warmLake, bed, shoreZ, outAt, smooth, mix, sat, seeded, JETTY, LADDER, POST, BOAT, Soup, IRON, IRON_DARK } from "../lake.js";
 
-// ---------- Your own body, undressed for the water ----------
-// The traveler's trousers are cut off at `cut` metres and the leg inside them
-// shown, the shoes come off, and on the deep rungs a pale buoyancy vest goes
-// on. All of it is written into the one skinned mesh the body already is, so
-// it bends with the knees and costs at most one more draw call.
-const SKIN = 0, SHIRT = 1, PANTS = 2, SHOE = 3, SOLE = 5;
-const figures = (scene) => { const all = []; scene.traverse((o) => { if (o.isSkinnedMesh && Array.isArray(o.material) && o.material.length === 6 && o.skeleton && o.skeleton.bones.some((b) => b.name === "L_ankle")) all.push(o); }); return all; };
-function undress(sk, { cut, vest, vestHex = 0 }) {
-  const laces = [];
-  const B = {}, bind = (n) => { const i = sk.skeleton.bones.findIndex((b) => b.name === n); B[n] = i; return new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(sk.skeleton.boneInverses[i]).invert()); };
-  const hip = bind("R_hip"), knee = bind("R_knee"), ank = bind("R_ankle"), chest = bind("chest"), K = hip.y / 0.878; ["L_ankle", "R_ankle", "L_knee", "L_shoulder", "R_shoulder", "L_elbow", "R_elbow", "neck"].forEach(bind);
-  if (cut) for (const n of ["L_ankle", "R_ankle"]) sk.skeleton.bones[B[n]].children.forEach((c) => { if (c.isMesh && !c.isSkinnedMesh) laces.push(c); });
-  laces.forEach((m) => { m.visible = false; });
-  const g = sk.geometry, P = Array.from(g.attributes.position.array), N = Array.from(g.attributes.normal.array), U = Array.from(g.attributes.uv.array), SI = Array.from(g.attributes.skinIndex.array), SW = Array.from(g.attributes.skinWeight.array), idx = g.index.array;
-  const tris = new Map(); for (const G of g.groups) { const a = tris.get(G.materialIndex) || []; for (let i = G.start; i < G.start + G.count; i++) a.push(idx[i]); tris.set(G.materialIndex, a); }
-  const T = (m) => { if (!tris.has(m)) tris.set(m, []); return tris.get(m); };
-  const dup = (i, x, y, z, nx, ny, nz) => { P.push(x, y, z); N.push(nx, ny, nz); U.push(U[i * 2], U[i * 2 + 1]); for (let k = 0; k < 4; k++) { SI.push(SI[i * 4 + k]); SW.push(SW[i * 4 + k]); } return P.length / 3 - 1; };
-  // --- legs ---
-  if (cut) {
-  const cutY = cut * K, axis = (y) => y > knee.y ? hip.z + (knee.z - hip.z) * (hip.y - y) / (hip.y - knee.y) : knee.z, slim = (y) => { const k = y / K; return k > 0.47 ? mix(0.88, 0.93, sat((k - 0.47) / 0.3)) : k > 0.30 ? mix(0.80, 0.88, (k - 0.30) / 0.17) : k > 0.12 ? mix(0.86, 0.80, (k - 0.12) / 0.18) : 0.88; };
-  const keep = [], bare = [], leg = new Map(), hem = new Map(), src = T(PANTS);
-  const legV = (i) => { if (!leg.has(i)) { const y = P[i * 3 + 1], cx = Math.sign(P[i * 3] || 1) * Math.abs(hip.x), cz = axis(y), s = slim(y); leg.set(i, dup(i, cx + (P[i * 3] - cx) * s, y, cz + (P[i * 3 + 2] - cz) * s, N[i * 3], N[i * 3 + 1], N[i * 3 + 2])); } return leg.get(i); };
-  for (let i = 0; i < src.length; i += 3) {
-    const t = [src[i], src[i + 1], src[i + 2]], ys = t.map((v) => P[v * 3 + 1]), lo = Math.min(...ys), hi = Math.max(...ys);
-    if (hi <= cutY + 1e-4) bare.push(...t.map(legV)); else keep.push(...t);
-    if (lo < cutY + 0.10 * K && hi > cutY) bare.push(...t.map(legV));      // the leg goes on up inside the cloth
-    if (lo <= cutY + 0.05 * K) for (const v of t) if (P[v * 3 + 1] <= cutY + 0.05 * K) hem.set(v, 1);
+// ---------- Your own body, dressed for the water ----------
+// Shorts and bare legs (at the lake's edge, trousers rolled to the calf) come
+// ready made and take the place of the trousers and shoes. On the deep rungs a
+// buoyancy vest goes on over whatever you wear: the top's own surface, stood
+// off it in padded ribs, on the same bones.
+const figures = (scene) => { const all = []; scene.traverse((o) => { if (o.isSkinnedMesh && o.userData.worn) all.push(o); }); return all; };
+function dressFor(sk, { legs, vest, vestHex = 0 }) {
+  const w = sk.userData.worn, made = legs && bodyHere(w.bodyType, w.topStyle, w.low, legs);
+  if (made) sk.geometry = made.body;                       // (shared with everyone who wears it: never changed, never thrown away)
+  else if (legs) loadBody(w.bodyType, w.topStyle, w.low, legs).then((m) => { sk.geometry = m.body; }).catch(() => {});
+  return vest ? vestOver(sk, vestHex) : null;
+}
+function vestOver(sk, vestHex) {
+  const at = (n) => sk.skeleton.bones.findIndex((b) => b.name === n), bind = (n) => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(sk.skeleton.boneInverses[at(n)]).invert());
+  const chest = bind("chest"), K = bind("R_hip").y / 0.878, limbs = ["L_shoulder", "R_shoulder", "L_elbow", "R_elbow"].map(at);
+  const g = sk.geometry, p = g.attributes.position.array, n = g.attributes.normal.array, si = g.attributes.skinIndex.array, sw = g.attributes.skinWeight.array, idx = g.index.array;
+  const y0 = chest.y - 0.20 * K, y1 = chest.y + 0.185 * K, V = new Map(), tri = [], P = [], N = [], U = [], SI = [], SW = [];
+  const armW = (i) => { let w = 0; for (let k = 0; k < 4; k++) if (limbs.includes(si[i * 4 + k])) w += sw[i * 4 + k]; return w; };
+  const vv = (i) => {
+    if (V.has(i)) return V.get(i);
+    const y = p[i * 3 + 1], t = (y - y0) / (y1 - y0), a = armW(i), edge = Math.min(smooth(0, 0.05, t), 1 - smooth(0.94, 1, t)) * (1 - smooth(0.05, 0.25, a)), rib = 0.70 + 0.30 * Math.sqrt(Math.abs(Math.sin(t * Math.PI * 5))), o = 0.004 + 0.036 * edge * rib;
+    const nx = n[i * 3], ny = n[i * 3 + 1] + 0.60 * Math.cos(t * Math.PI * 5) * Math.sign(Math.sin(t * Math.PI * 5)) * edge, nz = n[i * 3 + 2], l = Math.hypot(nx, ny, nz) || 1;
+    P.push(p[i * 3] + n[i * 3] * o, y + n[i * 3 + 1] * o, p[i * 3 + 2] + n[i * 3 + 2] * o); N.push(nx / l, ny / l, nz / l); U.push(t, a);   // (uv: where on the vest, for its cut edges)
+    for (let k = 0; k < 4; k++) { SI.push(si[i * 4 + k]); SW.push(sw[i * 4 + k]); }
+    V.set(i, V.size); return V.size - 1;
+  };
+  for (const G of g.groups) if (G.materialIndex === SLOT.shirt) for (let i = G.start; i < G.start + G.count; i += 3) {
+    const t = [idx[i], idx[i + 1], idx[i + 2]];
+    if (t.some((v) => p[v * 3 + 1] > y0 && p[v * 3 + 1] < y1 && armW(v) < 0.30)) tri.push(...t.map(vv));
   }
-  for (const v of hem.keys()) { const y = P[v * 3 + 1], cx = Math.sign(P[v * 3] || 1) * Math.abs(hip.x), cz = axis(y); P[v * 3] = cx + (P[v * 3] - cx) * 1.055; P[v * 3 + 2] = cz + (P[v * 3 + 2] - cz) * 1.055; }   // a turned-up hem
-  tris.set(PANTS, keep); T(SKIN).push(...bare); tris.set(SHOE, []); tris.set(SOLE, []);
-  // The joint itself, so a pointed foot never parts from its shin.
-  for (const s of [-1, 1]) {
-    const an = B[s > 0 ? "R_ankle" : "L_ankle"], kn = B[s > 0 ? "R_knee" : "L_knee"], at = P.length / 3, out = T(SKIN); const g0 = new THREE.SphereGeometry(1, 12, 8), gp = g0.attributes.position;
-    for (let i = 0; i < gp.count; i++) { const x = gp.getX(i), y = gp.getY(i), z = gp.getZ(i); P.push(s * Math.abs(ank.x) + x * 0.0335 * K, ank.y + y * 0.050 * K, ank.z + (z * 0.041 - 0.004) * K); N.push(x, y, z); U.push(x * 0.1, y * 0.1); SI.push(an, kn, 0, 0); SW.push(0.5, 0.5, 0, 0); }
-    for (const v of g0.index.array) out.push(at + v); g0.dispose();
-  }
-  // --- bare feet: heel, arch, ball, five toes ---
-  for (const s of [-1, 1]) {
-    const bi = B[s > 0 ? "R_ankle" : "L_ankle"], yaw = s * 0.10, cy = Math.cos(yaw), sy = Math.sin(yaw), ax = s * Math.abs(ank.x), out = T(SKIN), F = [];
-    const V = (x, y, z, nx, ny, nz) => { P.push(ax + (x * cy + z * sy) * K, y * K, ank.z + (-x * sy + z * cy) * K); N.push(nx * cy + nz * sy, ny, -nx * sy + nz * cy); U.push(x * 4, z * 4); SI.push(bi, 0, 0, 0); SW.push(1, 0, 0, 0); return P.length / 3 - 1; };
-    // [z, half width, height of the top, lift of the sole, sideways]
-    const st = [[-0.066, 0.004, 0.034, 0.022, 0], [-0.060, 0.021, 0.052, 0.006, 0], [-0.042, 0.030, 0.074, 0.001, 0], [-0.012, 0.0325, 0.092, 0.002, 0], [0.020, 0.033, 0.088, 0.006, 0.001 * s], [0.055, 0.036, 0.070, 0.008, 0], [0.092, 0.042, 0.050, 0.004, -0.002 * s], [0.122, 0.0455, 0.036, 0.001, -0.002 * s], [0.146, 0.044, 0.027, 0.002, -0.001 * s], [0.158, 0.038, 0.020, 0.005, 0]], M = 16;
-    st.forEach(([z, w, top, lift, sx], i) => { F[i] = []; const h = (top - lift) / 2; for (let j = 0; j <= M; j++) { const a = j / M * 6.2832, c = Math.cos(a), d = Math.sin(a), x = sx + w * Math.sign(c) * Math.pow(Math.abs(c), 0.86), y = lift + h + h * Math.sign(d) * Math.pow(Math.abs(d), d < 0 ? 0.55 : 1.05); F[i].push(V(x, y, z, c, d * w / Math.max(h, 0.008) * 0.9, i < 2 ? -0.9 : i > 7 ? 0.5 : 0.25)); } });
-    for (let i = 0; i < st.length - 1; i++) for (let j = 0; j < M; j++) { const p = F[i][j], q = F[i + 1][j], p1 = F[i][j + 1], q1 = F[i + 1][j + 1]; out.push(p, q, p1, p1, q, q1); }
-    // toes, big one inboard
-    [[-0.0300, 0.0122, 0.040, 0.150], [-0.0085, 0.0086, 0.037, 0.152], [0.0085, 0.0080, 0.031, 0.148], [0.0235, 0.0076, 0.026, 0.141], [0.0370, 0.0072, 0.020, 0.131]].forEach(([tx, r, L, tz]) => {
-      const A = 8, R0 = []; for (let i = 0; i <= 5; i++) { const t = i / 5, rr = r * (t < 0.72 ? 1 - 0.10 * Math.sin(t * 4.2) : Math.sqrt(Math.max(0.03, 1 - Math.pow((t - 0.72) / 0.29, 2)))), y = r * 0.98 + 0.006 * (1 - t); R0[i] = []; for (let j = 0; j <= A; j++) { const a = j / A * 6.2832, c = Math.cos(a), d = Math.sin(a); R0[i].push(V(s * tx + rr * c, y + rr * 0.92 * d, tz + L * (t - 0.30), c, d, t > 0.8 ? 1.2 * (t - 0.6) * 2 : 0)); } }
-      for (let i = 0; i < 5; i++) for (let j = 0; j < A; j++) { const p = R0[i][j], q = R0[i + 1][j]; out.push(p, q, R0[i][j + 1], R0[i][j + 1], q, R0[i + 1][j + 1]); }
-    });
-  }
-  }
-  // --- the vest: the shirt's own surface, stood off it in padded ribs ---
-  let vestM = null;
-  if (vest) {
-    const y0 = chest.y - 0.20 * K, y1 = chest.y + 0.185 * K, V = new Map(), out = [], S = T(SHIRT), armW = (i) => { let w = 0; for (let k = 0; k < 4; k++) if ([B.L_shoulder, B.R_shoulder, B.L_elbow, B.R_elbow].includes(SI[i * 4 + k])) w += SW[i * 4 + k]; return w; };
-    const vv = (i) => { if (!V.has(i)) { const y = P[i * 3 + 1], t = (y - y0) / (y1 - y0), a = armW(i), edge = Math.min(smooth(0, 0.05, t), 1 - smooth(0.94, 1, t)) * (1 - smooth(0.05, 0.25, a)), rib = 0.70 + 0.30 * Math.sqrt(Math.abs(Math.sin(t * Math.PI * 5))), o = 0.004 + 0.036 * edge * rib; V.set(i, dup(i, P[i * 3] + N[i * 3] * o, y + N[i * 3 + 1] * o, P[i * 3 + 2] + N[i * 3 + 2] * o, N[i * 3], N[i * 3 + 1] + 0.75 * Math.cos(t * Math.PI * 5) * Math.sign(Math.sin(t * Math.PI * 5)) * edge * 0.8, N[i * 3 + 2])); U[V.get(i) * 2] = t; U[V.get(i) * 2 + 1] = a; } return V.get(i); };   // (uv: where on the vest, for its cut edges)
-    for (let i = 0; i < S.length; i += 3) { const t = [S[i], S[i + 1], S[i + 2]]; if (t.some((v) => P[v * 3 + 1] > y0 && P[v * 3 + 1] < y1 && armW(v) < 0.30)) out.push(...t.map(vv)); }
-    vestM = new THREE.MeshStandardMaterial({ color: vestHex || 0xc9b48a, roughness: 0.86 });
-    vestM.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vRest; varying vec2 vCut;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRest = position; vCut = uv;");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRest; varying vec2 vCut;").replace("#include <color_fragment>", `#include <color_fragment>
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
+  geo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(SI, 4)); geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(SW, 4)); geo.setIndex(tri);
+  const mat = new THREE.MeshStandardMaterial({ color: vestHex || 0xc9b48a, roughness: 0.86 });
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vRest; varying vec2 vCut;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRest = position; vCut = uv;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRest; varying vec2 vCut;").replace("#include <color_fragment>", `#include <color_fragment>
 if (vCut.x < 0. || vCut.x > 1. || vCut.y > .30) discard;
 { float y = vRest.y, f = vRest.z; float belt = smoothstep(.019, .016, abs(y - ${(chest.y - 0.115 * K).toFixed(3)})) + smoothstep(.019, .016, abs(y - ${(chest.y + 0.055 * K).toFixed(3)}));
   float seam = pow(abs(cos((y - ${y0.toFixed(3)}) / ${(y1 - y0).toFixed(3)} * 15.708)), 14.); diffuseColor.rgb *= 1. - .55 * seam;
   float zip = f > 0. ? smoothstep(.007, .005, abs(vRest.x)) : 0.; float grime = ${vestHex ? "1." : ".82 + .18 * sin(vRest.x * 61. + y * 23.) * sin(y * 47. - vRest.x * 19.)"};
   diffuseColor.rgb *= grime; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.030, .032, .036), clamp(belt + zip + smoothstep(.235, .255, vCut.y) + smoothstep(.965, .975, vCut.x) + smoothstep(.03, .02, vCut.x), 0., 1.)); }`);   // bound edges
-    };
-    vestM.customProgramCacheKey = () => (vestHex ? "vest2new" : "vest2"); if (sk.material[0]._privRig) vestM._wantRig = sk.material[0]._privRig;
-    tris.set(6, out);
-  }
-  for (const a of tris.values()) for (let i = 0; i < a.length; i += 3) {   // every face looks the way its normals do
-    const A = a[i] * 3, B0 = a[i + 1] * 3, C = a[i + 2] * 3, ux = P[B0] - P[A], uy = P[B0 + 1] - P[A + 1], uz = P[B0 + 2] - P[A + 2], vx = P[C] - P[A], vy = P[C + 1] - P[A + 1], vz = P[C + 2] - P[A + 2];
-    if ((uy * vz - uz * vy) * (N[A] + N[B0] + N[C]) + (uz * vx - ux * vz) * (N[A + 1] + N[B0 + 1] + N[C + 1]) + (ux * vy - uy * vx) * (N[A + 2] + N[B0 + 2] + N[C + 2]) < 0) { const t = a[i + 1]; a[i + 1] = a[i + 2]; a[i + 2] = t; }
-  }
-  const ng = new THREE.BufferGeometry();
-  ng.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); ng.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); ng.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); ng.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(SI, 4)); ng.setAttribute("skinWeight", new THREE.Float32BufferAttribute(SW, 4));
-  const all = []; for (const [m, a] of [...tris].sort((a, b) => a[0] - b[0])) { if (!a.length) continue; ng.addGroup(all.length, a.length, m); for (const v of a) all.push(v); }
-  ng.setIndex(all); { const nn = ng.attributes.normal; for (let i = 0; i < nn.count; i++) { const l = Math.hypot(nn.getX(i), nn.getY(i), nn.getZ(i)) || 1; nn.setXYZ(i, nn.getX(i) / l, nn.getY(i) / l, nn.getZ(i) / l); } }
-  g.dispose(); sk.geometry = ng; if (vestM) sk.material = [...sk.material, vestM];
-  return sk;
+  };
+  mat.customProgramCacheKey = () => (vestHex ? "vest2new" : "vest2") + chest.y.toFixed(3);
+  const m = new THREE.SkinnedMesh(geo, mat); m.name = "vest"; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.userData.noPick = m.userData.noCollide = true;
+  sk.parent.add(m); m.bind(sk.skeleton, sk.bindMatrix);
+  const rig = sk.material[0]._privRig; if (rig) rigVest(mat, rig);
+  return m;
 }
 
 function setupWater(scene, camera, level, levelIdx, ctx) {
@@ -344,7 +314,7 @@ function setupWater(scene, camera, level, levelIdx, ctx) {
     // The engine reads this once the body, the hands and the lantern exist and
     // before any shader is compiled: the moment to dress for the water.
     get interact() {
-      if (!dressed) { dressed = true; try { for (const f of figures(scene)) { const you = !!f.material[0]._privRig; if (you && rung === 1 && !R) continue; undress(f, R ? { cut: 0.585, vest: you && STILL, vestHex: SET.vest } : { cut: !you ? 0 : rung === 0 ? 0.40 : 0.585, vest: STILL }); const v = f.material[6]; if (v && v._wantRig) rigVest(v, v._wantRig); } lake.soak(scene); } catch (e) { console.warn("water: dress", e); } }
+      if (!dressed) { dressed = true; try { for (const f of figures(scene)) { const you = !!f.material[0]._privRig; if (you && rung === 1 && !R) continue; dressFor(f, R ? { legs: "shorts", vest: you && STILL, vestHex: SET.vest } : { legs: !you ? null : rung === 0 ? "rolled" : "shorts", vest: STILL }); } lake.soak(scene); } catch (e) { console.warn("water: dress", e); } }
       return (controls, hands) => { if (active && active.hands) reach(hands, controls.position.x, controls.position.z, controls.yaw); return { gesture: "rest" }; };
     },
     afterPose(t, controls, d) { const b = active && active.body; if (b && STILL) float(b); },
@@ -466,5 +436,8 @@ function rigVest(m, rig) {
   };
   m.customProgramCacheKey = function () { return key.call(this) + "|vestrig"; }; m.needsUpdate = true;
 }
+
+// The one-time work of a first visit, in pieces (main.js does it ahead).
+setupWater.warm = (rung, room) => (room ? room.warm(rung) : [...warmLake(rung), ...(rung === 4 ? [() => warmHead({ bodyType: "woman", hairStyle: "pony" })] : [])]);
 
 export { setupWater };

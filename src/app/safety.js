@@ -8,16 +8,17 @@
 // The answers are health information, so they live in one place only:
 //   cs.care = { a: ["faint", "trauma", "panic", "seizure"],
 //               said: "some" | "none" | "skip" | "",
-//               n: opening cards that asked and got no answer }
+//               n: opening cards that offered it and were passed by }
 // kept with the traveler and cleaned on load (progress.js, _cleanCare). Never
 // a preference key (every one of those goes into a backup), never in the
 // address, a log entry, the feedback note or the error journal. Backups and
 // the report leave them out unless the player ticks a box (stateForExport), and
 // the copy offered after a crash always does (careOutOfRaw).
 //
-// Asked once, on the opening card, from the second trial on; until then, and
-// ever after, it is a line on the first notice, a row in Settings and in the
-// lantern panel, and a button on the About page. Nothing waits for an answer.
+// It never stands in the way. One quiet line at the foot of the opening card
+// offers it, from the second trial on and a few times at most; it is also a
+// line on the first notice, a row in Settings and in the lantern panel, and a
+// button on the About page. All of them open the same box (openCare).
 //
 // What an answer changes (search for careHas, PhobiaCare and steadyLight):
 //   faint    needles: sit or lie down, on the card and on the real steps; "Hold
@@ -27,7 +28,7 @@
 //   panic    what a rise does, on the card, in Calm, and after an 8 or more
 //   seizure  every flashing or flickering light is held steady (so it is for
 //            "Reduce motion"); a headset asks for a doctor's OK first
-const CARE_CARDS = 3;      // cards that may ask before it gives up
+const CARE_CARDS = 3;      // cards that offer it before it gives up
 
 function careOf() {
   const s = _ownSlice(activeTravelerId());
@@ -84,6 +85,8 @@ function careRefresh() {
   document.querySelectorAll(".cmd-btn[data-care-for]").forEach((b) => { b.hidden = b.disabled = !careHas(b.dataset.careFor); });
   const card = document.querySelector("#trialIntro .ti-care");
   if (card) card.innerHTML = careCardHTML(card.dataset.phobia, +card.dataset.level);
+  const line = document.querySelector("#trialIntro .ti-safe");
+  if (line && careOf().said) line.remove();
   try { window.dispatchEvent(new Event("care-changed")); } catch {}
 }
 try { window.matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", () => careRefresh()); } catch {}
@@ -135,46 +138,16 @@ function careCalmLine() {
   return "";
 }
 
-// ---------- asking, on the opening card ----------
+// ---------- the line on the opening card ----------
 function careAsks() { const c = careOf(); return !c.said && c.n < CARE_CARDS; }
-const careChips = () => Object.keys(CARE_NAMES).map((id) => `<button type="button" class="rc-chip care-chip${careHas(id) ? " on" : ""}" aria-pressed="${careHas(id)}" data-care="${id}">${careName(id)}</button>`).join("");
-function careAskHTML() {
-  return `
-        <div class="ti-block ti-careq" role="group" aria-labelledby="careQ">
-          <div class="ti-q" id="careQ">${careQ()}</div>
-          <p class="care-why">${t("care.why", "Optional. It changes a few things to suit you, and stays on this device.")}</p>
-          <div class="care-chips">${careChips()}</div>
-          <div class="care-acts">
-            <button type="button" class="rc-chip quiet" data-care-end="none">${t("care.none", "None of these")}</button>
-            <button type="button" class="rc-chip quiet" data-care-end="skip">${t("care.skip", "Skip")}</button>
-            <button type="button" class="rc-chip care-done" data-care-end="done" hidden>${t("ws.done", "Done")}</button>
-          </div>
-        </div>`;
+function careLineHTML() {
+  return careAsks() ? `<button type="button" class="ti-safe" data-action="open-care">${window.TrialHud ? TrialHud.icon("care") : ""}<span>${t("care.line", "Fainting, seizures, panic or trauma? Safety check")}</span></button>` : "";
 }
+const careChips = () => Object.keys(CARE_NAMES).map((id) => `<button type="button" class="rc-chip care-chip${careHas(id) ? " on" : ""}" aria-pressed="${careHas(id)}" data-care="${id}">${careName(id)}</button>`).join("");
 function paintCareChips(root) {
   root.querySelectorAll("[data-care]").forEach((b) => { const on = careHas(b.dataset.care); b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
 }
-// The question stands where the card's own come next, and gives way to them.
-// Heard on the document: the card is up before the room behind it has loaded,
-// and a tap in that moment must count.
-document.addEventListener("click", (e) => {
-  const box = e.target.closest && e.target.closest(".ti-careq"), ask = box && box.closest(".ti-ask");
-  if (!ask) return;
-  const chip = e.target.closest("[data-care]"), end = e.target.closest("[data-care-end]");
-  if (chip) {
-    careToggle(chip.dataset.care);
-    paintCareChips(box);
-    const some = careOf().a.length > 0;
-    box.querySelectorAll("[data-care-end]").forEach((b) => { b.hidden = (b.dataset.careEnd === "done") !== some; });
-  }
-  if (!end) return;
-  if (end.dataset.careEnd !== "done") careSet([], end.dataset.careEnd);
-  ask.classList.remove("caring");
-  box.remove();
-  const to = ask.querySelector(ask.classList.contains("answered") ? ".suds-chips .sc" : ".expect-chip, .suds-chips .sc");
-  try { if (to && e.detail === 0) to.focus({ preventScroll: true }); } catch {}   // the keyboard follows along
-}, true);
-// Stepped in past the question: it asks again next time, a few times at most.
+// Stepped in past it: it is there again next time, a few times at most.
 function careIgnored() {
   const c = careOf(), s = activeCharSlice();
   s.care = { a: c.a, said: c.said, n: c.n + 1 };

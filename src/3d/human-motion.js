@@ -269,6 +269,9 @@ function applyRetarget(rig, motion, weight = 1, only = null) {
     if (_rtDir.lengthSq() < 1e-12) return;
     _rtDir.normalize();
     _rtDir.x = -_rtDir.x;              // library frame → rig frame (mirror, above)
+    // The library's performer is broad and swings the arms well clear of the
+    // hips; on these builds that reads as a swagger.
+    if (entry.t.endsWith("_shoulder") || entry.t.endsWith("_elbow")) _rtDir.x *= 0.55;
     _rtDir.applyQuaternion(_rtRootQ);
     // World direction → the target bone's PARENT space. The parent's world
     // matrix is already final because the chain is ordered parents-first.

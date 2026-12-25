@@ -6,7 +6,7 @@
 
 **1. Know what has already been fixed.** On 24 December 2026 five unsafe ideas were taken out of the game: the closed parked car, standing "between carriages", staying with or catching a house spider, walking through a dark home, and a stair with no hand on the rail. The dog advice and the "habits to drop" were made safer too. The public site has had these fixes since the same day. The other worries in the pack are still in the game, waiting for the clinician.
 
-**2. Make sure the clinician sees the version you are asking about.** The pack matches the public site as it was on 24 December 2026. If the game's words have changed since, check the quotes again, or share your screen.
+**2. Make sure the clinician sees the version you are asking about.** The pack describes the game as it stood late on 24 December 2026, after the questions in a trial were cut down. Publish that version before you send the pack. If the game's words have changed since, check the quotes again, or share your screen.
 
 **3. Find the first reviewer, and a Persian-speaking one.** Who to look for, an invitation and a script are in `3-walk-through.md`. Agree in writing what you'll pay, whether you may name them, and that a review is advice, not an approval.
 

@@ -78,7 +78,7 @@ const seed = (page, realm, lang, s = {}) => page.evaluateOnNewDocument((realm, l
 const ready = (page) => page.waitForFunction(() => !!(window.__active && document.getElementById("stage") && document.getElementById("stage").dataset.sceneReady === "1"), { timeout: 20000 });
 const stepIn = (page) => page.evaluate(() => {
   const c = document.querySelector("#trialIntro .expect-chip"); if (c) c.click();
-  const n = document.querySelector('#trialIntro .suds-chips[data-for="predictedSuds"] .sc[data-v="6"]'); if (n) n.click();
+  const go = document.querySelector("#trialIntro .ti-go"); if (go) go.click();
 });
 
 const WIDE = process.argv.includes("--wide");

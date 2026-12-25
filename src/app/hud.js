@@ -98,7 +98,7 @@ const TrialHud = (() => {
     return `
       <div class="hud" id="hud">
         <div class="hud-corner">
-          <button type="button" class="hud-btn hud-exit holding" id="continueBtn" data-action="to-rate" ${at}>${ICON.out}<span class="hud-lbl">${t("hold.stepOut2", "Step out")}</span></button>
+          <button type="button" class="hud-btn hud-exit holding" id="continueBtn" data-action="step-out" ${at}>${ICON.out}<span class="hud-lbl">${t("hold.stepOut2", "Step out")}</span></button>
           <button type="button" class="hud-btn hud-calm" id="calmBtn" data-action="do-breathe" ${at} aria-keyshortcuts="Escape">${ICON.calm}<span class="hud-lbl">${t("hud.calm", "Calm")}</span></button>
         </div>
         <button type="button" class="hud-btn hud-lantern" id="hudMore" aria-expanded="false" aria-controls="hudSheet" aria-keyshortcuts="H" aria-label="${t("hud.more2", "Your lantern: this trial's stars, view and sound")}">
@@ -313,8 +313,13 @@ const TrialHud = (() => {
     s.lantern.classList.toggle("paused", !!paused);
     s.lantern.classList.toggle("lit", v >= 1);
   }
+  // Beside the lantern and on the held card stars fill from the start of the row,
+  // as on the results page. (Which is which is in the lantern: earned in any order,
+  // "the third is lit, the first is not" only looked broken.)
+  const inRow = (done) => { const n = done.filter(Boolean).length; return done.map((_, i) => i < n); };
   function stars(done, gold) {
     const s = S; if (!s) return;
+    done = inRow(done);
     const sig = done.map((d) => (d ? 1 : 0)).join("") + (gold ? "g" : "");
     if (sig === s.stars) return;
     s.stars = sig;
@@ -397,6 +402,9 @@ const TrialHud = (() => {
 
   // ---------------- the question, the held card ----------------
   function asking(on) { if (!S || S.asking === !!on) return; if (on) tray(false); S.asking = !!on; flag("hud-asking", on); pick(); hand(); }
+  // The fear scale at the edge of the room takes nothing away: the page only
+  // makes room for it (styles.css).
+  const scale = (on) => flag("hud-scale", on);
   // held({ stars: [bool…], text, more, onClose }) — the hold is met. The one
   // moment the trial speaks up: what you did, and the way on. Left alone it
   // folds into the corner, where Step out has turned into Continue.
@@ -406,7 +414,7 @@ const TrialHud = (() => {
     s.held = true;
     const n = o.stars ? o.stars.filter(Boolean).length : 0;
     s.heldEl.innerHTML = `
-      ${o.stars ? `<div class="hh-stars" role="img" aria-label="${escapeHtml(tf("dc.starsAria", "{n} of {m} stars", { n, m: o.stars.length }))}">${o.stars.map((d) => `<i class="${d ? "on" : ""}">★</i>`).join("")}</div>` : ""}
+      ${o.stars ? `<div class="hh-stars" role="img" aria-label="${escapeHtml(tf("dc.starsAria", "{n} of {m} stars", { n, m: o.stars.length }))}">${inRow(o.stars).map((d) => `<i class="${d ? "on" : ""}">★</i>`).join("")}</div>` : ""}
       <p class="hh-text">${o.text}</p>
       <div class="hh-go"><button type="button" class="hh-next">${t("hold.ready", "Continue")}</button>
       ${o.more ? `<button type="button" class="hh-stay">${ICON.star}<span><small>${o.moreLabel || ""}</small>${o.more}</span></button>` : ""}</div>`;
@@ -481,7 +489,7 @@ const TrialHud = (() => {
   }
 
   const api = {
-    html, mount, unmount, want, goal, tick, stars, progress, ping, sheet, tray, addSetting, settingHTML, icon: (n) => (ACT[n] ? svg(ACT[n]) : ICON[n] || ""), calm, asking, held, closeHeld, ready, exitLabel,
+    html, mount, unmount, want, goal, tick, stars, progress, ping, sheet, tray, addSetting, settingHTML, icon: (n) => (ACT[n] ? svg(ACT[n]) : ICON[n] || ""), calm, asking, scale, held, closeHeld, ready, exitLabel,
     get on() { return !!S; },
     get el() { return S && S.hud; },
     // Is one of the tools (or a panel) up right now?
@@ -489,6 +497,7 @@ const TrialHud = (() => {
     get open() { return !!(S && (S.sheet || S.tray)); },
     get pressing() { return !!(S && S.press && S.press === S.up); },
     get resting() { return !!(S && S.calm); },
+    get asked() { return !!(S && (S.asking || S.held)); },
   };
   return api;
 })();

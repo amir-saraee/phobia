@@ -9,7 +9,7 @@ Thank you for looking at this. Lanternwalk is a free browser game for practising
 - **You don't have to play first**, but one or two trials will help.
 
 > [!IMPORTANT]
-> This pack matches the public website on 24 December 2026. If you see different wording there, the game has changed since. Please tell us which you are commenting on.
+> This pack describes the game as it stood late on 24 December 2026. If you see different wording on the public website, the game has changed since. Please tell us which you are commenting on.
 
 ## 1. The game on one page
 
@@ -23,7 +23,7 @@ Thank you for looking at this. Lanternwalk is a free browser game for practising
 
 The About page adds:
 
-> Not therapy, not diagnosis, not a medical device. It was made for curiosity and education. If a fear is seriously limiting your life, a trained clinician can run real exposure work with you safely — bring the report; it makes a good first conversation. `src/app/views-journey.js:965`
+> Not therapy, not diagnosis, not a medical device. It was made for curiosity and education. If a fear is seriously limiting your life, a trained clinician can run real exposure work with you safely — bring the report; it makes a good first conversation. `src/app/views-journey.js:937`
 
 **What it borrows from.** Graded exposure, plus two ideas from inhibitory learning: say what you expect and then check, and practise in more than one place [2]. Exposure is well supported for specific phobia. In a review of 33 randomised trials it did better than the alternatives [1]. In one trial with 100 adults, an automated headset programme for fear of heights did much better than usual care. It took about two hours in total, had a psychologist in the room, and did not test people at real heights [3].
 
@@ -39,17 +39,17 @@ The About page adds:
 
 ## 2. How a trial works
 
-**1. The card.** The player reads what is coming and picks a place. They can say what they fear will happen, and guess how high their fear will go. From the second trial on, the card also asks the safety question.
+**1. The card.** The player reads what is coming and steps in. The very first card asks nothing. From the second trial on, they can also pick a place and say what they fear will happen. One line under the button opens the safety question.
 
-![The card before a trial: title, place, feared outcome, and a 0 to 10 guess](img/trial-card.jpg)
+![The card before a trial: title, place, what the player fears will happen, the Step in button, and the safety check line](img/trial-card.jpg)
 
-**2. In the trial.** The player walks closer and stays, for between 12 seconds and about a minute. "Step out" and "Calm" (slow breathing) are always at the top. Now and then the game asks "How scared are you right now?", from 0 calm to 10 panic. The staying part ends sooner if the numbers come down, but it never needs them to.
+**2. In the trial.** The player walks closer and stays, for between 12 seconds and about a minute. "Step out" and "Calm" (slow breathing) are always at the top. The game asks "How scared are you right now?" on a narrow scale at the edge of the screen, from 0 calm to 10 panic: once soon after the hard part begins, and once when the time is up. It asks again only while the numbers stay high. Nothing stops while it asks, and it goes away by itself if nobody answers. The staying part ends sooner if the numbers come down, but it never needs them to.
 
-![In the trial: the question "How scared are you right now?" with Step out and Calm at the top left](img/check-in.jpg)
+![In the trial: the question "How scared are you right now?" on a scale at the right, with Step out and Calm at the top left](img/check-in.jpg)
 
-**3. The results.** The game asks how scared they were at the worst moment, and how scared they are now. It compares that with the guess, then suggests another round, the next trial, or stopping for today.
+**3. The results.** The page shows how long they stayed, their highest number and their last one, and says whether what they feared happened. They can change the highest number, and are asked nothing more about it. The page then suggests another round, the next trial, or stopping for today.
 
-![The results page: guessed 7, reached 5, and three rounds side by side](img/results.jpg)
+![The results page: how long the player stayed, their highest and last number, and three rounds side by side](img/results.jpg)
 
 **4. Real steps.** Finishing a trial unlocks a small, optional step in real life, such as looking at photos of dogs.
 
@@ -129,9 +129,9 @@ The public website has had the new steps since 24 December 2026.
 
 **Where:** the safety check. It opens from the first notice, Settings, About, or inside a trial.
 
-> Stop if you feel faint, unwell, or more scared than you can bear. Stepping out is never a failure. `src/app/safety.js:204`
+> Stop if you feel faint, unwell, or more scared than you can bear. Stepping out is never a failure. `src/app/safety.js:177`
 
-> Call your emergency number for a seizure, chest pain, or trouble breathing that doesn't ease. See a doctor or therapist if the fear stays worse for days, or gets in the way of your life. `src/app/safety.js:205`
+> Call your emergency number for a seizure, chest pain, or trouble breathing that doesn't ease. See a doctor or therapist if the fear stays worse for days, or gets in the way of your life. `src/app/safety.js:178`
 
 **Why we chose it:** we wanted one careful line for everybody. But some panic attacks come with chest pain, and a usual seizure in someone with known epilepsy does not always need an ambulance [11].
 
@@ -141,19 +141,19 @@ The public website has had the new steps since 24 December 2026.
 
 ### ★ 5. The safety question, and who should not play alone
 
-**Where:** on the card, from the second trial on, until it is answered or has been shown three times. It can be skipped.
+**Where:** behind one line on the card, “Fainting, seizures, panic or trauma? Safety check”. The line shows from the second trial on, until it is answered or has been there three times. It is also always in the lantern panel, Settings and About.
 
-> Has any of this happened to you? `src/app/safety.js:94`
+> Has any of this happened to you? `src/app/safety.js:97`
 
-> Optional. It changes a few things to suit you, and stays on this device. `src/app/safety.js:145`
+> Four things that can make practice safer for you. Optional. `src/app/safety.js:99`
 
-![The safety question on a trial card](img/safety-question.jpg)
+![The safety check, opened from a trial card](img/safety-question.jpg)
 
-**Why we chose it:** we asked only about things the game can change something for. It does **not** ask about heart disease, pregnancy, psychosis or dissociation, thoughts of suicide, medicines, or age. No answer stops anyone from playing. The privacy page says:
+**Why we chose it:** the question used to stand open on the card. People were met by a health form before they could play, so on 24 December 2026 we folded it to one line. Fewer people may answer it that way. We asked only about things the game can change something for. It does **not** ask about heart disease, pregnancy, psychosis or dissociation, thoughts of suicide, medicines, or age. No answer stops anyone from playing. The privacy page says:
 
 > It is made for teenagers and adults; younger children should play with an adult. `privacy.html:102`
 
-**We ask:** what must be added? Should any answer mean "please don't play this alone"? Is it right to offer this to teenagers without a parent knowing, and from what age?
+**We ask:** is one line enough, or must everyone be asked? What must be added? Should any answer mean "please don't play this alone"? Is it right to offer this to teenagers without a parent knowing, and from what age?
 
 ☐ Keep   ☐ Change   ☐ Remove   Notes:
 
@@ -161,9 +161,9 @@ The public website has had the new steps since 24 December 2026.
 
 **Where:** shown to players who chose that answer.
 
-> Start with the first trials and stop whenever you like. The results page won't push the next trial while your fear is still high. A fear like this is best faced with a professional beside you: a doctor can point you to a trauma therapist. `src/app/safety.js:99`
+> Start with the first trials and stop whenever you like. The results page won't push the next trial while your fear is still high. A fear like this is best faced with a professional beside you: a doctor can point you to a trauma therapist. `src/app/safety.js:102`
 
-> That's very high. **You don't have to push through.** Calm and Step out are at the top. `src/app/safety.js:59`
+> That's very high. **You don't have to push through.** Calm and Step out are at the top. `src/app/safety.js:60`
 
 **Why we chose it:** we did not want to shut people out for being honest. The NHS describes treatment for PTSD as planned with a GP and a specialist [12]. "Still high" means a worst rating of 5 or more, which is our own line.
 
@@ -175,9 +175,9 @@ The public website has had the new steps since 24 December 2026.
 
 **Where:** the first line follows the answer "Fainting". The second is for everyone, when fear rises in a needle trial.
 
-> Needle trials remind you to sit or lie down, and the “Hold to tense” button comes one trial earlier. Tensing your arms, legs and middle for 10 to 15 seconds can help stop a faint. Ask a doctor first if you're pregnant or have a health problem, or if nobody has checked why you faint. `src/app/safety.js:98`
+> Needle trials remind you to sit or lie down, and the “Hold to tense” button comes one trial earlier. Tensing your arms, legs and middle for 10 to 15 seconds can help stop a faint. Ask a doctor first if you're pregnant or have a health problem, or if nobody has checked why you faint. `src/app/safety.js:101`
 
-> If you go light-headed, **tense** your arms, legs and middle. It lifts your blood pressure. `src/app/realm-data.js:1030`
+> If you go light-headed, **tense** your arms, legs and middle. It lifts your blood pressure. `src/app/realm-data.js:1032`
 
 **Why we chose it:** two NHS leaflets teach the same 10 to 15 seconds [13, 14]. The evidence that tensing prevents fainting is thin: one trial with 20 adults [4]. "Ask a doctor first if you're pregnant" is ours. One of the leaflets is written for pregnant women and does not say it. It does say to be careful where you have a health problem.
 
@@ -189,9 +189,9 @@ The public website has had the new steps since 24 December 2026.
 
 **Where:** after the answer "Seizures", and before a headset is used.
 
-> Flashing and flickering lights are now held steady. Some light still moves, like a flame or a passing lamp. Play in a lit room, sit back and take breaks. Don't use a VR headset unless your doctor says it's OK. If a light feels wrong, cover one eye with your hand, look away and stop. `src/app/safety.js:101`
+> Flashing and flickering lights are now held steady. Some light still moves, like a flame or a passing lamp. Play in a lit room, sit back and take breaks. Don't use a VR headset unless your doctor says it's OK. If a light feels wrong, cover one eye with your hand, look away and stop. `src/app/safety.js:104`
 
-> A headset fills your whole view, so flashing light can hit harder. Please don't use one unless your doctor says it's OK. `src/app/safety.js:69`
+> A headset fills your whole view, so flashing light can hit harder. Please don't use one unless your doctor says it's OK. `src/app/safety.js:70`
 
 **Why we chose it:** covering one eye is the Epilepsy Society's advice [15]. We worked out from the code that no room light flashes more than three times in a second, the limit in web accessibility rules [16]. **Nobody has measured it.** The headset warning can be passed with one tap.
 
@@ -203,11 +203,11 @@ The public website has had the new steps since 24 December 2026.
 
 **Where:** the first line shows in a trial, after a rating of 8 or more, to players who said "Panic attacks". The next two are for everyone, on the results page after a very high rating.
 
-> This may be the top of the wave. **It passes.** Calm and Step out are at the top. `src/app/safety.js:58`
+> This may be the top of the wave. **It passes.** Calm and Step out are at the top. `src/app/safety.js:59`
 
-> That one ran high. How are you right now? `src/app/views-trial.js:1534`
+> That one ran high. How are you right now? `src/app/views-trial.js:1463`
 
-> Nothing needs to happen next. Slow your breathing for a minute, stay at this trial for a few more passes, or take a step down. Any of those is progress. If the fear is still very strong now that you're out, please reach someone who can help. `src/app/views-trial.js:1535`
+> Nothing needs to happen next. Slow your breathing for a minute, stay at this trial for a few more passes, or take a step down. Any of those is progress. If the fear is still very strong now that you're out, please reach someone who can help. `src/app/views-trial.js:1464`
 
 **Why we chose it:** we want to be kind without telling people they did it wrong. The NHS says most panic attacks last 5 to 20 minutes, and to stay where you are if you can [17].
 
@@ -219,7 +219,7 @@ The public website has had the new steps since 24 December 2026.
 
 **Where:** the first line shows when someone backs away in a trial. The next three are in a one-minute explainer. The last is on the results page.
 
-> Backing off quiets the alarm fast, but it learns nothing. Step back in when you're ready. `src/app/realm-data.js:995`
+> Backing off quiets the alarm fast, but it learns nothing. Step back in when you're ready. `src/app/realm-data.js:997`
 
 > Relief every time — and every next dog hits **harder**. Escape works for a minute and costs you the next encounter. `src/app/views-journey.js:28`
 
@@ -227,7 +227,7 @@ The public website has had the new steps since 24 December 2026.
 
 > Stay until it falls `src/app/views-journey.js:246`
 
-> You ended on ‹8›, and you stayed anyway. It doesn't have to come down for this to work. `src/app/views-trial.js:1307`
+> You ended on ‹8›, and you stayed anyway. It doesn't have to come down for this to work. `src/app/views-trial.js:1244`
 
 **Why we chose it:** the explainer came first and teaches that fear must fall. The last line came later and says it needn't, in keeping with inhibitory learning [2]. They disagree. "It learns nothing" may also shame someone who needed to step out.
 
@@ -247,7 +247,7 @@ The public website has had the new steps since 24 December 2026.
 
 **Why we chose them:** nothing in the game can bite or fall, so it can't test an accident. It can test whether you cope. Afterwards it answers honestly. After the second one, if a 9 or 10 has not come down, it says:
 
-> That happened. `src/app/views-trial.js:1255`
+> That happened. `src/app/views-trial.js:1152`
 
 Before a real step, the choices include dangers that could come true, such as these for a pool and a clinic:
 
@@ -267,9 +267,9 @@ Before a real step, the choices include dangers that could come true, such as th
 - Three rounds count as a good visit. It then suggests coming back after 1, 2, 3, 5, 7 and 14 days.
 - It suggests the next trial, but a new player can open the hardest one first.
 
-> One round is a start. A few more while it's fresh teach you more. `src/app/views-trial.js:1502`
+> One round is a start. A few more while it's fresh teach you more. `src/app/views-trial.js:1431`
 
-> You've gone into a hard one several times. This is a good place to stop, and to come back ‹tomorrow›. `src/app/views-trial.js:1498`
+> You've gone into a hard one several times. This is a good place to stop, and to come back ‹tomorrow›. `src/app/views-trial.js:1427`
 
 **Why we chose it:** short stays fit a phone game and are easy to repeat. Study sessions are far longer: 27 minutes on average in the heights trial [3]. The three rounds and the gaps are our guess.
 
@@ -285,7 +285,7 @@ Before a real step, the choices include dangers that could come true, such as th
 
 > The five trials are the same in both. Practising in more than one place can help it carry over. `src/app/places.js:86`
 
-> A new place can feel stronger at first, even after a lot of practice. That's normal. `src/app/views-trial.js:1191`
+> A new place can feel stronger at first, even after a lot of practice. That's normal. `src/app/views-trial.js:1088`
 
 > A small dog on the lawn. You asked, and its owner is happy for you to say hello. `src/app/places.js:125`
 
@@ -299,7 +299,7 @@ Before a real step, the choices include dangers that could come true, such as th
 
 **Where:** the list of trials, a lesson card, the explainer and the background notes.
 
-> The same path a therapist would walk with you — in order, at your pace. `src/app/views-trial.js:321`
+> The same path a therapist would walk with you — in order, at your pace. `src/app/views-trial.js:309`
 
 > Watching the thing you fear do nothing much is the medicine. Looking away skips the dose. `src/app/progress.js:35`
 
@@ -329,7 +329,7 @@ Before a real step, the choices include dangers that could come true, such as th
 
 The total is called "a whisper" (0 to 4), "audible" (5 to 9), "loud" (10 to 14) or "very loud" (15 to 20). When it falls, the game says:
 
-> ▼ ‹4› quieter than your first mirror (‹13› → ‹9›). That change happened out there, in your life. `src/app/progress.js:1223`
+> ▼ ‹4› quieter than your first mirror (‹13› → ‹9›). That change happened out there, in your life. `src/app/progress.js:1213`
 
 **Why we chose it:** we wrote it so that players could see a change. **It is not a validated measure.** Nobody has tested whether its answers are steady, whether it agrees with an established questionnaire, or what a change of 4 means. The four bands are a guess.
 
@@ -353,11 +353,11 @@ The Persian text was written for this game and no clinician has read it. Please 
 1. **Emergency numbers.** The Persian text gives 115 (ambulance), 123 (social emergency) and 1480 (Behzisti counselling). Are they right, open to everyone, and the best ones to give?
 2. **"Learns nothing".** Does this sound harsher in Persian than in English?
 
-> عقب رفتن زنگ خطر را زود ساکت می‌کند، ولی چیزی یادش نمی‌دهد. هر وقت آماده بودی برگرد. `src/i18n.js:2656`
+> عقب رفتن زنگ خطر را زود ساکت می‌کند، ولی چیزی یادش نمی‌دهد. هر وقت آماده بودی برگرد. `src/i18n.js:2616`
 
 3. **When to stop.** Is this clear and calm?
 
-> برای تشنج، دردِ قفسهٔ سینه یا تنگیِ نفسی که خوب نمی‌شود به اورژانس (در ایران ۱۱۵) زنگ بزن. اگر ترس چند روز بدتر ماند یا جلوی زندگی‌ات را گرفت، پیشِ پزشک یا درمانگر برو. `src/i18n.js:3228`
+> برای تشنج، دردِ قفسهٔ سینه یا تنگیِ نفسی که خوب نمی‌شود به اورژانس (در ایران ۱۱۵) زنگ بزن. اگر ترس چند روز بدتر ماند یا جلوی زندگی‌ات را گرفت، پیشِ پزشک یا درمانگر برو. `src/i18n.js:3201`
 
 4. **The informal "تو".** The game speaks to everyone this way. Is that right for this subject?
 

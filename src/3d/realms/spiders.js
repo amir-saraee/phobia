@@ -5,7 +5,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { IS_COARSE_POINTER, sceneQuality, texAniso } from "../renderer.js";
 import { angleGap } from "../human-rig.js";
 import { sceneContext } from "../scene-context.js";
-import { buildCellar, CELLAR_ROOM, CELLAR_PIER } from "../cellar.js";
+import { buildCellar, warmCellar, CELLAR_ROOM, CELLAR_PIER } from "../cellar.js";
 import { coatFor, _hexMix, SPIDER_COATS } from "../creature-kit.js";
 import { rng, heightCanvasToNormal } from "../textures.js";
 import { makeCreatureCoach } from "../coach.js";
@@ -1834,6 +1834,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
           const gazeK = clamp01(1 - yawGap / 1.0);
           const facing = !onWall && (Math.sin(spider.rotation.y) * dxp + Math.cos(spider.rotation.y) * dzp) / distP > 0.8;
           if (!onWall) { spSubj.x = spider.position.x; spSubj.z = spider.position.z; spSubj.y = spider.position.y; controls.tpSubject = spiderReleased ? null : spSubj; }
+          controls.eyesOn = spiderReleased || skitterState === "hidden" ? null : spider.position;
           spCoach.update(d, {
             dist: spLastDist, gaze: gazeK, dogToward: spToward,
             px: controls.position.x, pz: controls.position.z, dogX: spider.position.x, dogZ: spider.position.z,
@@ -1957,7 +1958,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
       try { spCoach.dispose(); } catch {}
       try { if (window.PhobiaThreat === _threatPos) window.PhobiaThreat = null; } catch {}
       try { window.removeEventListener("keydown", spZoomKey); window.removeEventListener("keyup", spZoomKey); } catch {}
-      try { if (spiderControls && spiderControls.tpSubject === spSubj) spiderControls.tpSubject = null; } catch {}
+      try { if (spiderControls) { spiderControls.eyesOn = null; if (spiderControls.tpSubject === spSubj) spiderControls.tpSubject = null; } } catch {}
       try { if (spZoomFromTp && spiderControls && spiderControls.cameraMode === "fp") spiderControls.setCameraMode("tp", true); } catch {}
       try { if (window.PhobiaFear && window.PhobiaFear.setDirect) window.PhobiaFear.setDirect(null); } catch {}
       try { if (window.__holdPolicy === spPolicy) window.__holdPolicy = null; } catch {}
@@ -1969,5 +1970,8 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     },
   };
 }
+
+// The one-time work of a first visit, in pieces (main.js does it ahead).
+setupSpiders.warm = (rung, room) => [() => spiderSkin(SPIDER_KIND_AT[rung], coatFor("spider", SPIDER_COATS)), ...(room ? room.warm(rung) : warmCellar(rung))];
 
 export { setupSpiders };

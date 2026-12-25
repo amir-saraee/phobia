@@ -3,13 +3,11 @@
 
 import * as THREE from "three";
 import { compileAhead, CREATURE_MODELS, buildCreature } from "./assets.js";
-import { disposeObject, resolveQuality, syncFxLite, getRoomEnvMap, IS_MOBILE } from "./renderer.js";
+import { disposeObject, trackRenderer, resolveQuality, syncFxLite, getRoomEnvMap, IS_MOBILE } from "./renderer.js";
 import { makeSoftSunbeam } from "./human-rig.js";
-import { BODY_TYPES_3D } from "./human-base.js";
 import { makeConcreteMaps, makeEarthMaps, makeGrassMaps, makePlankMaps, makePlasterMaps, makeRugMaps } from "./textures.js";
 import { buildDog } from "./dog-model.js";
-import { buildAvatarFigure, warmFigureCaches } from "./avatar.js";
-import { loadHeadBake } from "./human-head.js";
+import { buildAvatarFigure, bringFigure, loadPerson, warmFigureCaches } from "./avatar.js";
 import { steadyLight } from "./live.js";
 
 // ---------- Shell 3D vignettes (camp + realm heroes) ----------
@@ -45,11 +43,13 @@ const ShellScenes = (() => {
     try {
       // MSAA on desktops above low only: on a phone's medium tier it was 4×
       // colour + depth at DPR 1.5 for a backdrop behind the menus.
-      renderer = new THREE.WebGLRenderer({ antialias: !lowTier && !(tier === "medium" && IS_MOBILE), alpha: true, powerPreference: lowTier ? "low-power" : "default" });
+      renderer = trackRenderer(new THREE.WebGLRenderer({ antialias: !!opts.crisp || (!lowTier && !(tier === "medium" && IS_MOBILE)), alpha: true, powerPreference: lowTier ? "low-power" : "default" }));
       renderer.debug.checkShaderErrors = /[?&]debug=1/.test(location.search);   // compile-log readback is slow
     } catch { return null; }
     const w = container.clientWidth || 320, h = container.clientHeight || 220;
-    renderer.setPixelRatio(lowTier ? 1 : Math.min(window.devicePixelRatio || 1, tier === "medium" ? 1.5 : 2));
+    // `crisp`: the creator, where the traveler is what you came to look at and
+    // nothing else is going on. One pixel per CSS pixel drew their face in steps.
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowTier ? (opts.crisp ? 1.5 : 1) : tier === "medium" ? 1.5 : 2));
     renderer.setSize(w, h);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -69,12 +69,26 @@ const ShellScenes = (() => {
     // `retired`: objects swapped out of the scene (a re-dressed figure), freed
     // after the next draw — see tick.
     const ctx = { container, renderer, scene, camera, quality: tier, raf: 0, disposed: false, onTick: null, elapsed: 0, retired: [] };
+    // With motion turned down nothing plays by itself: the stage is a picture,
+    // drawn again when something in it has changed.
+    let asked = 0;
+    const draw = () => {
+      if (ctx.onTick) { try { ctx.onTick(1 / 60, 0.5); } catch {} }
+      renderer.shadowMap.needsUpdate = true;
+      renderer.render(scene, camera);
+      for (const o of ctx.retired.splice(0)) { try { disposeObject(o); } catch {} }
+    };
+    ctx.redraw = () => {
+      if (!ctx.still || asked || ctx.disposed) return;
+      asked = requestAnimationFrame(() => { asked = 0; if (!ctx.disposed) draw(); });
+    };
     const ro = ("ResizeObserver" in window) ? new ResizeObserver(() => {
       const nw = container.clientWidth, nh = container.clientHeight;
       if (nw && nh && !ctx.disposed) {
         renderer.setSize(nw, nh);
         camera.aspect = nw / nh;
         camera.updateProjectionMatrix();
+        ctx.redraw();   // (a resized canvas is an empty one)
       }
     }) : null;
     if (ro) ro.observe(container);
@@ -119,9 +133,10 @@ const ShellScenes = (() => {
         if (ctx.disposed) return;
         if (reduceMotion()) {
           // One still frame — the vignette becomes a picture, not a motion source.
-          if (ctx.onTick) { try { ctx.onTick(1 / 60, 0.5); } catch {} }
-          renderer.shadowMap.needsUpdate = true;
-          renderer.render(scene, camera);
+          // (Whoever stands in it may arrive a moment later than the room.)
+          ctx.still = true;
+          draw();
+          for (const ms of [400, 1200, 3000, 6000]) setTimeout(ctx.redraw, ms);
           return;
         }
         last = performance.now();
@@ -448,15 +463,16 @@ const ShellScenes = (() => {
     // The traveler — the same procedural figure used in-scene, idling by the fire.
     let figure = null;
     if (charHexes) {
-      try {
-        figure = buildAvatarFigure(charHexes, "idle");
+      bringFigure(charHexes, "idle", (f) => {
+        if (ctx.disposed) return;
+        figure = f;
         figure.position.set(-0.85, 0, 0.25);
         figure.rotation.y = 0.9;   // half-turned toward the fire, half toward you
         // The rig flags its own casters (body, skull, hair, neck, palms) —
         // the same set a trial uses. Flagging every mesh added ~40 shadow
         // draws a frame for eyes, lashes, ear pieces and finger capsules.
         scene.add(figure);
-      } catch { figure = null; }
+      });
     }
     // Companions: the dogs you've befriended, resting by the fire. Head low
     // and easy, now and then lifting to look about — never towards you fast.
@@ -542,7 +558,7 @@ const ShellScenes = (() => {
   // reuses the same procedural texture makers, so the room you meet on the
   // title screen is recognisably the room you walk into.
   function mountRoom(container, charHexes, opts = {}) {
-    const ctx = makeCtx(container, { fov: opts.fov || 46, exposure: 1.28 });
+    const ctx = makeCtx(container, { fov: opts.fov || 46, exposure: 1.28, crisp: !!opts.portrait });
     if (!ctx) return null;
     const { scene, camera } = ctx;
     scene.background = new THREE.Color(0x141118);
@@ -730,23 +746,34 @@ const ShellScenes = (() => {
       scene.add(rim, rim.target);
     }
 
-    let figure = null;
+    let figure = null, asked = 0;
     const placeFigure = (hexes) => {
-      if (figure) { scene.remove(figure); ctx.retired.push(figure); figure = null; }
-      if (!hexes) return;
-      try {
-        // ?gait=walk previews the traveler walking instead of standing — the
-        // creator is the only place the full figure is on screen at a size
-        // where a gait is legible, so it doubles as the check for it.
-        const gait = (new URLSearchParams(location.search).get("gait") === "walk") ? "walk" : "idle";
-        figure = buildAvatarFigure(hexes, gait);
-        figure.position.set(0, -1, 0.35);
-        // The rig is built facing +Z and the camera sits at +Z, so facing the
-        // player is rotation 0 — a PI turn here showed the traveler's back.
-        figure.rotation.y = 0;
-        // (Shadow casters: the rig's own set — see the camp.)
-        scene.add(figure);
-      } catch { figure = null; }
+      const mine = ++asked, clear = () => { if (figure) { scene.remove(figure); ctx.retired.push(figure); figure = null; } };
+      if (!hexes) { clear(); return; }
+      // ?gait=walk previews the traveler walking instead of standing — the
+      // creator is the only place the full figure is on screen at a size
+      // where a gait is legible, so it doubles as the check for it.
+      const gait = (new URLSearchParams(location.search).get("gait") === "walk") ? "walk" : "idle";
+      // (Whoever stands there stays until the next one is ready to.)
+      bringFigure(hexes, gait, (f) => {
+        // How the new parts are drawn is worked out before they are shown: the
+        // first beard or beanie used to hold the page still for half a second.
+        const show = () => {
+          if (mine !== asked || ctx.disposed) { ctx.disposed ? disposeObject(f) : ctx.retired.push(f); return; }
+          clear();
+          figure = f;
+          figure.position.set(0, -1, 0.35);
+          // The rig is built facing +Z and the camera sits at +Z, so facing the
+          // player is rotation 0 — a PI turn here showed the traveler's back.
+          figure.rotation.y = 0;
+          // (Shadow casters: the rig's own set — see the camp.)
+          scene.add(figure);
+          aim(); ctx.redraw();
+        };
+        let ready = null;
+        try { ready = compileAhead(ctx.renderer, f, camera, scene); } catch {}
+        if (ready) ready.then(show, show); else show();
+      });
     };
     placeFigure(charHexes);
 
@@ -784,6 +811,21 @@ const ShellScenes = (() => {
     camera.position.set(camBase.x, camBase.y, camBase.z);
     camera.lookAt(camBase.lx, camBase.ly, camBase.lz);
 
+    // The creator comes closer for what can only be seen from close by: the
+    // whole figure for a body and its clothes, the face for hair and eyes.
+    const FACE = ["hairStyle", "hairColor", "eyeColor", "glasses", "headwear", "facialHair"];
+    let close = false;
+    const now = { y: camBase.y, z: camBase.z, ly: camBase.ly }, to = Object.assign({}, now), _h = new THREE.Vector3();
+    function aim() {
+      if (!portrait) return;
+      if (!close || !figure) { Object.assign(to, { y: camBase.y, z: camBase.z, ly: camBase.ly }); return; }
+      figure.userData.rig.head.getWorldPosition(_h);
+      // On a phone the face goes in the strip above the sheet, so the camera
+      // tips down until what it looks at is above the middle.
+      const eyes = _h.y + 0.05, d = wideStage ? 1.0 : 1.45;
+      Object.assign(to, { y: eyes, z: camBase.lz + d, ly: eyes - (wideStage ? 0.05 : d * 0.235) });
+    }
+
     // One drag axis: turn the traveler (portrait) or pan the room (wide). A
     // single axis is deliberate — two-axis orbit on a phone means every
     // vertical scroll fights the camera.
@@ -794,6 +836,7 @@ const ShellScenes = (() => {
       const dx = e.clientX - lastX; lastX = e.clientX;
       vel = dx * 0.006;
       spin += vel;
+      ctx.redraw();
     };
     const onUp = () => { dragging = false; };
     container.addEventListener("pointerdown", onDown);
@@ -809,23 +852,34 @@ const ShellScenes = (() => {
 
     ctx.onTick = (dt, t) => {
       beam.userData.uTime.value = t;
-      if (!dragging) {
+      if (!dragging && !ctx.still) {
         vel *= 0.92;
         spin += vel;
-        if (portrait) spin += dt * 0.10;     // a slow turntable when untouched
+        // A slow turntable when untouched; close to, they turn to face you.
+        if (close) { const k = Math.round(spin / (Math.PI * 2)) * Math.PI * 2 + 0.22; if (Math.abs(vel) < 0.002) spin += (k - spin) * (1 - Math.exp(-dt * 1.6)); }
+        else if (portrait) spin += dt * 0.10;
       }
       if (figure) {
         figure.rotation.y = spin;
         if (figure.userData.animate) figure.userData.animate(t);
       }
-      if (!portrait) {
+      if (portrait) {
+        const k = ctx.still ? 1 : 1 - Math.exp(-dt * 5);
+        for (const a of ["y", "z", "ly"]) now[a] += (to[a] - now[a]) * k;
+        camera.position.set(camBase.x, now.y, now.z);
+        camera.lookAt(camBase.lx, now.ly, camBase.lz);
+      } else {
         camera.position.x = camBase.x + Math.sin(t * 0.11) * 0.28 + spin * 0.9;
         camera.position.y = camBase.y + Math.sin(t * 0.08) * 0.05;
         camera.lookAt(camBase.lx, camBase.ly, camBase.lz);
       }
     };
     ctx.start();
-    ctx.setCharacter = placeFigure;
+    // `changed`: which row of the creator was touched.
+    ctx.setCharacter = (hexes, changed) => {
+      if (changed && changed !== "skinTone") { close = FACE.includes(changed); if (close && ctx.still) spin = 0.22; aim(); }
+      placeFigure(hexes);
+    };
     // The traveler creator: warm the other body types and hair styles at idle
     // so a chip tap never pays for a cold head sculpt (see warmFigureCaches).
     if (portrait && charHexes) {
@@ -1319,16 +1373,17 @@ const ShellScenes = (() => {
     // sure the face reads even before the fire flicker catches it.
     let figure = null;
     if (opts.charHexes) {
-      try {
-        figure = buildAvatarFigure(opts.charHexes, "idle");
+      bringFigure(opts.charHexes, "idle", (f) => {
+        if (ctx.disposed) return;
+        figure = f;
         figure.position.set(-0.62, 0, 0.85);
         figure.rotation.y = 0.5;
         // (Shadow casters: the rig's own set — see the camp.)
         scene.add(figure);
-        const figFill = new THREE.PointLight(0xffc890, 1.05, 6, 2);
-        figFill.position.set(0.55, 1.55, 2.1);
-        scene.add(figFill);
-      } catch { figure = null; }
+      });
+      const figFill = new THREE.PointLight(0xffc890, 1.05, 6, 2);
+      figFill.position.set(0.55, 1.55, 2.1);
+      scene.add(figFill);
     }
 
     // Shiba in the yard — the fear lives in the world from beat one.
@@ -1496,16 +1551,16 @@ const ShellScenes = (() => {
     return job;
   }
   async function bakePortrait(hexes, size) {
-    await loadHeadBake(hexes.bodyType, resolveQuality(false) === "low");
+    await loadPerson(hexes);
     if (!_pr) {
       let renderer;
       try {
-        renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true, powerPreference: "low-power" });
+        renderer = trackRenderer(new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true, powerPreference: "low-power" }));
       } catch { return null; }
       renderer.setPixelRatio(1);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.05;
+      renderer.toneMappingExposure = 0.92;
       const scene = new THREE.Scene();
       const env = getRoomEnvMap(renderer);
       if (env) scene.environment = env;
@@ -1532,11 +1587,10 @@ const ShellScenes = (() => {
       scene.add(fig);
       try { if (fig.userData.animate) fig.userData.animate(0.4); } catch {}
       fig.updateMatrixWorld(true);
-      // Frame on the head: the rig's head height for this body type.
-      const bt = BODY_TYPES_3D[hexes.bodyType] || BODY_TYPES_3D.man;
-      const hy = 1.55 * bt.h;
-      camera.position.set(0.1, hy + 0.03, 0.98);
-      camera.lookAt(0, hy - 0.04, 0);
+      // Frame on the eyes, with room above for a hat.
+      const eyes = fig.userData.rig.head.getWorldPosition(new THREE.Vector3()).y + 0.05;
+      camera.position.set(0.1, eyes + 0.055, 1.08);
+      camera.lookAt(0, eyes - 0.012, 0);
       camera.updateProjectionMatrix();
       // Link the programs off the main thread where the GPU allows, so the
       // first face doesn't freeze the page turn it appears on.

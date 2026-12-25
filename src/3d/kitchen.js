@@ -7,7 +7,7 @@
 
 import * as THREE from "three";
 import { sceneQuality } from "./renderer.js";
-import { FLOOR, mix, isLow, nz, rng, bakedOnce, canvas, tex, tiles, makeWood, makePaint, makeCloth, at, box, lathe, cyl, ball, rod, bar, sheet, Room, makeSoft, paneMask, gardenView } from "./room-kit.js";
+import { FLOOR, mix, isLow, nz, noise as kitNoise, rng, bakedOnce, canvas, tex, tiles, makeWood, makePaint, makeCloth, at, box, lathe, cyl, ball, rod, bar, sheet, Room, makeSoft, paneMask, gardenView } from "./room-kit.js";
 
 const ROOM = { x0: -2.6, x1: 2.6, z0: -3.6, z1: 5.2, ceilY: 1.55 };
 // The boxed-in bit of wall between the worktop and the back door: painted,
@@ -428,4 +428,8 @@ function build(opts) {
 // What realms/spiders.js otherwise says about its own room.
 const SET = { grade: 0.3, maxY: ROOM.ceilY - 0.24, bloom: { strength: 0.10, threshold: 0.98 }, travelerTone: 1, travelerEnv: 0.5, lanternMax: 0.5 };
 
-export { ROOM, PIER, SET, moodFor, build };
+// Everything painted here, a sheet at a time, for whoever wants it done before
+// the first visit rather than all at once inside it (main.js).
+const warm = () => [kitNoise, makeWood, makeFloor, makeSplash, makePaint, makeCloth, makeArt, makeSoft];
+
+export { ROOM, PIER, SET, moodFor, build, warm };

@@ -44,6 +44,9 @@ function loadGLTF(url) {
   const promise = new Promise((resolve, reject) => {
     gltfLoader.load(url, resolve, undefined, reject);
   });
+  // (One that failed is asked for again next time, not kept as failed: it may
+  // have been fetched ahead of its trial, in a tunnel.)
+  promise.catch(() => modelCache.delete(url));
   modelCache.set(url, promise);
   return promise;
 }

@@ -3071,6 +3071,8 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
           snOnScreen = _snV.z < 1 && Math.abs(_snV.x) < 0.92 && Math.abs(_snV.y) < 0.92;
           snHidden = TR.grass > 0.5 && distS > 2.2 && snakeCtl.speed < 0.1 && Math.abs(SP.x - pathX(SP.z)) > TR.half + 0.45 && rockLiftAt(SP.x, SP.z) < 0.05;
           const facing = (Math.sin(snakeCtl.heading) * dxs + Math.cos(snakeCtl.heading) * dzs) / (distS || 1) > 0.8;
+          // (One lying hidden in the grass isn't pointed out.)
+          if (controls) controls.eyesOn = snHidden ? null : SP;
           snCoach.update(dtN, {
             dist: distS, gaze: gazeAlign, dogToward: snToward,
             px: CP.x, pz: CP.z, dogX: SP.x, dogZ: SP.z,
@@ -3235,5 +3237,11 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
     },
   };
 }
+
+// The one-time work of a first visit, in pieces (main.js does it ahead).
+setupSnakes.warm = (rung) => [
+  () => noiseField(sceneQuality() === "low" ? 512 : 1024), cloudTexture, earthMaps, stoneMaps, barkMaps, treeTexture, plantTexture, thatchTexture, sprigTexture,
+  () => snakeSkinTexture(["grass", "grass", "dice", "bull", "bull"][rung], coatFor("snake", SNAKE_COATS)),   // (as LOOK has it)
+];
 
 export { setupSnakes };

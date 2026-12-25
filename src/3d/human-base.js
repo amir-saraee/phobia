@@ -305,12 +305,12 @@ function _sweep(sg, stations, radial) {
 // carry and no fold, the hands flared out like a shrug.
 const WRIST_REST_FOLD = 0.30;
 const BODY_TYPES_3D = {
-  man:   { h: 1.00, shoulder: 1.00, hip: 1.00, head: 1.00, sway: 1.0, chestZ: 1.00, waist: 1.00, limb: 1.00, seat: 1.00, armOut: 0.025, carry: 0.07 },
+  man:   { h: 1.00, shoulder: 1.00, hip: 1.00, head: 1.00, sway: 1.0, chestZ: 1.00, waist: 1.00, limb: 1.00, seat: 1.00, armOut: -0.015, carry: 0.02 },
   // Tuned against assets/refs/protagonist-turnaround.png: narrower shoulders,
   // slightly longer limb read, fuller hips/seat, softer chest depth.
-  woman: { h: 0.96, shoulder: 0.84, hip: 1.08, head: 0.97, sway: 1.20, chestZ: 1.04, waist: 0.91, limb: 0.94, seat: 1.06, armOut: 0.11, carry: 0.10 },
-  boy:   { h: 0.80, shoulder: 0.80, hip: 0.96, head: 1.16, sway: 0.9,  chestZ: 0.94, waist: 0.96, limb: 0.90, seat: 0.96, armOut: 0.07, carry: 0.09 },
-  girl:  { h: 0.78, shoulder: 0.76, hip: 1.02, head: 1.18, sway: 1.15, chestZ: 0.96, waist: 0.90, limb: 0.88, seat: 1.02, armOut: 0.105, carry: 0.10 },
+  woman: { h: 0.96, shoulder: 0.84, hip: 1.08, head: 0.97, sway: 1.20, chestZ: 1.04, waist: 0.91, limb: 0.94, seat: 1.06, armOut: 0.045, carry: 0.03 },
+  boy:   { h: 0.80, shoulder: 0.80, hip: 0.96, head: 1.16, sway: 0.9,  chestZ: 0.94, waist: 0.96, limb: 0.90, seat: 0.96, armOut: 0.015, carry: 0.025 },
+  girl:  { h: 0.78, shoulder: 0.76, hip: 1.02, head: 1.18, sway: 1.15, chestZ: 0.96, waist: 0.90, limb: 0.88, seat: 1.02, armOut: 0.040, carry: 0.03 },
 };
 
 // The figure's skin, cloth, hair and eyes are MeshPhysicalMaterial for the
@@ -503,4 +503,4 @@ function weldParts(root) {
   return root;
 }
 
-export { surfaceDetail, clothFolds, skinDetail, wornCloth, weldParts, _hsat, _sstep, _falloff, _wob, _GAIT, _track, _solePitch, _legReach, _legIK, SkinGeom, _sweep, WRIST_REST_FOLD, BODY_TYPES_3D, pbrMat };
+export { surfaceDetail, clothFolds, skinDetail, wornCloth, weldParts, _hsat, _sstep, _falloff, _wob, _GAIT, _track, _solePitch, _legReach, _legIK, SkinGeom, _sweep, WRIST_REST_FOLD, BODY_TYPES_3D, pbrMat, _NOISE_GLSL };

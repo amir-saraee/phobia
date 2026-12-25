@@ -32,12 +32,7 @@ function serializeRoute(view, params = {}) {
     case "custom":    return "/custom" + (params.editing ? "/" + encodeURIComponent(params.editing) : "");
     case "ladder":    return "/" + encodeURIComponent(params.phobia || "");
     case "phobia-progress": return "/" + encodeURIComponent(params.phobia) + "/progress";
-    // The guess is asked on the trial's own opening card now — "predict"
-    // is the trial's address.
-    case "predict":   return "/" + encodeURIComponent(params.phobia) + "/exposure/" + (params.level ?? 0);
     case "exposure":  return "/" + encodeURIComponent(params.phobia) + "/exposure/" + (params.level ?? 0);
-    case "rate":      return "/" + encodeURIComponent(params.phobia) + "/rate/" + (params.level ?? 0);
-    case "breathe":   return "/" + encodeURIComponent(params.phobia) + "/breathe/" + (params.level ?? 0);
     case "complete":  return "/" + encodeURIComponent(params.phobia) + "/done/" + (params.level ?? 0);
     default:          return "/";
   }
@@ -73,10 +68,10 @@ function parseRoute(hash) {
     const maxLvl = ((PHOBIAS[phobia].levels && PHOBIAS[phobia].levels.length) || 5) - 1;
     const lvl = Math.max(0, Math.min(maxLvl, Number.isFinite(rawLvl) ? rawLvl : 0));
     if (parts[1] === "progress") return { view: "phobia-progress", params: { phobia } };
+    // (Pages that are part of another now: old links still land somewhere.)
     if (parts[1] === "predict")  return { view: "exposure", params: { phobia, level: lvl } };
+    if (parts[1] === "rate")     return { view: "complete", params: { phobia, level: lvl } };
     if (parts[1] === "exposure") return { view: "exposure", params: { phobia, level: lvl } };
-    if (parts[1] === "rate")     return { view: "rate",     params: { phobia, level: lvl } };
-    if (parts[1] === "breathe")  return { view: "breathe",  params: { phobia, level: lvl } };
     if (parts[1] === "done")     return { view: "complete", params: { phobia, level: lvl } };
     return { view: "ladder", params: { phobia } };
   }
@@ -111,10 +106,9 @@ function go(view, params) {
   scrollToTop();
 }
 
-// The same, in place of the current history entry. The trial loop — trial,
-// its rating, its results, the next trial — is one stretch of play: Back from
-// any of it goes home, never to a rating page with nothing behind it or into
-// a trial that would start over.
+// The same, in place of the current history entry. The trial loop — a trial, its
+// results, the next trial — is one stretch of play: Back from any of it goes
+// home, never into a trial that would start over.
 function goReplace(view, params) {
   params = params || {};
   const hash = "#" + serializeRoute(view, params);
@@ -158,7 +152,7 @@ function restoreScroll(st) {
 // look around) used to navigate under an open menu / story page / breathing
 // panel, and walked silently out of a live trial with nothing logged. Now a
 // Back press is first offered to whatever is on top: an overlay closes; a
-// trial in progress steps out the proper way (to its rating). The history
+// trial in progress steps out the proper way (to its results). The history
 // step the press already took is undone with forward(), and the two
 // navigations' events are swallowed so nothing re-renders.
 let _backEat = 0;             // hashchange events still to swallow
@@ -179,7 +173,7 @@ function closeTopForBack() {
       return true;
     }
   } catch {}
-  // A trial that has begun: Back is "Step out" — the stay is rated and kept.
+  // A trial that has begun: Back is "Step out" — the stay is kept.
   const stage = q(".exposure-panel #stage");
   const out = q("#continueBtn");
   if (stage && out && !stage.classList.contains("pre-start") && !stage.classList.contains("leaving")) {
@@ -246,12 +240,12 @@ function menuGlyph() {
 // offer the way back: the title screen, a copy of the data, or a clean start.
 // Screens that became part of another one. The URL is rewritten in place,
 // so Back never returns to an address that only redirects.
-const VIEW_ALIAS = { select: "welcome", threshold: "welcome", predict: "exposure" };
+const VIEW_ALIAS = { select: "welcome", threshold: "welcome" };
 function render(view, params) {
   if (VIEW_ALIAS[view]) view = VIEW_ALIAS[view];
-  // An old address (a bookmark to /fears, /begin or a trial's /predict/ page)
-  // is rewritten to the one it now opens.
-  if (/^#\/(fears|begin)(\/|$)|^#\/[^/]+\/predict\//.test(location.hash || "")) {
+  // An old address (a bookmark to /fears, /begin, a trial's /predict/ or /rate/
+  // page) is rewritten to the one it now opens.
+  if (/^#\/(fears|begin)(\/|$)|^#\/[^/]+\/(predict|rate|breathe)(\/|$)/.test(location.hash || "")) {
     const h = "#" + serializeRoute(view, params || {});
     if (location.hash !== h) { try { history.replaceState(history.state, "", h); } catch {} }
   }
@@ -313,19 +307,14 @@ function showRenderRecovery(view) {
   };
 }
 function renderView(view, params) {
-  // Leaving a live trial any way but "Step out" — Back, Home, the menu —
-  // walks out of it: nothing is owed a rating. Its outcome used to linger,
-  // so the next "Edit traveler → Save" (or a typed /rate/ address) opened a
-  // rating for a trial the player had simply left, and logged it.
-  try {
-    const o = lastRungOutcome;
-    if (o && document.querySelector(".exposure-panel #stage")
-        && !(view === "rate" && params && params.phobia === o.phobia && +params.level === o.level)) dropTrialInFlight();
-  } catch {}
+  // Leaving a live trial any way but "Step out" (Home, a typed address) walks
+  // out of it: it isn't logged. ("Step out" has logged it by now.)
+  const live = !!document.querySelector(".exposure-panel #stage");
   // Tear down any active 3D scene + audio + voice before swapping the DOM
   if (window.Scene3D && typeof window.Scene3D.unmount === "function") {
     window.Scene3D.unmount();
   }
+  if (live) dropTrialInFlight();   // (after the unmount, which still reads it)
   // Shell vignettes (camp fire, realm heroes) are per-view; drop them too.
   if (window.ShellScenes && typeof window.ShellScenes.unmountAll === "function") {
     window.ShellScenes.unmountAll();
@@ -347,15 +336,13 @@ function renderView(view, params) {
   // A closed realm (see LAUNCH_OPEN) answers every one of its routes — map
   // link, deep link, old bookmark — with its "coming soon" page.
   if (params && params.phobia && isPhobiaKey(params.phobia) && !realmOpen(params.phobia) &&
-      ["ladder", "phobia-progress", "predict", "exposure", "rate", "breathe", "complete"].includes(view)) {
+      ["ladder", "phobia-progress", "exposure", "complete"].includes(view)) {
     view = "soon";
   }
   // Fetch an open realm's scene code while the player is still on its ladder
-  // or predict page, so the trial itself mounts without a wait.
+  // or its opening card, so the trial itself mounts without a wait.
   if (params && params.phobia && view !== "soon" && window.Scene3D && window.Scene3D.preload) {
     window.Scene3D.preload(params.phobia);
-    // …and the rung's environment beds, so the room has its sound from the first frame.
-    try { if (window.PhobiaAudio && PhobiaAudio.preloadEnv) PhobiaAudio.preloadEnv(params.phobia, params.level | 0, everydayPlace(params.phobia)); } catch {}
   }
   // Three kinds of page. Home draws its own top bar over the valley; a trial
   // is the room, full screen, with nothing of the site around it; every
@@ -410,20 +397,10 @@ function renderView(view, params) {
   // retires the camp nudge that would have pointed there.
   if (view === "insights")    markNudgeDone("insights");
   if (view === "report")      markNudgeDone("report");
-  if (view === "rate")        v.innerHTML = viewRate(params.phobia, params.level);
-  if (view === "breathe")     v.innerHTML = viewBreathe(params.phobia, params.level);
   if (view === "complete") {
-    // suds/predicted may not be on params (e.g. on URL refresh) — pull them
-    // from the most recent matching log entry instead so the page reads right.
-    let suds = params.suds, predicted = params.predicted, peak = params.peak;
-    if (suds == null && state.log) {
-      const recent = [...state.log].reverse().find(l => l.phobia === params.phobia && l.level === params.level);
-      if (recent) { suds = recent.suds; predicted = recent.predicted; peak = recent.peak; }
-    }
     // No trial behind the link (a fresh profile, a guessed URL): say so,
     // instead of a "Trial faced" with nothing faced.
-    v.innerHTML = suds == null ? viewNoTrial(params.phobia, params.level)
-      : viewComplete(params.phobia, params.level, suds, predicted, peak);
+    v.innerHTML = lastEntryOf(params.phobia, params.level) ? viewComplete(params.phobia, params.level) : viewNoTrial(params.phobia, params.level);
   }
   if (view === "insights")    v.innerHTML = viewInsights();
   // The Story Book holds the chapters, what you've learned, and the Sparks —
@@ -463,8 +440,14 @@ function renderView(view, params) {
       showConsent(false);
     } else mountNow();
   }
-  if (view === "breathe")   runBreathing();
   if (view === "ladder") mountShell3D(view, params);
+  // The trial these two pages lead to is made ready while they are read.
+  if ((view === "ladder" || view === "complete") && isPhobiaKey(params.phobia) && realmOpen(params.phobia)) {
+    const n = PHOBIAS[params.phobia].levels.length, ct = continueTarget();
+    const to = view === "ladder" ? { realm: params.phobia, level: Math.min(n - 1, (getProgress(params.phobia).highestCompleted ?? -1) + 1) }
+      : params.level + 1 < n ? { realm: params.phobia, level: params.level + 1 } : { realm: ct.key, level: ct.level };
+    setTimeout(() => { if (v && v.isConnected && window.Scene3D && window.Scene3D.prefetch) window.Scene3D.prefetch(to); }, 700);
+  }
   // The title screen is the SVG valley now; only the creator stands in the room.
   if (view === "traveler") mountRoomStage(view);
   if (view === "traveler")  attachTravelerHandlers();

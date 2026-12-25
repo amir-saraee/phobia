@@ -18,7 +18,7 @@ function showDemoEnd() {
     <div class="demo-end-card">
       <span class="bridge-invite-kicker">${t("demo.kicker", "that was a minute of the valley")}</span>
       <h3>${t("demo.h", "The valley is real — and it can remember you.")}</h3>
-      <p>${t("demo.p", "Make a traveler and every step counts: the trust you build with the dog stays built, your fear curve starts drawing itself, and five more fears are waiting with their own rooms.")}</p>
+      <p>${t("demo.p", "Make a traveler and every step counts: the trust you build with the dog stays built, your own numbers are kept, and eight more fears are waiting in places of their own.")}</p>
       <div class="actions">
         <button class="btn-primary" data-action="begin">✨ ${t("demo.create", "Create your traveler")}</button>
         <button class="btn-ghost" data-action="open-select">${t("demo.valley", "🗺 See the whole valley")}</button>
@@ -44,7 +44,7 @@ function mountExposure(phobiaKey, levelIdx) {
   // The opening card (views-trial.js trialIntroHTML): the scene mounts behind
   // it and holds still (engine.js, .pre-start); nothing about the trial —
   // its clock, its hold, its sound, its keys — starts until the player steps
-  // in by making their guess.
+  // in.
   const intro = document.getElementById("trialIntro");
   let begunAt = 0;
   let unblockKeys = () => {};
@@ -60,8 +60,15 @@ function mountExposure(phobiaKey, levelIdx) {
       if (!stage.classList.contains("pre-start")) return;
       // (Esc too: under the card it started the grounding exercise behind
       // it. A story page or a menu over the card still gets its Esc below.)
-      if (e.key === "Tab" || e.key === "Enter" || e.key === " ") return;
       const tg = e.target;
+      // Enter steps in, unless it is on something of its own.
+      if (e.key === "Enter" && !e.repeat && !document.querySelector(".story-ov, .goal-modal-overlay, .settings-drawer, .menu-drawer")
+          && !(tg && tg.closest && tg.closest("button, a, summary, input, textarea, select, [role='button'], [contenteditable='true']"))) {
+        const go = intro.querySelector(".ti-go");
+        if (go) { e.preventDefault(); e.stopImmediatePropagation(); go.click(); }
+        return;
+      }
+      if (e.key === "Tab" || e.key === "Enter" || e.key === " ") return;
       if (tg && tg.closest && tg.closest("input, textarea, select, [contenteditable='true']")) return;
       if (document.querySelector(".story-ov, .goal-modal-overlay, .settings-drawer, .menu-drawer")) return;
       e.stopImmediatePropagation();
@@ -211,6 +218,12 @@ function mountExposure(phobiaKey, levelIdx) {
     if (sceneOnScreen()) markSceneShown();
   }
   window.addEventListener("scene-ready", onSceneReady);
+  // The room's sounds are fetched once it is on screen, while its card is read:
+  // opening the audio device alone held the card up for a tenth of a second.
+  sceneWaiters.push(() => {
+    const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
+    idle(() => { if (stage.isConnected) { try { PhobiaAudio.preloadEnv(phobiaKey, levelIdx, everydayPlace(phobiaKey)); } catch {} } }, { timeout: 1200 });
+  });
 
   // Try 3D first; fall back to SVG if not available or it fails
   function mountSVGFallback() {
@@ -430,10 +443,10 @@ function mountExposure(phobiaKey, levelIdx) {
       if (stillFor >= 30) {
         inactivityFired = true;
         try {
-          // A scene with a live coach (the dog realm) already narrates what
-          // is happening — a canned "your body is learning this is safe" to
-          // someone at their peak was simply false.
-          if (window.PhobiaVoice && !window.__dogCoach) {
+          // A scene with a live coach already narrates what is happening — a
+          // canned "your body is learning this is safe" to someone at their
+          // peak, or half-way down a jetty, is simply false.
+          if (window.PhobiaVoice && !window.__dogCoach && !window.__coach) {
             window.PhobiaVoice.speak(t("vo.still", "Still with it. Look around if you like — your body is learning that this is safe."));
           }
         } catch {}
@@ -488,25 +501,22 @@ function mountExposure(phobiaKey, levelIdx) {
   }
 
   // ---- The opening card ----
-  // A number tapped is the guess, and stepping in. "Step in without a guess"
-  // goes in with none. What the gate page's Enter used to record is recorded
-  // here: the guess, what they fear will happen (if they picked one), the
+  // "Step in" starts the trial. What the gate page's Enter used to record is
+  // recorded here: what they fear will happen (if they picked one), and the
   // chapter's opening page as read.
   function armTrialIntro(kick) {
     let begun = false;
-    const begin = (predicted) => {
+    window.__trialBegin = () => {
       if (begun || !intro.isConnected) return;
       begun = true;
       window.__trialBegin = null;
       unblockKeys();
-      pendingPrediction = { phobia: phobiaKey, level: levelIdx, predicted: Number.isFinite(predicted) ? predicted : null, ts: Date.now() };
-      const chip = intro.querySelector(".expect-chip.on");
-      pendingExpect = (chip && chip.dataset.fear && chip.dataset.fear !== "none")
-        ? { phobia: phobiaKey, level: levelIdx, fear: chip.dataset.fear, ts: Date.now() } : null;
+      const fear = pickedFear();
+      pendingExpect = fear ? { phobia: phobiaKey, level: levelIdx, fear, ts: Date.now() } : null;
       window.__pendingExpect = pendingExpect;
       try { if (pendingExpect && window.__coach && window.__coach.setExpect) window.__coach.setExpect(pendingExpect); } catch {}
       lastRungOutcome = { heldSec: 0, minHold, finished: false, phobia: phobiaKey, level: levelIdx, place };
-      saveTrialSnap();
+      trialOwner = activeTravelerId();
       // The chapter's opening counts as read only if it was on the card to be
       // seen (a short landscape screen may not have room for it).
       try {
@@ -514,42 +524,22 @@ function mountExposure(phobiaKey, levelIdx) {
         if (st && st.offsetParent !== null && window.Story && !window.Story.isSeen(`${phobiaKey}.open`)) window.Story.markSeen(`${phobiaKey}.open`);
       } catch {}
       try { PhobiaAudio.unlock(); } catch {}
-      if (intro.querySelector(".ti-careq") && !careOf().said) careIgnored();
+      if (intro.querySelector(".ti-safe")) careIgnored();
       intro.classList.add("gone");
       stage.classList.remove("pre-start");
       const panel = stage.closest(".exposure-panel");
       if (panel) panel.classList.remove("pre-start");
       try { window.dispatchEvent(new CustomEvent("trial-begin", { detail: { phobia: phobiaKey, level: levelIdx } })); } catch {}
-      setTimeout(() => { try { intro.remove(); } catch {} }, 450);
+      setTimeout(() => { try { intro.remove(); } catch {} }, 260);
       try { stage.focus({ preventScroll: true }); } catch {}
       kick();
     };
-    window.__trialBegin = begin;
-    // A returning player's card asks two things, one after the other: what
-    // they fear will happen, then how high. The first answer folds to a line
-    // (tap it to change it) and the numbers take its place.
-    const expect = intro.querySelector(".ti-expect"), ask = intro.querySelector(".ti-ask");
-    intro.addEventListener("click", (e) => {
-      const chip = e.target && e.target.closest && e.target.closest(".expect-chip");
-      const back = e.target && e.target.closest && e.target.closest(".ti-picked");
-      if (!expect || (!chip && !back)) return;
-      const line = expect.querySelector(".ti-picked");
-      if (chip) line.firstElementChild.textContent = chip.dataset.fear === "none" ? chip.textContent : tf("camp.sayLine", "“{line}”", { line: chip.textContent });
-      line.hidden = !!back;
-      ask.classList.toggle("answered", !!chip);
-      const to = chip ? intro.querySelector(".suds-chips .sc") : expect.querySelector(".expect-chip.on, .expect-chip");
-      try { if (to && e.detail === 0) to.focus({ preventScroll: true }); } catch {}   // the keyboard follows along
-    });
-    intro.addEventListener("click", (e) => {
-      const sc = e.target && e.target.closest && e.target.closest('.suds-chips[data-for="predictedSuds"] .sc');
-      // A beat for the number to light before the card goes.
-      if (sc) setTimeout(() => begin(parseInt(sc.dataset.v, 10)), 180);
-    });
-    // Keyboard: the first number chip gets focus, so Tab/arrows/Enter work.
+    // Tapped before the room's code was ready to hear it (router.js): go in now.
+    if (intro.dataset.go) { window.__trialBegin(); return; }
+    // (Enter steps in from there: blockKeys, above. Tab reaches the rest.)
     setTimeout(() => {
-      if (!intro.isConnected) return;
-      const first = intro.querySelector('.suds-chips .sc');
-      try { (intro.querySelector(".ti-title") || first).focus({ preventScroll: true }); } catch {}
+      if (!intro.isConnected || intro.contains(document.activeElement)) return;
+      try { intro.querySelector(".ti-title").focus({ preventScroll: true }); } catch {}
     }, 60);
   }
 
@@ -580,19 +570,10 @@ function mountExposure(phobiaKey, levelIdx) {
   // never re-lock.
   let holdMet = false;
   let outMs = 0, pausedSaidAt = -1e9;   // out of the exposure for how long; last time we said so
-  // From the first moment, so leaving before the first tick still rates
-  // this trial (as an early step-out) rather than "no trial to rate".
-  // (Under the opening card there is no trial yet: leaving from the card
-  // rates nothing. armTrialIntro writes it when the player steps in.)
-  if (!intro) {
-    lastRungOutcome = { heldSec: 0, minHold, finished: false, phobia: phobiaKey, level: levelIdx, place };
-    saveTrialSnap();
-  } else {
-    // …and in the reload snapshot: one left by a trial reloaded mid-way
-    // brought its outcome back on the next load, rateable as a phantom.
-    lastRungOutcome = null;
-    saveTrialSnap();
-  }
+  // From the first moment, so leaving before the first tick still counts as an
+  // early step-out. Under the opening card there is no trial yet:
+  // armTrialIntro writes it when the player steps in.
+  lastRungOutcome = intro ? null : { heldSec: 0, minHold, finished: false, phobia: phobiaKey, level: levelIdx, place };
   window.__rungHoldComplete = false;
   window.__holdProgress = 0;   // 0..1, read by the scene's lantern
   const timer = document.getElementById("timer");
@@ -688,9 +669,7 @@ function mountExposure(phobiaKey, levelIdx) {
     if (!holdMet && !grounding && facingSec >= minHold && polReady) holdMet = true;
     // Honest outcome, written every tick: leaving at ANY moment (the
     // continue button is always live) captures held time + finished state.
-    const _o = lastRungOutcome;
     lastRungOutcome = { heldSec: facingSec, minHold, finished: holdMet, phobia: phobiaKey, level: levelIdx, place };
-    if (!_o || _o.heldSec !== facingSec || _o.finished !== holdMet) saveTrialSnap();
 
     if (continueBtn && holdBar && holdLabel) {
       let pct = Math.min(100, (facingTimeMs / 1000 / minHold) * 100);
@@ -827,39 +806,6 @@ function mountExposure(phobiaKey, levelIdx) {
     // scene, renderer) for the rest of the session; the handler lives outside.
     window.addEventListener("beforeunload", stopCurrentTrialAudio);
   }
-
-  // SUDS slider live update. The readout starts blank ("—") and Save stays
-  // disabled until the user actually moves the slider, so the rating is a
-  // self-generated reading, not a confirmed low default that skews the whole
-  // learning loop (predicted-vs-actual gap, habituation, insights).
-  // Both sliders must be moved before the rating can be saved: the peak is
-  // what the prediction is scored against, so an untouched default there
-  // would quietly fabricate the expectancy-violation result.
-  const suds = document.getElementById("suds");
-  const sudsPeak = document.getElementById("sudsPeak");
-  if (suds) {
-    const submit = document.getElementById("rateSubmit");
-    const touched = { now: false, peak: false };
-    const refresh = () => {
-      if (submit) submit.disabled = !(touched.now && touched.peak);
-    };
-    const wire = (el, outId, hintId, key) => {
-      if (!el) { touched[key] = true; return; }
-      const out = document.getElementById(outId);
-      const hint = document.getElementById(hintId);
-      const onFirst = () => {
-        if (out) out.textContent = el.value;
-        touched[key] = true;
-        if (hint) hint.style.display = "none";
-        refresh();
-      };
-      el.addEventListener("input", onFirst);
-      el.addEventListener("change", onFirst);
-    };
-    wire(sudsPeak, "sudsPeakValue", "sudsPeakHint", "peak");
-    wire(suds, "sudsValue", "sudsHint", "now");
-    refresh();
-  }
 }
 
 // ---------- Per-scene audio mixes ----------
@@ -876,76 +822,10 @@ function startSceneAudio(phobiaKey, levelIdx) {
   } catch (e) { console.warn("scene audio:", e); return []; }
 }
 
-// SUDS slider live update (also used on rate + predict views)
+// (The hidden range input behind a row of number chips: views-trial.js, sudsScale.)
 document.addEventListener("input", (e) => {
-  if (!e.target) return;
-  if (e.target.classList && e.target.classList.contains("suds-range")) syncSudsChips(e.target);
-  if (e.target.id === "suds" || e.target.id === "sudsPeak") {
-    // First move records the reading: reveal it, hide its hint. Save waits
-    // for BOTH readings — the peak is what the prediction is scored against,
-    // and the old handler only watched "right now", so an untouched peak
-    // slider silently submitted its default 5 (the rate view never ran the
-    // two-slider wiring that lives in mountExposure).
-    const isPeak = e.target.id === "sudsPeak";
-    const out = document.getElementById(isPeak ? "sudsPeakValue" : "sudsValue");
-    if (out) out.textContent = e.target.value;
-    const hint = document.getElementById(isPeak ? "sudsPeakHint" : "sudsHint");
-    if (hint) hint.style.display = "none";
-    // Once the peak is in (never before — it would anchor the rating), set
-    // it beside the guess made at the gate.
-    const echo = isPeak && document.getElementById("predEcho");
-    if (echo) {
-      echo.textContent = tf("rate.guessed", "You guessed {p}.", { p: +echo.dataset.p });
-      echo.hidden = false;
-    }
-    // The second question steps in once the first is answered (views-trial
-    // viewRate), and scrolls into reach on a short screen.
-    const step2 = isPeak && document.getElementById("dbStep2");
-    if (step2) {
-      const was = document.querySelector(".db-was"), step1 = document.getElementById("dbStep1");
-      step2.hidden = false;
-      if (was && step1) {
-        was.innerHTML = `<span>${t("rate.worst", "At its worst")}</span><b>${fnum(+e.target.value)}</b>`;
-        was.setAttribute("aria-label", `${t("rate.worst", "At its worst")} ${fnum(+e.target.value)}. ${t("rate.change", "Change")}`);
-        was.hidden = false; step1.hidden = true;
-      }
-    }
-    const submit = document.getElementById("rateSubmit");
-    if (submit) {
-      submit.dataset[isPeak ? "peakTouched" : "nowTouched"] = "1";
-      const needPeak = !!document.getElementById("sudsPeak");
-      submit.disabled = !(submit.dataset.nowTouched && (!needPeak || submit.dataset.peakTouched));
-    }
-  } else if (e.target.id === "predictedSuds") {
-    e.target.dataset.touched = "1";
-    const out = document.getElementById("predictedValue");
-    if (out) out.textContent = e.target.value;
-  }
+  if (e.target && e.target.classList && e.target.classList.contains("suds-range")) syncSudsChips(e.target);
 });
-
-// ---------- Breathing animation ----------
-function runBreathing() {
-  const c = document.getElementById("breathCircle");
-  if (!c) return;
-  // In 4, out 6 — the same rhythm as the in-scene breath and the Spark card
-  // (this page used to count 4-hold-4-hold, contradicting both).
-  const phases = [
-    { cls: "inhale", text: t("breath.in", "Inhale…"), ms: 4000 },
-    { cls: "exhale", text: t("breath.out", "Exhale…"), ms: 6000 },
-  ];
-  let i = 0;
-  function step() {
-    if (!c.isConnected) return;
-    c.classList.remove("inhale", "exhale");
-    const phase = phases[i % phases.length];
-    c.style.transitionDuration = phase.ms + "ms";
-    if (phase.cls) c.classList.add(phase.cls);
-    c.textContent = phase.text;
-    i++;
-    setTimeout(step, phase.ms);
-  }
-  step();
-}
 
 // The page-lifetime unload hook for whichever trial is current (see
 // mountExposure). Top-level so it captures no trial's scope.

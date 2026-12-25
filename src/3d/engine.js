@@ -4,23 +4,12 @@
 // loadRealm() fetches each realm's scene code the first time it is entered.
 
 import * as THREE from "three";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-// Tier-1 quality passes: contact-shadow AO + cleaner edge anti-aliasing.
-import { SSAOPass } from "three/addons/postprocessing/SSAOPass.js";
-import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
-// ShaderPass hosts the in-render fear grade (desaturate/contrast/black-crush/
-// vignette in one full-screen pass), on for every scene unless result.fearGradePass is false.
-import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { _audVec1, _audVec2, _audVec3, compileAhead } from "./assets.js";
 import { disposeObject, IS_COARSE_POINTER, demoteAutoTier, QUALITY, IS_LOW_POWER, makeRenderer, halfFloatTargetsOK, getRoomEnvMap, tierPixelRatio, rebakeEnvMap } from "./renderer.js";
 import { TouchJoystick, FPControls } from "./controls.js";
 import { Body } from "./body.js";
 import { Hands } from "./hands.js";
 import { buildLantern } from "./lantern.js";
-import { FearGradeShader, makeOutputGradePass } from "./postfx.js";
 import { sceneContext, CTX_DAYLIGHT, applyContextDaylight } from "./scene-context.js";
 import { PhobiaPhysics, PhobiaGrab } from "./physics.js";
 import { REALMS } from "./realms/index.js";
@@ -155,14 +144,22 @@ function unmount() {
 // main.js awaits loadRealm() before a realm's first mount.
 const SETUPS = {};
 function loadRealm(phobiaKey) {
-  if (SETUPS[phobiaKey]) return Promise.resolve();
   const load = REALMS[phobiaKey];
   if (!load) return Promise.reject(new Error("Unknown phobia: " + phobiaKey));
-  return load().then((setup) => { SETUPS[phobiaKey] = setup; });
+  return Promise.all([
+    SETUPS[phobiaKey] ? null : load().then((setup) => { SETUPS[phobiaKey] = setup; }),
+    postReady() ? null : import("./post-passes.js").then((m) => { Post = m; }, (e) => { console.warn("[post]", e); Post = false; }),
+  ]);
 }
+// The finishing passes (post-passes.js), for the tiers that draw through a
+// composer: null until they are asked for, false if they couldn't be had, and
+// then a room draws straight to the canvas as on the low tier.
+let Post = null;
+const postReady = () => IS_LOW_POWER || Post !== null;
 function realmReady(phobiaKey) {
-  return !!SETUPS[phobiaKey];
+  return !!SETUPS[phobiaKey] && postReady();
 }
+const setupOf = (phobiaKey) => SETUPS[phobiaKey] || null;
 
 function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   unmount();
@@ -203,11 +200,6 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   container.appendChild(hint);
 
   const scene = new THREE.Scene();
-  // Bake-once room environment map shared across scenes. Each scene can still
-  // override scene.environment with its own (e.g. a sky map) but if it doesn't,
-  // every PBR surface gets a sensible reflection from this default.
-  const envMap = getRoomEnvMap(renderer);
-  if (envMap) scene.environment = envMap;
   const aspect = (container.clientWidth || 800) / (container.clientHeight || 360);
   // Near plane 0.02 — safe distance for the world-anchored body's chest at
   // ~0.20 m below the camera; larger near plane could clip the body when the
@@ -238,9 +230,9 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   const w = container.clientWidth || 800;
   const h = container.clientHeight || 360;
   const halfOK = halfFloatTargetsOK(renderer);
-  const composer = IS_LOW_POWER ? null
-    : new EffectComposer(renderer, halfOK ? undefined : new THREE.WebGLRenderTarget(1, 1, { type: THREE.UnsignedByteType }));
-  if (composer) composer.addPass(new RenderPass(scene, camera));
+  const composer = IS_LOW_POWER || !Post ? null
+    : new Post.EffectComposer(renderer, halfOK ? undefined : new THREE.WebGLRenderTarget(1, 1, { type: THREE.UnsignedByteType }));
+  if (composer) composer.addPass(new Post.RenderPass(scene, camera));
   // Screen-space ambient occlusion. The single biggest "this looks like a
   // real photograph" upgrade after tone mapping — corners darken naturally
   // where two surfaces meet, grounding everything in real space. Tuned
@@ -251,10 +243,10 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   // (the medium tier's main audience) can't spare.
   if (composer && QUALITY === "high") {
     try {
-      ssaoPass = new SSAOPass(scene, camera, w, h);
+      ssaoPass = new Post.SSAOPass(scene, camera, w, h);
       ssaoPass.kernelRadius = 0.45;
       // Default output mode — combines AO with the rendered colour
-      ssaoPass.output = SSAOPass.OUTPUT.Default;
+      ssaoPass.output = Post.SSAOPass.OUTPUT.Default;
       // Two things kept this pass from ever producing contact shadows.
       //
       // 1. Its camera uniforms are copied ONCE, in the constructor, while the
@@ -325,11 +317,10 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     }
   }
   // Bloom is inherently a blur, so non-high tiers feed its mip chain half
-  // resolution — visually near-identical, several times cheaper. Low skips
-  // the pass entirely (the object still exists so per-scene tuning and
-  // onResize stay safe on every tier).
+  // resolution — visually near-identical, several times cheaper. Low has no
+  // passes at all (a plain object takes the per-scene tuning there).
   const bloomHalf = QUALITY !== "high";
-  const bloomPass = new UnrealBloomPass(
+  const bloomPass = !composer ? {} : new Post.UnrealBloomPass(
     new THREE.Vector2(bloomHalf ? Math.ceil(w / 2) : w, bloomHalf ? Math.ceil(h / 2) : h),
     0.45,  // strength — softer default so emissive surfaces don't blow out
            // surrounding geometry. Scenes can still override per-mount.
@@ -338,7 +329,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
            // and windows shouldn't get caught up in it.
   );
   if (composer && halfOK) composer.addPass(bloomPass);
-  const outputPass = new OutputPass();
+  const outputPass = composer && new Post.OutputPass();
   if (composer) composer.addPass(outputPass);
   // SMAA — subpixel-morphological anti-aliasing. Cheaper than FXAA, cleaner.
   // Active on high quality only; medium uses MSAA via the renderer attribute.
@@ -358,7 +349,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   let _smaaShed = false;   // the frame governor turned it off (see shedEffect)
   if (composer && QUALITY === "high") {
     try {
-      smaaPass = new SMAAPass(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
+      smaaPass = new Post.SMAAPass(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
       composer.addPass(smaaPass);
     } catch (e) {
       console.warn("SMAA unavailable:", e);
@@ -914,10 +905,10 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     // a few ALU ops in a pass that runs anyway.
     // Every realm has it now, so they all pass through the same lens.
     if (result && result.fearGradePass !== false && composer) {
-      gradePass = new ShaderPass(FearGradeShader);
+      gradePass = new Post.ShaderPass(Post.FearGradeShader);
       if (result.corners != null) gradePass.uniforms.uCorner.value = result.corners;     // (a white room shows a dark corner)
       composer.addPass(gradePass);
-      outGradePass = makeOutputGradePass(gradePass);
+      outGradePass = Post.makeOutputGradePass(gradePass);
       composer.addPass(outGradePass);
       wireFinish();
       // The pass owns the base vignette now; the overlay div would double it.
@@ -937,13 +928,15 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
         }
       });
     }
-    // Per-scene environment override. Outdoor scenes can opt out of the
-    // default RoomEnvironment by setting result.environment = false (e.g.
-    // they have their own sky setup) or to a CubeTexture.
+    // What the scene's surfaces reflect: its own sky or room, set while it was
+    // built or handed over here; nothing at all (environment: false); or, for
+    // a scene that says neither, a plain room, baked only when it is needed.
     if (result && result.environment === false) {
       scene.environment = null;
     } else if (result && result.environment && result.environment.isTexture) {
       scene.environment = result.environment;
+    } else if (!scene.environment) {
+      scene.environment = getRoomEnvMap(renderer);
     }
     // Per-scene SSAO override — some scenes (water surface, rain particles,
     // sky-only views) look worse with AO on. They can set result.ssao = false.
@@ -1965,7 +1958,9 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   // caption, prompt, lesson, question and hint — as the game's worst noise.
   // "safety" is a context prompt marked urgent (contextPrompt opts.urgent):
   // it outranks a lesson but still waits for an open read-the-moment question.
-  const LANE_RANK = { caption: 1, prompt: 2, intro: 3, callout: 3, safety: 3.5, read: 4 };
+  // "scale" is the fear scale (coach.js): a lesson waits for it, it makes way
+  // for a safety line.
+  const LANE_RANK = { caption: 1, prompt: 2, intro: 3, callout: 3, scale: 3.2, safety: 3.5, read: 4 };
   const LANE_BREATH_MS = 3000;
   const lane = { kind: null, since: 0, until: 0, quietUntil: 0, drop: null, timer: null, promptWaiting: null };
   const laneFree = () => {
@@ -2018,6 +2013,8 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
       return !!held && LANE_RANK[lane.kind] >= (LANE_RANK[minKind] || 0);
     },
     get kind() { return lane.kind && performance.now() < lane.until ? lane.kind : null; },
+    // How long the line on screen has been there, in ms.
+    get upFor() { return lane.kind ? performance.now() - lane.since : 0; },
   };
 
   // ----- Contextual prompt overlay -----
@@ -2464,9 +2461,9 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     // for a tap of its own.
     window.addEventListener("care-changed", function on() { if (!sw.isConnected) return window.removeEventListener("care-changed", on); if (want && asks()) { want = false; paint(); } });
     paint();
-    card.insertBefore(sw, card.querySelector(".ti-skip"));
+    card.querySelector(".ti-go").before(sw);
     window.addEventListener("trial-begin", () => { if (want && active === mountedActive) vr.enter(); }, { once: true });
   }).catch((e) => console.warn("VR:", e));
 }
 
-export { lastSceneCtx, unmount, loadRealm, realmReady, mount };
+export { lastSceneCtx, unmount, loadRealm, realmReady, setupOf, mount };

@@ -357,11 +357,13 @@ const PhobiaAudio = (() => {
   // Update the AudioListener so HRTF panning tracks the camera. The caller
   // passes plain {position, forward, up} vectors as objects with x/y/z so we
   // don't depend on Three.js types here in the classic-script audio module.
+  // (Called every frame. It never opens the audio device itself: that takes a
+  // tenth of a second, and there is nothing to hear yet.)
   function updateListener({ position, forward, up }) {
-    const c = ensureCtx(); if (!c) return;
-    const L = c.listener;
     if (!position || !forward || !up) return;
     _lp = { x: position.x, y: position.y, z: position.z };
+    if (!ctx) return;
+    const L = ctx.listener;
     if (L.positionX) {
       L.positionX.value = position.x; L.positionY.value = position.y; L.positionZ.value = position.z;
       L.forwardX.value  = forward.x;  L.forwardY.value  = forward.y;  L.forwardZ.value  = forward.z;
@@ -3678,12 +3680,12 @@ const PhobiaAudio = (() => {
     }
     return beds;
   }
-  // Fetch + decode a rung's candidate beds ahead of the trial (the realm page
-  // calls this). Skipped on data-saver / 2G, like the model prefetch.
+  // Fetch + decode a rung's candidate beds while its opening card is up
+  // (exposure.js). Skipped on data-saver / 2G, like the model prefetch.
   function preloadEnv(realm, levelIdx, place) {
+    if (realm === "dogs") preloadDogSamples();   // (the dog's voice: worth its bytes on any connection)
     try { const c = navigator.connection; if (c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || ""))) return; } catch {}
     preloadFoley(realm, place);
-    if (realm === "dogs") preloadDogSamples();
     for (const { name } of envBeds(realm, levelIdx | 0, { place })) loadEnvironmentBed(name);
   }
   // Start a realm's whole environment: its beds, its life, and the synth beds

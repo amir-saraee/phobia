@@ -129,16 +129,15 @@ function attachHandlers(view, params) {
     sparkCard.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); }
     });
-    // It turns itself over once you can actually see it — it now sits under
-    // the level card, and flipping off-screen wasted the reveal.
+    // It turns itself over once you can actually see it (its fold is open).
     try {
       const io = new IntersectionObserver((ents) => {
-        if (ents.some((e) => e.isIntersecting)) { io.disconnect(); setTimeout(() => { if (sparkCard.isConnected) flip(); }, 1100); }
+        if (ents.some((e) => e.isIntersecting)) { io.disconnect(); setTimeout(() => { if (sparkCard.isConnected) flip(); }, 600); }
       }, { threshold: 0.6 });
       io.observe(sparkCard);
-    } catch { setTimeout(() => { if (sparkCard.isConnected) flip(); }, 2200); }
+    } catch { flip(); }
   }
-  // Level card: courage counts up and the rank bar fills, after the stars land.
+  // Courage counts up and the rank bar fills, when their fold is opened.
   const vcRank = document.querySelector(".vc-rank");
   if (vcRank) {
     const fill = vcRank.querySelector(".rank-fill"), num = vcRank.querySelector(".vc-courage");
@@ -148,7 +147,7 @@ function attachHandlers(view, params) {
       if (!vcRank.isConnected) return;
       if (fill) fill.style.width = vcRank.dataset.to + "%";
       if (!num || reduce || c1 <= c0) { if (num) num.textContent = fnum(c1); return; }
-      const t0 = performance.now(), dur = 1300;
+      const t0 = performance.now(), dur = 700;
       const step = (now) => {
         const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
         num.textContent = fnum(Math.round(c0 + (c1 - c0) * e));
@@ -156,7 +155,8 @@ function attachHandlers(view, params) {
       };
       requestAnimationFrame(step);
     };
-    setTimeout(run, reduce ? 0 : 1700);
+    const fold = vcRank.closest("details");
+    if (fold && !fold.open) fold.addEventListener("toggle", run, { once: true }); else run();
   }
   // Victory shimmer — once, only when this render carries the fresh celebration.
   // With stars on the card, each one chimes as it lands and the shimmer
@@ -166,8 +166,8 @@ function attachHandlers(view, params) {
     const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!lit || reduce) { try { PhobiaAudio.ui("victory"); } catch {} }
     else {
-      for (let i = 0; i < lit; i++) setTimeout(() => { try { if (document.querySelector(".vc-stars")) PhobiaAudio.ui("star" + (i + 1)); } catch {} }, 600 + i * 380);
-      setTimeout(() => { try { if (document.querySelector(".vc-stars")) PhobiaAudio.ui("victory", 0.8); } catch {} }, 600 + lit * 380 + 250);
+      for (let i = 0; i < lit; i++) setTimeout(() => { try { if (document.querySelector(".vc-stars")) PhobiaAudio.ui("star" + (i + 1)); } catch {} }, 160 + i * 130);
+      setTimeout(() => { try { if (document.querySelector(".vc-stars")) PhobiaAudio.ui("victory", 0.8); } catch {} }, 160 + lit * 130 + 150);
     }
   }
   const howBtn = document.getElementById("howItWorksBtn");
@@ -852,10 +852,19 @@ function continueTarget() {
 // words and the way to read the whole page (Story.gateHTML). Players read
 // four-panel overlays twice on the way to their first trial, and skipped them.
 function storyGate(phobia, lvl, then) { then(); }
-// Every "face this trial" button lands here: story page → predict → scene.
+// Every "face this trial" button lands here.
 // (The one-minute primer no longer stands in front of trial 2 as well — the
 // story carries the why now; the primer stays one tap away on the realm page
 // and after trial 1.)
+// What the player fears will happen in the trial about to start, if they said.
+function pickedFear() { const c = document.querySelector("#trialIntro .expect-chip.on"); return c ? c.dataset.fear : ""; }
+function pickFear(id) {
+  document.querySelectorAll("#trialIntro .expect-chip").forEach((c) => {
+    const on = c.dataset.fear === id;
+    c.classList.toggle("on", on);
+    c.setAttribute("aria-pressed", String(on));
+  });
+}
 // Another place for a realm's trials (places.js), from its page or from the
 // card a trial opens with. Either page is drawn again in the new place, where
 // the player was on it; on the card the room behind it is the new one, and a
@@ -864,10 +873,10 @@ function changePlace(phobia, id) {
   if (id === placeNow(phobia) || !setPlace(phobia, id)) return;
   try { PhobiaAudio.ui("tap"); } catch {}
   const at = parseRoute(location.hash), y = window.scrollY || 0;
-  const fear = document.querySelector("#trialIntro .expect-chip.on");
+  const fear = pickedFear();
   if (at.view === "exposure") goReplace(at.view, at.params);
   else { render(at.view, at.params); try { window.scrollTo({ top: y, behavior: "instant" }); } catch {} }
-  if (fear) { const c = document.querySelector(`#trialIntro .expect-chip[data-fear="${fear.dataset.fear}"]`); if (c && !c.classList.contains("on")) c.click(); }
+  pickFear(fear);
   // (After the card has put the focus on its title.)
   setTimeout(() => { const b = document.querySelector(`.pl-b[data-place="${id}"]`); if (b) try { b.focus({ preventScroll: true }); } catch {} }, 90);
 }
@@ -876,9 +885,9 @@ function startTrial(phobia, lvl) {
   try { PhobiaAudio.ui("whoosh"); } catch {}
   const max = PHOBIAS[phobia].levels.length - 1;
   const level = Math.max(0, Math.min(max, Number.isFinite(lvl) ? lvl : 0));
-  // From inside the loop (a trial, its rating or results) the next trial
-  // takes this entry's place; from anywhere else it's a new page.
-  const inLoop = ["exposure", "rate", "complete"].includes(parseRoute(location.hash).view);
+  // From inside the loop (a trial or its results) the next trial takes this
+  // entry's place; from anywhere else it's a new page.
+  const inLoop = ["exposure", "complete"].includes(parseRoute(location.hash).view);
   storyGate(phobia, level, () => (inLoop ? goReplace : go)("exposure", { phobia, level }));
 }
 function continueJourney() {
@@ -963,7 +972,8 @@ function handleAction(d, params) {
         bodyType, skinTone, hairColor, hairStyle, topColor, topStyle,
         eyeColor, glasses, facialHair, headwear,
       };
-      render("traveler", {});
+      syncTravelerRows();
+      if (!refreshTravelerFigure("bodyType")) render("traveler", {});
       break;
     }
     case "traveler-save": {
@@ -986,11 +996,8 @@ function handleAction(d, params) {
       const firstRun = (getProgress(fk).highestCompleted ?? -1) < 0 &&
         !(state.log || []).some((l) => l.phobia === fk);
       // The creator's place in history is taken by where it leads (Back
-      // never reopens it). A trial that's waiting to be rated comes first —
-      // opened from the menu mid-debrief, the creator used to throw it away.
-      const owed = lastRungOutcome && isPhobiaKey(lastRungOutcome.phobia) ? lastRungOutcome : null;
-      if (owed) goReplace("rate", { phobia: owed.phobia, level: owed.level });
-      else if (firstRun) storyGate(fk, 0, () => goReplace("exposure", { phobia: fk, level: 0 }));
+      // never reopens it).
+      if (firstRun) storyGate(fk, 0, () => goReplace("exposure", { phobia: fk, level: 0 }));
       else goReplace("welcome");
       break;
     }
@@ -1016,7 +1023,12 @@ function handleAction(d, params) {
     case "open-settings": try { openSettings(); } catch {} break;
     case "open-menu": try { openMenu(); } catch {} break;
     case "go-home": go("welcome"); break;
-    case "ti-begin": if (typeof window.__trialBegin === "function") window.__trialBegin(null); break;
+    case "ti-begin":
+      if (typeof window.__trialBegin === "function") window.__trialBegin();
+      // Quicker than the room: it's remembered, and the card goes the moment
+      // the room can start (armTrialIntro).
+      else { const card = document.getElementById("trialIntro"); if (card) { card.dataset.go = "1"; btn.classList.add("busy"); } }
+      break;
     case "toggle-lang": {
       window.I18n.setLang(window.I18n.currentLanguage() === "fa" ? "en" : "fa");
       const route = parseRoute(location.hash);
@@ -1055,65 +1067,49 @@ function handleAction(d, params) {
       break;
     }
     case "open-keep": openKeepPlan(d.phobia || "dogs"); break;
-    case "pick-fear": {
-      document.querySelectorAll(".expect-chip").forEach((c) => {
-        const on = c.dataset.fear === d.fear;
-        c.classList.toggle("on", on);
-        c.setAttribute("aria-checked", on ? "true" : "false");
-      });
-      break;
-    }
+    // One fear at a time, and tapping the lit one takes it back.
+    case "pick-fear": pickFear(d.fear === pickedFear() ? "" : d.fear); break;
     case "expect-said": saveExpectSaid(d.phobia, +d.ts, d.v); break;
-    // (The gate page's "confirm-predict" lived here. The trial's own opening
-    // card took over the guess — armTrialIntro in exposure.js.)
-    case "to-rate": {
-      // The room fades out before the debrief comes in — a cut from a live
-      // scene to a form read as the game breaking.
+    case "rate-line": openRateLine(d.phobia, +d.ts); break;
+    case "rate-set": saveRateLine(d.phobia, +d.ts, +d.v); break;
+    // Out of the room: it fades, the scene writes down what it saw as it
+    // closes, the trial is logged, and the results are there. Nothing to fill in.
+    case "step-out": {
       const st = document.getElementById("stage");
       const lvl = parseInt(d.level, 10);
-      // Back pressed during the fade has already left the trial: rating it
-      // now would replaceState over wherever Back went — the home entry, so
-      // the next Back left the app.
+      // Back pressed during the fade has already left the trial: carrying on
+      // would replaceState over wherever Back went — the home entry, so the
+      // next Back left the app.
       const from = location.hash;
-      const goNow = () => { if (location.hash === from) goReplace("rate", { phobia: d.phobia, level: lvl }); };
+      const leave = () => {
+        if (location.hash !== from) return;
+        try { if (window.Scene3D) window.Scene3D.unmount(); } catch {}
+        if (logTrial(d.phobia, lvl)) goReplace("complete", { phobia: d.phobia, level: lvl });
+        else goReplace("welcome");
+      };
       const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (st && st.isConnected && !calm) {
         if (st.classList.contains("leaving")) break;
         st.classList.add("leaving");
         const panel = st.closest(".exposure-panel");
         if (panel) panel.classList.add("leaving");
-        setTimeout(goNow, 240);
-      } else goNow();
+        setTimeout(leave, 180);
+      } else leave();
       break;
     }
-    case "submit-rate":     handleRateSubmit(d, params); break;
     case "do-breathe": {
       // Inside a trial, a breath is a pause IN the room, not a way out of it:
       // Calm softens the room and holds the trial still until you say so.
       if (TrialHud.on) { TrialHud.calm(); break; }
-      // Anywhere else (the rating, the results' check-in) it's the same
-      // guided breath over the page — not a page of its own to come back from.
+      // Anywhere else (the results' check-in) it's the same guided breath,
+      // over the page.
       openPageBreath();
       break;
     }
-    case "after-breathe": {
-      const after = window.__breatheAfter; window.__breatheAfter = null;
-      if (after === "ladder") go("ladder", { phobia: d.phobia });
-      else go("rate", { phobia: d.phobia, level: parseInt(d.level, 10) });
-      break;
-    }
-    case "next-level":      startTrial(d.phobia, parseInt(d.level, 10)); break;   // story page (if one is waiting) → predict → the trial
+    case "next-level":      startTrial(d.phobia, parseInt(d.level, 10)); break;
     case "back-ladder": {
       go("ladder", { phobia: d.phobia });
       if (d.open) setTimeout(() => showFold(`.${d.open}`), 60);
-      break;
-    }
-    case "redo-peak": {
-      const s1 = document.getElementById("dbStep1"), s2 = document.getElementById("dbStep2");
-      if (s1) s1.hidden = false;
-      if (s2) s2.hidden = true;
-      const was = document.querySelector(".db-was"); if (was) was.hidden = true;
-      const echo = document.getElementById("predEcho"); if (echo) echo.hidden = true;
       break;
     }
     case "open-insights":   go("insights"); break;

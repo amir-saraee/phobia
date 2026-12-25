@@ -2,12 +2,20 @@
 // creator's turntable and in the shell vignettes.
 
 import * as THREE from "three";
-import { resolveQuality, getRoomEnvMap } from "./renderer.js";
+import { resolveQuality, getRoomEnvMap, trackRenderer } from "./renderer.js";
 import { _GAIT, _track, _solePitch, _legIK, WRIST_REST_FOLD, BODY_TYPES_3D } from "./human-base.js";
-import { ANKLE_Y, KNEE_Y, HIP_Y, WAIST_Y, NECK_Y, CHEST_TOP_Y, SHOULDER_HALF, buildHumanRig } from "./human-rig.js";
-import { loadHeadBake } from "./human-head.js";
+import { ANKLE_Y, KNEE_Y, HIP_Y, WAIST_Y, NECK_Y, CHEST_TOP_Y, SHOULDER_HALF, buildHumanRig, loadPerson as fetchPerson, makeContactShadow, personHere } from "./human-rig.js";
 import { makeGrassMaps } from "./textures.js";
 import { HUMAN_CLIPS, loadHumanMotion, RETARGET_LIMBS, applyRetarget } from "./human-motion.js";
+
+// What a figure is made of: the shape of its head, the clothes it stands in.
+const lowTier = () => resolveQuality(false) === "low";
+const loadPerson = (c) => fetchPerson(c && c.bodyType, c && c.topStyle, lowTier());
+// A figure joins its scene as soon as that has come: at once, as a rule.
+function bringFigure(c, mode, put) {
+  const go = () => { let f = null; try { f = buildAvatarFigure(c, mode); } catch (e) { console.warn("[figure]", e); } if (f) put(f); };
+  if (personHere(c && c.bodyType, c && c.topStyle, lowTier())) go(); else loadPerson(c).then(go).catch((e) => console.warn("[figure]", e));
+}
 
 function buildAvatarFigure(c, mode = "walk") {
   const group = new THREE.Group();
@@ -38,13 +46,7 @@ function buildAvatarFigure(c, mode = "walk") {
   group.userData.rig = rig;
 
   // Soft contact shadow so the figure stands on something.
-  const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.42, 28),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.30, depthWrite: false })
-  );
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.004;
-  group.add(shadow);
+  group.add(makeContactShadow(0.46, 0.5));
 
   // Idle loop — breath, blink, weight shift, a slow scan of the room, and a
   // soft in-place walk demo that reuses the shared _GAIT / _legIK helpers so
@@ -236,6 +238,7 @@ function warmFigureCaches(character, alive) {
   const push = (c) => { if (!seen.has(key(c))) { seen.add(key(c)); queue.push(c); } };
   for (const bt of ["woman", "man", "girl", "boy"]) push(Object.assign({}, character, { bodyType: bt }));
   for (const hs of ["short", "long", "curly", "pony", "buzz", "bald"]) push(Object.assign({}, character, { hairStyle: hs }));
+  for (const top of ["tee", "hoodie", "jacket"]) if (top !== character.topStyle) queue.push(Object.assign({}, character, { topStyle: top }));
   const ric = window.requestIdleCallback ? (fn) => window.requestIdleCallback(fn, { timeout: 4000 }) : (fn) => setTimeout(fn, 250);
   const cic = window.cancelIdleCallback || clearTimeout;
   const dispose = (f) => f.traverse((o) => {
@@ -248,11 +251,11 @@ function warmFigureCaches(character, alive) {
     if (done || !alive() || !queue.length) return;
     if (document.hidden) { id = ric(step); return; }
     const next = queue.shift();
-    loadHeadBake(next.bodyType, resolveQuality(false) === "low").then(() => {
+    loadPerson(next).then(() => {
       if (done || !alive()) return;
       try { dispose(buildAvatarFigure(next, "idle")); } catch {}
       if (queue.length) id = ric(step);
-    });
+    }).catch(() => {});
   };
   const timer = setTimeout(() => { if (!done && alive()) id = ric(step); }, 1800);
   return () => { done = true; clearTimeout(timer); if (id) { try { cic(id); } catch {} id = 0; } };
@@ -268,7 +271,7 @@ const AvatarPreview = (() => {
     // The shell vignettes' budget (see makeCtx): MSAA and full DPR on the high
     // tier only. It rendered at DPR 2 with MSAA on every device.
     const tier = resolveQuality();
-    const renderer = new THREE.WebGLRenderer({ antialias: tier === "high", alpha: true });
+    const renderer = trackRenderer(new THREE.WebGLRenderer({ antialias: tier === "high", alpha: true }));
     renderer.debug.checkShaderErrors = /[?&]debug=1/.test(location.search);   // compile-log readback is slow
     renderer.setPixelRatio(tier === "low" ? 1 : Math.min(window.devicePixelRatio, tier === "medium" ? 1.5 : 2));
     renderer.setSize(w, h);
@@ -314,11 +317,26 @@ const AvatarPreview = (() => {
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.005;
     scene.add(floor);
-    let figure = buildAvatarFigure(character);
-    // DEBUG hook (same spirit as window.__active in mount()): lets tooling
-    // pose the turntable for deterministic screenshots. Inert in normal use.
-    window.__avatarFigure = figure;
+    let figure = new THREE.Group(), asked = 0;      // (nobody, until what they are made of has come)
     scene.add(figure);
+    let retired = null;   // the previous figure, freed after the next draw (see show)
+    const show = (c) => {
+      const mine = ++asked;
+      bringFigure(c, "walk", (f) => {
+        if (mine !== asked || !container.isConnected) return;
+        f.rotation.y = figure.rotation.y;   // keep the user's chosen angle across edits
+        scene.remove(figure);
+        // Freed after the new figure's first draw, so its identical materials
+        // inherit the compiled programs instead of compiling them again.
+        if (retired) disposeFigure(retired);
+        retired = figure; figure = f;
+        // DEBUG hook (same spirit as window.__active in mount()): lets tooling
+        // pose the turntable for deterministic screenshots. Inert in normal use.
+        window.__avatarFigure = figure;
+        scene.add(figure);
+      });
+    };
+    show(character);
     // Drag-to-rotate: grab the figure and spin it. The slow turntable auto-spin
     // pauses while dragging and resumes (from wherever you left it) on release.
     let dragging = false, lastX = 0, pid = null;
@@ -340,7 +358,6 @@ const AvatarPreview = (() => {
     let raf = 0;
     let last = performance.now();
     let elapsed = 0;
-    let retired = null;   // the previous figure, freed after the next draw (see update)
     // A slow turntable: 30 fps below the high tier, nothing while hidden.
     const minGap = tier === "high" ? 1000 / 61 : 1000 / 31;
     function tick() {
@@ -360,13 +377,15 @@ const AvatarPreview = (() => {
       if (retired) { disposeFigure(retired); retired = null; }
       raf = requestAnimationFrame(tick);
     }
-    const disposeFigure = (f) => f.traverse((o) => {
-      if (o.geometry) o.geometry.dispose();
-      if (o.material) {
-        const ms = Array.isArray(o.material) ? o.material : [o.material];
-        ms.forEach((m) => m.dispose());
-      }
-    });
+    function disposeFigure(f) {
+      f.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) {
+          const ms = Array.isArray(o.material) ? o.material : [o.material];
+          ms.forEach((m) => m.dispose());
+        }
+      });
+    }
     tick();
     // Warm the head caches for the looks the creator is about to offer. A
     // body-type tap that needs a head shape not built yet pays for a cold SDF
@@ -398,18 +417,7 @@ const AvatarPreview = (() => {
         try { renderer.dispose(); } catch {}
         if (renderer.domElement.parentNode) renderer.domElement.parentNode.removeChild(renderer.domElement);
       },
-      update(newChar) {
-        const yaw = figure.rotation.y;   // keep the user's chosen angle across edits
-        scene.remove(figure);
-        // Freed after the new figure's first draw, so its identical materials
-        // inherit the compiled programs instead of compiling them again.
-        if (retired) disposeFigure(retired);
-        retired = figure;
-        figure = buildAvatarFigure(newChar);
-        figure.rotation.y = yaw;
-        window.__avatarFigure = figure;
-        scene.add(figure);
-      },
+      update: show,
     };
   }
   function update(character) { if (active) active.update(character); }
@@ -420,4 +428,4 @@ const AvatarPreview = (() => {
 })();
 window.AvatarPreview = AvatarPreview;
 
-export { buildAvatarFigure, warmFigureCaches };
+export { buildAvatarFigure, bringFigure, loadPerson, warmFigureCaches };

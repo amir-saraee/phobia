@@ -191,7 +191,6 @@ class Body {
     this.neck = this.rig.neck;
     this.head = this.rig.head;               // Group riding the head BONE
     this.face = this.rig.face;
-    this.eyes = this.rig.eyes;
     this.hairFlutter = this.rig.hairFlutter;
     this._thighLen = this.rig.dims.thighLen;
     this._shinLen = this.rig.dims.shinLen;

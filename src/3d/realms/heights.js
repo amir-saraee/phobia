@@ -11,7 +11,7 @@ import { makeCreatureCoach } from "../coach.js";
 import { active } from "../live.js";
 import {
   buildCity, buildSky, buildRain, buildMotes, cityHour, cityEnvironment, Geo, cityColors as C, lin, mul,
-  bakedOnce, ctx2d, asTex, normalTex, noiseTex, awning, cafeSet, planterBox, PAVE,
+  warmCity, bakedOnce, ctx2d, asTex, normalTex, noiseTex, awning, cafeSet, planterBox, PAVE,
 } from "../city.js";
 
 // ---------- painted surfaces of the perches ----------
@@ -1509,5 +1509,11 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
     },
   };
 }
+
+// The one-time work of a first visit, in pieces (main.js does it ahead).
+setupHeights.warm = (rung) => [
+  ...(rung === 2 ? [makePlankMaps] : [() => floorTex(["flag", "tile", 0, "felt", "granite"][rung])]), ...(rung < 4 ? [makePlasterMaps] : [crackTex]),
+  () => interiorTex(["cafe", "home", "office", "home", "lobby"][rung]), ...warmCity(),
+];
 
 export { setupHeights };

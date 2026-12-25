@@ -1815,11 +1815,8 @@
     try {
       const log = (state && state.log) || [];
       if (!log.length) return null;
-      const last = log[log.length - 1];
-      const now = new Date(); now.setHours(0, 0, 0, 0);
-      const then = new Date(last.ts); then.setHours(0, 0, 0, 0);
-      const days = Math.round((now - then) / 864e5);
-      if (days < 1) return null;
+      const last = log[log.length - 1], days = daysSince();
+      if (!days) return null;
       const realm = (() => { try { return realmOf(last.phobia).realmName; } catch { return ""; } })();
       const trial = (() => { try { return lvTitle(last.phobia, last.level); } catch { return ""; } })();
       const lines = [];
@@ -1828,15 +1825,10 @@
         lines.push(TF("st.noteEarly", "Last time you stepped out of “{trial}” early. That's allowed — and today is a fresh try.", { trial }));
       } else if (rounds.length > 1) {
         lines.push(TF("st.noteRounds", "Last time you did {n} rounds of “{trial}”. You rated the fear {a}/10 at its worst in the first, and {b}/10 in the last.", { n: rounds.length, trial, a: rounds[0], b: rounds[rounds.length - 1] }));
-      } else if (typeof last.peak === "number" && typeof last.suds === "number" && last.peak > last.suds) {
-        lines.push(TF("st.noteDrop2", "Last time, in {realm}, you rated your fear {peak}/10 at its worst and {now}/10 afterwards. You stayed for all of it.", { realm, peak: last.peak, now: last.suds }));
+      } else if (roundFear(last) != null && endFear(last) != null && roundFear(last) > endFear(last)) {
+        lines.push(TF("st.noteDrop3", "Last time, in {realm}, you rated your fear {peak}/10 at its worst and {now}/10 at the end. You stayed for all of it.", { realm, peak: roundFear(last), now: endFear(last) }));
       } else {
         lines.push(TF("st.noteDid", "Last time you faced “{trial}” in {realm}.", { trial, realm }));
-      }
-      // Their two numbers, whichever way they went: one trial says nothing
-      // about what fear "usually" does.
-      if (typeof last.predicted === "number" && typeof last.peak === "number" && Math.abs(last.predicted - last.peak) >= 2) {
-        lines.push(TF("st.noteGuess", "Going in, you'd guessed {p}. At its worst you said {b}.", { p: last.predicted, b: last.peak }));
       }
       const plan = comeBack(last.phobia);
       if (days === 1) lines.push(T("st.noteSleep2", "Sleep has had a night to settle that learning, and whatever you do next builds on it."));
@@ -2149,9 +2141,8 @@
     "st.focusK": "🎯 تمرینِ امروز", "st.focusWhy": "این آزمون را تمام کن تا صفحهٔ بعدیِ داستان ورق بخورد: «{t}»",
     "st.noteK": "✉ یادداشتی از میرا",
     "st.noteEarly": "دفعهٔ پیش زودتر از «{trial}» بیرون آمدی. این مجاز است — و امروز فرصتی تازه است.",
-    "st.noteDrop2": "دفعهٔ پیش، در {realm}، در بدترین لحظه به ترست {peak} از ۱۰ دادی و بعدش {now} از ۱۰. تمامش را ماندی.",
+    "st.noteDrop3": "دفعهٔ پیش، در {realm}، در بدترین لحظه به ترست {peak} از ۱۰ دادی و آخرش {now} از ۱۰. تا آخر ماندی.",
     "st.noteDid": "دفعهٔ پیش با «{trial}» در {realm} رو‌به‌رو شدی.",
-    "st.noteGuess": "پیش از ورود حدس زده بودی {p}. در اوجش گفتی {b}.",
     "st.noteRounds": "دفعهٔ پیش {n} دور «{trial}» رفتی. در بدترین لحظهٔ دورِ اول به ترست {a} از ۱۰ دادی و در دورِ آخر {b} از ۱۰.",
     "st.noteSleep2": "خواب یک شب فرصت داشته آن یادگیری را جا بیندازد و هر چه حالا انجام بدهی روی همان می‌نشیند.",
     "st.noteSpaced2": "از آن موقع فاصله افتاده. پخش کردنِ تمرین به این شکل کمک می‌کند ترس کم‌تر برگردد.",

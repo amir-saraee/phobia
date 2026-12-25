@@ -16,7 +16,7 @@ import { makePrivateRig, applyPrivateRig } from "../human-rig.js";
 import { sceneContext } from "../scene-context.js";
 import { makeCreatureCoach } from "../coach.js";
 import { active, steadyLight } from "../live.js";
-import { ROOM, HALL, WIN, CHAIR, ARM_TOP, SYR, clamp01, smooth, lerp, clinicArt, boxEnvironment, makeKit, buildRoom, buildChair, buildTrolley, buildLamp, makeSyringe, makePouch, makeVial, makeSwab, makeCotton, buildNurse, buildPatient, handQuat, reachArm, gripHand } from "../clinic.js";
+import { warmClinic, ROOM, HALL, WIN, CHAIR, ARM_TOP, SYR, clamp01, smooth, lerp, clinicArt, boxEnvironment, makeKit, buildRoom, buildChair, buildTrolley, buildLamp, makeSyringe, makePouch, makeVial, makeSwab, makeCotton, buildNurse, buildPatient, handQuat, reachArm, gripHand } from "../clinic.js";
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const UP = v3(0, 1, 0);
@@ -748,5 +748,8 @@ function setupNeedles(scene, camera, level, levelIdx, ctx) {
   };
   return out;
 }
+
+// The one-time work of a first visit, in pieces (main.js does it ahead).
+setupNeedles.warm = (rung, room, me) => (room ? room.warm(rung, me) : warmClinic(rung, me));
 
 export { setupNeedles };

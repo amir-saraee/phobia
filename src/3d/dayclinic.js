@@ -7,8 +7,8 @@
 // too, new instead of worn out.
 
 import * as THREE from "three";
-import { FLOOR, mix, isLow, nz, rng, bakedOnce, canvas, tex, surface, tiles, makeWood, makePaint, at, box, lathe, cyl, ball, rod, bar, sheet, Room, paneMask, gardenView } from "./room-kit.js";
-import { ROOM, DOOR, HALL, WIN, CHAIR, TROLLEY_H, makeKit } from "./clinic.js";
+import { FLOOR, mix, isLow, nz, noise as kitNoise, rng, bakedOnce, canvas, tex, surface, tiles, makeWood, makePaint, at, box, lathe, cyl, ball, rod, bar, sheet, Room, paneMask, gardenView } from "./room-kit.js";
+import { warmClinic, ROOM, DOOR, HALL, WIN, CHAIR, TROLLEY_H, makeKit } from "./clinic.js";
 
 const BAND = 0.10;                                  // where the coloured half of the wall ends
 const WD = { x0: -1.42, x1: 0.42, y0: WIN.y0 - 1, y1: WIN.y1 - 1 };      // wider than the old window, same sill
@@ -349,4 +349,10 @@ const NURSE = { shirt: "#8f88ba", pants: 0x6c669a, shoes: 0xf2f2f0, mask: false,
 // What realms/needles.js otherwise says about its own room.
 const SET = { exposure: 1.03, lamp: 0.28, corners: 0.10, smile: 0.45, bloom: { strength: 0.08, threshold: 0.98 }, travelerTone: 1, travelerEnv: 0.6, lanternMax: 0.4, selfTone: 0.86, back: 0xe9ecea, nurse: NURSE };
 
-export { SET, kit, build, env };
+// Everything painted here, a sheet at a time, for whoever wants it done before
+// the first visit rather than all at once inside it (main.js).
+const warm = (rung, me) => [
+  kitNoise, makeLino, makeCeil, makePaint, makeWood, makeArt, ...warmClinic(rung, me, { kinds: ["steel", "grain", "cloth", "crepe"], hair: NURSE.hairStyle }),
+];
+
+export { SET, kit, build, env, warm };

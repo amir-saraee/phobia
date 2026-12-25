@@ -9,9 +9,10 @@
 // trial comes in at the other end, so for that one the pool is turned round.
 
 import * as THREE from "three";
-import { mix, isLow, nz, rng, bakedOnce, canvas, tex, dataTex, tiles, surface, makeWood, makePaint, makeCloth, at, box, cyl, ball, rod, bar, sheet, Room, paneMask, gardenView } from "./room-kit.js";
+import { mix, isLow, nz, noise as kitNoise, rng, bakedOnce, canvas, tex, dataTex, tiles, surface, makeWood, makePaint, makeCloth, at, box, cyl, ball, rod, bar, sheet, Room, paneMask, gardenView } from "./room-kit.js";
 import { FOG_WORDS, SWELL_WORDS, rippleWords, wetter, soak, waterLife, airMaps, sat, smooth } from "./lake.js";
 import { buildAvatarFigure } from "./avatar.js";
+import { warmHead } from "./human-head.js";
 
 const DECK = 0.12, DEEP = 3.8, LEN = 25;            // metres; the water is y = 0
 const XL = -4.6, XR = 5.0, HX0 = -7.6, HX1 = 8.0, TOP = 6.3;             // the pool's sides, the hall's
@@ -432,4 +433,11 @@ const SET = {
   idle: [0.002, 0.004, 0.004, 0.009, 0.011], swell: 0.62, vest: 0xf08a3c,
 };
 
-export { SET, SPAWN, PIER, LADDER, ROPES, build, floorAt, ringAt };
+// Everything painted here, a sheet at a time, for whoever wants it done before
+// the first visit rather than all at once inside it (main.js).
+const warm = () => [
+  kitNoise, airMaps, makeDeck, makeBasin, makeWood, makePaint, makeCloth, makeGrate, makeCaustic, makeArt,
+  () => warmHead({ bodyType: "woman", hairStyle: "pony" }),   // (the lifeguard's)
+];
+
+export { SET, SPAWN, PIER, LADDER, ROPES, build, floorAt, ringAt, warm };

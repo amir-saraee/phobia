@@ -85,12 +85,12 @@ function createBoard(wrap) {
         { el: next, text: label(next), role: "gold" }, ...(stay ? [{ el: stay, text: label(stay), role: "dark" }] : []),
       ] };
     }
-    const ask = $(".dc-read.show");
+    const ask = $(".dc-read.show") || $(".dc-scale.show");
     if (ask) {
       if (ask.classList.contains("result")) return { card: true, text: parts(ask), corner, buttons: [] };
-      const skip = ask.querySelector(".dc-read-skip"), nums = ask.classList.contains("ask");
-      return { card: true, text: words(ask.querySelector(".dc-read-q")), corner, buttons: [
-        ...[...ask.querySelectorAll(".dc-opt")].map((el) => ({ el, text: label(el), role: el.classList.contains("on") ? "gold" : "blue", num: nums })),
+      const skip = ask.querySelector(".dc-read-skip, .ds-x");
+      return { card: true, text: words(ask.querySelector(".dc-read-q, .ds-q")), corner, buttons: [
+        ...[...ask.querySelectorAll(".dc-opt, .ds-n")].map((el) => ({ el, text: label(el), role: el.classList.contains("on") ? "gold" : "blue", num: el.classList.contains("ds-n") })),
         ...(skip ? [{ el: skip, text: skip.getAttribute("aria-label") || "✕", role: "dark" }] : []),
       ] };
     }
@@ -146,7 +146,7 @@ function createBoard(wrap) {
     const lines = s.card && s.text ? wrapText(x, s.text, W - PAD * 2 - 20) : [];
     const starH = s.stars && s.stars.length ? 62 : 0, textH = lines.length * 62 + (lines.length ? 20 : 0), ringH = s.breath ? 210 : 0;
     // Answers side by side when they're short; anything longer gets a row.
-    // The eleven numbers of the check-in go six to a row.
+    // The eleven numbers of the fear scale go six to a row.
     x.font = font(42, true);
     const half = (W - PAD * 2 - GAP) / 2;
     const rows = [];

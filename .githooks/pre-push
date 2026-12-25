@@ -19,7 +19,7 @@ SMOKE_ROOT=dist; export SMOKE_ROOT
 echo "pre-push: running launch smoke test, in two halves…" >&2
 out=$(mktemp) || exit 1
 trap 'rm -f "$out"' EXIT
-SMOKE_ONLY=places,newPlaces,stickAndHeadset node scripts/smoke.cjs > "$out" 2>&1 &
+SMOKE_ONLY=places,newPlaces,fearScale,stickAndHeadset node scripts/smoke.cjs > "$out" 2>&1 &
 half=$!
 SMOKE_ONLY=firstRunAndTrial,hardestTrial,creatures,phone,phoneTouch,story,rounds,heads node scripts/smoke.cjs; a=$?
 wait "$half"; b=$?

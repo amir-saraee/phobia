@@ -1544,4 +1544,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
   };
 }
 
+// The one-time work of a first visit, in pieces (main.js does it ahead).
+setupDark.warm = () => [boardMaps, paperMaps, woodMaps, paintMaps, clothMaps, artMaps];
+
 export { setupDark };

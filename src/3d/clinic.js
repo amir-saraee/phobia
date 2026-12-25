@@ -7,6 +7,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { IS_LOW_POWER, sceneQuality, texAniso } from "./renderer.js";
 import { rng } from "./textures.js";
 import { buildAvatarFigure } from "./avatar.js";
+import { HEAD_LIFT, warmHead } from "./human-head.js";
 
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const smooth = (a, b, x) => { const k = clamp01((x - a) / (b - a)); return k * k * (3 - 2 * k); };
@@ -715,63 +716,8 @@ function makeSwab(K) { const g = new THREE.BoxGeometry(0.030, 0.0032, 0.028, 8, 
 function makeCotton(K) { const m = new THREE.Mesh(lumpy(0.0095, K.LOW ? 9 : 16, 3), K.surf("cloth", { color: 0xe6e6e0, vertexColors: false })); m.castShadow = true; m.userData.noCollide = true; return m; }
 
 // ---------- Hands ----------
-// The shared hand is a palm and fifteen capsules: right at arm's length, a
-// string of beads at the distance a needle is watched from. This is one skin
-// over the same joints: a distance field round the bones, meshed once, and
-// weighted so that every curl written for the old hand still works.
-const _HANDS = {};
-function bakeHand(hand, low) {
-  const u = hand.userData, tr = u.thumb[0].parent, side = Math.sign(tr.position.x) || 1, key = side + (low ? "l" : "h"); if (_HANDS[key]) return _HANDS[key];
-  // the pose it is meshed in: fingers nearly straight and well apart
-  const keep = [tr.rotation.clone()], fan = [0.17, 0.05, -0.065, -0.20];
-  u.setCurl(0, 0, 0); for (const f of u.fingers) { const i = u.fingers.indexOf(f); keep.push(f.seg.map((x) => x.rotation.clone())); f.seg[0].rotation.set(0.10, 0, side * fan[i]); f.seg[1].rotation.set(0.12, 0, 0); f.seg[2].rotation.set(0.06, 0, 0); }
-  const kt = u.thumb.map((x) => x.rotation.clone()); tr.rotation.set(-0.30, side * -0.55, side * 0.72); u.thumb[0].rotation.set(0.16, 0, 0); u.thumb[1].rotation.set(0.10, 0, 0);
-  hand.updateWorldMatrix(true, true);
-  const inv = new THREE.Matrix4().copy(hand.matrixWorld).invert(), rel = (o) => new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld), bones = [hand]; u.fingers.forEach((f) => bones.push(...f.seg)); bones.push(u.thumb[0], u.thumb[1]);
-  const mats = bones.map((b) => (b === hand ? new THREE.Matrix4() : rel(b))), org = mats.map((m) => new THREE.Vector3().setFromMatrixPosition(m));
-  const end = (i, l) => new THREE.Vector3(0, -l, 0).applyMatrix4(mats[i]);
-  // round cones: a, b, ra, rb, squash toward the palm
-  const C = [], cone = (a, b, ra, rb, k, g) => C.push({ ax: a.x, ay: a.y, az: a.z, dx: b.x - a.x, dy: b.y - a.y, dz: b.z - a.z, L: 1 / Math.max(1e-9, a.distanceToSquared(b)), ra, rb, k, g }), P = (x, y, z) => new THREE.Vector3(side * x, y, z);
-  const RR = [[0.0077, 0.0070, 0.0064, 0.0054], [0.0079, 0.0072, 0.0065, 0.0055], [0.0075, 0.0068, 0.0061, 0.0052], [0.0066, 0.0059, 0.0053, 0.0046]];
-  u.fingers.forEach((f, i) => { const l = f.spec.len, r = RR[i], b = 1 + i * 3, k = org[b]; for (let s = 0; s < 3; s++) { const e = end(b + s, s === 2 ? l[2] - r[3] * 0.55 : l[s]); cone(org[b + s], e, r[s], r[s + 1], 0.0022, i); }
-    cone(new THREE.Vector3(k.x * 0.46, -0.026, 0.0008), new THREE.Vector3(k.x, k.y - 0.002, 0.0008), 0.0104, i === 3 ? 0.0084 : 0.0093, 0.009, -1);                                  // metacarpals: the back of the hand
-    C.push({ ax: k.x, ay: k.y + 0.001, az: 0.0052, dx: 0, dy: 0, dz: 0, L: 0, ra: 0.0052, rb: 0.0052, k: 0.006, g: -1 }); });                                                          // knuckles
-  cone(org[13], org[14], 0.0098, 0.0084, 0.004, 4); cone(org[14], end(14, 0.0172), 0.0082, 0.0066, 0.0022, 4);
-  cone(P(0.0060, -0.0250, -0.0030), org[13], 0.0110, 0.0104, 0.010, 5);                                                                                                               // ball of the thumb
-  cone(P(0.0140, -0.0300, -0.0040), P(0.0125, -0.0440, -0.0020), 0.0092, 0.0070, 0.010, -1); cone(P(-0.0095, -0.0280, -0.0040), P(-0.0165, -0.0450, -0.0035), 0.0096, 0.0086, 0.010, -1);   // heel of the hand
-  cone(P(-0.0010, 0.0240, 0.0002), P(-0.0036, -0.0220, 0.0004), 0.0118, 0.0128, 0.008, -1); cone(P(0.0010, 0.0240, 0.0002), P(0.0036, -0.0220, 0.0004), 0.0118, 0.0128, 0.008, -1);        // wrist
-  const one = (c, x, y, z) => { const px = x - c.ax, py = y - c.ay, pz = z - c.az, t = c.L ? Math.max(0, Math.min(1, (px * c.dx + py * c.dy + pz * c.dz) * c.L)) : 0, qx = px - c.dx * t, qy = py - c.dy * t, qz = pz - c.dz * t; return Math.sqrt(qx * qx + qy * qy + qz * qz) - (c.ra + (c.rb - c.ra) * t); };
-  const N0 = C.length, sdf = (x, y, z) => { let d = 1; for (let i = 0; i < N0; i++) { const c = C[i], e = one(c, x, y, z), k = c.k; if (e - d > k) continue; const h = Math.max(0, k - Math.abs(e - d)) / k; d = Math.min(e, d) - h * h * k * 0.25; } const hx = x * side, hol = Math.hypot((hx - 0.001) / 1.5, (y + 0.034) / 1.7, z + 0.0190); return smax(d, 0.0092 - hol, 0.006); };
-  // naive surface nets
-  const H = low ? 0.0033 : 0.0020, x0 = -0.064, y0 = -0.134, z0 = -0.060, nx = Math.ceil(0.128 / H), ny = Math.ceil(0.172 / H), nz = Math.ceil(0.084 / H), F = new Float32Array((nx + 1) * (ny + 1) * (nz + 1)), I3 = (i, j, k) => i + (nx + 1) * (j + (ny + 1) * k);
-  // a coarse pass first, so empty air costs nothing
-  const Q = 4, far = Q * H * 1.75; for (let k = 0; k <= nz; k += Q) for (let j = 0; j <= ny; j += Q) for (let i = 0; i <= nx; i += Q) { const c = sdf(x0 + (i + Q / 2) * H, y0 + (j + Q / 2) * H, z0 + (k + Q / 2) * H), skip = Math.abs(c) > far; for (let c2 = k; c2 < Math.min(k + Q, nz + 1); c2++) for (let b = j; b < Math.min(j + Q, ny + 1); b++) for (let a = i; a < Math.min(i + Q, nx + 1); a++) F[I3(a, b, c2)] = skip ? c : sdf(x0 + a * H, y0 + b * H, z0 + c2 * H); }
-  const cell = new Int32Array(nx * ny * nz).fill(-1), pos = [], CI = (i, j, k) => i + nx * (j + ny * k), E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]], g8 = new Float32Array(8);
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let m = 0; for (let c = 0; c < 8; c++) { g8[c] = F[I3(i + (c & 1), j + ((c >> 1) & 1), k + (c >> 2))]; if (g8[c] < 0) m |= 1 << c; } if (m === 0 || m === 255) continue; let sx = 0, sy = 0, sz = 0, n = 0; for (const [a, b] of E) { if (((m >> a) & 1) === ((m >> b) & 1)) continue; const t = g8[a] / (g8[a] - g8[b]); sx += (a & 1) + ((b & 1) - (a & 1)) * t; sy += ((a >> 1) & 1) + (((b >> 1) & 1) - ((a >> 1) & 1)) * t; sz += (a >> 2) + ((b >> 2) - (a >> 2)) * t; n++; } cell[CI(i, j, k)] = pos.length / 3; pos.push(x0 + (i + sx / n) * H, y0 + (j + sy / n) * H, z0 + (k + sz / n) * H); }
-  const idx = [], quad = (a, b, c, d, f) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; if (f) idx.push(a, b, c, a, c, d); else idx.push(a, c, b, a, d, c); };
-  for (let k = 1; k < nz; k++) for (let j = 1; j < ny; j++) for (let i = 1; i < nx; i++) { const a = F[I3(i, j, k)] < 0; if (a !== F[I3(i + 1, j, k)] < 0) quad(cell[CI(i, j - 1, k - 1)], cell[CI(i, j, k - 1)], cell[CI(i, j, k)], cell[CI(i, j - 1, k)], a); if (a !== F[I3(i, j + 1, k)] < 0) quad(cell[CI(i - 1, j, k - 1)], cell[CI(i - 1, j, k)], cell[CI(i, j, k)], cell[CI(i, j, k - 1)], a); if (a !== F[I3(i, j, k + 1)] < 0) quad(cell[CI(i - 1, j - 1, k)], cell[CI(i, j - 1, k)], cell[CI(i, j, k)], cell[CI(i - 1, j, k)], a); }
-  // settle onto the surface, normals from the field, weights from the joints
-  const n = pos.length / 3, nor = new Float32Array(n * 3), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), e = 0.0007, W = new Float32Array(15), ax = u.fingers.map((f, i) => org[2 + i * 3].clone().sub(org[1 + i * 3]).normalize()), tax = org[14].clone().sub(org[13]).normalize();
-  for (let i = 0; i < n; i++) {
-    let x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], gx, gy, gz; for (let s = 0; s < 2; s++) { gx = sdf(x + e, y, z) - sdf(x - e, y, z); gy = sdf(x, y + e, z) - sdf(x, y - e, z); gz = sdf(x, y, z + e) - sdf(x, y, z - e); const l = Math.hypot(gx, gy, gz) || 1; gx /= l; gy /= l; gz /= l; if (!s) { const d = sdf(x, y, z); x -= gx * d; y -= gy * d; z -= gz * d; } }
-    pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z; nor.set([gx, gy, gz], i * 3);
-    W.fill(0); const D = [9, 9, 9, 9, 9]; let pd = 9; for (const c of C) { const d = one(c, x, y, z); if (c.g >= 0 && c.g < 5) D[c.g] = Math.min(D[c.g], d); else pd = Math.min(pd, d); } const m = Math.min(...D), tot = D.reduce((a, d) => a + Math.exp(-(d - m) / 0.0011), 0); let palm = 0;
-    for (let f = 0; f < 5; f++) { const q = Math.exp(-(D[f] - m) / 0.0011) / tot; if (q < 0.02) continue; if (f < 4) { const b = 1 + f * 3, A = ax[f], al = (j) => (x - org[j].x) * A.x + (y - org[j].y) * A.y + (z - org[j].z) * A.z, k0 = smooth(-0.0075, 0.0085, al(b)), k1 = smooth(-0.0052, 0.0052, al(b + 1)), k2 = smooth(-0.0045, 0.0045, al(b + 2)); palm += q * (1 - k0); W[b] += q * k0 * (1 - k1); W[b + 1] += q * k0 * k1 * (1 - k2); W[b + 2] += q * k0 * k1 * k2; } else { const al = (j) => (x - org[j].x) * tax.x + (y - org[j].y) * tax.y + (z - org[j].z) * tax.z, k0 = smooth(-0.019, 0.004, al(13)) * smooth(0.010, 0.001, D[4] - 0.0005), k1 = smooth(-0.0055, 0.0055, al(14)); palm += q * (1 - k0); W[13] += q * k0 * (1 - k1); W[14] += q * k0 * k1; } }
-    W[0] = palm; const o = [...W.keys()].sort((a, b) => W[b] - W[a]).slice(0, 4); let s = 0; for (const b of o) s += W[b]; o.forEach((b, j) => { si[i * 4 + j] = b; sw[i * 4 + j] = W[b] / (s || 1); });
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(nor, 3)); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 2), 2)); g.setAttribute("skinIndex", new THREE.BufferAttribute(si, 4)); g.setAttribute("skinWeight", new THREE.BufferAttribute(sw, 4)); g.setIndex(idx);
-  { const a = idx[0] * 3, b = idx[1] * 3, c = idx[2] * 3, fx = (pos[b + 1] - pos[a + 1]) * (pos[c + 2] - pos[a + 2]) - (pos[b + 2] - pos[a + 2]) * (pos[c + 1] - pos[a + 1]), fy = (pos[b + 2] - pos[a + 2]) * (pos[c] - pos[a]) - (pos[b] - pos[a]) * (pos[c + 2] - pos[a + 2]), fz = (pos[b] - pos[a]) * (pos[c + 1] - pos[a + 1]) - (pos[b + 1] - pos[a + 1]) * (pos[c] - pos[a]); if (fx * nor[a] + fy * nor[a + 1] + fz * nor[a + 2] < 0) { for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } g.setIndex(idx); } }
-  tr.rotation.copy(keep[0]); u.fingers.forEach((f, i) => f.seg.forEach((x, s) => x.rotation.copy(keep[1 + i][s]))); u.thumb.forEach((x, i) => x.rotation.copy(kt[i])); hand.updateWorldMatrix(true, true);
-  return (_HANDS[key] = { geo: g, inv: mats.map((m) => m.clone().invert()) });
-}
-const smax = (a, b, k) => { const h = Math.max(0, k - Math.abs(a - b)) / k; return Math.max(a, b) + h * h * k * 0.25; };
-function smoothHand(hand, mat, low) {
-  // a thumb of a real length, from where a real one starts
-  const u = hand.userData, tr = u.thumb[0].parent, sd = Math.sign(tr.position.x) || 1; tr.position.set(sd * 0.0215, -0.0300, 0.0005); u.thumb[1].position.y = -0.0240;
-  const B = bakeHand(hand, low), bones = [hand]; u.fingers.forEach((f) => bones.push(...f.seg)); bones.push(u.thumb[0], u.thumb[1]);
-  hand.traverse((o) => { if (o.isMesh) { o.layers.mask = 0; o.castShadow = false; o.visible = o.children.length > 0; } });
-  const m = new THREE.SkinnedMesh(B.geo.clone(), mat); m.name = "hand"; m.castShadow = m.receiveShadow = true; m.bind(new THREE.Skeleton(bones, B.inv.map((x) => x.clone())), new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -0.055, 0), 0.12); m.frustumCulled = false; hand.add(m); return m;
-}
+// The shared hand, in another skin (a glove).
+function smoothHand(hand, mat) { hand.userData.skin.material = mat; return hand.userData.skin; }
 
 // ---------- People ----------
 const _A = new THREE.Vector3(), _B = new THREE.Vector3(), _C = new THREE.Vector3(), _X = new THREE.Vector3(), _Y = new THREE.Vector3(), _Z = new THREE.Vector3(), _P = new THREE.Vector3(), _M = new THREE.Matrix4(), _Q = new THREE.Quaternion(), _Q2 = new THREE.Quaternion(), _Q3 = new THREE.Quaternion();
@@ -870,7 +816,7 @@ function buildNurse(K, { shirt = "#6f9a93", pants = 0x55786f, shoes = 0x8d8f8a, 
   if (rig.materials.mPants) rig.materials.mPants.color.set(pants); if (rig.materials.mShoe) rig.materials.mShoe.color.set(shoes);
   // gloves
   const glove = gloveMaterial();
-  for (const a of rig.arms) smoothHand(a.hand, glove, K.LOW);
+  for (const a of rig.arms) smoothHand(a.hand, glove);
   gloveCuffs(rig, glove);
   for (const a of rig.arms) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.0165, K.LOW ? 12 : 20, K.LOW ? 8 : 14), glove); b.castShadow = true; a.wrist.add(b); }
   // mask: pleated cloth stretched from nose to chin over the real face
@@ -885,7 +831,7 @@ function buildNurse(K, { shirt = "#6f9a93", pants = 0x55786f, shoes = 0x8d8f8a, 
     const pos = [], uv = [], idx = []; for (const q of R) { const e = Math.min(1, (1 - Math.abs(q.u)) * 5), saw = (q.k * 4) % 1, pl = q.k > 0.12 && q.k < 0.9 ? 0.0016 * saw * e : 0, r = q.r + (K.LOW ? 0.0062 : 0.0036) + pl; v.set(Math.sin(q.ph) * Math.sin(q.th), Math.cos(q.ph), Math.sin(q.ph) * Math.cos(q.th)).multiplyScalar(r); pos.push(v.x, v.y, v.z); uv.push(q.u * 0.9, q.k * 0.9); }
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1; idx.push(a, c, b, b, c, c + 1); }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-    const mm = K.surf("cloth", { color: 0x8fb0b8, vertexColors: false, side: THREE.DoubleSide, envMapIntensity: 0.15 }, 0.5), mask = new THREE.Mesh(g, mm); mask.castShadow = false; mask.receiveShadow = true; mask.name = "mask"; const lift = (() => { let y = 0; rig.head.children.forEach((c) => { if (c.isMesh && c.position.y > y && c.position.y < 0.2 && Math.abs(c.position.x) < 1e-6 && Math.abs(c.position.z) < 1e-6) y = Math.max(y, c.position.y); }); return y; })(); mask.position.y = lift; mask.userData.lift = lift; rig.head.add(mask);
+    const mm = K.surf("cloth", { color: 0x8fb0b8, vertexColors: false, side: THREE.DoubleSide, envMapIntensity: 0.15 }, 0.5), mask = new THREE.Mesh(g, mm); mask.castShadow = false; mask.receiveShadow = true; mask.name = "mask"; mask.position.y = HEAD_LIFT; rig.head.add(mask);
     const loops = []; for (const s of [-1, 1]) for (const [j, ph] of [[1, 1.52], [nv - 1, 1.78]]) { const e = R[j * (nu + 1) + (s > 0 ? nu : 0)], pts = []; for (let n = 0; n <= 5; n++) { const t = n / 5, q = hp(lerp(e.th, s * 1.52, t), lerp(e.ph, ph, t)); pts.push(q.multiplyScalar(1 + 0.0030 / q.length())); } loops.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.0011, 5)); }
     const lm = new THREE.Mesh(mergeGeometries(loops), new THREE.MeshStandardMaterial({ color: 0xc4ccc9, roughness: 0.8, envMapIntensity: 0.2 })); lm.position.y = mask.position.y; rig.head.add(lm);
   }
@@ -906,8 +852,15 @@ function buildPatient(K, me) {
   fig.traverse((o) => { o.userData.noCollide = o.userData.noPick = true; });
   // Seen from forty centimetres, for minutes: finer pores than a passer-by needs.
   { const m = rig.materials.mSkin, prev = m.onBeforeCompile, pk = m.customProgramCacheKey; m.onBeforeCompile = function (sh, r) { if (prev) prev.call(this, sh, r); sh.fragmentShader = sh.fragmentShader.replace("skK = 0.000350", "skK = 0.000130"); }; m.customProgramCacheKey = function () { return (pk ? pk.call(this) : "") + "|fine"; }; }
-  for (const a of rig.arms) smoothHand(a.hand, rig.materials.mSkin, K.LOW);
   return { fig, rig, R: rig.arms.find((a) => a.side < 0), L: rig.arms.find((a) => a.side > 0) };
 }
 
-export { ROOM, DOOR, HALL, WIN, CHAIR, ARM_TOP, TROLLEY_H, SYR, GRIME, clamp01, smooth, lerp, painted, clinicArt, clearMaterial, boxEnvironment, makeKit, buildRoom, buildChair, buildTrolley, buildLamp, makeSyringe, makePouch, makeVial, makeSwab, makeCotton, lumpy, buildNurse, buildPatient, handQuat, reachArm, gripHand, pinchPoint };
+// Everything painted here, a sheet at a time, for whoever wants it done before
+// the first visit rather than all at once inside it (main.js).
+// From the third trial on there is a nurse, and you (`me`) are in the chair.
+const warmClinic = (rung, me, { kinds = ["paint", "tile", "terra", "steel", "enamel", "vinyl", "cloth", "crepe", "grain"], hair = "bun" } = {}) => [
+  clinicArt, grimeSheet, ...kinds.map((k) => SURF[k]),
+  ...(rung >= 2 ? [() => warmHead({ bodyType: "woman", hairStyle: hair }), () => warmHead({ bodyType: me.bodyType, hairStyle: "buzz" })] : []),
+];
+
+export { warmClinic, ROOM, DOOR, HALL, WIN, CHAIR, ARM_TOP, TROLLEY_H, SYR, GRIME, clamp01, smooth, lerp, painted, clinicArt, clearMaterial, boxEnvironment, makeKit, buildRoom, buildChair, buildTrolley, buildLamp, makeSyringe, makePouch, makeVial, makeSwab, makeCotton, lumpy, buildNurse, buildPatient, handQuat, reachArm, gripHand, pinchPoint };

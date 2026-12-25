@@ -903,12 +903,14 @@ function fearsFor(key, levelIdx) {
   return K ? [...COPING_FEARS, ...K.fears.filter((f) => !f.rungs || f.rungs.includes(levelIdx))] : [];
 }
 // The player's own numbers for one session: their highest in there, the last one
-// they tapped in there after it (`inRoom`), and the one they gave once out.
+// they tapped in there after it (`inRoom`), and, in older sessions, the one they
+// gave once out (`after`). A worst they put right later is the one that counts.
 function trialRatings(l) {
   const num = (v) => (v == null || !Number.isFinite(+v) ? null : +v);
-  const felt = (l.ev && Array.isArray(l.ev.felt) ? l.ev.felt : []).map((f) => num(f && f.v)).filter((v) => v != null);
-  const said = [...felt, num(l.peak)].filter((v) => v != null);
-  const top = said.length ? Math.max(...said) : null, after = num(l.suds);
+  const peak = num(l.peak), after = num(l.suds), cap = after == null && peak != null ? peak : 10;
+  const felt = (l.ev && Array.isArray(l.ev.felt) ? l.ev.felt : []).map((f) => num(f && f.v)).filter((v) => v != null).map((v) => Math.min(v, cap));
+  const said = peak == null ? felt : [...felt, peak];
+  const top = said.length ? Math.max(...said) : null;
   const later = felt.length && Math.max(...felt) === top ? felt.slice(felt.indexOf(top) + 1) : [];
   const inRoom = later.length ? later[later.length - 1] : null;
   return { top, after, inRoom };

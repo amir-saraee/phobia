@@ -23,6 +23,32 @@ function disposeObject(root) {
   });
 }
 
+// A shape many figures draw at once (a body, a hand, a face, a head of hair).
+// dispose() frees its buffers on the graphics card, and three r160 may never
+// make them again for a mesh that is still drawing it: with shadows on, it
+// marks a geometry as up to date for the frame that comes after the one it
+// drew it in. So the traveler in the creator lost their body as soon as a
+// spare figure was thrown away. A figure's own clean-up leaves these alone;
+// they are let go when the last renderer is.
+const _shared = new Set();
+let _renderers = 0;
+function shareGeometry(g) {
+  if (g && !_shared.has(g)) { _shared.add(g); g.dispose = () => {}; }
+  return g;
+}
+// Every renderer goes through here once, as soon as it is made.
+function trackRenderer(r) {
+  const dispose = r.dispose; let gone = false;
+  _renderers++;
+  r.dispose = function () {
+    dispose.call(r);
+    if (gone) return;
+    gone = true;
+    if (--_renderers <= 0) for (const g of _shared) THREE.BufferGeometry.prototype.dispose.call(g);
+  };
+  return r;
+}
+
 // ---------- Device detection + quality tier ----------
 const IS_TOUCH = (typeof window !== "undefined") && (("ontouchstart" in window) || (navigator.maxTouchPoints > 0));
 // A genuinely touch-FIRST device (phone/tablet) — distinct from a touch-capable
@@ -239,13 +265,19 @@ function halfFloatTargetsOK(renderer) {
   } catch { return true; }
 }
 
-function makeRenderer(container) {
-  // Re-evaluate every mount so settings changes apply immediately
+// Read the tier again. Every mount does, so a changed Graphics setting applies
+// to the next scene; so does whoever paints a room's surfaces ahead of it
+// (main.js), or they would be painted for the wrong one.
+function syncTier() {
   QUALITY = window.__quality = resolveQuality();
   IS_LOW_POWER = QUALITY === "low";
+}
+
+function makeRenderer(container) {
+  syncTier();
   syncFxLite(QUALITY);
   const isMedium = QUALITY === "medium";
-  const renderer = new THREE.WebGLRenderer({
+  const renderer = trackRenderer(new THREE.WebGLRenderer({
     // Medium and high draw into the EffectComposer's own (single-sampled)
     // target, so a multisampled canvas would only ever receive the final
     // full-screen copy: medium paid for 4× colour + depth at device resolution
@@ -257,7 +289,7 @@ function makeRenderer(container) {
     antialias: IS_LOW_POWER,
     powerPreference: IS_LOW_POWER ? "low-power" : "high-performance",
     stencil: false,                    // we don't use stencil; saves bandwidth
-  });
+  }));
   // Reading back every program's compile log costs ~250 ms of a trial's
   // mount on a slow CPU. Kept for QA (?debug=1).
   renderer.debug.checkShaderErrors = /[?&]debug=1/.test(location.search);
@@ -383,4 +415,4 @@ function rebakeEnvMap(renderer, tex) {
   }
 }
 
-export { disposeObject, IS_COARSE_POINTER, IS_MOBILE, resolveQuality, demoteAutoTier, QUALITY, IS_LOW_POWER, syncFxLite, sceneQuality, texAniso, gpuInfo, makeRenderer, halfFloatTargetsOK, getRoomEnvMap, tierPixelRatio, rebakeEnvMap };
+export { disposeObject, shareGeometry, trackRenderer, IS_COARSE_POINTER, IS_MOBILE, resolveQuality, syncTier, demoteAutoTier, QUALITY, IS_LOW_POWER, syncFxLite, sceneQuality, texAniso, gpuInfo, makeRenderer, halfFloatTargetsOK, getRoomEnvMap, tierPixelRatio, rebakeEnvMap };

@@ -1560,4 +1560,10 @@ function buildRain(n, deep = false) {
   return { mesh, update(t, cam, w) { u.uT.value = t; u.uW.value += (w - u.uW.value) * 0.05; u.uE.value.copy(cam.position); } };
 }
 
-export { noiseTex, normalTex, buildCity, buildSky, buildRain, buildMotes, cityHour, cityEnvironment, Geo, C as cityColors, lin, mul, bakedOnce, ctx2d, asTex, awning, cafeSet, bench, planterBox, pavingTex, PAVE };
+// Everything painted here, a sheet at a time, for whoever wants it done before
+// the first visit rather than all at once inside it (main.js).
+const warmCity = () => [
+  noiseTex, ...KINDS.map((k) => () => facadeTex(k)), roofTex, roadTex, junctionTex, pavingTex, settsTex, makeGrassMaps, carpetTex, squareTex, leafTex, spriteTex,
+];
+
+export { warmCity, noiseTex, normalTex, buildCity, buildSky, buildRain, buildMotes, cityHour, cityEnvironment, Geo, C as cityColors, lin, mul, bakedOnce, ctx2d, asTex, awning, cafeSet, bench, planterBox, pavingTex, PAVE };

@@ -81,8 +81,7 @@ function eraseAllLocalData() {
     for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith("fobia.")) ks.push(k); }
     ks.forEach(k => localStorage.removeItem(k));
   } catch {}
-  // …and this tab's own (the trial in flight, fobia.trialSnap): it outlived
-  // the erase and brought the last prediction back onto a blank device.
+  // …and anything an older version left in this tab.
   try {
     const ks = [];
     for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); if (k && k.startsWith("fobia.")) ks.push(k); }
@@ -412,10 +411,7 @@ function generateProgressCard() {
   // The shareable card is the one artefact that leaves the app, so it should
   // not claim a realm is complete on rehearsals alone.
   const ladders = Object.keys(PHOBIAS).filter((k) => realmStatus(k).walked).length;
-  const predicted = state.log.filter(l => l.predicted != null);
-  const avgGap = predicted.length
-    ? predicted.reduce((s, l) => s + (l.predicted - feltFor(l)), 0) / predicted.length
-    : null;
+  const realSteps = Object.keys(PHOBIAS).reduce((s, k) => s + getWorldsteps(k).length, 0);
   const days = daysPractised().length;
 
   function drawStat(x, y, val, label) {
@@ -432,7 +428,7 @@ function generateProgressCard() {
   drawStat(380, 380, fnum(completedRungs), t("card.rungs", "RUNGS CLIMBED"));
   drawStat(680, 380, days >= 1 ? fnum(days) : "—", t("card.days", "DAYS PRACTISED"));
   drawStat( 80, 540, ladders > 0 ? fnum(ladders) : "—", t("card.valleys", "VALLEYS WALKED"));
-  drawStat(380, 540, avgGap == null ? "—" : (isRtl() ? "\u200e" : "") + (avgGap >= 0 ? "+" : "") + fnum(avgGap.toFixed(1)), t("card.over", "GUESS MINUS PEAK, AVG"));
+  drawStat(380, 540, realSteps > 0 ? fnum(realSteps) : "—", t("card.steps", "REAL STEPS TAKEN"));
 
   // Per-phobia mini chart
   const myPhobias = ch
@@ -452,7 +448,7 @@ function generateProgressCard() {
   let row = 0;
   for (const key of myPhobias.slice(0, 4)) {
     const p = PHOBIAS[key]; if (!p) continue;
-    const sessions = state.log.filter(l => l.phobia === key);
+    const sessions = ratedOnly(state.log.filter(l => l.phobia === key));
     if (sessions.length === 0) continue;
     const baseY = 784 + row * 58;
     // Phobia label
@@ -471,7 +467,7 @@ function generateProgressCard() {
     });
     ctx.stroke();
     // Average of the ratings plotted above
-    const avg = (sessions.reduce((s, l) => s + feltFor(l), 0) / sessions.length).toFixed(1);
+    const avg = meanFelt(sessions).toFixed(1);
     ctx.fillStyle = "#94a3b8";
     ctx.font = `500 20px ${FONT}`;
     ctx.fillText(tf("card.avg", "average peak {n}", { n: avg }), X(80), baseY + 24);

@@ -10,7 +10,7 @@ import { DOG_COATS, coatFor } from "../creature-kit.js";
 import { buildDog } from "../dog-model.js";
 import { DogController, DOG_TEMPERAMENTS } from "../dog-controller.js";
 import { makeDogCoach } from "../coach.js";
-import { buildYard, FENCE, GATE } from "../yard.js";
+import { buildYard, warmYard, FENCE, GATE } from "../yard.js";
 import { active } from "../live.js";
 
 function setupDogs(scene, camera, level, levelIdx, ctx) {
@@ -354,13 +354,10 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
   scene.add(dog);
 
   // ---- Scene acoustics ----
-  // Recorded-sample preload (falls back to synthesis per-kind) and the dog's
-  // fundamental pitch: a small shiba barks high, the husky barks deep. No
-  // reverb: a yard has no walls to answer.
+  // The dog's fundamental pitch: a small shiba barks high, the husky barks
+  // deep. No reverb: a yard has no walls to answer. (The recorded voice comes
+  // in with the room's other sounds: PhobiaAudio.preloadEnv.)
   const liveAudio = [];               // every handle with .stop() registers here
-  if (window.PhobiaAudio && window.PhobiaAudio.preloadDogSamples) {
-    try { window.PhobiaAudio.preloadDogSamples(); } catch {}
-  }
   const dogF0 = 460 - dogHeight * 160;   // 383 Hz shiba → 271 Hz husky
 
   // ---------- Goal indicator: petting circle around the dog ----------
@@ -801,9 +798,9 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
   // and a treat that fits between two fingers. The old 20 cm ball filled a
   // third of the first-person view on the windup and dwarfed the hand; the
   // 12 cm "treat" was the size of an orange.
-  const FETCH_BALL_R = 0.045, TREAT_R = 0.019;
+  const FETCH_BALL_R = 0.045, TREAT_R = 0.009;   // (the treat's: how high its middle lies off the palm)
   const THROW_TOP = 1.9;      // highest a thrown thing may rise (world y)
-  const BALL_REST_Y = -1 + FETCH_BALL_R, TREAT_REST_Y = -1 + TREAT_R * 0.62;
+  const BALL_REST_Y = -1 + FETCH_BALL_R, TREAT_REST_Y = -1.0 + 0.006;
   function buildBall() {
     // The dog's own ball: rubber, sun-faded, chewed and muddy. It keeps its
     // pale band — a solid-colour sphere hides its own rotation completely,
@@ -828,12 +825,14 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
     return ball;
   }
   function buildTreatMesh() {
-    // A biscuit, not a 12 cm orb: flattened so it lies like one.
-    const t = new THREE.Mesh(
-      new THREE.SphereGeometry(TREAT_R, 12, 10),
-      new THREE.MeshStandardMaterial({ color: 0x8c6340, roughness: 0.85 })
-    );
-    t.scale.set(1.5, 0.62, 1.0);
+    // A biscuit in the shape everyone knows: a bar with two knobs at each end,
+    // 5.5 cm long. (In first person it lies in your palm, right in front of
+    // you; a plain flattened ball read as a pebble.)
+    const bar = new THREE.CylinderGeometry(0.0056, 0.0056, 0.038, 12, 1, true); bar.rotateZ(Math.PI / 2);
+    const knob = (x, z) => { const g = new THREE.SphereGeometry(0.0077, 12, 9); g.translate(x * 0.0195, 0, z * 0.0062); return g; };
+    const shape = mergeGeometries([bar, knob(-1, -1), knob(-1, 1), knob(1, -1), knob(1, 1)], false);
+    shape.scale(1, 0.8, 1);
+    const t = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color: 0x74481f, roughness: 0.9 }));
     t.userData.baseScale = t.scale.clone();
     t.castShadow = true;
     return t;
@@ -3894,5 +3893,10 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
     },
   };
 }
+
+// The one-time work of a first visit, in pieces (main.js does it ahead). `room`
+// is the everyday place's module, or null for the realm's own; `me` is the
+// traveler, as far as a head needs one: bodyType, hairStyle, ...
+setupDogs.warm = (rung, room) => (room ? room.warm(rung) : warmYard());
 
 export { setupDogs };

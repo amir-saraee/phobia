@@ -9,7 +9,7 @@
 //     round trip for each before a trial.
 //   - Cross-origin (CDN) requests: network-first with cache fallback.
 
-const VERSION = "lanternwalk-v44";
+const VERSION = "lanternwalk-v45";
 // Installed on the first visit, in the background — so it holds only what the
 // nine open realms need to boot and play offline: their code, plus the models
 // and textures of the creature realms (dogs, spiders, snakes; the place realms
@@ -63,6 +63,9 @@ const SHELL = [
   "./src/3d/engine.js",
   "./src/3d/hands.js",
   "./src/3d/human-base.js",
+  "./src/3d/human-body.js",
+  "./src/3d/human-face.js",
+  "./src/3d/human-hair.js",
   "./src/3d/human-head.js",
   "./src/3d/human-motion.js",
   "./src/3d/human-rig.js",
@@ -82,6 +85,7 @@ const SHELL = [
   "./src/3d/live.js",
   "./src/3d/physics.js",
   "./src/3d/postfx.js",
+  "./src/3d/post-passes.js",
   "./src/3d/renderer.js",
   "./src/3d/scene-context.js",
   "./src/3d/shell-scenes.js",

@@ -11,7 +11,8 @@ import { sceneContext } from "../scene-context.js";
 import { makeCreatureCoach } from "../coach.js";
 import { active, steadyLight } from "../live.js";
 import { buildAvatarFigure } from "../avatar.js";
-import { makeInside, makeKit, buildCabin, passenger, seated, makeAir, buildAirport, buildOwnWing, rainPane, dimEnvironment, terrazzoMaps, pic, rowZ, wallX, WIN } from "../cabin.js";
+import { warmHead } from "../human-head.js";
+import { warmCabin, makeInside, makeKit, buildCabin, passenger, seated, makeAir, buildAirport, buildOwnWing, rainPane, dimEnvironment, terrazzoMaps, pic, rowZ, wallX, WIN } from "../cabin.js";
 
 const G = 9.81, UP = new THREE.Vector3(0, 1, 0);
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -403,7 +404,7 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
     const glass = new THREE.Mesh(pg, pane.m); glass.position.set(px, WIN.y, -0.12); glass.renderOrder = 6; glass.userData.noCollide = glass.userData.ssaoSkip = true; plane.add(glass); pane.u.uLit.value.setRGB(1, 0.55, 0.22); pane.u.uSmear.value = 1;
     // ---- Light ----
     const HI = LOW ? 1 : 1.35; add(new THREE.HemisphereLight(0xb9bcc2, 0x4a4138, 1.6 * HI)); const lamp = (hex, I, x, y, z, D, keep = true) => { const l = new THREE.PointLight(hex, I * HI, D, 1.6); l.position.set(x, y, z); l._lowKept = keep; plane.add(l); return l; };
-    lamp(0xffe0b4, 5.5, 0, 1.98, 8.6, 7); lamp(0xffe0b4, 5.5, 0, 1.98, 1.4, 7); const front = lamp(0xffe0b4, 5, 0, 1.98, -5.4, 7, false), cold = lamp(0xdfeee8, 5.5, -4.4, 1.9, DZ, 6), entry = lamp(0xffeccf, 3.6, -0.7, 1.75, 13.2, 4.2); void front; void cold; void entry;
+    lamp(0xffe0b4, 5.5, 0, 1.98, 8.6, 7); lamp(0xffe0b4, 5.5, 0, 1.98, 1.4, 7); const front = lamp(0xffe0b4, 5, 0, 1.98, -3.9, 7, false), cold = lamp(0xdfeee8, 5.5, -4.4, 1.9, DZ, 6), entry = lamp(0xffeccf, 3.6, -0.7, 1.75, 13.2, 4.2); void front; void cold; void entry;
     const env = dimEnvironment(r, (c, x, y) => { const s = y > 0.55 ? 0.9 * Math.exp(-Math.pow((Math.abs(x) - 0.42) / 0.10, 2)) : 0, v = y > 0.4 ? 0.10 : y < -0.3 ? 0.02 : 0.05; c[0] = v + s; c[1] = v * 0.96 + s * 0.88; c[2] = v * 0.88 + s * 0.70; }); if (env) own.push({ dispose() { env.dispose(); env.src.dispose(); } });
     // ---- Outside: the apron she is parked on ----
     const wingObj = buildOwnWing(air, LOW); plane.add(wingObj.group); wingObj.set(0, -0.2);
@@ -658,5 +659,8 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
     },
   };
 }
+
+// The one-time work of a first visit, in pieces (main.js does it ahead).
+setupFlying.warm = (rung) => [...warmCabin(rung), ...(rung === 1 && sceneQuality() !== "low" ? [() => warmHead({ bodyType: "woman", hairStyle: "bun" })] : [])];
 
 export { setupFlying };

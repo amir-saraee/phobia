@@ -352,61 +352,33 @@ function openKeepPlan(key = "dogs") {
   overlay.querySelector("#kpClose").onclick = close;
   overlay.onclick = (e) => { if (e.target === overlay) close(); };
 }
-function handleRateSubmit(d, params) {
-  const phobia = d.phobia;
-  const level = parseInt(d.level, 10);
-  // Read directly from the slider for robustness; fall back to the displayed value, then 0.
-  const slider = document.getElementById("suds");
-  const text = document.getElementById("sudsValue");
-  let suds = NaN;
-  if (slider) suds = parseInt(slider.value, 10);
-  if (Number.isNaN(suds) && text) suds = parseInt(text.textContent, 10);
-  if (Number.isNaN(suds)) suds = 0;
-  // Pull and clear the prediction made before this rung
-  const predicted = (pendingPrediction && pendingPrediction.phobia === phobia && pendingPrediction.level === level)
-    ? pendingPrediction.predicted : null;
-  pendingPrediction = null;
-  // Within-rung PEAK distress (0–10), as the player rates it. A rating screen
-  // that somehow lacks the slider falls back on the highest number they tapped
-  // in the scene, or on none: never on a figure the game worked out.
-  //
-  // This number matters more than it looks. The prediction screen asks how
-  // anxious you expect to feel DURING the trial, so the peak is the only
-  // quantity that can honestly answer it. Scoring the prediction against the
-  // post-trial "right now" reading instead — which is what used to happen —
-  // compares an expectation of the worst moment against a measurement taken
-  // after the worst moment has passed. Anxiety falls once an exposure ends,
-  // so that comparison came out "you over-predicted!" almost every time,
-  // regardless of what the user actually experienced. Expectancy violation
-  // only teaches the brain anything when the mismatch is real; manufacturing
-  // it produces a number the user knows is wrong, which costs the app the
-  // credibility the whole method runs on. It also flatly contradicted the
-  // habituation card directly beneath it, which was already reporting the
-  // true peak.
-  const peakSlider = document.getElementById("sudsPeak");
-  let peak = peakSlider ? parseInt(peakSlider.value, 10) : NaN;
-  // (The second rating is after leaving the scene and can exceed this one.)
-  const seen = window.__lastTrialEvidence;
-  if (Number.isNaN(peak)) peak = seen && seen.phobia === phobia && seen.level === level && Array.isArray(seen.felt) && seen.felt.length ? Math.max(...seen.felt.map((f) => f.v)) : null;
-  // Attach the hold outcome (finished vs early exit) written by the hold timer.
-  const outcome = lastRungOutcome;
-  lastRungOutcome = null;
+// The trial the player just left goes into the log by itself: the numbers they
+// tapped in there, what the scene counted, the stars. (A page used to stand
+// here and ask for two more. The results page lets them change the one that
+// matters, or add it.) Returns the entry; null when there is nothing to log:
+// in, and straight out again.
+function logTrial(phobia, level) {
+  syncTrialOwner();
+  const mine = (x) => !!x && x.phobia === phobia && x.level === level;
+  const outcome = lastRungOutcome, exp = mine(pendingExpect) ? pendingExpect : null;
+  const ev = mine(window.__lastTrialEvidence) ? window.__lastTrialEvidence : null;
+  dropTrialInFlight();
+  if (!mine(outcome)) return null;
+  const felt = ev && Array.isArray(ev.felt) ? ev.felt : [];
+  if (!outcome.finished && !(outcome.heldSec > 0) && !felt.length && !(ev && ev.dur >= 8)) return null;
   // What they feared would happen, and what the scene counted: both kept on
   // the log entry, so the results page can set one beside the other. What they
   // say about it there joins it as `expect.said`.
   const extra = {};
-  const exp = (pendingExpect && pendingExpect.phobia === phobia && pendingExpect.level === level) ? pendingExpect : null;
-  pendingExpect = null; window.__pendingExpect = null;
   if (exp) extra.expect = { fear: exp.fear };
-  const ev = window.__lastTrialEvidence;
-  if (ev && ev.phobia === phobia && ev.level === level && Date.now() - (ev.ts || 0) < 45 * 60 * 1000) {
+  if (ev) {
     extra.ev = {
       dog: ev.dog, barks: ev.barks, ranAtYou: ev.ranAtYou, cameClose: ev.cameClose, jumped: ev.jumped, bit: ev.bit,
       minDist: ev.minDist, stareSec: ev.stareSec, escapes: ev.escapes, reads: ev.reads, readsRight: ev.readsRight,
       signals: (ev.signals || []).slice(0, 16),
       kinds: ev.kinds || {}, notes: ev.notes || {},
       engagedSec: ev.engagedSec, dur: ev.dur,
-      felt: (ev.felt || []).slice(-24).map((f) => ({ t: Math.round(f.t), v: f.v })), marks: (ev.marks || []).filter((m) => m.kind !== "read").slice(-40),
+      felt: felt.slice(-24).map((f) => ({ t: Math.round(f.t), v: f.v })), marks: (ev.marks || []).filter((m) => m.kind !== "read").slice(-40),
     };
     if (Array.isArray(ev.goals) && ev.goals.length) {
       extra.stars = Math.max(0, Math.min(3, ev.stars | 0));
@@ -418,10 +390,8 @@ function handleRateSubmit(d, params) {
     }
     if (ev.dare && ev.dare.done) extra.dare = { id: String(ev.dare.id || "").slice(0, 40), text: String(ev.dare.text || "").slice(0, 90) };
   }
-  window.__lastTrialEvidence = null;
-  clearTrialSnap();
-  markCompleted(phobia, level, suds, predicted, peak, outcome, extra);
-  goReplace("complete", { phobia, level, suds, predicted, peak });
+  markCompleted(phobia, level, felt.length ? Math.max(...felt.map((f) => f.v)) : null, outcome, extra);
+  return state.log[state.log.length - 1];
 }
 
 // ---------- Views ----------
@@ -750,7 +720,7 @@ function viewTraveler() {
     ${row(t("tw.eyes", "Eyes"),   swatches("eyeColor",  C.EYE_COLORS,  c.eyeColor))}
     ${row(t("tw.glasses", "Glasses"), chips("glasses", C.GLASSES, c.glasses))}
     ${row(t("tw.hat", "Headwear"), chips("headwear", C.HEADWEAR, c.headwear || "none"))}
-    ${row(t("tw.beard", "Facial hair"), chips("facialHair", C.FACIAL_HAIR, c.facialHair || "none")).replace('class="mob-row"', `class="mob-row tw-beard-row"${c.bodyType === "woman" || c.bodyType === "girl" ? " hidden" : ""}`)}
+    ${row(t("tw.beard", "Facial hair"), chips("facialHair", C.FACIAL_HAIR, c.facialHair || "none")).replace('class="mob-row"', `class="mob-row tw-beard-row"${c.bodyType && c.bodyType !== "man" ? " hidden" : ""}`)}
     <p style="margin:4px 0 0;font-size:12px;opacity:.6;text-align:center">${t("tw.hint", "Drag the room to turn them around")}</p>
     <div class="mob-thumb tw-cta">
       <button class="mob-btn mob-btn-primary" data-action="traveler-save">${t("tw.save", "Walk in →")}</button>
@@ -829,15 +799,17 @@ function viewReport() {
     // apart (places.js); the ratings of one aren't comparable with the other's.
     const where = placesMixed(sessions) || sessions.some((l) => placeOfEntry(l) !== placesOf(k)[0] && placeOfEntry(l));
     const placeText = where ? " · " + RF("rep.places", "practised in: {list}", { list: [...new Set(sessions.map(placeOfEntry))].map((id) => `${escapeHtml(placeName(id, en))} (${sessions.filter((l) => placeOfEntry(l) === id).length})`).join(en ? ", " : "، ") }) : "";
+    // (Older sessions may hold a guess made before going in.)
+    const guessed = sessions.some((l) => l.predicted != null);
     const lvName = (i) => en ? (p.levels[i]?.title || "") : lvTitle(k, i);
     const rows = sessions.map(l => `
       <tr>
         <td>${fmtD(l.ts)}</td>
         <td>${l.level + 1}. ${escapeHtml(lvName(l.level))}</td>
         <td>${where ? `${escapeHtml(placeName(placeOfEntry(l), en))}${en ? ", " : "، "}` : ""}${escapeHtml(ctxText(l))}</td>
-        <td>${l.predicted ?? "—"}</td>
-        <td>${l.peak ?? "—"}</td>
-        <td>${l.suds ?? "—"}</td>
+        ${guessed ? `<td>${l.predicted ?? "—"}</td>` : ""}
+        <td>${roundFear(l) ?? "—"}</td>
+        <td>${endFear(l) ?? "—"}</td>
         <td>${l.finished === false ? R("rep.leftEarly", "left early (allowed)") : R("rep.completed", "completed hold")}</td>
       </tr>`).join("");
     const ws = getWorldsteps(k);
@@ -866,7 +838,7 @@ function viewReport() {
         ${sessions.length ? `
           <div class="report-chart">${drawSudsChart(sessions, 520, 110, en)}</div>
           <table class="report-table">
-            <thead><tr><th>${R("rep.thDate", "Date")}</th><th>${R("rep.thLevel", "Exposure level")}</th><th>${R("rep.thCond", "Conditions")}</th><th>${R("rep.thPred", "Predicted peak (0–10)")}</th><th>${R("rep.thPeak", "Actual peak (0–10)")}</th><th>${R("rep.thEnd", "End of trial (0–10)")}</th><th>${R("rep.thOutcome", "Outcome")}</th></tr></thead>
+            <thead><tr><th>${R("rep.thDate", "Date")}</th><th>${R("rep.thLevel", "Exposure level")}</th><th>${R("rep.thCond", "Conditions")}</th>${guessed ? `<th>${R("rep.thPred", "Predicted peak (0–10)")}</th>` : ""}<th>${R("rep.thPeak", "Actual peak (0–10)")}</th><th>${R("rep.thEnd", "End of trial (0–10)")}</th><th>${R("rep.thOutcome", "Outcome")}</th></tr></thead>
             <tbody>${rows}</tbody>
           </table>` : ""}
         ${ws.length ? `<p class="report-line"><strong>${R("rep.wsH", "Real-world (in-vivo) steps, self-reported:")}</strong></p><ul class="report-ws">${wsRows}</ul>` : ""}
@@ -943,7 +915,7 @@ function viewReport() {
         ${summary}
       </p>
       ${careOf().a.length ? `<p class="report-line rep-care" hidden>${R("care.rep", "Safety check, answered by the player:")} <strong>${careOf().a.map((id) => escapeHtml(R(`care.${id}`, CARE_NAMES[id]))).join(R("list.sep", ", "))}</strong></p>` : ""}
-      <p class="report-note">${R("rep.note", "Generated by Lanternwalk, a self-guided graded-exposure practice game. Anxiety ratings are self-reported SUDS (0 calm – 10 panic); \"predicted\" is rated before each exposure, the others during or after it. What an animal or place does in the app is scripted and is not evidence about real life. \"Conditions\" records the simulated time of day and weather, which the app varies between repetitions to support generalisation. This is a personal practice record, not a clinical assessment.")}</p>
+      <p class="report-note">${R("rep.note2", "Generated by Lanternwalk, a self-guided graded-exposure practice game. Anxiety ratings are self-reported SUDS (0 calm – 10 panic), given by tapping a number during the exposure; the highest and the last are shown, and a dash means none was given. (Sessions from older versions were rated just after the exposure, some with a predicted peak from before it.) What an animal or place does in the app is scripted and is not evidence about real life. \"Conditions\" records the simulated time of day and weather, which the app varies between repetitions to support generalisation. This is a personal practice record, not a clinical assessment.")}</p>
       ${sections || `<p>${R("rep.none", "No practice recorded yet.")}</p>`}
     </div>`;
 }
@@ -1072,10 +1044,30 @@ function mountRoomStage(view) {
   startShell3DSoon(start);
 }
 
-// Live-rebuild the 3D traveler from the current draft.
-function refreshTravelerFigure() {
-  if (!_roomStage || !_roomStage.setCharacter) return;
-  try { _roomStage.setCharacter(charHexes(_travelerDraft)); } catch {}
+// Live-rebuild the 3D traveler from the current draft. `changed`: the row that
+// was touched. The button lights up first; the figure follows a frame later.
+let _figureAsked = 0;
+function refreshTravelerFigure(changed) {
+  if (!_roomStage || !_roomStage.setCharacter) return false;
+  const mine = ++_figureAsked;
+  requestAnimationFrame(() => setTimeout(() => {
+    if (mine !== _figureAsked || !_travelerDraft) return;
+    try { _roomStage.setCharacter(charHexes(_travelerDraft), changed); } catch {}
+  }, 0));
+  return true;
+}
+
+// The rows of the creator, brought in line with the draft. Facial hair is for a
+// man: the row folds away for everyone else, and the choice with it.
+function syncTravelerRows() {
+  const d = _travelerDraft, root = document.querySelector(".mob-sheet"); if (!d || !root) return;
+  const beard = d.bodyType === "man" || !d.bodyType;
+  if (!beard && d.facialHair && d.facialHair !== "none") _travelerDraft = Object.assign({}, d, { facialHair: "none" });
+  root.querySelector(".tw-beard-row")?.toggleAttribute("hidden", !beard);
+  root.querySelectorAll("[data-tw]").forEach((b) => {
+    const k = b.getAttribute("data-tw"), v = _travelerDraft[k];
+    if (v !== undefined) b.setAttribute("aria-pressed", String(b.getAttribute("data-val") === v));
+  });
 }
 
 function attachTravelerHandlers() {
@@ -1090,22 +1082,8 @@ function attachTravelerHandlers() {
       const val = btn.getAttribute("data-val");
       if (!key) return;
       _travelerDraft = Object.assign({}, _travelerDraft, { [key]: val });
-      // Only clear siblings in the SAME row — querying the whole view would
-      // unpress every other row's selection too.
-      const row = btn.closest(".mob-chips");
-      if (row) row.querySelectorAll("[data-tw]").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
-      // The beard row follows the body: shown for a man or a boy, folded away
-      // (and cleared) for a woman or a girl.
-      if (key === "bodyType") {
-        const fem = val === "woman" || val === "girl";
-        const br = root.querySelector(".tw-beard-row");
-        if (br) br.hidden = fem;
-        if (fem && _travelerDraft.facialHair && _travelerDraft.facialHair !== "none") {
-          _travelerDraft = Object.assign({}, _travelerDraft, { facialHair: "none" });
-          if (br) br.querySelectorAll("[data-tw]").forEach(b => b.setAttribute("aria-pressed", String(b.getAttribute("data-val") === "none")));
-        }
-      }
-      refreshTravelerFigure();
+      syncTravelerRows();
+      if (key !== "primaryPhobia") refreshTravelerFigure(key);
       try { window.PhobiaAudio?.ui?.("tick"); } catch {}
     });
   });
