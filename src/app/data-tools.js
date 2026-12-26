@@ -286,49 +286,44 @@ function viewCustom(editingKey) {
   };
   const existing = Object.entries(all);
   const list = existing.length ? `
-    <h3>${t("cu.listH", "Your custom ladders")}</h3>
-    <ul class="custom-list">
-      ${existing.map(([k, c]) => `
-        <li>
-          <strong>${escapeHtml(c.label || t("cu.untitled", "Untitled"))}</strong>
-          <span class="small">${tf("cu.rungs", "{n} rungs", { n: (c.rungs || []).length })}</span>
-          <button class="btn-ghost" data-action="custom-edit" data-key="${k}" style="padding:4px 10px;font-size:12px;">${t("set.edit", "Edit")}</button>
-          <button class="btn-warn" data-action="custom-delete" data-key="${k}" style="padding:4px 10px;font-size:12px;">${t("pr.delete", "Delete")}</button>
-        </li>
-      `).join("")}
-    </ul>
-  ` : "";
+      <section>
+        <h2>${t("cu.listH2", "The ones you made")}</h2>
+        <ul class="lines">
+        ${existing.map(([k, c]) => {
+          const nm = escapeHtml(c.label || t("cu.untitled", "Untitled")), at = `data-key="${escapeHtml(k)}"`;
+          return `
+          <li class="li"><span class="li-t"><strong>${nm}</strong><span class="li-s">${tf("cu.trials", "{n} trials", { n: (c.rungs || []).length })}</span></span>
+            <button type="button" class="ic-btn" data-action="custom-edit" ${at} aria-label="${tf("pr.editAria", "Edit {name}", { name: nm })}" title="${t("set.edit", "Edit")}">${pageIcon("edit")}</button>
+            <button type="button" class="ic-btn" data-action="custom-delete" ${at} aria-label="${tf("pr.deleteAria", "Delete {name}", { name: nm })}" title="${t("pr.delete", "Delete")}">${pageIcon("bin")}</button></li>`;
+        }).join("")}
+        </ul>
+      </section>` : "";
 
   return `
-    <div class="panel">
-      <h2>${t("cu.h", "Build your own ladder")}</h2>
-      <p>${t("cu.p", "Define a phobia we don't cover, or break one down differently. Five rungs, easiest first. The scene uses calm narration + breathing — no 3D required.")}</p>
-
+    <div class="page">
+      ${pageHeadHTML(t("cu.h2", "Build your own fear"), t("cu.p2", "For a fear that isn't here. Name it, then write five trials, the easiest first. They run as a guided practice, without a 3D room."))}
       <div class="custom-form">
-        <label>${t("cu.name", "Phobia name")} <span class="small">${t("cu.nameSub", "(what you call it)")}</span>
+        <label>${t("cu.name2", "What do you call it?")}
           <input id="custLabel" type="text" maxlength="40" value="${escapeHtml(c.label)}" placeholder="${t("cu.namePh", "e.g. Driving alone at night")}"/>
         </label>
-        <label>${t("cu.clin", "Clinical name")} <span class="small">${t("cu.clinSub", "(optional, e.g. Vehophobia)")}</span>
-          <input id="custClinical" type="text" maxlength="40" value="${escapeHtml(c.clinicalName)}" placeholder="${t("cu.optional", "optional")}"/>
-        </label>
-        <label>${t("cu.blurb", "One-line description")}
+        <label>${t("cu.blurb2", "Say it in one line")}
           <input id="custBlurb" type="text" maxlength="120" value="${escapeHtml(c.blurb)}" placeholder="${t("cu.blurbPh", "Fear of …")}"/>
         </label>
-        <div class="rung-editors">
+        <label>${t("cu.clin2", "Its clinical name, if you know it")}
+          <input id="custClinical" type="text" maxlength="40" value="${escapeHtml(c.clinicalName)}" placeholder="${t("cu.optional", "optional")}"/>
+        </label>
+        <ol class="rung-editors">
           ${c.rungs.map((r, i) => `
-            <div class="rung-editor">
-              <span class="rung-num">${i+1}</span>
-              <input type="text" maxlength="40" data-rung="${i}" data-field="title" value="${escapeHtml(r.title)}" placeholder="${tf("cu.rungPh", "Rung {n} title (easier first)", { n: i + 1 })}"/>
-              <input type="text" maxlength="120" data-rung="${i}" data-field="desc"  value="${escapeHtml(r.desc)}"  placeholder="${t("cu.blurb", "One-line description")}"/>
-            </div>
-          `).join("")}
-        </div>
+            <li class="rung-editor"><span class="li-n">${i+1}</span>
+              <input type="text" maxlength="40" data-rung="${i}" data-field="title" value="${escapeHtml(r.title)}" aria-label="${escapeHtml(tf("pp.rung", "Trial {n}", { n: i + 1 }))}" placeholder="${escapeHtml(i ? tf("pp.rung", "Trial {n}", { n: i + 1 }) : t("cu.first", "Trial 1: the easiest step"))}"/>
+              <input type="text" maxlength="120" data-rung="${i}" data-field="desc" value="${escapeHtml(r.desc)}" aria-label="${escapeHtml(t("cu.what", "What happens in it"))}" placeholder="${escapeHtml(t("cu.what", "What happens in it"))}"/>
+            </li>`).join("")}
+        </ol>
         <div class="actions">
-          <button class="btn-primary" id="custSaveBtn">${t("cu.save", "Save ladder")}</button>
+          <button class="btn-primary" id="custSaveBtn">${t("tw.keep", "Save")}</button>
           <button class="btn-ghost" data-action="open-select">${t("creator.cancel", "Cancel")}</button>
         </div>
       </div>
-
       ${list}
     </div>
   `;
@@ -351,7 +346,7 @@ function attachCustomHandlers(editingKey) {
       desc:  el.querySelector('[data-field="desc"]').value.trim(),
     }));
     if (!label || rungs.some(r => !r.title)) {
-      alert(t("cu.need", "Please give your ladder a name and a title for each rung."));
+      alert(t("cu.need2", "Give the fear a name, and each of the five trials a title."));
       return;
     }
     const all = loadCustomPhobias();

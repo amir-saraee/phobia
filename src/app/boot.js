@@ -32,7 +32,7 @@ function hasConsented() {
 // long form lives on the About page ("Read more").
 // Where to turn right now; the notice, the safety check and nothing between.
 function crisisLineHTML() {
-  return `☎️ ${t("consent.crisis2", "In crisis right now?")} <a href="https://findahelpline.com" target="_blank" rel="noopener">findahelpline.com</a>${isRtl() ? /* «|» — a «·» beside Persian digits reads as a zero (see faDigitsIn) */ " | اورژانس اجتماعی <b>۱۲۳</b> | صدای مشاور بهزیستی <b>۱۴۸۰</b>" : ""}`;
+  return `${t("consent.crisis2", "In crisis right now?")} <a href="https://findahelpline.com" target="_blank" rel="noopener">findahelpline.com</a>${isRtl() ? /* «|» — a «·» beside Persian digits reads as a zero (see faDigitsIn) */ " | اورژانس اجتماعی <b>۱۲۳</b> | صدای مشاور بهزیستی <b>۱۴۸۰</b>" : ""}`;
 }
 function showConsent(rereading, onOk) {
   if (document.querySelector(".consent-overlay")) return;
@@ -43,15 +43,15 @@ function showConsent(rereading, onOk) {
     <div class="goal-modal consent-modal" role="dialog" aria-modal="true" aria-label="${t("consent.title", "Before you begin")}">
       <h3 class="consent-h">${brandLamp()} ${t("consent.title", "Before you begin")}</h3>
       <ul class="consent-list">
-        <li><span>🎮</span><span>${t("consent.game3", "A practice game about how fear works — not therapy, and no substitute for a professional.")}</span></li>
-        <li><span>🔒</span><span>${t("consent.privacy4", "Your progress stays on this device.")} <a href="${PRIVACY_URL}" target="_blank" rel="noopener">${t("legal.privacy", "Privacy policy")}</a></span></li>
-        <li><span>🚪</span><span>${touch
+        <li>${pageIcon("lamp")}<span>${t("consent.game3", "A practice game about how fear works — not therapy, and no substitute for a professional.")}</span></li>
+        <li>${pageIcon("lock")}<span>${t("consent.privacy4", "Your progress stays on this device.")} <a href="${PRIVACY_URL}" target="_blank" rel="noopener">${t("legal.privacy", "Privacy policy")}</a></span></li>
+        <li>${pageIcon("out")}<span>${touch
           ? t("consent.control3m", "Leave any scene, any time. “Calm” gives you a breath.")
           : t("consent.control3d", "Leave any scene, any time. Esc opens Calm, a breath to follow.")}</span></li>
       </ul>
       <p class="consent-care"><button type="button" class="linklike" id="consentCare">${t("care.notice", "Fainting, trauma, panic attacks or seizures? Tell the game first")}</button> ${t("care.optional", "(optional)")}</p>
       <p class="consent-crisis">${crisisLineHTML()}</p>
-      <div class="actions" style="margin-top:14px">
+      <div class="actions">
         ${rereading ? "" : `<button class="btn-ghost" id="consentAbout">${t("consent.more", "Read more")}</button>`}
         <button class="btn-primary" id="consentOk">${rereading ? t("consent.close", "Close") : t("consent.ok", "I understand — begin")}</button>
       </div>

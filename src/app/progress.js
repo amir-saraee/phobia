@@ -1105,16 +1105,11 @@ function viewQuiz() {
         </div>
       </div>`).join("");
   return `
-    <div class="panel quiz-panel">
-      <span class="badge">${t("quiz.badge", "🪞 A 60-second self-check")}</span>
-      <h2 style="margin-top:10px">${t("quiz.h2b", "How would each of these feel?")}</h2>
-      <p>${t("quiz.p3", "Nine everyday moments. Tap the honest answer for each — the loudest one is where to start. A self-check, not a diagnosis.")}</p>
+    <div class="page quiz-panel">
+      ${pageHeadHTML(t("quiz.h2b", "How would each of these feel?"), t("quiz.p4", "Nine everyday moments, one tap each. The one that hits hardest is a good place to start. It isn't a diagnosis, and nothing leaves this device."))}
       <div class="quiz-moments">${rows}</div>
       <div class="quiz-result" id="quizResult" hidden></div>
-      <p class="small quiz-note">${t("quiz.note", "Private to this device — nothing is sent anywhere.")}</p>
-      <div class="actions">
-        <button class="btn-ghost" data-action="go-home">${t("quiz.skip", "Skip — take me to the valley")}</button>
-      </div>
+      <button type="button" class="page-skip" data-action="go-home">${t("quiz.skip2", "Skip this")}</button>
     </div>`;
 }
 // One answer per moment; once all are in, name the loudest (ties: the first
@@ -1136,12 +1131,12 @@ function quizRate(btn) {
   const k = best.dataset.phobia;
   const realm = realmOf(k);
   out.innerHTML = +best.dataset.v === 0
-    ? `<p>${t("quiz.none", "None of these got loud — lucky you. Any realm is open if you'd like to look around.")}</p>
-       <div class="actions"><button class="btn-primary" data-action="go-home">${t("quiz.valley", "🗺 See the whole valley")}</button></div>`
-    : `<p>${tf("quiz.start", "Start with <strong>{fear}</strong> — it lives in {realm}.", { fear: escapeHtml(t(`phobia.${k}.label`, PHOBIAS[k].label)), realm: escapeHtml(realm.realmName) })}</p>
+    ? `<p>${t("quiz.none2", "None of these bothers you much. Every realm is open if you'd like to look around.")}</p>
+       <div class="actions"><button class="btn-primary" data-action="go-home">${t("quiz.valley2", "See the whole valley")}</button></div>`
+    : `<p>${tf("quiz.start2", "Start with <strong>{fear}</strong>, in {realm}.", { fear: escapeHtml(t(`phobia.${k}.label`, PHOBIAS[k].label)), realm: escapeHtml(realm.realmName) })}</p>
        <div class="actions">
          <button class="btn-primary" data-action="quick-start" data-phobia="${k}">${tf("quiz.enter", "Step into {realm}", { realm: escapeHtml(realm.realmName) })}</button>
-         <button class="btn-ghost" data-action="quiz-pick" data-phobia="${k}">${t("quiz.mirror", "🪞 Five questions about it first")}</button>
+         <button class="btn-ghost" data-action="quiz-pick" data-phobia="${k}">${t("quiz.mirror2", "Five questions about it first")}</button>
        </div>`;
   // Written after the page's buttons were wired: wire these (they were dead).
   try { wireActions(out, {}); } catch {}
@@ -1183,14 +1178,14 @@ function openFearCheckModal(phobiaKey, at, mOpts = {}) {
     </div>`).join("");
   overlay.innerHTML = `
     <div class="goal-modal fc-modal" role="dialog" aria-label="${t("fc.aria", "Fear check-in")}">
-      <span class="bridge-invite-kicker">${t("mirror.kicker", "🪞 The Mirror")} — ${escapeHtml(realm.realmName)}</span>
-      <h3 style="margin:6px 0 2px">${t("mirror.modalTitle", "How is this fear, out there?")}</h3>
-      <p class="small" style="margin-bottom:12px">${t("mirror.modalP", "Answer about <strong>real life</strong> — not the game. 60 seconds, just for you. A self-check, not a diagnosis.")}</p>
+      <span class="bridge-invite-kicker">${escapeHtml(phLabel(phobiaKey))}</span>
+      <h3>${t("mirror.modalTitle", "How is this fear in real life?")}</h3>
+      <p>${t("mirror.modalP", "Five questions about your days, not the game. It's a self-check, not a diagnosis.")}</p>
       <div class="fc-items">${items}</div>
       <div class="fc-result" id="fcResult" hidden></div>
-      <div class="actions" style="margin-top:14px">
+      <div class="actions">
         <button class="btn-ghost" id="fcCancel">${t("mirror.notNow", "Not now")}</button>
-        <button class="btn-primary" id="fcSave" disabled>${t("mirror.save", "Hold up the mirror")}</button>
+        <button class="btn-primary" id="fcSave" disabled>${t("mirror.save", "See my result")}</button>
       </div>
     </div>`;
   document.body.appendChild(overlay);
@@ -1221,10 +1216,10 @@ function openFearCheckModal(phobiaKey, at, mOpts = {}) {
     if (baseline && baseline.total !== total) {
       const d = total - baseline.total;
       deltaLine = d < 0
-        ? `<p class="fc-delta down">${tf("mirror.gotQuieter", "▼ {d} quieter than your first mirror ({a} → {b}). That change happened out there, in your life.", { d: Math.abs(d), a: baseline.total, b: total })}</p>`
-        : `<p class="fc-delta up">${tf("mirror.gotLouder", "▲ {d} louder than your first mirror ({a} → {b}). Fear wobbles — this is information, not failure.", { d, a: baseline.total, b: total })}</p>`;
+        ? `<p class="fc-delta down">${tf("mirror.gotQuieter", "{d} lower than the first time ({a} → {b}). That change happened in your life, not in the game.", { d: Math.abs(d), a: baseline.total, b: total })}</p>`
+        : `<p class="fc-delta up">${tf("mirror.gotLouder", "{d} higher than the first time ({a} → {b}). Fear goes up and down. It isn't a failure.", { d, a: baseline.total, b: total })}</p>`;
     } else if (!baseline) {
-      deltaLine = `<p class="fc-delta">${t("mirror.first", "This is your starting point. The next mirrors will show the change.")}</p>`;
+      deltaLine = `<p class="fc-delta">${t("mirror.first", "This is your starting point. Take it again later to see what has changed.")}</p>`;
     }
     // Quiz mode: the score alone answers nothing — pair it with where to go.
     // The matching realm, the first real-world steps people actually use, and
@@ -1244,11 +1239,11 @@ function openFearCheckModal(phobiaKey, at, mOpts = {}) {
           <p class="quiz-next-sub">${t("quiz.steps", "The first real-world steps people use to face it:")}</p>
           <ol class="quiz-steps"${isRtl() ? ' style="list-style-type:persian;padding-inline:20px 0"' : ""}>${steps}</ol>
           ${clinLine}
-          <div class="actions" style="margin-top:10px">
+          <div class="actions">
             <button class="btn-primary" id="quizEnter">${realmOpen(phobiaKey)
               ? tf("quiz.enter", "Step into {realm}", { realm: escapeHtml(realm.realmName) })
               : tf("quiz.enterSoon", "{realm} — opening soon", { realm: escapeHtml(realm.realmName) })}</button>
-            <button class="btn-ghost" id="quizValley">${t("quiz.valley", "🗺 See the whole valley")}</button>
+            <button class="btn-ghost" id="quizValley">${t("quiz.valley", "See all the realms")}</button>
           </div>
         </div>`;
     }
@@ -1269,6 +1264,10 @@ function openFearCheckModal(phobiaKey, at, mOpts = {}) {
       if (itemsEl) itemsEl.style.display = "none";
     }
     saveBtn.textContent = t("mirror.done", "Done");
+    // The realm button above is the way on; Done only closes.
+    if (mOpts.quiz) saveBtn.className = "btn-ghost";
+    const card = overlay.querySelector(".fc-modal");
+    if (card) card.scrollTop = mOpts.quiz ? 0 : card.scrollHeight;
     saveBtn.onclick = () => {
       close();
       const route = parseRoute(location.hash);
@@ -1285,9 +1284,9 @@ function openGoalEditor(phobiaKey) {
   const overlay = document.createElement("div");
   overlay.className = "goal-modal-overlay";
   overlay.innerHTML = `
-    <div class="goal-modal" role="dialog" aria-label="${escapeHtml(t("oath.aria", "Swear an oath"))}">
-      <h3>${tf("oath.h", "Swear an oath — {realm}", { realm: escapeHtml(phLabel(phobiaKey)) })}</h3>
-      <p class="small">${t("oath.private", "Your oath stays private to you. Its progress shows on this realm's page.")}</p>
+    <div class="goal-modal" role="dialog" aria-label="${escapeHtml(t("oath.aria", "Set a goal"))}">
+      <h3>${tf("oath.h", "A goal for {realm}", { realm: escapeHtml(phLabel(phobiaKey)) })}</h3>
+      <p class="small">${t("oath.private", "Only you see it. It shows on this realm's page.")}</p>
       <label>${t("oath.rung", "Reach trial")}
         <select id="goalRung">
           ${p.levels.map((lv, i) => `<option value="${i}" ${i === existing.targetRung ? "selected" : ""}>${tf("oath.rungOpt", "Trial {n} — {title}", { n: i + 1, title: escapeHtml(lvTitle(phobiaKey, i)) })}</option>`).join("")}
@@ -1299,9 +1298,9 @@ function openGoalEditor(phobiaKey) {
         </select>
       </label>
       <div class="actions">
-        ${getGoal(phobiaKey) ? `<button class="btn-warn" id="goalDelete">${t("oath.remove", "Let the oath go")}</button>` : ""}
+        ${getGoal(phobiaKey) ? `<button class="btn-warn" id="goalDelete">${t("oath.remove", "Remove the goal")}</button>` : ""}
         <button class="btn-ghost" id="goalCancel">${t("oath.cancel", "Cancel")}</button>
-        <button class="btn-primary" id="goalSave">${t("oath.save", "Swear it")}</button>
+        <button class="btn-primary" id="goalSave">${t("oath.save", "Set the goal")}</button>
       </div>
     </div>
   `;

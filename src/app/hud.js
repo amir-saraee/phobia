@@ -41,6 +41,16 @@ const TrialHud = (() => {
     vr: svg('<path d="M4 8.5h16a1.5 1.5 0 0 1 1.5 1.5v5a2.5 2.5 0 0 1-2.5 2.5h-3.2c-1.3 0-1.8-.8-2.3-1.7-.6-1-2.4-1-3 0-.5.9-1 1.7-2.3 1.7H5A2.5 2.5 0 0 1 2.5 15v-5A1.5 1.5 0 0 1 4 8.5zM6 8.5C7 5.5 17 5.5 18 8.5"/>'),
     care: svg('<path d="M12 3.8l6.8 2.6v5c0 4.2-2.8 7.2-6.8 8.8-4-1.6-6.8-4.6-6.8-8.8v-5z"/><path d="M12 9v6M9 12h6"/>'),
     phone: svg('<rect x="8" y="3.5" width="8" height="17" rx="2"/><path d="M4.5 8.5a7 7 0 0 0 0 7M19.5 8.5a7 7 0 0 1 0 7"/>'),
+    // the pages'
+    prev: svg('<path d="M14.5 5.5L8 12l6.5 6.5"/>'),
+    edit: svg('<path d="M5 19l1-4L16.2 4.8a1.8 1.8 0 0 1 2.6 0l.4.4a1.8 1.8 0 0 1 0 2.6L9 18z"/><path d="M14.3 6.7l3 3"/>'),
+    bin: svg('<path d="M5 7h14M9.5 7V4.5h5V7M6.8 7l.9 12.5h8.6L17.2 7M10.3 10.5v5.5M13.7 10.5v5.5"/>'),
+    dice: svg('<rect x="4.5" y="4.5" width="15" height="15" rx="3.5"/><path d="M9 9h.01M15 15h.01M12 12h.01M15 9h.01M9 15h.01" stroke-width="2.4"/>'),
+    print: svg('<path d="M7.5 9V4.5h9V9M7.5 16H5v-5.5A1.5 1.5 0 0 1 6.5 9h11a1.5 1.5 0 0 1 1.5 1.5V16h-2.5M7.5 13.5h9v6h-9z"/>'),
+    save: svg('<path d="M12 4.5v10m0 0l-4-4m4 4l4-4M5 18.5h14"/>'),
+    share: svg('<path d="M12 14.5V4.5m0 0L8.5 8M12 4.5L15.5 8M7 11.5H5.5v8h13v-8H17"/>'),
+    lock: svg('<rect x="5.5" y="10.5" width="13" height="9" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>'),
+    check: svg('<path d="M5.5 12.5l4.300 4.300 8.700-9.300"/>'),
   };
   // The actions' own glyphs, one line weight, so a button reads the same in
   // every realm.

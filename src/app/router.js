@@ -19,7 +19,7 @@ function serializeRoute(view, params = {}) {
     case "welcome":   return "/";
     case "select":    return "/";
     case "threshold": return "/";
-    case "traveler":  return "/traveler";
+    case "traveler":  return params.fresh ? "/traveler/new" : "/traveler";
     case "demo":      return "/try";
     case "quiz":      return "/check";
     case "about":     return "/about";
@@ -28,7 +28,6 @@ function serializeRoute(view, params = {}) {
     case "report":    return "/report";
     case "insights":  return "/insights";
     case "profiles":  return "/profiles";
-    case "character": return params.editing ? "/me/edit" : "/me";
     case "custom":    return "/custom" + (params.editing ? "/" + encodeURIComponent(params.editing) : "");
     case "ladder":    return "/" + encodeURIComponent(params.phobia || "");
     case "phobia-progress": return "/" + encodeURIComponent(params.phobia) + "/progress";
@@ -53,8 +52,8 @@ function parseRoute(hash) {
     case "report":   return { view: "report",    params: {} };
     case "insights": return { view: "insights",  params: {} };
     case "profiles": return { view: "profiles",  params: {} };
-    case "traveler": return { view: "traveler",  params: {} };
-    case "me":       return { view: "character", params: { editing: parts[1] === "edit" } };
+    case "traveler": return { view: "traveler",  params: parts[1] === "new" ? { fresh: true } : {} };
+    case "me":       return { view: "traveler",  params: {} };   // (an old address)
     case "custom":   return { view: "custom",    params: { editing: parts[1] || null } };
   }
   // Phobia-scoped routes (built-in or custom)
@@ -334,16 +333,10 @@ function renderView(view, params) {
   if (window.ShellScenes && typeof window.ShellScenes.unmountAll === "function") {
     window.ShellScenes.unmountAll();
   }
-  // The title-screen avatar turntable — full cleanup (listeners + geometry),
-  // not just the renderer self-dispose. The character creator re-mounts its
-  // own instance after render, so this is always safe.
-  if (window.AvatarPreview && typeof window.AvatarPreview.unmount === "function") {
-    window.AvatarPreview.unmount();
-  }
   if (window.PhobiaVoice) window.PhobiaVoice.stop();
   // Leaving the traveler creator drops its unsaved draft (views-journey.js):
   // kept, it came back as the creator for whoever was active next time.
-  if (view !== "traveler") { try { _travelerDraft = null; } catch {} }
+  if (view !== "traveler") { try { _travelerDraft = null; _travelerFrom = ""; } catch {} }
   if (window._landingAudio) {
     try { window._landingAudio.stop(); } catch {}
     window._landingAudio = null;
@@ -398,8 +391,7 @@ function renderView(view, params) {
   // Set focus to main content for screen readers when navigating
   if (v && v.setAttribute) { v.setAttribute("tabindex", "-1"); }
   if (view === "welcome")     v.innerHTML = viewArrival();
-  if (view === "traveler")    v.innerHTML = viewTraveler();
-  if (view === "character")   v.innerHTML = viewCharacterPage(params.editing);
+  if (view === "traveler")    v.innerHTML = viewTraveler(params.fresh);
   if (view === "ladder")      v.innerHTML = viewLadder(params.phobia);
   if (view === "soon")        v.innerHTML = viewRealmSoon(params.phobia);
   if (view === "exposure")    v.innerHTML = viewExposure(params.phobia, params.level);
@@ -438,7 +430,6 @@ function renderView(view, params) {
   ensureAmbient(view);
 
   attachHandlers(view, params);
-  if (view === "character") attachCharacterHandlers(params.editing);
   if (view === "custom")    attachCustomHandlers(params.editing);
   if ((view === "story" || view === "journal") && window.Story) window.Story.mountBook();
   // A frame for the page (and its loading card) to paint before the scene is
@@ -446,10 +437,20 @@ function renderView(view, params) {
   if (view === "exposure" || view === "demo") {
     const key = view === "demo" ? "dogs" : params.phobia, lvl = view === "demo" ? 0 : params.level;
     const stageEl = document.getElementById("stage");
-    const mountNow = () => requestAnimationFrame(() => setTimeout(() => {
-      if (!stageEl || !stageEl.isConnected) return;
-      mountExposure(key, lvl);
-    }, 0));
+    // Enter pressed before the room is there to hear it is remembered, as a tap
+    // on "Step in" is (handlers.js, ti-begin).
+    const early = (e) => {
+      if (e.key !== "Enter" || e.repeat || (e.target && e.target.closest && e.target.closest("button, a, input, textarea, select, summary"))) return;
+      document.querySelector("#trialIntro .ti-go")?.click();
+    };
+    const mountNow = () => {
+      window.addEventListener("keydown", early);
+      requestAnimationFrame(() => setTimeout(() => {
+        window.removeEventListener("keydown", early);
+        if (!stageEl || !stageEl.isConnected) return;
+        mountExposure(key, lvl);
+      }, 0));
+    };
     // A deep link into a trial used to start the scene (the barking dog,
     // the drop) running behind the first-visit notice, before anyone agreed
     // to anything. The scene waits for the notice now.

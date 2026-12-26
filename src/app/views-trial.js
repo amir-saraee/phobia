@@ -15,18 +15,32 @@ function viewRealmSoon(phobiaKey) {
   const p = PHOBIAS[phobiaKey];
   const realm = realmOf(phobiaKey);
   return `
-    <div class="panel soon-panel">
-      <span class="badge">${t("soon.badge", "Coming soon")} · ${escapeHtml(t(`phobia.${phobiaKey}.label`, p.label))}</span>
-      <h2 style="margin-top:10px">${escapeHtml(realm.realmName)}</h2>
-      <p class="realm-epithet">${escapeHtml(realm.epithet)}</p>
-      <p>${t("soon.p1c", "This realm is closed while it's rebuilt to the standard of the open ones: a scene that reads how you move, a trial that asks how scared you are and believes you, and trials that end when you've learned something — not when a timer runs out.")}</p>
-      <p>${t("soon.p2d", "It opens here when it's ready. Until then, the nine open realms hold the whole method — and what you learn there about staying with an alarm works on every fear.")}</p>
+    <div class="page soon-panel">
+      ${pageHeadHTML(escapeHtml(realm.realmName), `${escapeHtml(t(`phobia.${phobiaKey}.label`, p.label))} · ${t("soon.badge", "Coming soon")}`)}
+      <p>${t("soon.p3", "This realm is still being built. Nine others are open now, and what you learn in one helps with every fear.")}</p>
       <div class="actions">
-        <button class="btn-primary" data-action="go-dogs">${t("soon.toDogs", "To the Meadow Yard →")}</button>
-        <button class="btn-ghost" data-action="open-quiz">${t("soon.mirror", "🪞 Take the 60-second self-check")}</button>
+        <button class="btn-primary" data-action="go-home">${t("soon.toOpen", "See the open realms")}</button>
+        <button class="btn-ghost" data-action="open-quiz">${t("soon.quiz", "Find where to start")}</button>
       </div>
     </div>`;
 }
+
+// What every ordinary page is made of. The page's name, one line under it, and
+// (on a page inside another) the way back up.
+function pageHeadHTML(title, sub = "", back = "") {
+  return `
+      <header class="page-h">
+        ${back}
+        <h1>${title}</h1>
+        ${sub ? `<p>${sub}</p>` : ""}
+      </header>`;
+}
+// A page's numbers, side by side on one line: [value, label].
+function numsHTML(list) {
+  return `
+      <div class="nums">${list.map(([v, l, tip]) => `<div class="stat-tile"${tip ? ` title="${escapeHtml(tip)}"` : ""}><span class="stat-num">${v}</span><span class="stat-lbl">${l}</span></div>`).join("")}</div>`;
+}
+const pageIcon = (n) => (window.TrialHud ? TrialHud.icon(n) : "");
 
 // The Guide's notes (src/phobia-info.js) through info.<key>.<field>[.<i>].
 function infoOf(key) {
@@ -108,7 +122,7 @@ function viewLadder(phobiaKey) {
   // behind a flap so the page leads with the game, not the syllabus.
   const infoBlock = info ? `
     <details class="phobia-info">
-      <summary>${t("guide.notes", "🧭 The Guide's notes — what this fear is, and why facing it works")}</summary>
+      <summary>${t("guide.notes", "More about this fear")}</summary>
       <div class="info-body">
         <p class="info-summary">${info.summary}</p>
         <div class="info-grid">
@@ -182,10 +196,10 @@ function viewLadder(phobiaKey) {
 
   const sessionsOnThisPhobia = previous.length;
   const progressLink = sessionsOnThisPhobia > 0
-    ? `<a href="#${serializeRoute("phobia-progress", { phobia: phobiaKey })}" class="ladder-progress-link">${tf("progress.link", `📜 {n} session${sessionsOnThisPhobia === 1 ? "" : "s"} in this realm · view your record`, { n: sessionsOnThisPhobia })}</a>`
+    ? `<a href="#${serializeRoute("phobia-progress", { phobia: phobiaKey })}" class="ladder-progress-link">${sessionsOnThisPhobia === 1 ? t("progress.link1", "1 session so far. See how it's going") : tf("progress.link", "{n} sessions so far. See how it's going", { n: sessionsOnThisPhobia })}</a>`
     : "";
 
-  // The oath (goal) block — progress toward the traveler's pledge here.
+  // The goal the player set here, if any.
   const goal = getGoal(phobiaKey);
   const wkSessions = thisWeekSessions(phobiaKey);
   const goalBlock = `
@@ -194,7 +208,7 @@ function viewLadder(phobiaKey) {
         <div class="goal-row">
           <div class="goal-meter">
             <div class="goal-meter-label">
-              <span>${t("oath.reach", "Oath: reach trial")}</span>
+              <span>${t("oath.reach", "Goal: reach trial")}</span>
               <strong>${tf("oath.of", "{n} of {m}", { n: goal.targetRung + 1, m: total })}</strong>
             </div>
             <div class="goal-meter-track">
@@ -210,10 +224,10 @@ function viewLadder(phobiaKey) {
               <div class="goal-meter-fill" style="width:${Math.min(100, (wkSessions / goal.perWeek) * 100)}%"></div>
             </div>
           </div>
-          <button class="btn-ghost" data-action="edit-goal" data-phobia="${phobiaKey}" style="font-size:11px;padding:5px 10px;">${t("oath.edit", "Edit oath")}</button>
+          <button class="btn-ghost" data-action="edit-goal" data-phobia="${phobiaKey}">${t("oath.edit", "Change the goal")}</button>
         </div>
       ` : `
-        <button class="btn-ghost" data-action="edit-goal" data-phobia="${phobiaKey}">${t("oath.set", "🎯 Swear an oath for this realm")}</button>
+        <button class="btn-ghost" data-action="edit-goal" data-phobia="${phobiaKey}">${t("oath.set", "Set a goal")}</button>
       `}
     </div>
   `;
@@ -268,7 +282,7 @@ function viewLadder(phobiaKey) {
     companionBlock = `
       <section class="companion-block">
         <div class="bridge-head">
-          <h3>${t("dog.head", "🐾 Who's in the yard")}</h3>
+          <h3>${t("dog.head", "Who's in the yard")}</h3>
           <span class="bridge-sub">${t("dog.sub", "Two dogs live in this realm, and they remember you between visits. Time near them — not just time in here — is what moves this.")}</span>
         </div>
         <ul class="dog-list">${rows}</ul>
@@ -289,7 +303,7 @@ function viewLadder(phobiaKey) {
         sub: primerSeen(phobiaKey) ? t("tp.s1done", "the trap & the way out") : t("tp.s1sub", "one-minute primer"),
         act: `data-action="open-primer" data-phobia="${phobiaKey}"` },
       { n: 2, title: t("tp.s2", "Measure it"), done: checksN > 0,
-        sub: checksN > 0 ? tf("tp.s2done", "{n} mirror{s}", { n: checksN, s: checksN === 1 ? "" : "s" }) : t("tp.s2sub", "60-second mirror"),
+        sub: checksN > 0 ? tf("tp.s2done", "{n} so far", { n: checksN, s: checksN === 1 ? "" : "s" }) : t("tp.s2sub", "60-second check"),
         act: `data-action="fear-check" data-phobia="${phobiaKey}" data-at="${checksN ? "manual" : "baseline"}"` },
       { n: 3, title: t("tp.s3", "Face it here"), done: done >= total,
         sub: tf("tp.s3sub", "{a} of {b} trials", { a: done, b: total }),
@@ -305,7 +319,7 @@ function viewLadder(phobiaKey) {
     pathStrip = `
       <section class="treat-path" aria-label="${escapeHtml(t("tp.aria", "Your way out of this fear"))}">
         <div class="bridge-head">
-          <h3>${t("tp.head", "🧭 Your way out")}</h3>
+          <h3>${t("tp.head", "Your way out")}</h3>
           <span class="bridge-sub">${t("tp.sub", "Five steps, in order, at your own pace.")}</span>
         </div>
         <ol class="tp-steps">
@@ -334,9 +348,9 @@ function viewLadder(phobiaKey) {
           <p>${escapeHtml(kitSignalText(phobiaKey, id, "means"))}</p>
         </li>`;
     }).join("");
-    const fgHead = phobiaKey === "dogs" ? t("fg.head", "👁 Reading dogs — your field guide")
-      : isPlaceKit(phobiaKey) ? t("fg.head3", "👁 Alarm or not? — your field guide")
-      : tf("fg.head2", "👁 Reading {nouns} — your field guide", { nouns: kitNoun(phobiaKey, true) });
+    const fgHead = phobiaKey === "dogs" ? t("fg.head", "How to read a dog")
+      : isPlaceKit(phobiaKey) ? t("fg.head3", "Alarm or not?")
+      : tf("fg.head2", "How to read {nouns}", { nouns: kitNoun(phobiaKey, true) });
     const fgSub = seenIds.length
       ? (phobiaKey === "dogs"
         ? tf("fg.sub", "{n} of {m} signals read. Fear hears every dog signal as danger; most of them are saying relaxed, curious, or \"give me a moment\".", { n: seenIds.length, m: order.length })
@@ -375,20 +389,17 @@ function viewLadder(phobiaKey) {
   if (!checks.length) {
     mirrorBlock = `
       <div class="mirror-invite">
-        <span class="bridge-invite-kicker">${(getProgress(phobiaKey).highestCompleted ?? -1) < 0
-          ? t("mirror.before", "🪞 Before your first trial")
-          : t("mirror.measure", "🪞 Measure it — about real life")}</span>
-        <strong>${t("mirror.title", "Hold up the Mirror — 60 seconds")}</strong>
-        <p>${t("mirror.p", "Answer five questions about this fear in daily life. You can repeat the check later to compare your answers.")}</p>
-        <button class="btn-primary" data-action="fear-check" data-phobia="${phobiaKey}" data-at="baseline">${t("mirror.btn", "Look in the mirror")}</button>
+        <strong>${t("mirror.title", "How is this fear in real life?")}</strong>
+        <p>${t("mirror.p", "Five questions about your days, not the game. Take it again later and compare.")}</p>
+        <button class="btn-ghost" data-action="fear-check" data-phobia="${phobiaKey}" data-at="baseline">${t("mirror.btn", "Take the 60-second check")}</button>
       </div>`;
   } else {
     const band = fearCheckBand(lastC.total);
     const delta = baseC && lastC !== baseC ? lastC.total - baseC.total : null;
     mirrorBlock = `
       <div class="mirror-chip">
-        <span>${tf("mirror.chip", "🪞 The fear out there: {n}/20 — {band}", { n: `<strong>${lastC.total}</strong>`, band: band.label })}${delta != null ? (delta < 0 ? ` · ${tf("mirror.down", "▼{n} since your first mirror", { n: Math.abs(delta) })}` : delta > 0 ? ` · ${tf("mirror.up", "▲{n} since your first mirror", { n: delta })}` : "") : ""}</span>
-        <button class="btn-ghost mirror-recheck" data-action="fear-check" data-phobia="${phobiaKey}" data-at="manual">${t("mirror.recheck", "Re-check")}</button>
+        <span>${tf("mirror.chip", "In real life: {n}/20, {band}", { n: `<strong>${lastC.total}</strong>`, band: band.label })}${delta != null ? (delta < 0 ? ` · ${tf("mirror.down", "{n} lower than the first time", { n: Math.abs(delta) })}` : delta > 0 ? ` · ${tf("mirror.up", "{n} higher than the first time", { n: delta })}` : "") : ""}</span>
+        <button class="btn-ghost mirror-recheck" data-action="fear-check" data-phobia="${phobiaKey}" data-at="manual">${t("mirror.recheck", "Check again")}</button>
       </div>`;
   }
 
@@ -400,9 +411,9 @@ function viewLadder(phobiaKey) {
     if (!chap) return "";
     const ids = chap.beats.map((b) => b.id);
     const waiting = ids.find((id) => S.isUnlocked(id) && !S.isSeen(id));
-    if (waiting) return S.cardHTML(waiting, { kicker: `📖 ${escapeHtml(S.chapterLabel(chap))}` });
+    if (waiting) return S.cardHTML(waiting, { kicker: `${escapeHtml(S.chapterLabel(chap))}` });
     const read = ids.filter((id) => S.isSeen(id)).length;
-    return `<p class="realm-story-line">📖 ${escapeHtml(S.chapterLabel(chap))} · ${tf("rs.read", "{a} of {b} pages read", { a: read, b: ids.length })} · <button type="button" class="linklike" data-action="open-story">${t("rs.open", "open the story")}</button></p>`;
+    return `<p class="realm-story-line">${escapeHtml(S.chapterLabel(chap))} · ${tf("rs.read", "{a} of {b} pages read", { a: read, b: ids.length })} · <button type="button" class="linklike" data-action="open-story">${t("rs.open", "open the story")}</button></p>`;
   })();
   // The small tests finished in this realm, newest first.
   const evidenceBlock = (() => {
@@ -410,7 +421,7 @@ function viewLadder(phobiaKey) {
     if (!ev.length) return "";
     return `
           <section class="evidence-block">
-            <h3>${tf("exp.doneH", "🧪 Small tests you finished here: {n}", { n: ev.length })}</h3>
+            <h3>${tf("exp.doneH", "Small tests you finished here: {n}", { n: ev.length })}</h3>
             ${ev.slice(-6).reverse().map((l) => testLineHTML(phobiaKey, l, true)).join("")}
           </section>`;
   })();
@@ -469,7 +480,7 @@ function bridgeBlockFor(phobiaKey) {
     const rec = done ? getWorldsteps(phobiaKey).find(w => w.step === i) : null;
     return `
       <li class="bridge-step ${done ? "done" : unlocked ? "open" : "locked"}">
-        <span class="bridge-mark" aria-hidden="true">${done ? "🌍" : unlocked ? "☐" : "🔒"}</span>
+        <span class="bridge-mark${done ? " done" : ""}" aria-hidden="true">${done ? pageIcon("check") : unlocked ? "" : pageIcon("lock")}</span>
         <div class="bridge-text">
           <strong>${escapeHtml(rec && worldstepOld(phobiaKey, rec) ? t("bridge.older", "A step from an earlier version of the game") : s.t)}</strong>
           ${unlocked && !done ? `<p>${escapeHtml(s.how)}</p>` : ""}
@@ -494,315 +505,201 @@ function bridgeBlockFor(phobiaKey) {
 function drawSudsChart(all, w = 320, h = 100, english = false) {
   const t = english ? (k, fb) => fb : window.t;
   const sessions = ratedOnly(all || []);
-  if (!sessions.length) {
-    return `<svg viewBox="0 0 ${w} ${h}" class="insight-chart"><text x="${w/2}" y="${h/2}" text-anchor="middle" fill="#94a3b8" font-size="12">${t("chart.noRatings", "No ratings yet")}</text></svg>`;
-  }
+  if (!sessions.length) return `<p class="sc-none">${t("chart.noRatings", "No ratings yet")}</p>`;
   const padX = 10, padY = 12;
   const innerW = w - padX * 2;
   const innerH = h - padY * 2;
-  // X-axis: session index. Y-axis: SUDS 0..10 (top is calm, bottom is panic — invert so high = up)
-  // What it plots is the fear at its worst (feltFor). Older sessions may also
-  // hold a guess made before going in: a lighter dot.
-  const points = sessions.map((s, i) => {
-    const x = padX + (sessions.length === 1 ? innerW / 2 : (i / (sessions.length - 1)) * innerW);
-    const y = padY + (1 - (feltFor(s) / 10)) * innerH;
-    return [x, y, s];
-  });
+  // X-axis: session index. Y-axis: 0..10, up is more scared. What it plots is
+  // the fear at its worst (feltFor), a dot in that number's own colour, as in
+  // the room and on the results. Older sessions may also hold a guess made
+  // before going in: a hollow grey dot.
+  const X = (i) => padX + (sessions.length === 1 ? innerW / 2 : (i / (sessions.length - 1)) * innerW);
+  const Y = (v) => padY + (1 - v / 10) * innerH;
   // The chart fills its box in both directions (preserveAspectRatio none: a
-  // card is 300 px wide on a phone and 1000 on a desk, always 90 tall), so
+  // page is 300 px wide on a phone and 700 on a desk, always as tall), so
   // nothing drawn in it may carry the stretch: strokes are non-scaling, the
   // dots are zero-length round-capped strokes (circles turned into ellipses),
   // and the axis labels are HTML on top (SVG text was stretched, and in
   // Persian it ran off the left edge).
   const NS = 'vector-effect="non-scaling-stroke"';
   const dot = (x, y, d, col, op) => `<path d="M${x.toFixed(1)} ${y.toFixed(1)}h0" stroke="${col}" stroke-width="${d}" stroke-linecap="round"${op ? ` opacity="${op}"` : ""} ${NS}/>`;
-  // Predicted dots (lighter)
-  const predictedDots = sessions.map((s, i) => {
-    if (s.predicted == null) return "";
-    const x = padX + (sessions.length === 1 ? innerW / 2 : (i / (sessions.length - 1)) * innerW);
-    const y = padY + (1 - (s.predicted / 10)) * innerH;
-    return dot(x, y, 5, "#94a3b8", "0.6");
-  }).join("");
-  // Connect actual SUDS with a smooth line
-  const linePts = points.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
-  const dots = points.map(p => dot(p[0], p[1], 7, "#7cd1c5")).join("");
-  // Reference grid lines at 3 and 7 (low/high SUDS thresholds)
-  const grid = [3, 7].map(v => {
-    const y = padY + (1 - v / 10) * innerH;
-    return `<line x1="${padX}" y1="${y}" x2="${w - padX}" y2="${y}" stroke="#25324f" stroke-width="1" stroke-dasharray="2,3" ${NS}/>`;
-  }).join("");
-  // Labels at the reading edge (right in Persian), clear of the box's
-  // margin (6px above, 4px below — .insight-chart).
-  const lab = (pos, txt) => `<span class="sc-lab" style="position:absolute;inset-inline-start:6px;${pos};font-size:10px;line-height:1;color:#64748b;pointer-events:none">${txt}</span>`;
+  const guesses = sessions.map((s, i) => (s.predicted == null ? "" : dot(X(i), Y(s.predicted), 6, "currentColor", ".35"))).join("");
+  const line = sessions.map((s, i) => `${X(i).toFixed(1)},${Y(feltFor(s)).toFixed(1)}`).join(" ");
+  const dots = sessions.map((s, i) => dot(X(i), Y(feltFor(s)), sessions.length > 24 ? 7 : 10, sudsColor(feltFor(s)))).join("");
+  const grid = [0, 5, 10].map((v) => `<path d="M${padX} ${Y(v)}H${w - padX}" stroke="currentColor" stroke-opacity=".14" ${NS}/>`).join("");
   return `
-    <div class="sc-wrap" style="position:relative;display:flow-root">
+    <div class="sc-wrap" style="height:${h}px">
     <svg viewBox="0 0 ${w} ${h}" class="insight-chart" preserveAspectRatio="none" width="100%" height="${h}" aria-hidden="true">
       ${grid}
-      <polyline points="${linePts}" fill="none" stroke="#7cd1c5" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" ${NS}/>
-      ${predictedDots}
+      <polyline points="${line}" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" ${NS}/>
+      ${guesses}
       ${dots}
     </svg>
-    ${lab("top:9px", t("scale.panic", "10 panic"))}
-    ${lab("bottom:7px", t("scale.calm", "0 calm"))}
     </div>
+    <div class="sc-ends"><span>${t("scale.up", "Higher is more scared")}</span><span>${t("scale.time", "Newest last")}</span></div>
   `;
 }
 
-// The key under a chart. The second dot only where old guesses are drawn.
+// The key under a chart: only where old guesses are drawn beside the ratings.
 function chartKeyHTML(sessions) {
-  return `
-        <div class="insight-legend">
-          <span><span class="dotmark" style="background:#7cd1c5"></span>${t("pp.actual", "peak rating")}</span>
-          ${sessions.some((l) => l.predicted != null && feltFor(l) != null) ? `<span><span class="dotmark" style="background:#94a3b8;opacity:.6"></span>${t("pp.predicted", "predicted")}</span>` : ""}
-        </div>`;
+  return sessions.some((l) => l.predicted != null && feltFor(l) != null)
+    ? `<p class="sc-key"><span class="dotmark"></span>${t("pp.guess", "What you guessed before going in")}</p>` : "";
 }
 
 function viewPhobiaProgress(phobiaKey) {
   const p = PHOBIAS[phobiaKey];
-  if (!p) return `<div class="panel"><h2>${t("nf.h", "Not found")}</h2><p>${t("nf.p", "That phobia doesn't exist on this device.")}</p></div>`;
+  if (!p) return `<div class="page">${pageHeadHTML(t("nf.h", "Not found"), t("nf.p", "That phobia doesn't exist on this device."))}</div>`;
   const sessions = state.log.filter(l => l.phobia === phobiaKey);
   const prog = state.progress[phobiaKey];
   const highest = prog ? prog.highestCompleted + 1 : 0;
   const total = p.levels.length;
 
-  // Per-rung stats — average SUDS + attempts per rung
+  // Each trial's own line: how often, and how scared it got.
   // (one line for each place it was practised in: places.js)
   const mixed = placesMixed(sessions), inPlace = (id) => sessions.filter((l) => placeOfEntry(l) === id);
-  const rungStats = p.levels.map((lv, i) => {
+  const trials = p.levels.map((lv, i) => {
     const of = (ss, where) => {
       if (!ss.length) return "";
       const r = ratedOnly(ss), one = ss.length === 1;
-      const line = r.length ? tf(one ? "pp.attempts1" : "pp.attempts", `{n} attempt${one ? "" : "s"} · average {a} · lowest {b}`, { n: ss.length, a: meanFelt(r).toFixed(1), b: Math.min(...r.map(feltFor)) })
-        : tf(one ? "pp.tries1" : "pp.tries", `{n} attempt${one ? "" : "s"}`, { n: ss.length });
-      return `<span class="small">${where ? `<span class="pl-tag">${escapeHtml(placeName(where))}</span> ` : ""}${line}</span>`;
+      const line = r.length ? tf(one ? "pp.went1" : "pp.went", `{n} time${one ? "" : "s"} · fear {a} on average, {b} at its lowest`, { n: ss.length, a: meanFelt(r).toFixed(1), b: Math.min(...r.map(feltFor)) })
+        : tf(one ? "pp.times1" : "pp.times", `{n} time${one ? "" : "s"}`, { n: ss.length });
+      return `<span class="li-s">${where ? `<span class="pl-tag">${escapeHtml(placeName(where))}</span> ` : ""}${line}</span>`;
     };
-    return {
-      title: lvTitle(phobiaKey, i),
-      stats: mixed ? placesOf(phobiaKey).map((id) => of(inPlace(id).filter((s) => s.level === i), id)).join("") : of(sessions.filter((s) => s.level === i)),
-    };
-  });
+    const stats = mixed ? placesOf(phobiaKey).map((id) => of(inPlace(id).filter((s) => s.level === i), id)).join("") : of(sessions.filter((s) => s.level === i));
+    return `<li class="li${stats ? "" : " off"}"><span class="li-n${i < highest ? " done" : ""}">${i + 1}</span><span class="li-t"><strong>${escapeHtml(lvTitle(phobiaKey, i))}</strong>${stats}</span></li>`;
+  }).join("");
 
   // How many distinct sets of conditions this fear has been met in. Facing the
   // same thing in ONE unchanging room is the weakest form of practice; this is
   // the number that says the calm is likely to travel.
   const condCount = new Set(sessions.filter(l => l.ctx).map(l => `${placeOfEntry(l) || ""}|${l.ctx}`)).size;
+  const avg = meanFelt(sessions);
 
   // Journal notes timeline (most recent first)
   const notes = sessions.filter(s => s.note).slice().reverse();
+  const when = (ts) => new Date(ts).toLocaleString(isRtl() ? "fa-IR" : undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
   return `
-    <div class="panel">
-      <a href="#${serializeRoute("ladder", { phobia: phobiaKey })}" class="back-link">${tf("pp.back", "← Back to {fear}", { fear: escapeHtml(phLabel(phobiaKey)) })}</a>
-      <h2>${escapeHtml(phLabel(phobiaKey))} <span class="small" style="color:var(--accent)">— ${escapeHtml(phName(phobiaKey))}</span></h2>
-      <p>${tf(sessions.length === 1 ? "pp.sum1" : "pp.sum", `{a}/{b} trials · {n} session${sessions.length === 1 ? "" : "s"}`, { a: highest, b: total, n: sessions.length })}</p>
-
-      <div class="stats-row">
-        <div class="stat"><div class="stat-num">${highest}</div><div class="stat-lbl">${t("pp.highest", "furthest trial")}</div></div>
-        <div class="stat"><div class="stat-num">${sessions.length}</div><div class="stat-lbl">${t("pp.sessions", "sessions")}</div></div>
-        <div class="stat"><div class="stat-num">${meanFelt(sessions) == null ? "—" : meanFelt(sessions).toFixed(1)}</div><div class="stat-lbl">${t("pp.avg", "average peak rating")}</div></div>
-        <div class="stat" title="${t("prog.condTip", "Each visit puts you in a different time of day and weather. Facing the same thing in changing conditions is what makes the calm carry into real life.")}"><div class="stat-num">${condCount || "—"}</div><div class="stat-lbl">${t("prog.conditions", "conditions faced")}</div></div>
-      </div>
-
-      <div class="insight-card">
-        <h3>${t("pp.chart", "Fear ratings over time")}</h3>
-        ${drawSudsChart(sessions, 600, 120)}
-        ${mixed ? `<p class="hint insight-places">${tf("pp.places", "Practised in: {list}. A new place can feel stronger at first, so a rise there is normal.", { list: placesOf(phobiaKey).map((id) => `${escapeHtml(placeName(id))} (${fnum(inPlace(id).length)})`).join(document.documentElement.dir === "rtl" ? "، " : ", ") })}</p>` : ""}
+    <div class="page">
+      ${pageHeadHTML(escapeHtml(phLabel(phobiaKey)), "",
+        `<a href="#${serializeRoute("ladder", { phobia: phobiaKey })}" class="back-link">${escapeHtml(realmOf(phobiaKey).realmName)}</a>`)}
+      ${numsHTML([
+        [tf("pp.of", "{a} of {b}", { a: highest, b: total }), t("pp.trials", "trials faced")],
+        [sessions.length, t("pp.sessions", "sessions")],
+        avg == null ? null : [avg.toFixed(1), t("pp.avg2", "average fear")],
+        condCount ? [condCount, t("prog.conditions2", "different conditions"), t("prog.condTip", "Each visit puts you in a different time of day and weather. Facing the same thing in changing conditions is what makes the calm carry into real life.")] : null,
+      ].filter(Boolean))}
+      ${sessions.length ? `
+      <section>
+        <h2>${t("pp.chart2", "How scared you were, trial by trial")}</h2>
+        ${drawSudsChart(sessions, 600, 130)}
         ${chartKeyHTML(sessions)}
-      </div>
-
-      <h3 style="margin-top:18px">${t("pp.perRung", "Peak ratings by trial")}</h3>
-      <div class="rung-stats">
-        ${rungStats.map((r, i) => `
-          <div class="rung-stat ${r.stats ? "" : "untouched"}">
-            <div class="rung-stat-num">${i + 1}</div>
-            <div class="rung-stat-text">
-              <strong>${escapeHtml(r.title)}</strong>
-              ${r.stats || `<span class="small">${t("pp.notYet", "Not yet attempted")}</span>`}
-            </div>
-          </div>
-        `).join("")}
-      </div>
-
+        ${mixed ? `<p class="hint">${tf("pp.places", "Practised in: {list}. A new place can feel stronger at first, so a rise there is normal.", { list: placesOf(phobiaKey).map((id) => `${escapeHtml(placeName(id))} (${fnum(inPlace(id).length)})`).join(document.documentElement.dir === "rtl" ? "، " : ", ") })}</p>` : ""}
+      </section>` : ""}
+      <section>
+        <h2>${t("menu.trials2", "Trials")}</h2>
+        <ol class="lines">${trials}</ol>
+      </section>
       ${notes.length ? `
-        <h3 style="margin-top:18px">${t("pp.journal", "Journal")}</h3>
-        <div class="journal-list">
+      <section>
+        <h2>${t("pp.notes", "Your notes")}</h2>
+        <ul class="lines notes">
           ${notes.map(n => `
-            <div class="journal-entry">
-              <div class="journal-meta">
-                <span class="journal-rung">${tf("pp.rung", "Trial {n}", { n: n.level + 1 })}</span>
-                ${mixed ? `<span class="small">${escapeHtml(placeName(placeOfEntry(n)))}</span>` : ""}
-                <span class="small">${new Date(n.ts).toLocaleString()}</span>
-                ${feltFor(n) == null ? "" : `<span class="small">${tf("bridge.fear", "fear {n}/10", { n: feltFor(n) })}</span>`}
-              </div>
-              <p>${escapeHtml(n.note)}</p>
-            </div>
-          `).join("")}
-        </div>
-      ` : ""}
+            <li class="li"><span class="li-t"><span class="li-q">${escapeHtml(n.note)}</span>
+              <span class="li-s">${[tf("pp.rung", "Trial {n}", { n: n.level + 1 }), mixed ? escapeHtml(placeName(placeOfEntry(n))) : "", feltFor(n) == null ? "" : tf("bridge.fear", "fear {n}/10", { n: feltFor(n) }), when(n.ts)].filter(Boolean).join(" · ")}</span></span></li>`).join("")}
+        </ul>
+      </section>` : ""}
     </div>
   `;
 }
 
+// The travelers on this device: tap one to play as them. What each has done is
+// on Your progress, not here.
 function viewProfiles() {
-  if (!window.Character) return `<div class="panel"><p>${t("loading", "Loading…")}</p></div>`;
+  if (!window.Character) return `<div class="page"><p>${t("loading", "Loading…")}</p></div>`;
   const all = window.Character.loadCharacters();
   const activeId = window.Character.activeCharacterId();
-  const cards = all.map((c, i) => {
+  const rows = all.map((c) => {
     const isActive = c.id === activeId;
     const own = state.byCharacter && Object.prototype.hasOwnProperty.call(state.byCharacter, c.id) ? state.byCharacter[c.id] : null;
-    const sessions = (own && Array.isArray(own.log) && own.log) || [];
-    const phobiaCount = c.primaryPhobia ? 1 + (c.additionalPhobias || []).length : 0;
+    const n = ((own && Array.isArray(own.log) && own.log) || []).length;
     // The id is stored text (an imported file can carry anything): escaped
-    // into the attribute. The card still switches on a click anywhere, but
-    // the keyboard and screen readers get a real button saying whose card it
-    // is — the card was a click-only div, and Edit/Delete didn't say whose.
+    // into the attribute.
     const id = escapeHtml(c.id), nm = travelerDisplayName(c);
     return `
-      <div class="profile-card ${isActive ? "active" : ""}" data-action="select-character" data-id="${id}" style="--i:${i}">
-        <div class="profile-avatar">${window.Character.avatarSVG(c, 70)}</div>
-        <div class="profile-text">
-          <strong>${escapeHtml(nm)}</strong>
-          <span class="small">${tf("pr.counts", `{f} fear${phobiaCount === 1 ? "" : "s"} · {s} session${sessions.length === 1 ? "" : "s"}`, { f: phobiaCount, s: sessions.length })}</span>
-          ${isActive ? `<span class="profile-badge">${t("pr.active", "active")}</span>` : ""}
-        </div>
-        <div class="profile-actions">
-          <button class="btn-primary profile-card-play" data-action="select-character" data-id="${id}" data-stop="1">${escapeHtml(tf("pr.playAs", "Play as {name}", { name: nm }))}</button>
-          <button class="btn-ghost" data-action="edit-character-id" data-id="${id}" data-stop="1" aria-label="${escapeHtml(tf("pr.editAria", "Edit {name}", { name: nm }))}">${t("set.edit", "Edit")}</button>
-          ${all.length > 1 ? `<button class="btn-warn" data-action="delete-character" data-id="${id}" data-stop="1" aria-label="${escapeHtml(tf("pr.deleteAria", "Delete {name}", { name: nm }))}">${t("pr.delete", "Delete")}</button>` : ""}
-        </div>
-      </div>
-    `;
+        <li class="li tv${isActive ? " on" : ""}">
+          <button type="button" class="tv-play" data-action="select-character" data-id="${id}"${isActive ? ' aria-current="true"' : ""} aria-label="${escapeHtml(tf("pr.playAs", "Play as {name}", { name: nm }))}">
+            <span class="tv-face">${window.Character.avatarSVG(c, 52)}</span>
+            <span class="li-t"><strong>${escapeHtml(nm)}</strong>
+              <span class="li-s">${isActive ? `<b>${t("pr.now", "Playing now")}</b> · ` : ""}${tf(n === 1 ? "pr.n1" : "pr.n", `{n} session${n === 1 ? "" : "s"}`, { n })}</span></span>
+          </button>
+          <button type="button" class="ic-btn" data-action="edit-character-id" data-id="${id}" aria-label="${escapeHtml(tf("pr.editAria", "Edit {name}", { name: nm }))}" title="${t("set.edit", "Edit")}">${pageIcon("edit")}</button>
+          ${all.length > 1 ? `<button type="button" class="ic-btn" data-action="delete-character" data-id="${id}" aria-label="${escapeHtml(tf("pr.deleteAria", "Delete {name}", { name: nm }))}" title="${t("pr.delete", "Delete")}">${pageIcon("bin")}</button>` : ""}
+        </li>`;
   }).join("");
-  // "Your journey" — a quick, rewarding summary of the ACTIVE character's
-  // progress (state.log / state.progress track the active character).
-  const days = daysPractised().length;
-  const totalSessions = state.log.length;
-  const rungsClimbed = Object.values(state.progress).reduce((s, p) => s + Math.max(0, (p.highestCompleted ?? -1) + 1), 0);
-  // Two different achievements, and calling both "ladders done" hid the one
-  // that matters. Walking the five trials is the rehearsal; a realm is only
-  // behind you once the real steps are walked too (see realmStatus). The
-  // profile said "1 ladder done" while the map still showed the realm unfinished.
-  const statuses = Object.keys(PHOBIAS).map((k) => realmStatus(k));
-  const valleysWalked = statuses.filter((s) => s.walked).length;
-  const realmsDone = statuses.filter((s) => s.tamed).length;
-  const stepsTaken = worldstepCount();
-  const statStrip = `
-    <div class="stat-strip">
-      <div class="stat-tile" style="--i:0"><span class="stat-num">${days}</span><span class="stat-lbl">${t("profile.days", `day${days === 1 ? "" : "s"} practised`)}</span></div>
-      <div class="stat-tile" style="--i:1"><span class="stat-num">${totalSessions}</span><span class="stat-lbl">${t("profile.sessions", `session${totalSessions === 1 ? "" : "s"}`)}</span></div>
-      <div class="stat-tile" style="--i:2"><span class="stat-num">${rungsClimbed}</span><span class="stat-lbl">${t("profile.rungs", "trials faced")}</span></div>
-      <div class="stat-tile" style="--i:3"><span class="stat-num">${stepsTaken}</span><span class="stat-lbl">${t("profile.realSteps", `🌍 real step${stepsTaken === 1 ? "" : "s"}`)}</span></div>
-      <div class="stat-tile" style="--i:4"><span class="stat-num">${valleysWalked}</span><span class="stat-lbl">${t("profile.valleys", `realm${valleysWalked === 1 ? "" : "s"} walked`)}</span></div>
-      <div class="stat-tile" style="--i:5"><span class="stat-num">${realmsDone}</span><span class="stat-lbl">${t("profile.realms", `realm${realmsDone === 1 ? "" : "s"} behind you`)}</span></div>
-    </div>`;
-  // Trophy case — the active character's earned milestones (the full data
-  // model already exists; Insights shows it too, but the profile is the natural
-  // home for "what I've achieved").
-  const unlocked = unlockedMilestones();
-  const milestonesSection = `
-    <h3 style="margin-top:26px">${t("ms.h", "Milestones")}</h3>
-    <p class="small">${tf("ms.earnedP", "{a} of {b} earned — they unlock as you make progress.", { a: unlocked.length, b: shownMilestones().length })}</p>
-    <div class="milestones-grid">
-      ${shownMilestones().map((m, i) => {
-        const got = unlocked.includes(m.id);
-        return `<div class="milestone ${got ? "earned" : "locked"}" style="--i:${i}">
-          <div class="milestone-icon">${got ? m.icon : "🔒"}</div>
-          <div class="milestone-text"><strong>${m.title}</strong><span class="small">${m.desc}</span></div>
-        </div>`;
-      }).join("")}
-    </div>`;
   return `
-    <div class="panel">
-      <h2>${t("pr.h", "Your travelers")}</h2>
-      <p>${t("pr.p", "Each traveler keeps their own progress, fear ratings and list of fears. Switch between them any time.")}</p>
-      ${statStrip}
-      <div class="profiles-grid">${cards}</div>
-      <div class="actions">
-        <button class="btn-primary" data-action="new-character">${t("pr.new", "+ New traveler")}</button>
-      </div>
-      ${milestonesSection}
+    <div class="page">
+      ${pageHeadHTML(t("pr.h", "Your travelers"), t("pr.p2", "Everyone who plays here keeps their own progress. Tap a traveler to play as them."))}
+      <ul class="lines">${rows}</ul>
+      <div class="actions"><button class="btn-ghost" data-action="new-character">${t("pr.new", "+ New traveler")}</button></div>
     </div>
   `;
 }
 
+// Your progress: the few totals, then one block a realm, then the milestones.
 function viewInsights() {
   const character = window.Character && window.Character.loadCharacter();
-  const myPhobias = character
+  const mine = character
     ? [character.primaryPhobia, ...(character.additionalPhobias || [])].filter(Boolean)
     : Object.keys(state.progress);
   // Always include any phobias in the log even if not in profile
-  for (const k of Object.keys(state.progress)) if (!myPhobias.includes(k)) myPhobias.push(k);
+  for (const k of [...Object.keys(state.progress), ...state.log.map((l) => l.phobia)]) if (!mine.includes(k)) mine.push(k);
+  const keys = mine.filter((k) => isPhobiaKey(k) && (state.log.some((l) => l.phobia === k) || (getProgress(k).highestCompleted ?? -1) >= 0));
 
-  const totalSessions = state.log.length;
-  const completedRungs = Object.values(state.progress).reduce((sum, p) => sum + (p.highestCompleted + 1), 0);
-  if (myPhobias.length === 0) {
-    return `<div class="panel">
-      <h2>${t("nav.progress", "Your progress")}</h2>
-      <p>${t("ins.empty2", "Your numbers live here once you've done a trial: how scared you said you were, and how far you've come in each realm.")}</p>
+  const sessions = state.log.length;
+  const faced = Object.values(state.progress).reduce((sum, p) => sum + Math.max(0, (p.highestCompleted ?? -1) + 1), 0);
+  const days = daysPractised().length, steps = worldstepCount();
+  const earned = unlockedMilestones(), shown = shownMilestones();
+  const got = shown.filter((m) => earned.includes(m.id)), left = shown.filter((m) => !earned.includes(m.id));
+  if (!keys.length && !sessions && !steps) {
+    return `
+    <div class="page">
+      ${pageHeadHTML(t("nav.progress", "Your progress"), t("ins.empty2", "Your numbers live here once you've done a trial: how scared you said you were, and how far you've come in each realm."))}
+      <div class="actions"><button class="btn-primary" data-action="go-home">${t("ins.start", "Choose a realm")}</button></div>
     </div>`;
   }
-
-  const cards = myPhobias.map(key => {
-    const p = PHOBIAS[key];
-    if (!p) return "";
-    const sessions = state.log.filter(l => l.phobia === key);
-    const prog = state.progress[key];
-    const highest = prog ? prog.highestCompleted + 1 : 0;
-    const total = p.levels.length;
-    const avg = meanFelt(sessions);
+  const realms = keys.map((key) => {
+    const own = state.log.filter((l) => l.phobia === key), total = PHOBIAS[key].levels.length;
+    const highest = Math.min(total, (getProgress(key).highestCompleted ?? -1) + 1);
     return `
-      <div class="insight-card">
-        <div class="insight-head">
-          <div class="insight-icon">${p.icon}</div>
-          <div>
-            <h3>${escapeHtml(phLabel(key))}</h3>
-            <div class="small">${avg == null ? tf(sessions.length === 1 ? "pp.sum1" : "pp.sum", `{a}/{b} trials · {n} session${sessions.length === 1 ? "" : "s"}`, { a: highest, b: total, n: sessions.length })
-              : tf(sessions.length === 1 ? "ins.sum1" : "ins.sum", `{a}/{b} trials · {n} session${sessions.length === 1 ? "" : "s"} · average peak {avg}`, { a: highest, b: total, n: sessions.length, avg: avg.toFixed(1) })}</div>
-          </div>
-        </div>
-        ${drawSudsChart(sessions, 320, 90)}
-        ${chartKeyHTML(sessions)}
-        <div class="actions" style="margin-top:8px">
-          <button class="btn-ghost" data-action="select-phobia" data-phobia="${key}">${t("ins.open", "Open trials")}</button>
-        </div>
-      </div>
-    `;
+        <a class="pr-realm" href="#${serializeRoute("phobia-progress", { phobia: key })}">
+          <span class="pr-top"><strong>${escapeHtml(phLabel(key))}</strong>
+            <span class="li-s">${tf(own.length === 1 ? "pp.sum1" : "pp.sum", `{a}/{b} trials · {n} session${own.length === 1 ? "" : "s"}`, { a: highest, b: total, n: own.length })}</span></span>
+          ${ratedOnly(own).length ? drawSudsChart(own, 600, 96) : ""}
+        </a>`;
   }).join("");
-
+  const mile = (m, on) => `<li class="li${on ? "" : " off"}"><span class="ms-i" aria-hidden="true">${on ? m.icon : pageIcon("lock")}</span><span class="li-t"><strong>${m.title}</strong><span class="li-s">${m.desc}</span></span></li>`;
   return `
-    <div class="panel">
-      <h2>${t("nav.progress", "Your progress")}</h2>
-      <p>${t("ins.p2", "Each chart shows how scared you said you were at the worst moment, trial after trial.")}</p>
-      <div class="stats-row">
-        <div class="stat"><div class="stat-num">${totalSessions}</div><div class="stat-lbl">${t("ins.total", "total sessions")}</div></div>
-        <div class="stat"><div class="stat-num">${completedRungs}</div><div class="stat-lbl">${t("profile.rungs", "trials faced")}</div></div>
-        <div class="stat"><div class="stat-num">${daysPractised().length}</div><div class="stat-lbl">${t("ins.days", "days practised")}</div></div>
-      </div>
-      <div class="insights-grid">${cards}</div>
-
-      ${(() => {
-        const unlocked = unlockedMilestones();
-        return `
-          <h3 style="margin-top:24px">${t("ms.h", "Milestones")}</h3>
-          <p class="small">${tf("ms.autoP", "Auto-unlocked as you make progress. {a} of {b} earned.", { a: unlocked.length, b: shownMilestones().length })}</p>
-          <div class="milestones-grid">
-            ${shownMilestones().map((m, i) => {
-              const got = unlocked.includes(m.id);
-              return `<div class="milestone ${got ? "earned" : "locked"}">
-                <div class="milestone-icon">${got ? m.icon : "🔒"}</div>
-                <div class="milestone-text">
-                  <strong>${m.title}</strong>
-                  <span class="small">${m.desc}</span>
-                </div>
-              </div>`;
-            }).join("")}
-          </div>
-        `;
-      })()}
-
-      <div class="actions" style="margin-top:18px">
-        <button class="btn-primary" id="shareCardBtn">${t("ins.share", "Share progress card")}</button>
-        <button class="btn-ghost" data-action="open-report">${t("ins.report", "📄 Full report for a therapist")}</button>
+    <div class="page">
+      ${pageHeadHTML(t("nav.progress", "Your progress"))}
+      ${numsHTML([
+        [days, t("profile.days", `day${days === 1 ? "" : "s"} practised`)],
+        [sessions, t("profile.sessions", `session${sessions === 1 ? "" : "s"}`)],
+        [faced, t("profile.rungs", "trials faced")],
+        [steps, t("profile.steps2", `real step${steps === 1 ? "" : "s"}`)],
+      ])}
+      <section>
+        <h2>${t("ins.realms", "How scared you were, realm by realm")}</h2>
+        <div class="pr-realms">${realms}</div>
+      </section>
+      <section>
+        <h2>${t("ms.h", "Milestones")} <small>${tf("pp.of", "{a} of {b}", { a: got.length, b: shown.length })}</small></h2>
+        ${got.length ? `<ul class="lines">${got.map((m) => mile(m, true)).join("")}</ul>` : ""}
+        ${left.length ? `<div class="folds">${foldHTML("ms-left", t("ms.left", "Still to come"), fnum(left.length), `<ul class="lines">${left.map((m) => mile(m, false)).join("")}</ul>`)}</div>` : ""}
+      </section>
+      <div class="actions">
+        <button class="btn-ghost" id="shareCardBtn">${pageIcon("share")}${t("ins.share2", "Share a picture of it")}</button>
+        <button class="btn-ghost" data-action="open-report">${pageIcon("print")}${t("ins.report2", "Report for a therapist")}</button>
       </div>
     </div>
   `;
@@ -847,7 +744,7 @@ function trialIntroHTML(phobiaKey, levelIdx) {
   const S = window.Story;
   const chap = S && S.chapterOfRealm ? S.chapterOfRealm(phobiaKey) : null;
   const foldLabel = chap && S.chapterLabel ? S.chapterLabel(chap) : t("ti.storyFold", "The chapter's opening");
-  const practice = focus && focus.text ? `<p class="ti-focus">${tf("gate.focus", "🎯 Today's practice: {t}", { t: escapeHtml(focus.text) })}</p>` : "";
+  const practice = focus && focus.text ? `<p class="ti-focus">${tf("gate.focus", "Today's practice: {t}", { t: escapeHtml(focus.text) })}</p>` : "";
   const before = story || practice
     ? foldHTML("ti-story", story ? escapeHtml(foldLabel) : t("ti.practice", "Today's practice"), "", `${practice}${story}`) : "";
   return `
@@ -1124,7 +1021,7 @@ function comeBackHTML(phobiaKey) {
   return `
       <section class="come-back${rest ? "" : " ready"}" aria-label="${escapeHtml(t("back.aria", "When to come back"))}">
         <div class="cb-t"><strong>${head}</strong><p>${body}</p></div>
-        ${rest || !trial ? "" : `<button type="button" class="btn-ghost" data-action="start-level" data-phobia="${phobiaKey}" data-level="${plan.level}">${t("back.go", "↻ Go back in")}</button>`}
+        ${rest || !trial ? "" : `<button type="button" class="btn-ghost" data-action="start-level" data-phobia="${phobiaKey}" data-level="${plan.level}">${t("back.go", "Go back in")}</button>`}
       </section>`;
 }
 
@@ -1263,7 +1160,7 @@ function viewComplete(phobiaKey, levelIdx) {
       : tf("wave.reads2", "You read the {noun} {r} of {n} times right.", { noun: kitNoun(phobiaKey), r: ev.readsRight, n: ev.reads }));
     if (feltNote || extras.length) waveBlock = `
       <div class="wave-card">
-        ${feltNote ? `<span class="bridge-invite-kicker">${t("felt.kicker", "〰 Your fear, as you rated it")}</span>` : ""}
+        ${feltNote ? `<span class="bridge-invite-kicker">${t("felt.kicker", "Your fear, as you rated it")}</span>` : ""}
         ${feltNote ? feltChart(ev.felt, { cls: "wave-svg", dur: ev.dur, marks: ev.marks || [], label: tf("felt.aria", "Your ratings in order: {list}", { list: felt.map((v) => fnum(v)).join(", ") }) }) : ""}
         ${feltNote ? `<p class="wave-note">${feltNote}</p>` : ""}
         ${extras.length ? `<p class="wave-extra small">${extras.join(" ")}</p>` : ""}
@@ -1287,12 +1184,12 @@ function viewComplete(phobiaKey, levelIdx) {
       shadowStrip = `
         <div class="ground-gain" aria-label="${tf("gain.aria", "Trials faced: {a} of {b}", { a: rs.trials, b: rs.totalTrials })}">
           <span class="gg-line">
-            🏮 ${tf("gain.flames", "{realm}'s lantern: {n} of {m} flames lit", { realm: escapeHtml(realmOf(phobiaKey).realmName), n: `<strong>${rs.trials}</strong>`, m: rs.totalTrials })}
+            ${tf("gain.flames", "{realm}'s lantern: {n} of {m} flames lit", { realm: escapeHtml(realmOf(phobiaKey).realmName), n: `<strong>${rs.trials}</strong>`, m: rs.totalTrials })}
           </span>
           <span class="gg-meter"><i style="width:${((rs.trials / rs.totalTrials) * 100).toFixed(0)}%"></i></span>
           ${rs.walked
             ? `<span class="gg-note">${rs.tamed
-                ? t("gain.tamed", "🕊 Every trial and every real step — this realm is behind you.")
+                ? t("gain.tamed", "Every trial and every real step. This realm is behind you.")
                 : tf("gain.stepsLeft", "All five trials here are faced. {n} of {s} real steps taken — those are the ones that follow you home.", { n: rs.steps, s: rs.totalSteps })}</span>`
             : ""}
         </div>`;
@@ -1314,9 +1211,8 @@ function viewComplete(phobiaKey, levelIdx) {
       const stage = levelIdx === 2 ? "mid" : "post";
       mirrorPrompt = `
         <div class="mirror-invite compact">
-          <span class="bridge-invite-kicker">${t("mirror.promptKicker", "🪞 A good moment to look")}</span>
-          <p>${stage === "mid" ? t("mirror.promptMid", "You're halfway up this realm. Sixty seconds with the Mirror will show what's changed <em>out there</em> since you started.") : t("mirror.promptPost", "You're at the top of this realm. Sixty seconds with the Mirror will show what's changed <em>out there</em> since you started.")}</p>
-          <button class="btn-ghost" data-action="fear-check" data-phobia="${phobiaKey}" data-at="${stage}">${t("mirror.hold", "Hold up the Mirror")}</button>
+          <p>${stage === "mid" ? t("mirror.promptMid", "You're halfway through this realm. A one-minute check shows what has changed in real life.") : t("mirror.promptPost", "You've finished this realm. A one-minute check shows what has changed in real life.")}</p>
+          <button class="btn-ghost" data-action="fear-check" data-phobia="${phobiaKey}" data-at="${stage}">${t("mirror.hold", "Take the check")}</button>
         </div>`;
     }
     // A calm ember rise (not confetti): fire-coloured motes float up once.
@@ -1388,21 +1284,21 @@ function viewComplete(phobiaKey, levelIdx) {
     // in the chip's title for whoever wants them.
     const parts = [tf("reward.courage", "+{n} courage", { n: lastAward.points })];
     if (lastAward.starBonus) parts.push(tf("vc.starBonus", "+{n} for new stars", { n: lastAward.starBonus }));
-    if (lastAward.daily) parts.push(t("reward.ember", "🔥 daily ember +15"));
+    if (lastAward.daily) parts.push(t("reward.ember", "daily ember +15"));
     if (lastAward.dareBonus) parts.push(tf("vc.dareBonus", "+{n} for one step further", { n: lastAward.dareBonus }));
     const total = (lastAward.points || 0) + (lastAward.starBonus || 0) + (lastAward.dareBonus || 0) + (lastAward.daily ? 15 : 0);
-    const chips = [`<span class="vc-chip${lastAward.daily ? " ember" : ""}" title="${escapeHtml(parts.join(" · "))}">${lastAward.daily ? "🔥" : "⚡"} ${tf("reward.courage", "+{n} courage", { n: total })}</span>`];
-    if (rA.idx > rB.idx) chips.push(`<span class="vc-chip gold">${rA.icon} ${escapeHtml(rA.title)}</span>`);
-    if (lastAward.milestones.length) chips.push(`<span class="vc-chip gold" title="${escapeHtml(lastAward.milestones.join(t("list.sep", ", ")))}">🏅 ${escapeHtml(lastAward.milestones[lastAward.milestones.length - 1])}${lastAward.milestones.length > 1 ? ` +${fnum(lastAward.milestones.length - 1)}` : ""}</span>`);
+    const chips = [`<span class="vc-chip${lastAward.daily ? " ember" : ""}" title="${escapeHtml(parts.join(" · "))}">${tf("reward.courage", "+{n} courage", { n: total })}</span>`];
+    if (rA.idx > rB.idx) chips.push(`<span class="vc-chip gold">${escapeHtml(rA.title)}</span>`);
+    if (lastAward.milestones.length) chips.push(`<span class="vc-chip gold" title="${escapeHtml(lastAward.milestones.join(t("list.sep", ", ")))}">${escapeHtml(lastAward.milestones[lastAward.milestones.length - 1])}${lastAward.milestones.length > 1 ? ` +${fnum(lastAward.milestones.length - 1)}` : ""}</span>`);
     // A badge says what a milestone just said ("Ladder conquered", "Ladder
     // complete"): one of the two is enough here.
     if (!lastAward.milestones.length) (lastAward.badges || []).slice(0, 1).forEach((b) => chips.push(`<span class="vc-chip gold">${escapeHtml(b)}</span>`));
     chipRow = `<div class="vc-chips">${chips.join("")}</div>`;
     rankRow = `
       <div class="vc-rank" data-to="${span(rA, after).toFixed(1)}" data-c0="${before}" data-c1="${after}">
-        <span class="vc-rank-title">${rA.icon} ${escapeHtml(rA.title)}</span>
+        <span class="vc-rank-title">${escapeHtml(rA.title)}</span>
         <div class="rank-bar"><div class="rank-fill" style="width:${from.toFixed(1)}%"></div></div>
-        <span class="vc-rank-n">⚡ <b class="vc-courage">${fnum(before)}</b>${rA.next ? ` / ${fnum(rA.next.min)} ${tf("vc.toRank", "to {title}", { title: escapeHtml(rA.next.title) })}` : ""}</span>
+        <span class="vc-rank-n"><b class="vc-courage">${fnum(before)}</b>${rA.next ? ` / ${fnum(rA.next.min)} ${tf("vc.toRank", "to {title}", { title: escapeHtml(rA.next.title) })}` : ""}</span>
       </div>`;
   }
   // The next step, where the thumb already is: another round of this trial and
@@ -1448,25 +1344,24 @@ function viewComplete(phobiaKey, levelIdx) {
   const finale = isLast && !early && storyCards.includes("story-card closes");
   const cta = (who, cls, attrs, label) => `<button class="${who === lead && !finale ? "btn-primary" : "btn-ghost"}${cls}" ${attrs}>${label}</button>`;
   const here = `data-action="start-level" data-phobia="${phobiaKey}"`;
-  const againBtn = cta("again", " vc-replay", `${here} data-level="${levelIdx}"`, early ? t("vc.tryAgain", "↻ Try it again") : t("vc.again", "↻ Another round"));
+  const againBtn = cta("again", " vc-replay", `${here} data-level="${levelIdx}"`, early ? t("vc.tryAgain", "Try it again") : t("vc.again", "Another round"));
   const nextBtn = !isLast
     ? cta("next", "", `data-action="next-level" data-phobia="${phobiaKey}" data-level="${next}"`, tf("complete.next", "Next trial: {t}", { t: escapeHtml(lvTitle(phobiaKey, next)) }))
     : cta("next", "", `data-action="back-ladder" data-open="f-real" data-phobia="${phobiaKey}"`, realmStatus(phobiaKey).tamed
-        ? t("complete.tamed", "🕊 The realm is behind you — see it")
+        ? t("complete.tamed", "This realm is behind you. See it")
         : t("complete.walked2", "All five faced — see the real steps"));
   const easierBtn = heavy && levelIdx > 0
-    ? cta("easier", "", `${here} data-level="${levelIdx - 1}"`, tf("vc.easier", "↓ A step easier: {t}", { t: escapeHtml(lvTitle(phobiaKey, levelIdx - 1)) })) : "";
+    ? cta("easier", "", `${here} data-level="${levelIdx - 1}"`, tf("vc.easier", "A step easier: {t}", { t: escapeHtml(lvTitle(phobiaKey, levelIdx - 1)) })) : "";
   const stopBtn = lead === "stop" ? cta("stop", "", `data-action="go-home"`, t("vc.doneToday", "Done for today")) : "";
   const heroCta = `<div class="actions vc-cta">${(lead === "next" ? [nextBtn, againBtn] : [stopBtn, againBtn, easierBtn, nextBtn]).join("")}</div>`;
   const checkInBlock = heavy ? `
     <div class="mirror-invite vc-checkin" role="note">
-      <span class="bridge-invite-kicker">${t("ci.kicker", "🫶 A check-in")}</span>
       <strong>${t("ci.title", "That one ran high. How are you right now?")}</strong>
       <p>${t("ci.p", "Nothing needs to happen next. Slow your breathing for a minute, stay at this trial for a few more passes, or take a step down. Any of those is progress. If the fear is still very strong now that you're out, please reach someone who can help.")}</p>
       ${careHas("trauma") ? `<p>${t("care.ci.trauma", "With a trauma behind it, this is safer with a professional beside you. A doctor can point you to one.")}</p>` : ""}
-      <div class="actions" style="margin-top:8px">
-        <button class="btn-ghost" data-action="do-breathe" data-phobia="${phobiaKey}" data-level="${levelIdx}">${t("ci.breathe", "🌬️ Breathe for a minute")}</button>
-        <a class="btn-ghost" href="https://findahelpline.com" target="_blank" rel="noopener">${t("ci.help", "☎️ Talk to someone — findahelpline.com")}</a>
+      <div class="actions">
+        <button class="btn-ghost" data-action="do-breathe" data-phobia="${phobiaKey}" data-level="${levelIdx}">${t("ci.breathe", "Breathe for a minute")}</button>
+        <a class="btn-ghost" href="https://findahelpline.com" target="_blank" rel="noopener">${t("ci.help", "Talk to someone: findahelpline.com")}</a>
       </div>
     </div>` : "";
   const experiments = (() => {
@@ -1474,7 +1369,7 @@ function viewComplete(phobiaKey, levelIdx) {
     if (!ses || !ses.results.length) return "";
     return `
       <div class="evidence-block">
-        <h3>${t("exp.sessionH2", "🧪 Small tests you finished")}</h3>
+        <h3>${t("exp.sessionH2", "Small tests you finished")}</h3>
         ${ses.results.map((r) => testLineHTML(phobiaKey, r)).join("")}
       </div>`;
   })();

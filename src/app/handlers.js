@@ -14,40 +14,11 @@ function travelerDisplayName(ch) {
   return n || t("tw.defaultName", "Traveler");
 }
 
-function viewCharacterPage(editing) {
-  if (!window.Character) return `<div class="panel"><p>${t("loading", "Loading…")}</p></div>`;
-  const existing = editing ? window.Character.loadCharacter() : null;
-  const kicker = editing ? "" : `<p class="landing-kicker" style="text-align:center;margin-bottom:10px">${t("story.creatorKicker", "chapter one — become someone")}</p>`;
-  return `
-    <div class="panel">
-      ${kicker}
-      ${window.Character.viewCharacterCreator(existing, pickablePhobias(existing))}
-    </div>
-  `;
-}
-
-function attachCharacterHandlers(editing) {
-  if (!window.Character) return;
-  const existing = editing ? window.Character.loadCharacter() : null;
-  window.Character.attachCreatorHandlers(
-    existing, pickablePhobias(existing),
-    (savedChar) => {
-      window._prevActiveCharId = null;
-      // First creation: a 3D threshold scene names the fear and opens the path.
-      // Editing an existing traveler returns to their ladder.
-      if (editing) go("ladder", { phobia: savedChar.primaryPhobia });
-      else go("threshold");
-    },
-    () => {
-      // Cancelling a NEW character: restore the previously-active character so
-      // the active id doesn't stay stuck on the "__new__" sentinel.
-      if (!existing && window._prevActiveCharId) {
-        try { window.Character.setActiveCharacter(window._prevActiveCharId); } catch {}
-      }
-      window._prevActiveCharId = null;
-      go(existing ? "select" : "welcome");
-    }
-  );
+// Where the creator was opened from: Back and Save return there.
+function travelerCameFrom(view) {
+  _travelerFrom = view;
+  const b = document.querySelector('[data-action="traveler-save"]');
+  if (b && _travelerDraft && !travelerStarts(_travelerDraft)) b.textContent = t("tw.keep", "Save");
 }
 
 // A creator draft belongs to the traveler it was started for. Left behind, it
@@ -376,217 +347,53 @@ function openSettings() {
   const bigTextOn = prefGet("fobia.bigText") === "1";
   const canNotify = "Notification" in window;
 
+  // One row: what it is, a word on it, and its switch, list or button.
+  const row = (label, sub, control, extra = "") => `
+    <div class="row">
+      <div><label${/^<select id="(\w+)"/.test(control) ? ` for="${RegExp.$1}"` : ""}>${label}</label>${sub ? `<div class="small">${sub}</div>` : ""}${extra}</div>
+      ${control}
+    </div>`;
+  const sw = (id, on, cls = "") => `<div class="toggle ${on ? "on" : ""} ${cls}" id="${id}"></div>`;
+  const btn = (id, label, attrs = "") => `<button type="button" class="btn-ghost" id="${id}" ${attrs}>${label}</button>`;
+  const select = (id, opts, cur) => `<select id="${id}" class="select-pill">${opts.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+  const errs = readErrLog().length;
+  const nTravelers = (window.Character?.loadCharacters() || []).length;
+
+  // What people change is open; the rest is three lines that open. (The menu
+  // already leads to About, Feedback and the traveler.)
   drawer.innerHTML = `
-    <button class="close-btn" id="closeSettings" aria-label="${t("a11y.closeSettings", "Close settings")}">✕</button>
-    <h3>${t("nav.settings", "Settings")}</h3>
-
-    <div class="settings-section">${t("set.secSound", "Sound")}</div>
-    <div class="row">
-      <div>
-        <label>${t("set.ambient", "Ambient sound")}</label>
-        <div class="small">${t("set.ambientSub", "Wind, water, room tone, MRI clanging.")}</div>
-      </div>
-      <div class="toggle ${audioMuted ? "" : "on"}" id="toggleAudio"></div>
+    <header class="set-head"><h2>${t("nav.settings", "Settings")}</h2>
+      <button class="close-btn" id="closeSettings" aria-label="${t("a11y.closeSettings", "Close settings")}">${pageIcon("close")}</button></header>
+    ${row(t("set.lang", "Language"), "", select("langSelect", [["en", "English"], ["fa", "فارسی"]], window.I18n?.currentLanguage() || "en"))}
+    ${row(t("set.secSound", "Sound"), "", sw("toggleAudio", !audioMuted))}
+    ${row(t("set.music", "Calm music"), t("set.musicSub2", "Quiet music on the pages between trials."), sw("toggleMusic", musicOn))}
+    ${row(t("set.bigText", "Larger text"), "", sw("toggleBigText", bigTextOn))}
+    ${row(t("set.light", "Light mode"), "", sw("toggleTheme", lightMode))}
+    ${row(t("set.motion", "Reduce motion"), t("set.motionSub2", "Less camera shake, steady lights, calmer transitions."), sw("toggleMotion", reducedMotion))}
+    ${row(t("set.nudge2", "Daily reminder"), canNotify ? t("set.nudgeSub2", "A short notification, once a day at most, while the game is open.") : t("set.nudgeNo", "Notifications aren't supported in this browser."), sw("toggleReminders", remindersOn, canNotify ? "" : "disabled"))}
+    ${row(t("care.title", "Safety check"), `<span class="care-state">${careStateText()}</span>`, btn("careBtn", t("care.open", "Open")))}
+    ${row(t("pr.h", "Your travelers"), tf(nTravelers === 1 ? "set.switchSub1" : "set.switchSub", `{n} traveler${nTravelers === 1 ? "" : "s"} on this device.`, { n: nTravelers }), btn("profilesBtn", t("care.open", "Open")))}
+    <div class="folds">
+    ${foldHTML("set-trial", t("set.fTrial", "In a trial"), "", `
+      ${row(t("set.tips", "Guidance tips"), t("set.tipsSub", "Calm written cues on screen during exposure."), sw("toggleCaptions", captionsOn))}
+      ${row(t("set.vibe", "Vibration"), t("set.vibeSub", "Feel barks, touches and jolts in your hand (phones)."), sw("toggleHaptics", hapticsOn))}
+      ${row(t("set.heart2", "Heartbeat glow"), t("set.heartSub", "Red pulse around the screen in harder trials."), sw("toggleHeart", heartOn))}
+      ${row(t("set.cd2", "Countdown first"), t("set.cdSub", "\"Get ready · 3 · 2 · 1\" breathing beat before each scene."), sw("toggleCountdown", countdownOn))}
+      ${row(t("set.gfx", "Graphics"), t("set.gfxSub", "Lower if the scene stutters. \"Auto\" picks based on your device."), select("qualitySelect", [["auto", t("set.gfxAuto", "Auto")], ["low", t("set.gfxLow", "Low")], ["medium", t("set.gfxMed", "Medium")], ["high", t("set.gfxHigh", "High")]], graphics))}
+      ${row(t("set.tour2", "First-trial tips"), t("settings.tourSub", "See the short intro again the next time you start a trial."), btn("replayTourBtn", t("set.replay", "Replay")))}`)}
+    ${foldHTML("set-data", t("set.fData", "Your data"), "", `
+      ${row(t("set.export2", "Save a backup"), t("set.exportSub", "Download a file with every traveler, session and note."), btn("exportBtn", t("set.exportBtn2", "Save")), careIncludeHTML("exportCare"))}
+      ${row(t("set.import2", "Open a backup"), t("set.importSub2", "Replaces what is on this device now."), btn("importBtn", t("set.importBtn2", "Choose")))}
+      ${row(t("set.reset", "Reset this traveler's progress"), `${t("set.resetSub", "Clears this traveler's trials, fear ratings, courage and goals. Other travelers are untouched.")} ${careOf().a.length ? t("care.resetKeeps", "Your safety check answers stay.") : ""}`, `<button type="button" class="btn-warn" id="resetAllBtn">${t("set.resetBtn", "Reset")}</button>`)}
+      ${row(t("set.erase", "Erase everything on this device"), t("set.eraseSub", "Every traveler, session, note, dog and setting. For a shared device, or a fresh start."), `<button type="button" class="btn-warn" id="eraseAllBtn">${t("set.eraseBtn", "Erase")}</button>`)}`)}
+    ${foldHTML("set-fix", t("set.fFix", "If something goes wrong"), "", `
+      ${row(t("settings.diagErrors2", "Error list"), `<span id="diagCount">${errs ? tf("settings.diagCount", "{n} error(s) recorded on this device.", { n: errs }) : t("settings.diagNone2", "Nothing has gone wrong so far.")}</span>`,
+        `<span class="set-two">${btn("diagCopyBtn", t("settings.diagCopy", "Copy"), errs ? "" : "disabled")}${btn("diagClearBtn", t("settings.diagClear", "Clear"), errs ? "" : "disabled")}</span>`)}
+      ${row(t("set.perf2", "Show frame rate"), t("set.perfSub2", "A small counter at the top of the room."), sw("togglePerfHud", perfHudOn))}`)}
     </div>
-    <div class="row">
-      <div>
-        <label>${t("set.tips", "Guidance tips")}</label>
-        <div class="small">${t("set.tipsSub", "Calm written cues on screen during exposure.")}</div>
-      </div>
-      <div class="toggle ${captionsOn ? "on" : ""}" id="toggleCaptions"></div>
-    </div>
-    <div class="row">
-      <div>
-        <label>${t("set.vibe", "Vibration")}</label>
-        <div class="small">${t("set.vibeSub", "Feel barks, touches and jolts in your hand (phones).")}</div>
-      </div>
-      <div class="toggle ${hapticsOn ? "on" : ""}" id="toggleHaptics"></div>
-    </div>
-    <div class="row">
-      <div>
-        <label>${t("set.perf", "Performance overlay")}</label>
-        <div class="small">${t("set.perfSub", "FPS and frame time at the top of the scene (debugging).")}</div>
-      </div>
-      <div class="toggle ${perfHudOn ? "on" : ""}" id="togglePerfHud"></div>
-    </div>
-    <div class="row">
-      <div>
-        <label>${t("set.music", "Calm music")}</label>
-        <div class="small">${t("set.musicSub", "A quiet pad on non-exposure pages. Off by default.")}</div>
-      </div>
-      <div class="toggle ${musicOn ? "on" : ""}" id="toggleMusic"></div>
-    </div>
-
-    <div class="settings-section">${t("set.secPerf", "Performance")}</div>
-    <div class="row">
-      <div>
-        <label for="qualitySelect">${t("set.gfx", "Graphics")}</label>
-        <div class="small">${t("set.gfxSub", "Lower if the scene stutters. \"Auto\" picks based on your device.")}</div>
-      </div>
-      <select id="qualitySelect" class="select-pill">
-        <option value="auto" ${graphics === "auto" ? "selected" : ""}>${t("set.gfxAuto", "Auto")}</option>
-        <option value="low" ${graphics === "low" ? "selected" : ""}>${t("set.gfxLow", "Low")}</option>
-        <option value="medium" ${graphics === "medium" ? "selected" : ""}>${t("set.gfxMed", "Medium")}</option>
-        <option value="high" ${graphics === "high" ? "selected" : ""}>${t("set.gfxHigh", "High")}</option>
-      </select>
-    </div>
-    <div class="row">
-      <div>
-        <label for="langSelect">${t("set.lang", "Language")}</label>
-        <div class="small">${t("set.langSub2", "English or فارسی — the whole game, the progress report too.")}</div>
-      </div>
-      <select id="langSelect" class="select-pill">
-        <option value="en" ${(window.I18n?.currentLanguage() === "en") ? "selected" : ""}>English</option>
-        <option value="fa" ${(window.I18n?.currentLanguage() === "fa") ? "selected" : ""}>فارسی</option>
-      </select>
-    </div>
-
-    <div class="settings-section">${t("set.secSense", "Sensation")}</div>
-    <div class="row">
-      <div>
-        <label>${t("set.heart", "Heart-rate vignette")}</label>
-        <div class="small">${t("set.heartSub", "Red pulse around the screen in harder trials.")}</div>
-      </div>
-      <div class="toggle ${heartOn ? "on" : ""}" id="toggleHeart"></div>
-    </div>
-    <div class="row">
-      <div>
-        <label>${t("set.motion", "Reduce motion")}</label>
-        <div class="small">${t("set.motionSub2", "Less camera shake, steady lights, calmer transitions.")}</div>
-      </div>
-      <div class="toggle ${reducedMotion ? "on" : ""}" id="toggleMotion"></div>
-    </div>
-    <div class="row">
-      <div>
-        <label>${t("set.bigText", "Larger text")}</label>
-        <div class="small">${t("set.bigTextSub", "Bigger words on every page and in the trial's labels.")}</div>
-      </div>
-      <div class="toggle ${bigTextOn ? "on" : ""}" id="toggleBigText"></div>
-    </div>
-    <div class="row">
-      <div>
-        <label>${t("set.light", "Light mode")}</label>
-        <div class="small">${t("set.lightSub", "Bright theme. Easier in daylight.")}</div>
-      </div>
-      <div class="toggle ${lightMode ? "on" : ""}" id="toggleTheme"></div>
-    </div>
-    <div class="row">
-      <div>
-        <label>${t("set.cd", "Pre-scene countdown")}</label>
-        <div class="small">${t("set.cdSub", "\"Get ready · 3 · 2 · 1\" breathing beat before each scene.")}</div>
-      </div>
-      <div class="toggle ${countdownOn ? "on" : ""}" id="toggleCountdown"></div>
-    </div>
-
-    <div class="settings-section">${t("care.title", "Safety check")}</div>
-    <div class="row">
-      <div>
-        <label>${t("care.setL", "Fainting, trauma, panic, seizures")}</label>
-        <div class="small care-state">${careStateText()}</div>
-      </div>
-      <button class="btn-ghost" id="careBtn" style="padding:6px 12px;font-size:12px;">${t("care.open", "Open")}</button>
-    </div>
-
-    <div class="settings-section">${t("set.secRemind", "Reminders")}</div>
-    <div class="row">
-      <div>
-        <label>${t("set.nudge", "Daily nudge")}</label>
-        <div class="small">${canNotify ? t("set.nudgeSub2", "A short notification, once a day at most, while the game is open.") : t("set.nudgeNo", "Notifications aren't supported in this browser.")}</div>
-      </div>
-      <div class="toggle ${remindersOn ? "on" : ""} ${canNotify ? "" : "disabled"}" id="toggleReminders"></div>
-    </div>
-
-    <div class="settings-section">${t("set.secProfile", "Profile")}</div>
-    <div class="row">
-      <div>
-        <label>${t("set.editChar", "Edit your traveler")}</label>
-        <div class="small">${t("set.editCharSub", "Change name, look, or which fears you're working on.")}</div>
-      </div>
-      <button class="btn-ghost" id="editCharBtn" style="padding:6px 12px;font-size:12px;">${t("set.edit", "Edit")}</button>
-    </div>
-    <div class="row">
-      <div>
-        <label>${t("set.switch", "Switch / add traveler")}</label>
-        <div class="small">${(() => { const n = (window.Character?.loadCharacters() || []).length; return tf(n === 1 ? "set.switchSub1" : "set.switchSub", `{n} traveler${n === 1 ? "" : "s"} on this device.`, { n }); })()}</div>
-      </div>
-      <button class="btn-ghost" id="profilesBtn" style="padding:6px 12px;font-size:12px;">${t("set.profiles", "Profiles")}</button>
-    </div>
-    <div class="row">
-      <div>
-        <label>${t("set.export", "Export your data")}</label>
-        <div class="small">${t("set.exportSub", "Download a file with every traveler, session and note.")}</div>
-        ${careIncludeHTML("exportCare")}
-      </div>
-      <button class="btn-ghost" id="exportBtn" style="padding:6px 12px;font-size:12px;">${t("set.exportBtn", "Export")}</button>
-    </div>
-    <div class="row">
-      <div>
-        <label>${t("set.import", "Import data")}</label>
-        <div class="small">${t("set.importSub", "Restore from a previous export. Overwrites current data.")}</div>
-      </div>
-      <button class="btn-ghost" id="importBtn" style="padding:6px 12px;font-size:12px;">${t("set.importBtn", "Import")}</button>
-    </div>
-    ${allRealmsUnlocked() ? `<div class="row">
-      <div>
-        <label>${t("set.custom", "Custom ladder")}</label>
-        <div class="small">${t("set.customSub", "Build your own phobia and rungs.")}</div>
-      </div>
-      <button class="btn-ghost" id="customBtn" style="padding:6px 12px;font-size:12px;">${t("set.build", "Build")}</button>
-    </div>` : ""}
-    <div class="row">
-      <div>
-        <label>${t("settings.tour", "Replay onboarding tour")}</label>
-        <div class="small">${t("settings.tourSub", "See the short intro again the next time you start a trial.")}</div>
-      </div>
-      <button class="btn-ghost" id="replayTourBtn" style="padding:6px 12px;font-size:12px;">${t("set.replay", "Replay")}</button>
-    </div>
-    <div class="row">
-      <div>
-        <label>${t("set.reset", "Reset this traveler's progress")}</label>
-        <div class="small">${t("set.resetSub", "Clears this traveler's trials, fear ratings, courage and goals. Other travelers are untouched.")} ${careOf().a.length ? t("care.resetKeeps", "Your safety check answers stay.") : ""}</div>
-      </div>
-      <button class="btn-warn" id="resetAllBtn" style="padding:6px 12px;font-size:12px;">${t("set.resetBtn", "Reset")}</button>
-    </div>
-    <div class="row">
-      <div>
-        <label>${t("set.erase", "Erase everything on this device")}</label>
-        <div class="small">${t("set.eraseSub", "Every traveler, session, note, dog and setting. For a shared device, or a fresh start.")}</div>
-      </div>
-      <button class="btn-warn" id="eraseAllBtn" style="padding:6px 12px;font-size:12px;">${t("set.eraseBtn", "Erase")}</button>
-    </div>
-
-    <div class="settings-section">${t("settings.diag", "Diagnostics")}</div>
-    <div class="row">
-      <div>
-        <label>${t("settings.diagErrors", "Error journal")}</label>
-        <div class="small" id="diagCount">${readErrLog().length ? tf("settings.diagCount", "{n} error(s) recorded on this device.", { n: readErrLog().length }) : t("settings.diagNone", "No errors recorded. If something breaks, it lands here.")}</div>
-      </div>
-      <div style="display:flex;gap:6px">
-        <button class="btn-ghost" id="diagCopyBtn" style="padding:6px 12px;font-size:12px;" ${readErrLog().length ? "" : "disabled"}>${t("settings.diagCopy", "Copy")}</button>
-        <button class="btn-ghost" id="diagClearBtn" style="padding:6px 12px;font-size:12px;" ${readErrLog().length ? "" : "disabled"}>${t("settings.diagClear", "Clear")}</button>
-      </div>
-    </div>
-    <div class="row">
-      <div>
-        <label>${t("fb.settings", "Feedback")}</label>
-        <div class="small">${t("fb.settingsSub", "A bug, a stuck moment, something that helped — tell us.")}</div>
-      </div>
-      <button class="btn-ghost" id="fbBtn" style="padding:6px 12px;font-size:12px;">${t("fb.write", "Write")}</button>
-    </div>
-    <div class="row">
-      <div>
-        <label>${t("settings.about", "About Lanternwalk")}</label>
-        <div class="small">${t("settings.aboutSub", "What this is, the science, privacy, credits.")}</div>
-      </div>
-      <button class="btn-ghost" id="aboutBtn" style="padding:6px 12px;font-size:12px;">${t("settings.aboutOpen", "Open")}</button>
-    </div>
-
-    <p class="small" style="margin-top:18px">
-      ${t("settings.footer", "This is a practice game, not therapy. If a phobia is interfering with your life, a trained clinician can run real exposure work with you safely.")}
-    </p>
     <p class="small settings-links">
       <a href="${PRIVACY_URL}" target="_blank" rel="noopener">${t("legal.privacy", "Privacy policy")}</a>
-      · ${t("legal.contact", "Contact:")} <a href="mailto:${SUPPORT_EMAIL}" dir="ltr" lang="en">${SUPPORT_EMAIL}</a>
+      · <a href="mailto:${SUPPORT_EMAIL}" dir="ltr" lang="en">${SUPPORT_EMAIL}</a>
       · ${tf("legal.version", "Version {v}", { v: `<bdi class="no-fa-digits" dir="ltr">${APP_VERSION}</bdi>` })}
     </p>
   `;
@@ -631,10 +438,6 @@ function openSettings() {
       location.hash = "#/";
       location.reload();
     }
-  };
-  drawer.querySelector("#editCharBtn").onclick = () => {
-    close();
-    go("character", { editing: true });
   };
   drawer.querySelector("#toggleCaptions").onclick = (e) => {
     const next = !(prefGet("fobia.captions") !== "0");
@@ -688,7 +491,7 @@ function openSettings() {
     const note = document.createElement("div");
     note.className = "settings-note";
     note.textContent = t("set.gfxSaved", "Saved — applied next time you open a scene.");
-    qSel.parentElement.appendChild(note);
+    qSel.parentElement.firstElementChild.appendChild(note);
     setTimeout(() => note.remove(), 2200);
   };
   // Pre-scene countdown toggle — off unless asked for ("1" = on).
@@ -727,7 +530,7 @@ function openSettings() {
       const note = document.createElement("div");
       note.className = "settings-note";
       note.textContent = t("set.nudgeBlocked", "Browser blocked notifications. Enable in your browser settings.");
-      remindersBtn.parentElement.appendChild(note);
+      remindersBtn.parentElement.firstElementChild.appendChild(note);
       setTimeout(() => note.remove(), 3000);
     }
   };
@@ -744,7 +547,6 @@ function openSettings() {
     // Remember the backup moment — the camp nudge keys off it.
     try { localStorage.setItem("fobia.lastExportAt", String(Date.now())); } catch {}
   };
-  drawer.querySelector("#aboutBtn").onclick = () => { close(); go("about"); };
   drawer.querySelector("#diagCopyBtn").onclick = () => {
     const text = JSON.stringify(readErrLog(), null, 2);
     const b = drawer.querySelector("#diagCopyBtn"), was = b.textContent;
@@ -759,20 +561,17 @@ function openSettings() {
   drawer.querySelector("#diagClearBtn").onclick = () => {
     try { localStorage.removeItem(ERRLOG_KEY); } catch {}
     const c = drawer.querySelector("#diagCount");
-    if (c) c.textContent = t("settings.diagNone", "No errors recorded. If something breaks, it lands here.");
+    if (c) c.textContent = t("settings.diagNone2", "Nothing has gone wrong so far.");
     drawer.querySelector("#diagCopyBtn").disabled = true;
     drawer.querySelector("#diagClearBtn").disabled = true;
   };
   drawer.querySelector("#importBtn").onclick = () => importData();
-  const customBtn = drawer.querySelector("#customBtn");
-  if (customBtn) customBtn.onclick = () => { close(); go("custom"); };
-  drawer.querySelector("#fbBtn").onclick = () => { close(); openFeedback("settings"); };
   drawer.querySelector("#replayTourBtn").onclick = (e) => {
     try { localStorage.removeItem("fobia.tutorialSeen"); localStorage.setItem("fobia.tourReplay", "1"); } catch {}
     const note = document.createElement("div");
     note.className = "settings-note";
     note.textContent = t("set.tourSaved", "Saved — you'll see the tour at your next trial.");
-    e.currentTarget.parentElement.appendChild(note);
+    e.currentTarget.parentElement.firstElementChild.appendChild(note);
     setTimeout(() => note.remove(), 2200);
   };
   const langSel = drawer.querySelector("#langSelect");
@@ -962,7 +761,7 @@ function handleAction(d, params) {
       go("traveler");
       break;
     }
-    case "arrival-back": go("welcome"); break;
+    case "arrival-back": go(_travelerFrom || "welcome"); break;
     case "traveler-dice": {
       const C = window.Character;
       if (!C) break;
@@ -988,6 +787,7 @@ function handleAction(d, params) {
       // An empty name stays empty: they're shown as "Traveler", never saved as it.
       draft.name = String(draft.name || "").trim();
       delete draft.autoMade;
+      const starts = travelerStarts(draft), from = _travelerFrom;
       try { C.saveCharacter(draft); } catch {}
       try { localStorage.setItem("fobia.travelerMade", "1"); } catch {}
       _travelerDraft = null;
@@ -996,12 +796,10 @@ function handleAction(d, params) {
       // they have something to refer to. (It used to be eight screens from
       // "Step inside" to the first step on the floor.)
       const fk = draft.primaryPhobia;
-      const firstRun = (getProgress(fk).highestCompleted ?? -1) < 0 &&
-        !(state.log || []).some((l) => l.phobia === fk);
       // The creator's place in history is taken by where it leads (Back
       // never reopens it).
-      if (firstRun) storyGate(fk, 0, () => goReplace("exposure", { phobia: fk, level: 0 }));
-      else goReplace("welcome");
+      if (starts) storyGate(fk, 0, () => goReplace("exposure", { phobia: fk, level: 0 }));
+      else goReplace(from || "welcome");
       break;
     }
     case "go-dogs": continueJourney(); break;
@@ -1132,7 +930,8 @@ function handleAction(d, params) {
     case "edit-character-id": {
       window.Character.setActiveCharacter(d.id);
       activateCharacterState();
-      go("character", { editing: true });
+      go("traveler");
+      travelerCameFrom("profiles");
       break;
     }
     case "delete-character": {
@@ -1159,17 +958,14 @@ function handleAction(d, params) {
       break;
     }
     case "new-character": {
-      // The creator opens blank on its own (editing: false). The active
-      // traveler stays active until the new one is saved — it used to be
-      // switched to a "__new__" sentinel, and leaving the creator without
-      // saving sent every later reward to that phantom slot.
-      window._prevActiveCharId = null;
-      go("character", { editing: false });
+      // The active traveler stays active until the new one is saved.
+      go("traveler", { fresh: true });
+      travelerCameFrom("profiles");
       break;
     }
     case "custom-edit":     go("custom", { editing: d.key }); break;
     case "custom-delete": {
-      if (confirm(t("cu.delConfirm2", "Delete this custom ladder and the sessions you logged on it?"))) {
+      if (confirm(t("cu.delConfirm3", "Delete this fear and the sessions you logged on it?"))) {
         const all = loadCustomPhobias();
         delete all[d.key];
         saveCustomPhobias(all);
@@ -1382,7 +1178,7 @@ async function openFeedback(context = "", rating = 0) {
     const text = compose();
     let ok = false;
     try { await navigator.clipboard.writeText(text); ok = true; } catch {}
-    if (!ok) { try { prompt(t("fb.copy", "📋 Copy note"), text); } catch {} }
+    if (!ok) { try { prompt(t("fb.copy", "Copy note"), text); } catch {} }
     if (btn && ok) { const was = btn.textContent; btn.textContent = t("fb.copied", "Copied ✓"); setTimeout(() => { btn.textContent = was; }, 1800); }
     return ok;
   };
@@ -1399,7 +1195,7 @@ async function openFeedback(context = "", rating = 0) {
   };
   const byHand = (failed) => {
     where.innerHTML = (failed ? `<b>${t("fb.failed", "That didn't go through.")}</b> ` : "") + tf("fb.whereMail", "Send it to {mail} — “Email it” opens your mail app with the note already written, or copy it and paste it anywhere.", { mail: `<a href="mailto:${SUPPORT_EMAIL}" dir="ltr" lang="en">${SUPPORT_EMAIL}</a>` });
-    acts.innerHTML = `<button class="btn-ghost" id="fbClose">${t("fb.close", "Close")}</button><button class="btn-ghost" id="fbCopy">${t("fb.copy", "📋 Copy note")}</button><button class="btn-primary" id="fbMail">${t("fb.mail", "✉️ Email it")}</button>`;
+    acts.innerHTML = `<button class="btn-ghost" id="fbClose">${t("fb.close", "Close")}</button><button class="btn-ghost" id="fbCopy">${t("fb.copy", "Copy note")}</button><button class="btn-primary" id="fbMail">${t("fb.mail", "Email it")}</button>`;
     $("#fbClose").onclick = close; $("#fbCopy").onclick = (e) => copy(e.currentTarget); $("#fbMail").onclick = mail;
   };
   const online = () => {

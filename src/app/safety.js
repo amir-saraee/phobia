@@ -178,7 +178,7 @@ function openCare() {
         <p>${t("care.help", "Call your emergency number for a seizure, chest pain, or trouble breathing that doesn't ease. See a doctor or therapist if the fear stays worse for days, or gets in the way of your life.")}</p>
         <p class="care-crisis">${crisisLineHTML()}</p>
       </div>
-      <p class="ws-hint">🔒 ${t("care.kept", "Your answers stay on this device and are never sent. Backups and reports leave them out, unless you tick the box there.")}</p>
+      <p class="ws-hint">${t("care.kept", "Your answers stay on this device and are never sent. Backups and reports leave them out, unless you tick the box there.")}</p>
       <div class="actions">
         <button type="button" class="btn-ghost" id="careDrop">${t("care.drop", "Delete my answers")}</button>
         <button type="button" class="btn-primary" data-dismiss>${t("ws.done", "Done")}</button>

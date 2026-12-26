@@ -315,7 +315,7 @@ Before a real step, the choices include dangers that could come true, such as th
 
 ### 15. The game's own fear check
 
-**Where:** "The Mirror": five questions about real life, each scored 0 to 4. Players who take it are asked again after trials 3 and 5.
+**Where:** "How is this fear in real life?": five questions about real life, each scored 0 to 4. Players who take it are asked again after trials 3 and 5.
 
 > Out in real life, how much do you go out of your way to avoid it? `src/app/progress.js:256`
 
@@ -329,7 +329,7 @@ Before a real step, the choices include dangers that could come true, such as th
 
 The total is called "a whisper" (0 to 4), "audible" (5 to 9), "loud" (10 to 14) or "very loud" (15 to 20). When it falls, the game says:
 
-> ▼ ‹4› quieter than your first mirror (‹13› → ‹9›). That change happened out there, in your life. `src/app/progress.js:1213`
+> ‹4› lower than the first time (‹13› → ‹9›). That change happened in your life, not in the game. `src/app/progress.js:1213`
 
 **Why we chose it:** we wrote it so that players could see a change. **It is not a validated measure.** Nobody has tested whether its answers are steady, whether it agrees with an established questionnaire, or what a change of 4 means. The four bands are a guess.
 

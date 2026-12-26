@@ -1730,11 +1730,11 @@
     const who = first.who !== "narrator" ? first.who : (chapter.resident || "mira");
     const quote = L(beat.tease || first.text);
     const short = quote.length > 120 ? quote.slice(0, 117).replace(/\s+\S*$/, "") + "…" : quote;
-    const kicker = opts.kicker || (chapter.kind === "hut" ? T("st.cardHut", "🕯 There's a light on at Mira's")
-      : chapter.kind === "prologue" ? T("st.cardPro", "📖 Where it all began")
-      : chapter.kind === "finale" ? T("st.cardFin", "🔔 Nine lanterns are lit. Listen.")
-      : beat.closes ? T("st.cardLit", "🏮 The lantern is lit — the chapter's last page")
-      : TF("st.cardNew", "📖 A new page · {ch}", { ch: chapterShort(chapter) }));
+    const kicker = opts.kicker || (chapter.kind === "hut" ? T("st.cardHut", "There's a light on at Mira's")
+      : chapter.kind === "prologue" ? T("st.cardPro", "Where it all began")
+      : chapter.kind === "finale" ? T("st.cardFin", "Nine lanterns are lit. Listen.")
+      : beat.closes ? T("st.cardLit", "The lantern is lit — the chapter's last page")
+      : TF("st.cardNew", "A new page · {ch}", { ch: chapterShort(chapter) }));
     return `
       <div class="story-card${beat.closes ? " closes" : ""}" data-beat="${esc(id)}">
         <span class="sc-portrait" aria-hidden="true">${portrait(who, 54)}</span>
@@ -1758,7 +1758,7 @@
     const ch = chapterOfRealm(k);
     if (!id || !ch || !BEATS[id]) return "";
     const b = BEATS[id].beat;
-    if (!id.endsWith(".open")) return cardHTML(id, { kicker: TF("st.gatePrev", "📖 Before you go in · {ch}", { ch: chapterShort(ch) }) });
+    if (!id.endsWith(".open")) return cardHTML(id, { kicker: TF("st.gatePrev", "Before you go in · {ch}", { ch: chapterShort(ch) }) });
     const res = b.panels.find((p) => p.who === ch.resident) || b.panels.find((p) => p.who !== "narrator") || b.panels[0];
     const who = res.who !== "narrator" ? res.who : (ch.resident || "mira");
     const q = L(res.text);
@@ -1798,7 +1798,7 @@
     const f = focusFor(k, i);
     if (!f) return "";
     return `<div class="st-focus">
-      <span class="st-focus-k">${T("st.focusK", "🎯 Today's practice")}</span>
+      <span class="st-focus-k">${T("st.focusK", "Today's practice")}</span>
       <p>${esc(f.text)}</p>
       <small>${esc(TF("st.focusWhy", "Finish this trial to turn the next page of the story: “{t}”", { t: f.page }))}</small>
     </div>`;
@@ -1870,79 +1870,73 @@
     const learned = new Set(lessonsLearned());
     const cur = (() => { try { return currentRealmKey(); } catch { return null; } })();
     const waiting = nextUnread(cur);
+    const icon = (n) => (window.TrialHud ? window.TrialHud.icon(n) : "");
 
-    const pageRow = (id, lockMsg) => {
-      const e = BEATS[id], b = e.beat, un = isUnlocked(id), rd = !!seen[id];
-      const les = LESSONS[b.lesson];
-      return `<li class="sb-page ${rd ? "read" : un ? "new" : "locked"}">
-        <span class="sb-mark" aria-hidden="true">${rd ? "✓" : un ? "✦" : "🔒"}</span>
-        <div class="sb-page-body">
-          <strong>${un ? esc(L(b.title)) : T("st.mist", "A page still in the mist")}</strong>
-          <small>${un && les ? `${les.icon} ${esc(L(les.title))}` : esc(lockMsg)}</small>
-        </div>
-        ${un ? `<button type="button" class="${rd ? "btn-ghost" : "btn-primary"} sb-play" data-action="story-play" data-beat="${esc(id)}">${rd ? T("st.reread", "Read again") : T("st.readNow", "Read")}</button>` : ""}
-      </li>`;
+    // A page that is open is one row to tap; the ones still shut are counted in
+    // a line under them, with what opens the next.
+    const pageRow = (id) => {
+      const b = BEATS[id].beat, rd = !!seen[id], les = LESSONS[b.lesson];
+      return `<li class="sb-page ${rd ? "read" : "new"}"><button type="button" data-action="story-play" data-beat="${esc(id)}">
+        <span class="sb-mark" aria-hidden="true">${rd ? icon("check") : ""}</span>
+        <span class="li-t"><strong>${esc(L(b.title))}</strong>${les ? `<span class="li-s">${esc(L(les.title))}</span>` : ""}</span>
+        <span class="sb-go">${rd ? T("st.again", "Again") : T("st.readNow", "Read")}</span>
+      </button></li>`;
     };
-    const chapterBlock = (ch) => {
+    const lockOf = (ch, b) => {
+      if (ch.kind === "finale") return T("st.lockFin", "Opens when every lantern is lit");
+      if (ch.kind === "hut") return TF("st.lockHut2", "The next page opens after {n} finished trials", { n: b.at });
+      if (b.id.endsWith(".open")) return T("st.lockOpen", "Opens when you begin this realm");
+      const m = /\.a(\d)$/.exec(b.id);
+      return TF("st.lockTrial2", "The next page opens after trial {n}", { n: b.closes ? levelsOf(ch.realm) : m ? +m[1] + 1 : 1 });
+    };
+    const chapterBlock = (ch, isNow) => {
       const k = ch.realm;
-      const open = !k || isOpenRealm(k);
-      if (!open) return "";
+      if (k && !isOpenRealm(k)) return "";
       const face = ch.resident || (ch.kind === "hut" ? "mira" : null);
-      const head = face ? `<span class="sb-portrait" aria-hidden="true">${portrait(face, 56)}</span>` : `<span class="sb-portrait lamp" aria-hidden="true">🏮</span>`;
+      const open = ch.beats.filter((b) => isUnlocked(b.id)), shut = ch.beats.filter((b) => !isUnlocked(b.id));
+      const read = open.filter((b) => seen[b.id]).length, lit = k ? realmLit(k) : false;
+      // Every realm's first page can be read from the start; "New" is kept for
+      // pages the player's own trials have turned.
+      const fresh = open.some((b) => !seen[b.id] && !b.id.endsWith(".open"));
       const realmName = k ? (() => { try { return realmOf(k).realmName; } catch { return ""; } })() : "";
-      const pages = ch.beats.map((b) => {
-        let lock = "";
-        if (ch.kind === "finale") lock = T("st.lockFin", "Opens when every lantern is lit");
-        else if (ch.kind === "hut") lock = TF("st.lockHut", "Opens after {n} finished trials, anywhere in the valley", { n: b.at });
-        else if (b.id.endsWith(".open")) lock = T("st.lockOpen", "Opens when you begin this realm");
-        else if (b.closes) lock = TF("st.lockTrial", "Unlocks after trial {n}", { n: levelsOf(k) });
-        else { const m = /\.a(\d)$/.exec(b.id); lock = TF("st.lockTrial", "Unlocks after trial {n}", { n: m ? +m[1] + 1 : 1 }); }
-        return pageRow(b.id, lock);
-      }).join("");
-      const lit = k ? realmLit(k) : false;
-      return `<section class="sb-chapter ${lit ? "lit" : ""}">
-        <header>${head}<div>${k ? `<span class="sb-ch-k">${esc(chapterShort(ch))}${realmName ? ` · ${esc(realmName)}` : ""}</span>` : ""}
-          <h3>${esc(L(ch.title))}</h3>
-          ${k ? `<span class="sb-flames">${Array.from({ length: levelsOf(k) }, (_, i) => `<b class="${i < flames(k) ? "on" : ""}"></b>`).join("")}</span>` : ""}
-        </div></header>
-        <ol class="sb-pages">${pages}</ol>
-      </section>`;
+      const head = `<span class="sb-portrait" aria-hidden="true">${face ? portrait(face, 44) : icon("lamp")}</span>
+          <span class="li-t"><strong>${esc(L(ch.title))}</strong><span class="li-s">${open.length ? [esc(realmName), TF("st.readOf", "{a} of {b} read", { a: read, b: ch.beats.length })].filter(Boolean).join(" · ") : esc(lockOf(ch, shut[0]))}</span></span>`;
+      if (!open.length) return `<div class="sb-chapter shut">${head}</div>`;
+      return `<details class="fold sb-chapter${lit ? " lit" : ""}"${isNow ? " open" : ""}>
+        <summary>${head}${fresh ? `<span class="sb-new">${T("st.new", "New")}</span>` : ""}</summary>
+        <div class="fold-b"><ol class="lines sb-pages">${open.map((b) => pageRow(b.id)).join("")}</ol>
+        ${shut.length ? `<p class="sb-more">${esc(lockOf(ch, shut[0]))}</p>` : ""}</div>
+      </details>`;
     };
+    // The one chapter that starts open: where the next page is, else where the
+    // player is walking.
+    const nowCh = (waiting && BEATS[waiting] && BEATS[waiting].chapter) || CHAPTERS.find((c) => c.realm && c.realm === cur) || null;
 
     const lessonList = (kind) => {
       const all = Object.keys(LESSONS).filter((id) => LESSONS[id].kind === kind);
       const have = all.filter((id) => learned.has(id));
       return `<div class="sb-lessons ${kind}">
-        <h3>${kind === "why" ? T("st.kindWhy", "Why fears start and stay") : T("st.kindWay", "How fears unwind")}
-          <small>${TF("st.haveOf", "{a} of {b}", { a: have.length, b: all.length })}</small></h3>
-        <ul>${have.map((id) => { const l = LESSONS[id]; return `<li><span aria-hidden="true">${l.icon}</span><div><strong>${esc(L(l.title))}</strong><p>${esc(L(l.body))}</p></div></li>`; }).join("")}</ul>
-        ${all.length > have.length ? `<p class="sb-more">${TF("st.moreToFind", "{n} more to discover — each new page of the story adds one.", { n: all.length - have.length })}</p>` : ""}
+        <h2>${kind === "why" ? T("st.kindWhy", "Why fears start and stay") : T("st.kindWay", "How fears unwind")}
+          <small>${TF("st.haveOf", "{a} of {b}", { a: have.length, b: all.length })}</small></h2>
+        <ul class="lines">${have.map((id) => { const l = LESSONS[id]; return `<li class="li"><span class="ms-i" aria-hidden="true">${l.icon}</span><span class="li-t"><strong>${esc(L(l.title))}</strong><span class="li-q">${esc(L(l.body))}</span></span></li>`; }).join("")}</ul>
+        ${all.length > have.length ? `<p class="sb-more">${TF("st.moreToFind2", "{n} more to find. Each new page of the story adds one.", { n: all.length - have.length })}</p>` : ""}
       </div>`;
     };
 
-    const tabs = [["chapters", T("st.tabStory", "📖 The story")], ["learned", T("st.tabLearned", "🧠 What you've learned")], ["sparks", T("st.tabSparks", "✦ Sparks")]];
+    const tabs = [["chapters", T("st.tabStory2", "Story")], ["learned", T("st.tabLearned2", "Lessons")], ["sparks", T("st.tabSparks2", "Sparks")]];
     const sparks = typeof opts.sparksHTML === "string" ? opts.sparksHTML : "";
     return `
-    <div class="panel story-book" id="storyBook">
-      <span class="badge">${T("st.badge", "The story")}</span>
-      <h2 style="margin-top:10px">${T("st.bookH", "The Lanterns of the Valley")}</h2>
-      <p class="sb-lede">${T("st.bookP", "Nine lanterns, one valley, and a keeper who won't talk about the ninth. Every trial you finish turns a page, and most pages carry one idea from the psychology of fear: why fears start, and how they unwind.")}</p>
+    <div class="page story-book" id="storyBook">
+      ${pageHeadHTML(T("st.bookH", "The Lanterns of the Valley"), T("st.bookP2", "Nine lanterns, one valley, and a keeper who won't talk about the ninth. Each trial you finish turns a page."))}
       ${lanternsHTML({ names: true, big: true, current: cur })}
-      ${waiting ? `<div class="sb-waiting">${cardHTML(waiting)}</div>` : ""}
-      <div class="sb-continue">
-        <button class="btn-primary" data-action="story-continue">${T("st.continueTrial", "Continue the journey →")}</button>
-        <span class="sb-count">${TF("st.pagesRead", "{a} of {b} pages read", { a: pagesRead(), b: ORDER.length })}</span>
-      </div>
-      <div class="sb-tabs" role="tablist">${tabs.map(([id, label]) => `<button type="button" role="tab" class="sb-tab" data-sbtab="${id}" aria-selected="${id === tab}">${label}</button>`).join("")}</div>
+      <div class="seg" role="tablist">${tabs.map(([id, label]) => `<button type="button" role="tab" class="sb-tab" data-sbtab="${id}" aria-selected="${id === tab}">${label}</button>`).join("")}</div>
       <div class="sb-tabpanel" data-sbpanel="chapters" ${tab === "chapters" ? "" : "hidden"}>
-        ${CHAPTERS.map(chapterBlock).join("")}
+        ${waiting ? cardHTML(waiting) : `<button class="btn-primary sb-on" data-action="story-continue">${T("st.continueTrial", "Continue the journey →")}</button>`}
+        <div class="folds">${CHAPTERS.map((ch) => chapterBlock(ch, ch === nowCh)).join("")}</div>
       </div>
       <div class="sb-tabpanel" data-sbpanel="learned" ${tab === "learned" ? "" : "hidden"}>
-        <div class="sb-whatis">
-          <strong>${T("st.whatIsH", "What is a phobia?")}</strong>
-          <p>${T("st.whatIsP", "A specific phobia is a fear of one particular thing or situation that is far stronger than the real danger, lasts for months, and makes you avoid it or get through it with intense distress. It's one of the most common anxiety problems — and one of the most treatable. Each page of this story carries one piece of how it works.")}</p>
-        </div>
-        <div class="sb-lessons-grid">${lessonList("why")}${lessonList("way")}</div>
+        <div class="folds">${foldHTML("sb-whatis", T("st.whatIsH", "What is a phobia?"), "", `<p>${T("st.whatIsP", "A specific phobia is a fear of one particular thing or situation that is far stronger than the real danger, lasts for months, and makes you avoid it or get through it with intense distress. It's one of the most common anxiety problems — and one of the most treatable. Each page of this story carries one piece of how it works.")}</p>`, !learned.size)}</div>
+        ${lessonList("why")}${lessonList("way")}
       </div>
       <div class="sb-tabpanel" data-sbpanel="sparks" ${tab === "sparks" ? "" : "hidden"}>${sparks}</div>
     </div>`;
@@ -1954,12 +1948,7 @@
       const id = btn.dataset.sbtab;
       root.querySelectorAll(".sb-tab").forEach((b) => b.setAttribute("aria-selected", String(b === btn)));
       root.querySelectorAll(".sb-tabpanel").forEach((p) => { p.hidden = p.dataset.sbpanel !== id; });
-      try { btn.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch {}
     }));
-    // On a narrow phone (and in Persian, where the row starts at the right)
-    // the open tab could begin scrolled out of view.
-    const on = root.querySelector('.sb-tab[aria-selected="true"]');
-    if (on) { try { on.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch {} }
   }
 
 
@@ -2062,9 +2051,11 @@
   .ln-flames { display: flex; gap: 2px; }
   .ln-flames b { width: 4px; height: 4px; border-radius: 50%; background: rgba(255,255,255,.2); }
   .ln-flames b.on { background: #ffcf6e; }
-  .ln-name { font-size: 10.5px; opacity: .72; max-width: 76px; text-align: center; line-height: 1.2; }
-  .lanterns.big { gap: 14px; }
+  .ln-name { font-size: 12px; opacity: .8; max-width: 84px; text-align: center; line-height: 1.2; }
   .lanterns.big .ln-lamp { width: 28px; height: 38px; }
+  .story-book .lanterns { gap: 16px 0; margin: 0; }
+  .story-book .ln { width: 20%; min-width: 0; padding-inline: 3px; box-sizing: border-box; }
+  @media (min-width: 640px) { .story-book .ln { width: 11.1%; } }
   body.light-mode .ln-lamp { background: #2a3048; }
   .st-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
@@ -2082,49 +2073,29 @@
   .mira-note p { margin: 4px 0 2px !important; font-size: 13.5px !important; line-height: 1.5; opacity: .92 !important; }
   .mn-sig { font-size: 12px; opacity: .6; font-style: italic; }
 
-  .story-book .sb-lede { opacity: .86; }
-  .sb-waiting .story-card { margin-top: 6px; }
-  .sb-continue { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 0 16px; }
-  .sb-count { font-size: 13px; opacity: .7; }
-  .sb-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border, #25324f); margin: 8px 0 14px; overflow-x: auto; scrollbar-width: none; }
-  .sb-tab { padding: 10px 14px; min-height: 44px; border: none; background: none; color: var(--muted, #94a3b8); font: inherit; font-weight: 650;
-    cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
-  .sb-tab[aria-selected="true"] { color: var(--text, #e8eef7); border-bottom-color: var(--accent, #7cd1c5); }
-  /* Phones: three equal tabs that all fit (the third sat off-screen in a
-     strip that scrolled with no sign it could). Long labels wrap. */
-  @media (max-width: 480px) {
-    .sb-tab { flex: 1 1 0; min-width: 0; padding: 8px 4px; white-space: normal; text-align: center; line-height: 1.25; font-size: 14px; }
-  }
-  .sb-chapter { border: 1px solid var(--border, #25324f); border-radius: 16px; padding: 14px; margin: 0 0 12px; background: var(--panel-2, #18213a); }
-  .sb-chapter.lit { border-color: rgba(255,207,110,.5); }
-  .sb-chapter header { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
-  .sb-portrait { width: 56px; height: 56px; font-size: 28px; }
-  .sb-ch-k { font-size: 12px; opacity: .7; }
-  .sb-chapter h3 { margin: 2px 0 4px; font-size: 17px; }
-  .sb-flames { display: inline-flex; gap: 3px; }
-  .sb-flames b { width: 7px; height: 7px; border-radius: 50%; background: rgba(148,163,184,.3); }
-  .sb-flames b.on { background: #f5b84b; }
-  .sb-pages { list-style: none; margin: 0; padding: 0; }
-  .sb-page { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border-2, #243049); }
-  .sb-mark { width: 22px; text-align: center; opacity: .85; flex: 0 0 auto; }
-  .sb-page.new .sb-mark { color: var(--star, #fcd34d); }
-  .sb-page.locked { opacity: .55; }
-  .sb-page-body { flex: 1; min-width: 0; }
-  .sb-page-body strong { display: block; font-size: 14.5px; }
-  .sb-page-body small { display: block; font-size: 12.5px; opacity: .74; }
-  .sb-play { min-height: 38px; padding: 6px 12px; font-size: 13px; flex: 0 0 auto; }
-  .sb-whatis { padding: 12px 14px; border-radius: 14px; background: var(--panel-2, #18213a); border: 1px solid var(--border, #25324f); margin-bottom: 14px; }
-  .sb-whatis p { margin: 6px 0 0; line-height: 1.6; }
-  .sb-lessons-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  @media (max-width: 720px) { .sb-lessons-grid { grid-template-columns: 1fr; } }
-  .sb-lessons h3 { font-size: 16px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 0 6px; }
-  .sb-lessons h3 small { font-size: 12px; opacity: .65; font-weight: 500; }
-  .sb-lessons ul { list-style: none; padding: 0; margin: 0; }
-  .sb-lessons li { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border-2, #243049); }
-  .sb-lessons li > span { font-size: 20px; line-height: 1.2; }
-  .sb-lessons li strong { font-size: 14.5px; }
-  .sb-lessons li p { margin: 3px 0 0; font-size: 13.5px; line-height: 1.5; opacity: .86; }
-  .sb-more { font-size: 13px; opacity: .65; font-style: italic; }
+  .sb-tabpanel { display: flex; flex-direction: column; gap: 20px; }
+  .sb-tabpanel[hidden] { display: none; }
+  .sb-tabpanel > * { margin: 0; }
+  .sb-on { width: 100%; min-height: 56px; border-radius: 16px; font-size: 16.5px; font-weight: 750; }
+  .sb-portrait { flex: none; width: 44px; height: 44px; }
+  .sb-portrait > .hi { width: 24px; height: 24px; color: var(--lamp-ink); }
+  .fold.sb-chapter > summary, .sb-chapter.shut { min-height: 68px; gap: 14px; }
+  .sb-chapter.shut { display: flex; align-items: center; padding: 8px 2px; border-bottom: 1px solid var(--border); }
+  .sb-chapter.shut .sb-portrait { opacity: .45; filter: grayscale(1); }
+  .sb-chapter.shut strong { font-weight: 600; color: var(--muted); }
+  .sb-chapter.lit .sb-portrait { box-shadow: 0 0 0 2px var(--lamp); }
+  .sb-new { flex: none; padding: 3px 10px; border-radius: 999px; background: rgba(255, 190, 90, .16); color: var(--lamp-ink); font-size: 12.5px; font-weight: 700; }
+  .sb-page > button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+  .sb-page + .sb-page { border-top: 1px solid var(--border); }
+  .sb-mark { flex: none; display: grid; place-items: center; width: 24px; height: 24px; color: var(--muted); }
+  .sb-mark .hi { width: 18px; height: 18px; }
+  .sb-page.new .sb-mark::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--lamp); }
+  .sb-page.read strong { font-weight: 550; }
+  .sb-go { flex: none; font-size: 14px; font-weight: 600; color: var(--muted); }
+  .sb-page.new .sb-go { color: var(--lamp-ink); }
+  .sb-page > button:hover .sb-go { text-decoration: underline; text-underline-offset: 3px; }
+  .sb-lessons { display: flex; flex-direction: column; gap: 4px; }
+  .sb-more { margin: 0; font-size: 14px; color: var(--muted); }
   @media (prefers-reduced-motion: reduce) {
     .story-ov, .st-body.in .st-panel, .st-lantern .st-flame, .st-lantern.ignite .st-glow { animation: none !important; }
   }`;
@@ -2141,11 +2112,10 @@
   const FA = {
     "st.skip": "رد شو", "st.back": "قبلی", "st.next": "بعدی", "st.continue": "ادامه",
     "st.kindWhy": "چرا ترس‌ها شروع می‌شوند و می‌مانند", "st.kindWay": "ترس‌ها چطور فروکش می‌کنند",
-    "st.cardLit": "🏮 فانوس روشن شد — صفحهٔ آخرِ این فصل", "st.cardNew": "📖 صفحه‌ای تازه · {ch}",
-    "st.read": "صفحه را بخوان", "st.readNow": "بخوان", "st.reread": "دوباره بخوان",
+    "st.cardLit": "فانوس روشن شد — صفحهٔ آخرِ این فصل", "st.cardNew": "صفحه‌ای تازه · {ch}",
+    "st.read": "صفحه را بخوان", "st.readNow": "بخوان", 
     "st.lanternAria": "{realm}: {n} از {m} شعله",
-    "st.focusK": "🎯 تمرینِ امروز", "st.focusWhy": "این آزمون را تمام کن تا صفحهٔ بعدیِ داستان ورق بخورد: «{t}»",
-    "st.noteK": "✉ یادداشتی از میرا",
+    "st.focusK": "تمرینِ امروز", "st.focusWhy": "این آزمون را تمام کن تا صفحهٔ بعدیِ داستان ورق بخورد: «{t}»",
     "st.noteEarly": "دفعهٔ پیش زودتر از «{trial}» بیرون آمدی. این مجاز است — و امروز فرصتی تازه است.",
     "st.noteDrop3": "دفعهٔ پیش، در {realm}، در بدترین لحظه به ترست {peak} از ۱۰ دادی و آخرش {now} از ۱۰. تا آخر ماندی.",
     "st.noteDid": "دفعهٔ پیش با «{trial}» در {realm} رو‌به‌رو شدی.",
@@ -2153,16 +2123,14 @@
     "st.noteSleep2": "خواب یک شب فرصت داشته آن یادگیری را جا بیندازد و هر چه حالا انجام بدهی روی همان می‌نشیند.",
     "st.noteSpaced2": "از آن موقع فاصله افتاده. پخش کردنِ تمرین به این شکل کمک می‌کند ترس کم‌تر برگردد.",
     "st.noteBreak": "{n} روز گذشته. اگر ترس بلندتر به نظر می‌رسد، پس از وقفه عادی است — یک پله پایین‌تر شروع کن؛ سریع‌تر از بارِ اول پایین می‌آید.",
-    "st.mist": "صفحه‌ای هنوز در مه", "st.lockFin": "وقتی همهٔ فانوس‌ها روشن شوند باز می‌شود",
-    "st.lockHut": "پس از {n} آزمونِ تمام‌شده باز می‌شود، هر جای دره که باشد",
-    "st.cardHut": "🕯 چراغِ کلبهٔ میرا روشن است", "st.cardPro": "📖 همه‌چیز از کجا شروع شد", "st.cardFin": "🔔 هر نُه فانوس روشن است. گوش کن.",
+    "st.lockFin": "وقتی همهٔ فانوس‌ها روشن شوند باز می‌شود",
+    "st.cardHut": "چراغِ کلبهٔ میرا روشن است", "st.cardPro": "همه‌چیز از کجا شروع شد", "st.cardFin": "هر نُه فانوس روشن است. گوش کن.",
     "st.answerAria": "جوابِ تو",
-    "st.lockOpen": "با شروعِ این قلمرو باز می‌شود", "st.lockTrial": "پس از آزمون {n} باز می‌شود",
-    "st.haveOf": "{a} از {b}", "st.moreToFind": "{n} مورد دیگر برای کشف — هر صفحهٔ تازهٔ داستان یکی اضافه می‌کند.",
-    "st.tabStory": "📖 داستان", "st.tabLearned": "🧠 آن‌چه یاد گرفته‌ای", "st.tabSparks": "✦ جرقه‌ها",
-    "st.badge": "داستان", "st.bookH": "فانوس‌های دره",
-    "st.bookP": "نُه فانوس، یک دره، و فانوس‌بانی که از نهمی حرف نمی‌زند. هر آزمونی که تمام می‌کنی صفحه‌ای ورق می‌خورد، و بیشترِ صفحه‌ها یک ایده از روان‌شناسیِ ترس با خود دارند: ترس‌ها چرا شروع می‌شوند، و چطور فروکش می‌کنند.",
-    "st.continueTrial": "ادامهٔ سفر ←", "st.pagesRead": "{a} از {b} صفحه خوانده شده",
+    "st.lockOpen": "با شروعِ این قلمرو باز می‌شود", 
+    "st.haveOf": "{a} از {b}", 
+    "st.bookH": "فانوس‌های دره",
+    "st.continueTrial": "ادامهٔ سفر ←", 
+    "st.bookP2": "نُه فانوس، یک دره، و فانوس‌بانی که از نهمی حرف نمی‌زند. هر آزمونی که تمام می‌کنی صفحه‌ای ورق می‌خورد.", "st.lockHut2": "صفحهٔ بعدی پس از {n} آزمونِ تمام‌شده باز می‌شود", "st.lockTrial2": "صفحهٔ بعدی پس از آزمون {n} باز می‌شود", "st.moreToFind2": "{n} مورد دیگر مانده. هر صفحهٔ تازهٔ داستان یکی اضافه می‌کند.", "st.new": "تازه", "st.readOf": "{a} از {b} خوانده شده", "st.tabStory2": "داستان", "st.tabLearned2": "درس‌ها", "st.tabSparks2": "جرقه‌ها", "st.again": "دوباره",
     "st.whatIsH": "فوبیا چیست؟",
     "st.whatIsP": "فوبیای خاص ترس از یک چیز یا موقعیتِ مشخص است که بسیار بیشتر از خطرِ واقعی است، ماه‌ها ادامه پیدا می‌کند، و باعث می‌شود از آن دوری کنی یا با پریشانیِ شدید تحملش کنی. یکی از رایج‌ترین مشکلاتِ اضطرابی است — و یکی از درمان‌پذیرترین‌ها. هر صفحهٔ این داستان تکه‌ای از چگونگیِ کارکردِ آن را با خود دارد.",
   };

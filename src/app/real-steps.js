@@ -180,7 +180,7 @@ function wsDialog(aria, body, pick, ready, onClose) {
 }
 const wsText = (id, text, ph) => `<input type="text" id="${id}" class="ws-text" dir="auto" maxlength="140" autocomplete="off" value="${escapeHtml(text || "")}" placeholder="${escapeHtml(ph)}" aria-label="${escapeHtml(ph)}"`;
 const wsHead = (s) => `
-      <span class="bridge-invite-kicker">${t("ws.kicker", "🌍 The Real Path")}</span>
+      <span class="bridge-invite-kicker">${t("ws.kicker", "The Real Path")}</span>
       <h3>${escapeHtml(s.t)}</h3>`;
 function redrawBehind() {
   const r = parseRoute(location.hash);

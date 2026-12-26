@@ -653,7 +653,7 @@ async function rounds(browser, base) {
       localStorage.setItem("fobia.state.v1", JSON.stringify({ _charScoped: true, byCharacter: { "c-r": { progress: { dogs: { highestCompleted: done } }, courage: 40, goals: {}, log: [...raw, ...rows], story: { seen: { prologue: now, "dogs.open": now } }, care: { a: [], said: "skip" }, ...slice } } }));
     }, log, raw, lang, done, slice);
     await page.goto(`${base}/?r=${++n}${rate ? "#/dogs" : go}`, { waitUntil: "load" });
-    const up = await waitFor(page, () => !!document.querySelector(".home-next, .realm-view, .stat-tile, .report-view"), 5000);
+    const up = await waitFor(page, () => !!document.querySelector(".home-next, .realm-view, .page"), 5000);
     if (!rate) return up;
     await page.evaluate((r) => {
       const at = { phobia: "dogs", level: r.level }, now = r.now == null ? Math.min(3, r.peak) : r.now;
@@ -740,7 +740,7 @@ async function rounds(browser, base) {
     try { return [at(0.2, -20, -10), at(0.2, -10, 5), at(19, -10, 5)]; } finally { Date.now = real; state.log = log; }
   });
   check("coming back: an evening that runs past midnight is one day", late.join(" | ") === "1,today,1,false | 1,today,1,false | 1,due,1,true", late.join(" | "));
-  await plant([[1, 7, 5, 60], [1, 5, 1, 55]], { go: "#/profiles" });
+  await plant([[1, 7, 5, 60], [1, 5, 1, 55]], { go: "#/insights" });
   check("coming back: days are counted, not a streak", await page.evaluate(() => /days practised/.test(document.querySelector(".stat-tile .stat-lbl").textContent) && document.querySelector(".stat-tile .stat-num").textContent === "2" && !/streak/i.test(document.getElementById("app").textContent)));
 
   // Logs from old builds and hand-edited files: holes, text, wild numbers.
@@ -923,7 +923,7 @@ async function realSteps(page, plant) {
 
   // Persian on a phone, upright and on its side.
   const fa = [];
-  const fits = () => page.evaluate(() => { const m = document.querySelector(".ws-modal"), r = m.getBoundingClientRect(); return { latin: (m.innerText.replace(/[“”«»]/g, "").match(/[A-Za-z0-9]+/) || [""])[0], in: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, wide: m.scrollWidth - m.clientWidth, small: [...m.querySelectorAll("button")].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 40).length, rtl: getComputedStyle(m).direction }; });
+  const fits = () => page.evaluate(async () => { const m = document.querySelector(".ws-modal"); await Promise.all(m.getAnimations().map((x) => x.finished)); const r = m.getBoundingClientRect();   /* (the sheet slides up first) */ return { latin: (m.innerText.replace(/[“”«»]/g, "").match(/[A-Za-z0-9]+/) || [""])[0], in: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, wide: m.scrollWidth - m.clientWidth, small: [...m.querySelectorAll("button")].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 40).length, rtl: getComputedStyle(m).direction }; });
   for (const [width, height] of [[360, 640], [740, 360]]) {
     await page.setViewport({ width, height, isMobile: true, hasTouch: true });
     await plant([[1, 5, 0, 9]], { go: "#/dogs", done: 2, lang: "fa" });
@@ -1132,11 +1132,11 @@ async function safety(browser, base) {
     for (const k of ["fillText", "strokeText"]) { const f = CanvasRenderingContext2D.prototype[k]; CanvasRenderingContext2D.prototype[k] = function (s) { window.__drawn.push(String(s)); return f.apply(this, arguments); }; }
   });
   const file = (i) => page.evaluate((i) => window.__files.at(i), i);
-  await page.evaluate(() => { careSet(["faint", "trauma", "panic", "seizure"], ""); document.querySelector(".settings-drawer .close-btn, .settings-drawer [data-dismiss]")?.click(); openSettings(); });
+  await page.evaluate(() => { careSet(["faint", "trauma", "panic", "seizure"], ""); document.querySelector(".settings-drawer .close-btn, .settings-drawer [data-dismiss]")?.click(); openSettings(); document.querySelector(".set-data").open = true; });
   await sleep(200);
   await click(page, "#exportBtn"); await sleep(100);
   const plain = await file(-1);
-  await page.evaluate(() => { openSettings(); }); await sleep(200);
+  await page.evaluate(() => { openSettings(); document.querySelector(".set-data").open = true; }); await sleep(200);
   const boxOff = await page.evaluate(() => !document.getElementById("exportCare").checked);
   await click(page, "#exportCare"); await click(page, "#exportBtn"); await sleep(100);
   const full = JSON.parse(await file(-1)).state.byCharacter;

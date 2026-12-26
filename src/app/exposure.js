@@ -20,8 +20,8 @@ function showDemoEnd() {
       <h3>${t("demo.h", "The valley is real — and it can remember you.")}</h3>
       <p>${t("demo.p", "Make a traveler and every step counts: the trust you build with the dog stays built, your own numbers are kept, and eight more fears are waiting in places of their own.")}</p>
       <div class="actions">
-        <button class="btn-primary" data-action="begin">✨ ${t("demo.create", "Create your traveler")}</button>
-        <button class="btn-ghost" data-action="open-select">${t("demo.valley", "🗺 See the whole valley")}</button>
+        <button class="btn-primary" data-action="begin">${t("demo.create", "Create your traveler")}</button>
+        <button class="btn-ghost" data-action="open-select">${t("demo.valley", "See the whole valley")}</button>
       </div>
       <button class="demo-stay">${t("demo.stay", "keep exploring this room")}</button>
     </div>`;

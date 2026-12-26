@@ -3,8 +3,7 @@
 // container, runs an animation loop, and cleans up on unmount.
 //
 // This entry module is what the menus need up front: the vignettes behind
-// them (ShellScenes), the character creator's turntable (AvatarPreview) and
-// the asset prefetch. The exposure engine (engine.js) and each realm's scene
+// them and the character creator's room (ShellScenes), and the asset prefetch. The exposure engine (engine.js) and each realm's scene
 // code are fetched on demand — see mount() below.
 import { DOG_MODELS, CREATURE_MODELS, loadGLTF } from "./assets.js";
 import { sceneQuality, resolveQuality, syncTier } from "./renderer.js";
@@ -12,7 +11,6 @@ import { warmHead } from "./human-head.js";
 import { loadPerson } from "./human-rig.js";
 import { REALMS, PARTS } from "./realms/index.js";
 import { loadRoom, roomReady, roomOf } from "./places.js";
-import "./avatar.js";        // window.AvatarPreview
 import "./shell-scenes.js";  // window.ShellScenes
 
 // ---------- The engine and realms, on demand ----------

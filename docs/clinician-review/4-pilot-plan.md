@@ -91,7 +91,7 @@ People who can't join are thanked, told why if they wish, and given a list of pl
 
 **5. A short interview** at visit 2: What was confusing? When was it too much? Did you want to stop, and could you? What did you do differently in real life, if anything? Would you tell a friend to try it?
 
-**The game's own numbers** (guess, worst, now) are described and nothing more. **Its fear check, "The Mirror", must not be used as a result.** It was written for the game and has never been tested.
+**The game's own numbers** (guess, worst, now) are described and nothing more. **Its fear check ("How is this fear in real life?") must not be used as a result.** It was written for the game and has never been tested.
 
 **Who scores.** Not the owner, and not anyone who built the game. If possible, visit 2 is scored by someone who hasn't seen the visit 1 result.
 
