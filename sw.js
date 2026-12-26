@@ -2,14 +2,15 @@
 //
 // Strategy:
 //   - The page and the code (HTML / JS / CSS): NETWORK-FIRST. Try the server,
-//     refresh the cache copy, fall back to the cache only when offline — so an
-//     update always shows on reload.
+//     refresh the cache copy, fall back to the cache when offline or when the
+//     line takes the question and never answers — so an update always shows on
+//     reload, and a bad connection never leaves a blank page.
 //   - /assets/ (models, textures, sky, sounds): CACHE-FIRST with a background
 //     refresh — they're large and rarely change, and a phone shouldn't make a
 //     round trip for each before a trial.
 //   - Cross-origin (CDN) requests: network-first with cache fallback.
 
-const VERSION = "lanternwalk-v46";
+const VERSION = "lanternwalk-v47";
 // Installed on the first visit, in the background — so it holds only what the
 // nine open realms need to boot and play offline: their code, plus the models
 // and textures of the creature realms (dogs, spiders, snakes; the place realms
@@ -124,9 +125,33 @@ const SHELL = [
   // time its realm loads it (see ASSET below) and plays offline from then on.
 ];
 
+// Every model by its contents, as src/3d/assets.js asks for it. Filled in by
+// scripts/build.cjs.
+const MODELS = {};
+
+// What the player already has (pictures, coats, recordings, unchanged models)
+// comes along to the new version. It used to be thrown away with the old one,
+// so every update cost a phone the lot again, and a trial that had worked on a
+// plane yesterday didn't today. Never the code: that must all be of one age.
+async function carryOver(cache) {
+  for (const key of await caches.keys()) {
+    if (key === VERSION || !/^lanternwalk-/.test(key)) continue;
+    const old = await caches.open(key);
+    for (const req of await old.keys()) {
+      const url = new URL(req.url), at = url.pathname.indexOf("/assets/");
+      if (url.origin !== self.location.origin || at < 0 || /\.m?js$/.test(url.pathname)) continue;
+      if (/\.glb$/.test(url.pathname) && url.search !== "?v=" + MODELS[url.pathname.slice(at + 1)]) continue;
+      if (await cache.match(req)) continue;
+      const res = await old.match(req);
+      if (res) await cache.put(req, res);
+    }
+  }
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(VERSION).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting())
+    caches.open(VERSION).then((cache) => cache.addAll(SHELL).then(() => carryOver(cache).catch(() => { /* no room: fetched when needed */ })))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -137,6 +162,40 @@ self.addEventListener("activate", (event) => {
     ).then(() => self.clients.claim())
   );
 });
+
+// ---------- The page and the code ----------
+// A page that had to come from the cache takes its scripts from there too:
+// half from a line that comes and goes would be two versions in one page.
+const PAGE_WAIT = 4000, FILE_WAIT = 8000;
+const stored = new Set();
+function newestOrKept(event) {
+  const req = event.request, page = req.mode === "navigate";
+  // Offline page loads by any path (/, /index.html, an old installed
+  // start_url) fall back to the one cached copy of the page.
+  const kept = () => caches.match(req).then((hit) => hit || (page ? caches.match("./") : undefined));
+  const net = fetch(req).then((res) => {
+    if (res && res.status === 200 && res.type !== "opaque") {
+      const copy = res.clone();
+      caches.open(VERSION).then((cache) => cache.put(req, copy)).catch(() => {});
+    }
+    return res;
+  });
+  event.waitUntil(net.catch(() => {}));
+  if (!page && stored.has(event.clientId)) return kept().then((hit) => hit || net);
+  return new Promise((resolve, reject) => {
+    const useKept = (orElse) => kept().then((hit) => {
+      if (!hit) return orElse();
+      if (page && event.resultingClientId) { if (stored.size > 20) stored.clear(); stored.add(event.resultingClientId); }
+      resolve(hit);
+    }).catch(orElse);
+    // (Nothing kept: go on waiting, there is nothing better to show.)
+    const timer = setTimeout(() => useKept(() => {}), page ? PAGE_WAIT : FILE_WAIT);
+    net.then((res) => {
+      clearTimeout(timer);
+      if (page && res.status >= 500) useKept(() => resolve(res)); else resolve(res);
+    }, (err) => { clearTimeout(timer); useKept(() => reject(err)); });
+  });
+}
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
@@ -157,6 +216,7 @@ self.addEventListener("fetch", (event) => {
   // ~80 of them on every visit — 80 round trips on a phone before a trial.
   if (isSameOrigin && /\/assets\//.test(url.pathname)) {
     event.respondWith(caches.open(VERSION).then((cache) => cache.match(req).then((hit) => {
+      if (hit && /^\?v=/.test(url.search)) return hit;   // (named by its contents: it can't be out of date)
       const net = fetch(req).then((res) => {
         if (res && res.status === 200 && res.type !== "opaque") cache.put(req, res.clone()).catch(() => {});
         return res;
@@ -167,21 +227,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Code and the page: network-first, so an update always shows on reload.
-  // Always try the server, refresh the cache, fall back to cache only on
-  // network failure.
-  event.respondWith(
-    fetch(req).then((res) => {
-      if (res && res.status === 200 && res.type !== "opaque") {
-        const copy = res.clone();
-        caches.open(VERSION).then((cache) => cache.put(req, copy)).catch(() => {});
-      }
-      return res;
-    }).catch(() => caches.match(req).then((hit) =>
-      // Offline page loads by any path (/, /index.html, an old installed
-      // start_url) fall back to the one cached copy of the page.
-      hit || (req.mode === "navigate" ? caches.match("./") : undefined)))
-  );
+  event.respondWith(newestOrKept(event));
 });
 
 // The daily nudge (Settings → Reminders) is posted through this worker —

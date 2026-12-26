@@ -6,7 +6,7 @@ import { aimHand, newAim, holdAt, ease, POSES } from "./grip.js";
 import { buildHand, forearmGeometry, makePrivateRig, applyPrivateRig } from "./human-rig.js";
 import { bodyShade } from "./human-body.js";
 import { skinDetail, clothFolds, surfaceDetail, wornCloth } from "./human-base.js";
-import { IS_LOW_POWER } from "./renderer.js";
+import { IS_LOW_POWER, disposeObject } from "./renderer.js";
 
 // ---------- First-person hands ----------
 // Two procedurally built hands attached to the camera. They idle-sway while
@@ -793,13 +793,7 @@ class Hands {
       if (this.group.parent === this.camera) this.camera.remove(this.group);
       if (this.fillLight && this.fillLight.parent === this.camera) this.camera.remove(this.fillLight);
     }
-    this.group.traverse((o) => {
-      if (o.geometry) o.geometry.dispose();
-      if (o.material) {
-        const mats = Array.isArray(o.material) ? o.material : [o.material];
-        mats.forEach(m => m.dispose());
-      }
-    });
+    disposeObject(this.group);
   }
 }
 

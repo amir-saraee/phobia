@@ -397,7 +397,9 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
     } });
     // Where you can't walk.
     const zf = rowZ(from) - 0.7; for (const s of [-1, 1]) { const a = s > 0 ? 0.355 : -1.72, b = s > 0 ? 1.72 : -0.355; block(a, zf, b, K0 + 0.03, 1.24); block(s > 0 ? 0.64 : -1.72, zf, s > 0 ? 1.72 : -0.64, K0, 0.6, 1.6, false); }
-    block(-0.9, ZB - 0.45, 1.6, ZB + 0.1, 2.2).userData.noCollide = false;   // one the engine finds by itself, so it asks for the rest block(1.45, K0, 1.8, ZB, 2.2); block(-1.95, K0, -1.60, DZ - HW, 2.2); block(-1.95, DZ + HW, -1.60, ZB, 2.2); block(-1.80, ZB - 0.1, -0.9, ZB + 0.1, 2.2);
+    block(-0.9, ZB - 0.45, 1.6, ZB + 0.1, 2.2).userData.noCollide = false;   // one the engine finds by itself, so it asks for the rest
+    // The aircraft's skin on both sides of its door, and the wall round it.
+    block(1.45, K0, 1.8, ZB, 2.2); block(-1.95, K0, -1.60, DZ - HW, 2.2); block(-1.95, DZ + HW, -1.60, ZB, 2.2); block(-1.80, ZB - 0.1, -0.9, ZB + 0.1, 2.2);
     block(-8.7, DZ - 1.2, -1.9, DZ - 0.90, 2.3); block(-8.7, DZ + 0.90, -1.9, DZ + 1.2, 2.3); block(-8.9, DZ - 1.2, -8.5, DZ + 1.2, 2.3); block(-8.7, DZ - 1.2, 1.8, DZ + 1.2, 0.2, 2.2, false); block(-0.6, zf, 0.6, K0, 0.2, 2.18, false);
     // ---- Your window, a pane like the others but with weather on it ----
     const px = -(wallX(1.05) + 0.079), pane = rainPane(air, LOW, { film: 0.035, beads: 1 }), W2 = WIN.hw * 2.15, H2 = WIN.hh * 2.12, pg = new THREE.PlaneGeometry(W2, H2).rotateY(1.5708), uv = pg.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) * W2, uv.getY(i) * H2);

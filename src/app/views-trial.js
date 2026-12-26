@@ -306,7 +306,7 @@ function viewLadder(phobiaKey) {
       <section class="treat-path" aria-label="${escapeHtml(t("tp.aria", "Your way out of this fear"))}">
         <div class="bridge-head">
           <h3>${t("tp.head", "🧭 Your way out")}</h3>
-          <span class="bridge-sub">${t("tp.sub", "The same path a therapist would walk with you — in order, at your pace.")}</span>
+          <span class="bridge-sub">${t("tp.sub", "Five steps, in order, at your own pace.")}</span>
         </div>
         <ol class="tp-steps">
           ${stepsP.map((x, i) => `
@@ -592,12 +592,12 @@ function viewPhobiaProgress(phobiaKey) {
 
   return `
     <div class="panel">
-      <a href="#${serializeRoute("ladder", { phobia: phobiaKey })}" class="back-link">${tf("pp.back", "← Back to {fear} ladder", { fear: escapeHtml(phLabel(phobiaKey)) })}</a>
+      <a href="#${serializeRoute("ladder", { phobia: phobiaKey })}" class="back-link">${tf("pp.back", "← Back to {fear}", { fear: escapeHtml(phLabel(phobiaKey)) })}</a>
       <h2>${escapeHtml(phLabel(phobiaKey))} <span class="small" style="color:var(--accent)">— ${escapeHtml(phName(phobiaKey))}</span></h2>
-      <p>${tf(sessions.length === 1 ? "pp.sum1" : "pp.sum", `{a}/{b} rungs · {n} session${sessions.length === 1 ? "" : "s"}`, { a: highest, b: total, n: sessions.length })}</p>
+      <p>${tf(sessions.length === 1 ? "pp.sum1" : "pp.sum", `{a}/{b} trials · {n} session${sessions.length === 1 ? "" : "s"}`, { a: highest, b: total, n: sessions.length })}</p>
 
       <div class="stats-row">
-        <div class="stat"><div class="stat-num">${highest}</div><div class="stat-lbl">${t("pp.highest", "highest rung")}</div></div>
+        <div class="stat"><div class="stat-num">${highest}</div><div class="stat-lbl">${t("pp.highest", "furthest trial")}</div></div>
         <div class="stat"><div class="stat-num">${sessions.length}</div><div class="stat-lbl">${t("pp.sessions", "sessions")}</div></div>
         <div class="stat"><div class="stat-num">${meanFelt(sessions) == null ? "—" : meanFelt(sessions).toFixed(1)}</div><div class="stat-lbl">${t("pp.avg", "average peak rating")}</div></div>
         <div class="stat" title="${t("prog.condTip", "Each visit puts you in a different time of day and weather. Facing the same thing in changing conditions is what makes the calm carry into real life.")}"><div class="stat-num">${condCount || "—"}</div><div class="stat-lbl">${t("prog.conditions", "conditions faced")}</div></div>
@@ -629,7 +629,7 @@ function viewPhobiaProgress(phobiaKey) {
           ${notes.map(n => `
             <div class="journal-entry">
               <div class="journal-meta">
-                <span class="journal-rung">${tf("pp.rung", "Rung {n}", { n: n.level + 1 })}</span>
+                <span class="journal-rung">${tf("pp.rung", "Trial {n}", { n: n.level + 1 })}</span>
                 ${mixed ? `<span class="small">${escapeHtml(placeName(placeOfEntry(n)))}</span>` : ""}
                 <span class="small">${new Date(n.ts).toLocaleString()}</span>
                 ${feltFor(n) == null ? "" : `<span class="small">${tf("bridge.fear", "fear {n}/10", { n: feltFor(n) })}</span>`}
@@ -690,9 +690,9 @@ function viewProfiles() {
     <div class="stat-strip">
       <div class="stat-tile" style="--i:0"><span class="stat-num">${days}</span><span class="stat-lbl">${t("profile.days", `day${days === 1 ? "" : "s"} practised`)}</span></div>
       <div class="stat-tile" style="--i:1"><span class="stat-num">${totalSessions}</span><span class="stat-lbl">${t("profile.sessions", `session${totalSessions === 1 ? "" : "s"}`)}</span></div>
-      <div class="stat-tile" style="--i:2"><span class="stat-num">${rungsClimbed}</span><span class="stat-lbl">${t("profile.rungs", "rungs climbed")}</span></div>
+      <div class="stat-tile" style="--i:2"><span class="stat-num">${rungsClimbed}</span><span class="stat-lbl">${t("profile.rungs", "trials faced")}</span></div>
       <div class="stat-tile" style="--i:3"><span class="stat-num">${stepsTaken}</span><span class="stat-lbl">${t("profile.realSteps", `🌍 real step${stepsTaken === 1 ? "" : "s"}`)}</span></div>
-      <div class="stat-tile" style="--i:4"><span class="stat-num">${valleysWalked}</span><span class="stat-lbl">${t("profile.valleys", `valley${valleysWalked === 1 ? "" : "s"} walked`)}</span></div>
+      <div class="stat-tile" style="--i:4"><span class="stat-num">${valleysWalked}</span><span class="stat-lbl">${t("profile.valleys", `realm${valleysWalked === 1 ? "" : "s"} walked`)}</span></div>
       <div class="stat-tile" style="--i:5"><span class="stat-num">${realmsDone}</span><span class="stat-lbl">${t("profile.realms", `realm${realmsDone === 1 ? "" : "s"} behind you`)}</span></div>
     </div>`;
   // Trophy case — the active character's earned milestones (the full data
@@ -713,12 +713,12 @@ function viewProfiles() {
     </div>`;
   return `
     <div class="panel">
-      <h2>${t("pr.h", "Your characters")}</h2>
-      <p>${t("pr.p", "Each character keeps its own ladder progress, SUDS log, and phobia list. Switch between them any time.")}</p>
+      <h2>${t("pr.h", "Your travelers")}</h2>
+      <p>${t("pr.p", "Each traveler keeps their own progress, fear ratings and list of fears. Switch between them any time.")}</p>
       ${statStrip}
       <div class="profiles-grid">${cards}</div>
       <div class="actions">
-        <button class="btn-primary" data-action="new-character">${t("pr.new", "+ New character")}</button>
+        <button class="btn-primary" data-action="new-character">${t("pr.new", "+ New traveler")}</button>
       </div>
       ${milestonesSection}
     </div>
@@ -756,14 +756,14 @@ function viewInsights() {
           <div class="insight-icon">${p.icon}</div>
           <div>
             <h3>${escapeHtml(phLabel(key))}</h3>
-            <div class="small">${avg == null ? tf(sessions.length === 1 ? "pp.sum1" : "pp.sum", `{a}/{b} rungs · {n} session${sessions.length === 1 ? "" : "s"}`, { a: highest, b: total, n: sessions.length })
-              : tf(sessions.length === 1 ? "ins.sum1" : "ins.sum", `{a}/{b} rungs · {n} session${sessions.length === 1 ? "" : "s"} · average peak {avg}`, { a: highest, b: total, n: sessions.length, avg: avg.toFixed(1) })}</div>
+            <div class="small">${avg == null ? tf(sessions.length === 1 ? "pp.sum1" : "pp.sum", `{a}/{b} trials · {n} session${sessions.length === 1 ? "" : "s"}`, { a: highest, b: total, n: sessions.length })
+              : tf(sessions.length === 1 ? "ins.sum1" : "ins.sum", `{a}/{b} trials · {n} session${sessions.length === 1 ? "" : "s"} · average peak {avg}`, { a: highest, b: total, n: sessions.length, avg: avg.toFixed(1) })}</div>
           </div>
         </div>
         ${drawSudsChart(sessions, 320, 90)}
         ${chartKeyHTML(sessions)}
         <div class="actions" style="margin-top:8px">
-          <button class="btn-ghost" data-action="select-phobia" data-phobia="${key}">${t("ins.open", "Open ladder")}</button>
+          <button class="btn-ghost" data-action="select-phobia" data-phobia="${key}">${t("ins.open", "Open trials")}</button>
         </div>
       </div>
     `;
@@ -775,7 +775,7 @@ function viewInsights() {
       <p>${t("ins.p2", "Each chart shows how scared you said you were at the worst moment, trial after trial.")}</p>
       <div class="stats-row">
         <div class="stat"><div class="stat-num">${totalSessions}</div><div class="stat-lbl">${t("ins.total", "total sessions")}</div></div>
-        <div class="stat"><div class="stat-num">${completedRungs}</div><div class="stat-lbl">${t("profile.rungs", "rungs climbed")}</div></div>
+        <div class="stat"><div class="stat-num">${completedRungs}</div><div class="stat-lbl">${t("profile.rungs", "trials faced")}</div></div>
         <div class="stat"><div class="stat-num">${daysPractised().length}</div><div class="stat-lbl">${t("ins.days", "days practised")}</div></div>
       </div>
       <div class="insights-grid">${cards}</div>
@@ -1166,6 +1166,7 @@ function saveExpectSaid(phobiaKey, ts, v) {
   saveState();
   card.outerHTML = expectCardHTML(entry);
   if (isRtl()) faDigitsIn(document.getElementById("expectCard"));
+  wireActions(document.getElementById("expectCard"), { phobia: phobiaKey, level: entry.level });
   const next = document.querySelector("#expectCard button");
   if (next) try { next.focus({ preventScroll: true }); } catch {}
 }
@@ -1256,7 +1257,7 @@ function viewComplete(phobiaKey, levelIdx) {
           flying: "Each • is a bump or a drop.",
           water: "Each • is a swell lifting you and setting you down.",
         })[phobiaKey] || "Each • is a spike."));
-    if (ev.escapes > 0 && felt.length > 1) extras.push(tf("wave.escapes", "↩ marks when you backed off ({n} times).", { n: ev.escapes }));
+    if (ev.escapes > 0 && felt.length > 1) extras.push(tf("wave.escapes", `↩ marks when you backed off ({n} time${ev.escapes === 1 ? "" : "s"}).`, { n: ev.escapes }));
     if (ev.reads > 0) extras.push(phobiaKey === "dogs" ? tf("wave.reads", "You read the dog {r} of {n} times right.", { r: ev.readsRight, n: ev.reads })
       : isPlaceKit(phobiaKey) ? tf("wave.reads3", "You named {r} of {n} moments right.", { r: ev.readsRight, n: ev.reads })
       : tf("wave.reads2", "You read the {noun} {r} of {n} times right.", { noun: kitNoun(phobiaKey), r: ev.readsRight, n: ev.reads }));
@@ -1516,7 +1517,7 @@ function viewComplete(phobiaKey, levelIdx) {
           <label for="journalNote">${t("journal.q", "Anything to remember?")} <span class="small">${t("journal.qSub", "(optional — what helped, what surprised you)")}</span></label>
           <textarea id="journalNote" rows="2" maxlength="500" placeholder="${phobiaKey === "dogs"
             ? escapeHtml(t("journal.phDogs", "It barked and I didn't step back. My alarm went 7 → 4 in about half a minute."))
-            : escapeHtml(t("journal.ph", "What helped? What surprised you? e.g. my SUDS dropped from 7 to 4 after about 30 seconds."))}"></textarea>
+            : escapeHtml(t("journal.ph", "What helped? What surprised you? e.g. my fear dropped from 7 to 4 after about 30 seconds."))}">${last && last.note ? escapeHtml(last.note) : ""}</textarea>
           <button class="btn-ghost" id="saveJournal">${t("journal.save", "Save note")}</button>
           <span class="small" id="journalSaved" style="opacity:0; transition:opacity .25s; color:var(--ok)">${t("journal.saved", "saved")}</span>
         </div>`)}

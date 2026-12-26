@@ -920,7 +920,7 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
         // A gripped rail transmits the wobble into the hands/head
         if (_gripSteady > 0.25 && controls.kickShake) controls.kickShake(0.02);
         if (window.PhobiaFX && window.PhobiaFX.contextPrompt) {
-          window.PhobiaFX.contextPrompt(window.t("sc.h.rail", "The railing is solid. It moves a little — it's strong."), 3500, { reply: true });
+          window.PhobiaFX.contextPrompt(window.t("sc.h.rail", "This railing holds. It moves a little, and in here that's fine."), 3500, { reply: true });
         }
         return;
       }
@@ -936,6 +936,8 @@ function setupHeights(scene, camera, level, levelIdx, ctx) {
       // wobble) so the click still does something visible.
       shakeT = Math.max(shakeT, 0.4);
     },
+    // (The city's shadow is drawn once, into a picture a lost context takes.)
+    contextRestored() { _bakedFor = null; },
     update(t, controls, dt) {
       if (_bakedFor !== active.renderer) { _bakedFor = active.renderer; city.bakeShadow(active.renderer); }
       // Capture for command-bar handlers

@@ -1232,11 +1232,13 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
     namedIdx.add(best);
     coach.note("named");
     const lit = flashlightHeld || matchT > 0.05;
+    // (Asked of the end of the corridor, however early you first named the
+    // thing: named from halfway, it used to be spent and the star with it.)
+    if (rung === 3 && n.end && controlsPos.z < -4.2) coach.goalDone("nameHall");
     if (!fresh) return;
     if (rung === 0) coach.goalCount("name3", namedIdx.size);
     if (rung === 1 && !lit) coach.goalCount("nameDark", ++namedDark);
     if (rung === 2 && n.k === "coat") coach.goalDone("nameShape");
-    if (rung === 3 && n.end && controlsPos.z < -4.2) coach.goalDone("nameHall");
   }
   const controlsPos = { x: 0, z: 0 };
   const ELSEWHERE = hall ? [[1.3, -2.2, -0.8], [0.1, 1.9, -3.4], [-1.9, -1, -1.0], [1.9, -1, -3.9]] : [[0.4, -1, 3.8], [-0.5, 2.0, -0.6], [3.2, -1, -0.8], [-3.2, -1, -1.4]];

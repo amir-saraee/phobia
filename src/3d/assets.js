@@ -39,10 +39,15 @@ try {
   }
 } catch {}
 
+// A model and the code that moves it go together (a hand has the bones the
+// grip expects). The published copy asks for each by its contents, so new code
+// never meets a model kept from an older version. scripts/build.cjs fills this
+// in; from source it stays empty.
+const REV = {};
 function loadGLTF(url) {
   if (modelCache.has(url)) return modelCache.get(url);
   const promise = new Promise((resolve, reject) => {
-    gltfLoader.load(url, resolve, undefined, reject);
+    gltfLoader.load(REV[url] ? url + "?v=" + REV[url] : url, resolve, undefined, reject);
   });
   // (One that failed is asked for again next time, not kept as failed: it may
   // have been fetched ahead of its trial, in a tunnel.)

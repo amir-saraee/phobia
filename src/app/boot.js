@@ -47,7 +47,7 @@ function showConsent(rereading, onOk) {
         <li><span>🔒</span><span>${t("consent.privacy4", "Your progress stays on this device.")} <a href="${PRIVACY_URL}" target="_blank" rel="noopener">${t("legal.privacy", "Privacy policy")}</a></span></li>
         <li><span>🚪</span><span>${touch
           ? t("consent.control3m", "Leave any scene, any time. “Calm” gives you a breath.")
-          : t("consent.control3d", "Leave any scene, any time — Esc grounds you.")}</span></li>
+          : t("consent.control3d", "Leave any scene, any time. Esc opens Calm, a breath to follow.")}</span></li>
       </ul>
       <p class="consent-care"><button type="button" class="linklike" id="consentCare">${t("care.notice", "Fainting, trauma, panic attacks or seizures? Tell the game first")}</button> ${t("care.optional", "(optional)")}</p>
       <p class="consent-crisis">${crisisLineHTML()}</p>

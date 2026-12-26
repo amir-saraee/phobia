@@ -116,7 +116,7 @@ function attachHandlers(view, params) {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);   // (an iPhone asks first: the file must still be there)
   };
   // Spark of Wisdom card on the victory screen: tap (or wait) to flip it over.
   const sparkCard = document.getElementById("sparkCard");
@@ -189,11 +189,10 @@ function attachHandlers(view, params) {
   const saveJournal = document.getElementById("saveJournal");
   if (saveJournal) saveJournal.onclick = () => {
     const note = (document.getElementById("journalNote")?.value || "").trim();
-    if (!note) return;
-    // Attach the note to the most recent log entry for this phobia
-    const last = state.log[state.log.length - 1];
-    if (last) {
-      last.note = note.slice(0, 500);
+    // It belongs to the session this page is about, not to whichever came last.
+    const last = (params && params.phobia && lastEntryOf(params.phobia, params.level)) || state.log[state.log.length - 1];
+    if (last && (note || last.note)) {   // (an emptied box takes the note away)
+      if (note) last.note = note.slice(0, 500); else delete last.note;
       saveState();
       const ind = document.getElementById("journalSaved");
       if (ind) {
@@ -446,7 +445,7 @@ function openSettings() {
     <div class="row">
       <div>
         <label>${t("set.heart", "Heart-rate vignette")}</label>
-        <div class="small">${t("set.heartSub", "Red pulse around the screen at higher rungs.")}</div>
+        <div class="small">${t("set.heartSub", "Red pulse around the screen in harder trials.")}</div>
       </div>
       <div class="toggle ${heartOn ? "on" : ""}" id="toggleHeart"></div>
     </div>
@@ -492,7 +491,7 @@ function openSettings() {
     <div class="row">
       <div>
         <label>${t("set.nudge", "Daily nudge")}</label>
-        <div class="small">${canNotify ? t("set.nudgeSub2", "A short notification, once a day at most.") : t("set.nudgeNo", "Notifications aren't supported in this browser.")}</div>
+        <div class="small">${canNotify ? t("set.nudgeSub2", "A short notification, once a day at most, while the game is open.") : t("set.nudgeNo", "Notifications aren't supported in this browser.")}</div>
       </div>
       <div class="toggle ${remindersOn ? "on" : ""} ${canNotify ? "" : "disabled"}" id="toggleReminders"></div>
     </div>
@@ -500,22 +499,22 @@ function openSettings() {
     <div class="settings-section">${t("set.secProfile", "Profile")}</div>
     <div class="row">
       <div>
-        <label>${t("set.editChar", "Edit your character")}</label>
+        <label>${t("set.editChar", "Edit your traveler")}</label>
         <div class="small">${t("set.editCharSub", "Change name, look, or which fears you're working on.")}</div>
       </div>
       <button class="btn-ghost" id="editCharBtn" style="padding:6px 12px;font-size:12px;">${t("set.edit", "Edit")}</button>
     </div>
     <div class="row">
       <div>
-        <label>${t("set.switch", "Switch / add character")}</label>
-        <div class="small">${(() => { const n = (window.Character?.loadCharacters() || []).length; return tf(n === 1 ? "set.switchSub1" : "set.switchSub", `{n} character${n === 1 ? "" : "s"} on this device.`, { n }); })()}</div>
+        <label>${t("set.switch", "Switch / add traveler")}</label>
+        <div class="small">${(() => { const n = (window.Character?.loadCharacters() || []).length; return tf(n === 1 ? "set.switchSub1" : "set.switchSub", `{n} traveler${n === 1 ? "" : "s"} on this device.`, { n }); })()}</div>
       </div>
       <button class="btn-ghost" id="profilesBtn" style="padding:6px 12px;font-size:12px;">${t("set.profiles", "Profiles")}</button>
     </div>
     <div class="row">
       <div>
         <label>${t("set.export", "Export your data")}</label>
-        <div class="small">${t("set.exportSub", "Download a JSON of every character, session, and note.")}</div>
+        <div class="small">${t("set.exportSub", "Download a file with every traveler, session and note.")}</div>
         ${careIncludeHTML("exportCare")}
       </div>
       <button class="btn-ghost" id="exportBtn" style="padding:6px 12px;font-size:12px;">${t("set.exportBtn", "Export")}</button>
@@ -543,15 +542,15 @@ function openSettings() {
     </div>
     <div class="row">
       <div>
-        <label>${t("set.reset", "Reset this character's progress")}</label>
-        <div class="small">${t("set.resetSub", "Clears this character's ladder, SUDS log, courage and goals. Other characters are untouched.")} ${careOf().a.length ? t("care.resetKeeps", "Your safety check answers stay.") : ""}</div>
+        <label>${t("set.reset", "Reset this traveler's progress")}</label>
+        <div class="small">${t("set.resetSub", "Clears this traveler's trials, fear ratings, courage and goals. Other travelers are untouched.")} ${careOf().a.length ? t("care.resetKeeps", "Your safety check answers stay.") : ""}</div>
       </div>
       <button class="btn-warn" id="resetAllBtn" style="padding:6px 12px;font-size:12px;">${t("set.resetBtn", "Reset")}</button>
     </div>
     <div class="row">
       <div>
         <label>${t("set.erase", "Erase everything on this device")}</label>
-        <div class="small">${t("set.eraseSub", "Every character, session, note, dog and setting. For a shared device, or a fresh start.")}</div>
+        <div class="small">${t("set.eraseSub", "Every traveler, session, note, dog and setting. For a shared device, or a fresh start.")}</div>
       </div>
       <button class="btn-warn" id="eraseAllBtn" style="padding:6px 12px;font-size:12px;">${t("set.eraseBtn", "Erase")}</button>
     </div>
@@ -620,14 +619,14 @@ function openSettings() {
   // (Voice-guidance controls removed with spoken narration itself — guidance
   // now renders as on-screen tips; the "Guidance tips" toggle below owns it.)
   drawer.querySelector("#resetAllBtn").onclick = () => {
-    if (confirm(t("set.resetConfirm", "Reset this character's progress? Other characters are not affected."))) {
+    if (confirm(t("set.resetConfirm", "Reset this traveler's progress? Other travelers are not affected."))) {
       resetActiveProgress();
       close();
       go("select");
     }
   };
   drawer.querySelector("#eraseAllBtn").onclick = () => {
-    if (confirm(t("rec.confirm", "Erase every character, session and setting on this device? This can't be undone."))) {
+    if (confirm(t("rec.confirm", "Erase every traveler, session and setting on this device? This can't be undone."))) {
       eraseAllLocalData();
       location.hash = "#/";
       location.reload();
@@ -722,8 +721,7 @@ function openSettings() {
     if (perm === "granted") {
       prefSet("fobia.reminders", "1");
       remindersBtn.classList.add("on");
-      showLocalNotification(t("set.nudgeOn", "Reminders are on. We'll nudge you once a day."));
-      scheduleReminders();
+      scheduleReminders(t("set.nudgeOn", "Reminders are on: one a day at most, while the game is open."));
     } else {
       // Permission denied — show a tiny inline note
       const note = document.createElement("div");
@@ -749,9 +747,14 @@ function openSettings() {
   drawer.querySelector("#aboutBtn").onclick = () => { close(); go("about"); };
   drawer.querySelector("#diagCopyBtn").onclick = () => {
     const text = JSON.stringify(readErrLog(), null, 2);
-    try { navigator.clipboard.writeText(text); } catch {
-      try { prompt(t("set.diagPrompt", "Copy the error journal:"), text); } catch {}
-    }
+    const b = drawer.querySelector("#diagCopyBtn"), was = b.textContent;
+    const byHand = () => { try { prompt(t("set.diagPrompt", "Copy the error journal:"), text); } catch {} };
+    try {
+      navigator.clipboard.writeText(text).then(() => {
+        b.textContent = "✓ " + t("set.diagCopied", "Copied");
+        setTimeout(() => { b.textContent = was; }, 1800);
+      }, byHand);
+    } catch { byHand(); }
   };
   drawer.querySelector("#diagClearBtn").onclick = () => {
     try { localStorage.removeItem(ERRLOG_KEY); } catch {}
@@ -768,7 +771,7 @@ function openSettings() {
     try { localStorage.removeItem("fobia.tutorialSeen"); localStorage.setItem("fobia.tourReplay", "1"); } catch {}
     const note = document.createElement("div");
     note.className = "settings-note";
-    note.textContent = t("set.tourSaved", "Saved — you'll see the tour at your next rung.");
+    note.textContent = t("set.tourSaved", "Saved — you'll see the tour at your next trial.");
     e.currentTarget.parentElement.appendChild(note);
     setTimeout(() => note.remove(), 2200);
   };
@@ -1027,7 +1030,7 @@ function handleAction(d, params) {
       if (typeof window.__trialBegin === "function") window.__trialBegin();
       // Quicker than the room: it's remembered, and the card goes the moment
       // the room can start (armTrialIntro).
-      else { const card = document.getElementById("trialIntro"); if (card) { card.dataset.go = "1"; btn.classList.add("busy"); } }
+      else { const card = document.getElementById("trialIntro"); if (card) { card.dataset.go = "1"; card.querySelector(".ti-go")?.classList.add("busy"); } }
       break;
     case "toggle-lang": {
       window.I18n.setLang(window.I18n.currentLanguage() === "fa" ? "en" : "fa");
@@ -1134,7 +1137,7 @@ function handleAction(d, params) {
     }
     case "delete-character": {
       const c = window.Character.loadCharacters().find(x => x.id === d.id);
-      if (c && confirm(tf("pr.delConfirm", "Delete the character “{name}” and all its progress?", { name: travelerDisplayName(c) }))) {
+      if (c && confirm(tf("pr.delConfirm", "Delete the traveler “{name}” and all their progress?", { name: travelerDisplayName(c) }))) {
         // Also remove their state slice
         if (state.byCharacter && Object.prototype.hasOwnProperty.call(state.byCharacter, d.id)) delete state.byCharacter[d.id];
         saveState();
@@ -1210,7 +1213,7 @@ function handleAction(d, params) {
       break;
     }
     case "edit-goal":       openGoalEditor(d.phobia); break;
-    case "reset-progress":  if (confirm("Reset this character's progress? Other characters are not affected.")) { resetActiveProgress(); go("select"); } break;
+    case "reset-progress":  if (confirm("Reset this traveler's progress? Other travelers are not affected.")) { resetActiveProgress(); go("select"); } break;
   }
 }
 
@@ -1340,7 +1343,7 @@ function feedbackDiag() {
   const errs = readErrLog().slice(-5);
   if (errs.length) {
     lines.push(`recent errors (${errs.length}):`);
-    errs.forEach((e) => lines.push(`  - ${new Date(e.ts).toISOString().slice(0, 16)} ${safeRoute(e.route || "")} ${e.msg}${e.src ? " @" + e.src : ""}`));
+    errs.forEach((e) => lines.push(`  - ${new Date(e.ts).toISOString().slice(0, 16)} ${safeRoute(e.route || "")} ${safeErr(e.msg)}${e.src ? " @" + safeErr(e.src) : ""}`));
   }
   return lines.join("\n");
 }
@@ -1400,7 +1403,7 @@ async function openFeedback(context = "", rating = 0) {
     $("#fbClose").onclick = close; $("#fbCopy").onclick = (e) => copy(e.currentTarget); $("#fbMail").onclick = mail;
   };
   const online = () => {
-    where.textContent = t("fb.whereSend", "What's sent: your rating, your words, which trial you were on, and which link brought you here.");
+    where.textContent = t("fb.whereSend", "What's sent: your rating, your words, which trial you were on, the game's language, and which link brought you here.");
     acts.innerHTML = `<button class="btn-ghost" id="fbClose">${t("fb.close", "Close")}</button><button class="btn-primary" id="fbSend"${picked ? "" : " disabled"}>${t("fb.send2", "Send")}</button>`;
     $("#fbClose").onclick = close;
     const send = $("#fbSend");

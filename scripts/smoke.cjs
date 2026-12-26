@@ -288,6 +288,37 @@ async function firstRunAndTrial(browser, base) {
   await ctx.close();
 }
 
+// The browser's own ways to move: Back, the skip link, a shortcut key.
+async function browserKeys(browser, base) {
+  const { ctx, page } = await newPage(browser);
+  await page.goto(base + "/", { waitUntil: "load" });
+  await waitFor(page, () => !!document.querySelector(".fear-tile"), 8000);
+  await page.evaluate(() => { location.hash = "#/dogs/exposure/0"; });
+  const asked = await waitFor(page, () => !!document.querySelector(".consent-overlay") && !!document.getElementById("stage"), 5000);
+  await page.goBack().catch(() => {});
+  const out = await waitFor(page, () => !document.querySelector(".consent-overlay") && !document.getElementById("stage") && !!document.querySelector(".fear-tile"), 5000);
+  check("Back: on the notice over a shared trial, it leaves the trial", asked && out, `asked ${asked}, now ${await hash(page)}`);
+  await page.evaluate(() => { document.querySelector(".fear-tile[data-phobia='dogs']").click(); });
+  await waitFor(page, () => !!document.querySelector(".consent-overlay"), 3000);
+  await click(page, "I understand");
+  await waitFor(page, () => !!document.getElementById("trialIntro") && document.getElementById("stage").dataset.sceneReady === "1", 20000);
+  await stepIn(page);
+  const keys = await page.evaluate(async () => {
+    const C = window.__active.controls, down = () => Object.keys(C.keys).filter((k) => C.keys[k]);
+    const key = (type, code, more) => window.dispatchEvent(new KeyboardEvent(type, { code, key: code.slice(3).toLowerCase(), bubbles: true, cancelable: true, ...more }));
+    key("keydown", "KeyW", { metaKey: true }); key("keydown", "KeyD", { ctrlKey: true });
+    const shortcut = down(); key("keydown", "KeyW"); const walk = down(); key("keyup", "KeyW");
+    return { shortcut, walk, left: down() };
+  });
+  check("keys: a browser shortcut doesn't walk, the letter alone does", !keys.shortcut.length && keys.walk.length === 1 && !keys.left.length, JSON.stringify(keys));
+  const at = await hash(page);
+  await page.evaluate(() => document.querySelector(".skip-link").click());
+  await sleep(400);
+  check("skip link: goes to the content, and a trial goes on", await page.evaluate(() => document.activeElement && document.activeElement.id === "view" && !!window.__active) && at === await hash(page), await hash(page));
+  check("browser keys: no page errors", !page.errors.length, page.errors.join(" | "));
+  await ctx.close();
+}
+
 async function hardestTrial(browser, base) {
   const { ctx, page } = await newPage(browser);
   await page.evaluateOnNewDocument(() => {
@@ -790,6 +821,9 @@ async function guesses(page, plant) {
   await click(page, "#expectCard .rc-redo");
   const again = await card();
   check("guesses: only they can say if they could stand it, and can change it", /Could you stand it\?/.test(asked.say) && asked.chips === 3 && /Partly\. You said you only just could/.test(told.say) && kept.say === told.say && again.chips === 3 && !/Partly/.test(again.say), JSON.stringify([asked.say, told.say, kept.say, again.say]));
+  await page.evaluate(() => document.querySelectorAll("#expectCard .rc-chip")[2].click());
+  const changed = await card();
+  check("guesses: the changed answer takes too", changed.say !== told.say && changed.chips === 0 && await page.evaluate(() => !!document.querySelector("#expectCard .rc-redo")), JSON.stringify([told.say, changed.say]));
 
   // Another round keeps the fear: no extra tap.
   const now = Date.now();
@@ -1528,7 +1562,7 @@ function staticChecks() {
     // SMOKE_ONLY=creatures,story runs just those flows, so the suite can be
     // split across processes (each flow has its own browser context).
     const only = (process.env.SMOKE_ONLY || "").split(",").filter(Boolean);
-    const flows = [firstRunAndTrial, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, fearScale, stickAndHeadset, story, rounds, safety, safetyTrials, heads, everyday, everydayTrials, everydayAnimals];
+    const flows = [firstRunAndTrial, browserKeys, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, fearScale, stickAndHeadset, story, rounds, safety, safetyTrials, heads, everyday, everydayTrials, everydayAnimals];
     const unknown = only.filter((n) => !flows.some((f) => f.name === n));
     if (unknown.length) check("SMOKE_ONLY names real flows", false, unknown.join(", "));
     for (const flow of only.length ? flows.filter((f) => only.includes(f.name)) : flows) {

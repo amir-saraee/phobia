@@ -48,7 +48,7 @@ function showLocalNotification(body) {
 // schedule across closed-tab time without a push server, but if the user opens
 // the app any time after 22h since the last reminder, we'll fire one.
 let reminderInterval = null;
-function scheduleReminders() {
+function scheduleReminders(hello) {
   if (reminderInterval) clearInterval(reminderInterval);
   // Storage can be blocked outright (cookies off, some in-app browsers):
   // getItem then throws, and at boot that blanked the whole page.
@@ -63,11 +63,14 @@ function scheduleReminders() {
       try {
         const ch = window.Character && window.Character.loadCharacter();
         const name = ch?.name ? `, ${ch.name}` : "";
-        showLocalNotification(ch?.name ? tf("remind.bodyName", "A small rung today, {name}? You don't have to climb far.", { name: ch.name }) : t("remind.body", "A small rung today? You don't have to climb far."));
+        showLocalNotification(ch?.name ? tf("remind.bodyName", "A small step today, {name}? It doesn't have to be far.", { name: ch.name }) : t("remind.body", "A small step today? It doesn't have to be far."));
         localStorage.setItem("fobia.lastReminder", String(now));
       } catch {}
     }
   };
+  // Just switched on: say so, and let the first nudge wait for tomorrow (both
+  // share one slot, so a nudge now would wipe the message at once).
+  if (hello) { try { localStorage.setItem("fobia.lastReminder", String(Date.now())); } catch {} showLocalNotification(hello); }
   // Run an initial check on app load (foreground reminder for users returning)
   tick();
   reminderInterval = setInterval(tick, 1000 * 60 * 60);   // every hour
@@ -155,7 +158,7 @@ function importData() {
         alert(t("imp.bad", "This doesn't look like a Lanternwalk export. Nothing was changed."));
         return;
       }
-      if (!confirm(t("imp.confirm", "Import this file? It will replace every character, session, note and setting on this device."))) return;
+      if (!confirm(t("imp.confirm", "Import this file? It will replace every traveler, session, note and setting on this device."))) return;
       if (chars) chars.forEach(c => {
         if (typeof c.name !== "string") c.name = "";
         c.name = c.name.slice(0, 24);
@@ -425,9 +428,9 @@ function generateProgressCard() {
   // The card is drawn, not rendered into #app, so the Persian-digit pass
   // never sees it: every number goes through fnum here.
   drawStat( 80, 380, fnum(totalSessions),  t("card.sessions", "TOTAL SESSIONS"));
-  drawStat(380, 380, fnum(completedRungs), t("card.rungs", "RUNGS CLIMBED"));
+  drawStat(380, 380, fnum(completedRungs), t("card.rungs", "TRIALS FACED"));
   drawStat(680, 380, days >= 1 ? fnum(days) : "—", t("card.days", "DAYS PRACTISED"));
-  drawStat( 80, 540, ladders > 0 ? fnum(ladders) : "—", t("card.valleys", "VALLEYS WALKED"));
+  drawStat( 80, 540, ladders > 0 ? fnum(ladders) : "—", t("card.valleys", "REALMS WALKED"));
   drawStat(380, 540, realSteps > 0 ? fnum(realSteps) : "—", t("card.steps", "REAL STEPS TAKEN"));
 
   // Per-phobia mini chart
@@ -487,7 +490,7 @@ function generateProgressCard() {
       navigator.share({
         files: [file],
         title: t("card.shareTitle", "My Lanternwalk progress"),
-        text: tf("card.shareText", "{s} sessions, {r} rungs climbed.", { s: totalSessions, r: completedRungs }),
+        text: tf("card.shareText", "{s} sessions, {r} trials faced.", { s: totalSessions, r: completedRungs }),
       }).catch(() => {/* user cancelled */});
     } else {
       const url = URL.createObjectURL(blob);
@@ -495,7 +498,7 @@ function generateProgressCard() {
       a.href = url;
       a.download = "lanternwalk-progress.png";
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
     }
   }, "image/png");
 }
@@ -524,7 +527,9 @@ function exportData({ care = false } = {}) {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // (An iPhone asks before it downloads; taken back after a second, there was
+  // nothing left to save by the time someone said yes.)
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 // ---------- First-run tutorial tour ----------
@@ -553,7 +558,7 @@ function runTutorialTour(stage, phobiaKey) {
   const interactCopy = isTouch ? {
     dogs: t("tour.i.dogs.m", "Walk up with the joystick, then tap the dog to pet it. When there's something to try — a treat, a ball, calling it over — its button comes up at the bottom."),
     heights: t("tour.i.heights.m", "Walk to the edge with the joystick and look down when you're ready. Tap things in the world to interact."),
-    spiders: t("tour.i.spiders.m", "Walk a little closer at your own pace. Tap the spider to lower a glass jar over it."),
+    spiders: t("tour.i.spiders.m", "Walk a little closer at your own pace. Tap the spider to lower a glass over it."),
     snakes: t("tour.i.snakes.m", "Walk toward the snake slowly. When there's something to try, its button comes up at the bottom."),
     dark: t("tour.i.dark.m2", "Walk into the dark with the joystick. A flashlight and matches are behind the hand button — the coach will count what they do."),
     enclosed: t("tour.i.enclosed.m", "Walk in with the joystick, then use the button at the bottom to close the door, ride the lift, or slide into the scanner. The door always opens."),
@@ -563,7 +568,7 @@ function runTutorialTour(stage, phobiaKey) {
   } : {
     dogs: t("tour.i.dogs.d", "Walk up to the dog, then click it to pet. Click the floor to throw a ball (shift-click for a treat)."),
     heights: t("tour.i.heights.d", "Walk to the edge and look down when you're ready. Click things in the world to interact."),
-    spiders: t("tour.i.spiders.d", "Walk a little closer at your own pace. Click the spider to lower a glass jar over it."),
+    spiders: t("tour.i.spiders.d", "Walk a little closer at your own pace. Click the spider to lower a glass over it."),
     snakes: t("tour.i.snakes.d", "Walk toward the snake slowly. Hold still and it stays calm."),
     dark: t("tour.i.dark.d", "Walk into the dark at your pace. Hold F for a flashlight — the coach will count what it does."),
     enclosed: t("tour.i.enclosed.d", "Walk in, then click the door (or press E) to close it. In the lift, E rides; in the scanner, E slides you in or out. The door always opens."),

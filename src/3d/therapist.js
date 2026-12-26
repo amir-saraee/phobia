@@ -1,7 +1,7 @@
 // TherapistNPC — the coach figure who stands beside the player in a scene.
 
 import * as THREE from "three";
-import { IS_LOW_POWER } from "./renderer.js";
+import { IS_LOW_POWER, disposeObject } from "./renderer.js";
 import { makeContactShadow } from "./human-rig.js";
 
 // =============================================================================
@@ -470,12 +470,6 @@ class TherapistNPC {
 
   dispose() {
     if (this.group.parent) this.group.parent.remove(this.group);
-    this.group.traverse(o => {
-      if (o.geometry) o.geometry.dispose();
-      if (o.material) {
-        const mats = Array.isArray(o.material) ? o.material : [o.material];
-        mats.forEach(m => m.dispose());
-      }
-    });
+    disposeObject(this.group);
   }
 }

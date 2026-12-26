@@ -288,14 +288,14 @@ const PhobiaNarrator = (() => {
       ],
       panic: [
         "You're safe. It's small. Feet on the floor, slow breath out.",
-        "Step back whenever you need to. The jar is always there.",
+        "Step back whenever you need to. The glass is always there.",
       ],
       // Used INSTEAD of panic while the spider is actively darting/pouncing —
       // the guide must never say "it hasn't moved" over a skitter.
       threatened: [
         "It darted. You flinched and stayed. That's the whole skill.",
         "Fast legs, small body. The fear spikes, then it settles. Stay with it.",
-        "You can jar it any time. For this breath, just hold your ground.",
+        "You can put the glass over it any time. For this breath, just hold your ground.",
       ],
       avoidance: [
         "You gave yourself space. Good. Step back in when you're ready.",
@@ -324,7 +324,7 @@ const PhobiaNarrator = (() => {
       threatened: [
         "It struck the air and stopped short. You are still standing. That's the skill.",
         "That was a warning, not an attack. Ease back, slow down — slow reads as safe.",
-        "The hiss is big. The danger is not. Long breath out, and give it room.",
+        "The hiss is big. It means \"no closer\". Long breath out, and give it room.",
       ],
       avoidance: [
         "You gave it space. Good. When you're ready, come back to where you can see it.",
@@ -565,7 +565,7 @@ const PhobiaVoice = (() => {
     catch { return false; }
   })();
   const normalize = (s) => String(s).replace(/\s+/g, " ").trim();
-  if (canPlayAAC && typeof fetch === "function") {
+  if (VOICE_TRACK && canPlayAAC && typeof fetch === "function") {
     fetch("assets/voice/manifest.json")
       .then(r => (r && r.ok ? r.json() : null))
       .then(j => {
@@ -645,7 +645,12 @@ const PhobiaVoice = (() => {
   let watchdog = null;
 
   function splitSentences(text) {
-    return String(text).split(/(?<=[.!?…])\s+/).filter(s => s.trim().length);
+    // (No lookbehind: Safari before 16.4 can't read it, and refuses the whole file.)
+    return (String(text).match(/[^.!?…]*(?:[.!?…]+(?=\s|$)|[.!?…]+|$)\s*/g) || []).reduce((out, s) => {
+      const last = out[out.length - 1];
+      if (last != null && !/[.!?…]\s+$/.test(last)) out[out.length - 1] = last + s; else out.push(s);
+      return out;
+    }, []).map((s) => s.trim()).filter(Boolean);
   }
   function clearTimers() {
     if (gapTimer) { clearTimeout(gapTimer); gapTimer = null; }
@@ -866,7 +871,7 @@ const VOICE_LINES = {
     ["An old cellar, daylight through a dirty window. Something small on the floor.", "Just look from here. Notice your feet on the cold floor."],
     ["A small spider on the flagstones. It shifts, then stills.", "Watch the legs. Watch your breath. Both can happen at once."],
     ["It's closer now, and it darts when it moves.", "When it skitters, your body jumps. Let it. Then settle."],
-    ["A big one, near your feet. You can see the legs work.", "Step back any time. Or lower the jar over it. You're in control."],
+    ["A big one, near your feet. You can see the legs work.", "Step back any time. Or lower the glass over it. You're in control."],
     ["On the wall, right at eye level. Legs twitching.", "Hold your ground for one breath. If it lunges, you can back away."],
   ],
   enclosed: [

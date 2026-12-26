@@ -753,8 +753,8 @@ function mountExposure(phobiaKey, levelIdx) {
             window.PhobiaFX.achievement(
               `${phobiaKey}.rungHeld.${levelIdx}`,
               "✨",
-              t("hold.toastH", "Rung held"),
-              tf("hold.toastP", "You faced rung {n} for {s}s. Real exposure.", { n: levelIdx + 1, s: Math.floor(facingTimeMs / 1000) })
+              t("hold.toastH", "You stayed"),
+              tf("hold.toastP", "You faced trial {n} for {s}s.", { n: levelIdx + 1, s: Math.floor(facingTimeMs / 1000) })
             );
           }
           // A policy scene's coach has just said what happened, in its own

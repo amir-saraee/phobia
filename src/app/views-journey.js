@@ -31,7 +31,7 @@ const PRIMERS = {
     where: "A scary moment with a dog, watching someone else's fear, or being told dogs are dangerous — any of these can start it. Many people don't remember how it began. It unlearns the same way either way.",
     practH: "What you'll practise here",
     pract: "👁 Reading dogs — relaxed, alert, or asking for space.<br>〰 Letting the alarm rise and fall without leaving.<br>🧪 Saying how you expect to cope, then seeing how you did.",
-    foot: "This is practice for curiosity and courage, not therapy — but it's the same method therapists use. If a dog has really hurt you, do this alongside a professional.",
+    foot: "This is practice for curiosity and courage, not therapy. If a dog has really hurt you, do this alongside a professional.",
   },
   spiders: {
     ns: "primer.sp",
@@ -53,7 +53,7 @@ const PRIMERS = {
     where: "Often it's learned by watching — a parent who screamed at spiders teaches it without a word. Sometimes it's a single startle. The quick, unpredictable movement does the rest. It unlearns the same way however it began.",
     practH: "What you'll practise here",
     pract: "👁 Reading spiders — resting, on its way somewhere, or startled.<br>〰 Letting the alarm rise and fall without leaving.<br>🧪 Saying how you expect to cope, then seeing how you did.",
-    foot: "This is practice for curiosity and courage, not therapy — but it's the same method therapists use, and for spider fear it works unusually well.",
+    foot: "This is practice for curiosity and courage, not therapy.",
   },
   snakes: {
     ns: "primer.sn",
@@ -97,7 +97,7 @@ const PRIMERS = {
     where: "A fall or a scare, a parent who was afraid of edges, or no clear start at all — people who lean on their eyes more than their inner ear for balance feel heights more. It unlearns the same way however it began.",
     practH: "What you'll practise here",
     pract: "💓 Telling your body's alarm from a real danger.<br>〰 Letting the alarm rise and fall without stepping back.<br>🧪 Saying how you expect to cope, then seeing how you did.",
-    foot: "This is practice for curiosity and courage, not therapy — but it's the same method therapists use, and for heights it's among the most studied. Real-world edges: stay behind real railings.",
+    foot: "This is practice for curiosity and courage, not therapy. Real-world edges: stay behind real railings.",
   },
   dark: {
     ns: "primer.d",
@@ -119,7 +119,7 @@ const PRIMERS = {
     where: "Nearly every child is afraid of the dark for a while — it's a normal stage. For some it sticks, often kept alive by never letting a room go fully dark. It unlearns the same way however it began.",
     practH: "What you'll practise here",
     pract: "🏠 Naming what's really there: the house, or your mind filling the gaps.<br>〰 Letting the alarm rise and fall with the light off.<br>🧪 Saying how you expect to cope, then seeing how you did.",
-    foot: "This is practice for curiosity and courage, not therapy — but it's the same method therapists use. If the dark brings back something that really happened, do this alongside a professional.",
+    foot: "This is practice for curiosity and courage, not therapy. If the dark brings back something that really happened, do this alongside a professional.",
   },
   enclosed: {
     ns: "primer.e",
@@ -141,7 +141,7 @@ const PRIMERS = {
     where: "Being stuck somewhere as a child, a panic attack in a lift, or no clear start at all. People who keep a lot of personal space around them feel it more. It unlearns the same way however it began.",
     practH: "What you'll practise here",
     pract: "💓 Telling your body's alarm from a real problem.<br>〰 Letting the alarm rise and fall with the door closed.<br>🧪 Saying how you expect to cope, then seeing how you did.",
-    foot: "This is practice for curiosity and courage, not therapy — but it's the same method therapists use. If you have a scan coming up, tell the staff; they can help.",
+    foot: "This is practice for curiosity and courage, not therapy. If you have a scan coming up, tell the staff; they can help.",
   },
   needles: {
     ns: "primer.n",
@@ -341,8 +341,8 @@ function openKeepPlan(key = "dogs") {
         <li>${k("l1", K.l1)}</li>
         <li>${k("l2", K.l2)}</li>
         <li>${key === "dogs"
-          ? t("keep.l3", "<b>A bad day is a lapse, not a relapse.</b> A loud dog or a rough week can bring the alarm back for a while. That's normal. Go back one rung, and climb again — it comes back faster the second time.")
-          : t("keep.l3any", "<b>A bad day is a lapse, not a relapse.</b> A startling encounter or a rough week can bring the alarm back for a while. That's normal. Go back one rung, and climb again — it comes back faster the second time.")}</li>
+          ? t("keep.l3", "<b>A bad day is a lapse, not a relapse.</b> A loud dog or a rough week can bring the alarm back for a while. That's normal. Go back one trial, and start again: the calm comes back faster the second time.")
+          : t("keep.l3any", "<b>A bad day is a lapse, not a relapse.</b> A startling encounter or a rough week can bring the alarm back for a while. That's normal. Go back one trial, and start again: the calm comes back faster the second time.")}</li>
         <li>${t("keep.l4", "<b>Re-check the Mirror in a month.</b> The number out there is the one that matters.")}</li>
       </ul>
       <div class="actions" style="margin-top:12px"><button class="btn-primary" id="kpClose">${t("keep.ok", "Keep it")}</button></div>
@@ -927,7 +927,7 @@ function viewAbout() {
   return `
     <div class="panel about-view">
       <h2>${t("about.title", "Lanternwalk — a tiny game about big fears")}</h2>
-      <p>${t("about.intro5", "Lanternwalk is a free practice game about fear. Choose from nine 3D realms: dogs, spiders, snakes, heights, darkness, enclosed spaces, needles, flying and deep water. Each realm also offers optional real-world steps.")}</p>
+      <p>${t("about.intro5", "Lanternwalk is a free practice game about fear. Choose from nine 3D realms: dogs, spiders, snakes, heights, the dark, tight spaces, needles, flying and deep water. Each realm also offers optional real-world steps.")}</p>
 
       <h3>${t("about.scienceH", "The science it leans on")}</h3>
       <p>${t("about.science1", "The game takes inspiration from graded exposure. Each trial gives you a chance to approach a fear in small steps and compare what you expected with what happened. You can pause or leave at any time.")}</p>
@@ -935,22 +935,22 @@ function viewAbout() {
 
       <h3>${t("about.limitsH", "What Lanternwalk is not")}</h3>
       <p>${t("about.limits", "Not therapy, not diagnosis, not a medical device. It was made for curiosity and education. If a fear is seriously limiting your life, a trained clinician can run real exposure work with you safely — bring the report; it makes a good first conversation.")}
-      <a class="crisis-link" href="https://findahelpline.com" target="_blank" rel="noopener">findahelpline.com</a>${isRtl() ? " · اورژانس اجتماعی <b>۱۲۳</b> · صدای مشاور بهزیستی <b>۱۴۸۰</b>" : ""}</p>
+      ${t("consent.crisis2", "In crisis right now?")} <a class="crisis-link" href="https://findahelpline.com" target="_blank" rel="noopener">findahelpline.com</a>${isRtl() ? " · اورژانس اجتماعی <b>۱۲۳</b> · صدای مشاور بهزیستی <b>۱۴۸۰</b>" : ""}</p>
 
       <h3>${t("care.title", "Safety check")}</h3>
       <p>${t("care.about", "If you faint, get panic attacks or seizures, or your fear comes from a trauma, say so and the game changes to suit: where to sit, what to expect, steady lights, and when to stop and get help. It's optional.")}</p>
       <p><button type="button" class="btn-ghost" data-action="open-care">${t("care.openLong", "Open the safety check")}</button></p>
 
       <h3>${t("about.privacyH", "Privacy")}</h3>
-      <p>${t("about.privacy", "Your characters, trial ratings and check-ins are stored in this browser. Settings lets you download a backup or erase your saved data.")} ${t("care.aboutPrivacy", "Your safety check answers stay here too: they are never sent, and a backup or report leaves them out unless you tick the box.")}
+      <p>${t("about.privacy", "Your travelers, trial ratings and check-ins are stored in this browser. Settings lets you download a backup or erase your saved data.")} ${t("care.aboutPrivacy", "Your safety check answers stay here too: they are never sent, and a backup or report leaves them out unless you tick the box.")}
       <a href="${PRIVACY_URL}" target="_blank" rel="noopener">${t("about.privacyLink", "The full privacy policy")}</a></p>
 
       <h3>${t("about.contactH", "Contact and support")}</h3>
       <p>${tf("about.contact", "A bug, a question, a moment it helped? Write to {mail} — or use “Send feedback” below, which can add the technical details for you.", { mail: `<a href="mailto:${SUPPORT_EMAIL}" dir="ltr" lang="en">${SUPPORT_EMAIL}</a>` })}</p>
 
       <h3>${t("about.creditsH", "Credits")}</h3>
-      <p class="about-credits">${t("about.credits", "Built for fun with")} <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> · ${t("about.creditsPhysics", "physics by")} <a href="https://rapier.rs" target="_blank" rel="noopener">Rapier</a> · ${t("about.creditsModels", "creature models by")} <bdi class="no-fa-digits"><a href="https://quaternius.com" target="_blank" rel="noopener">Quaternius</a> (CC0)</bdi> · ${t("about.creditsAmbient", "ambient recordings from")} <a href="https://mixkit.co" target="_blank" rel="noopener">Mixkit</a> · ${t("about.creditsHdri", "sky lighting from")} <bdi class="no-fa-digits"><a href="https://polyhaven.com/a/meadow" target="_blank" rel="noopener">Poly Haven</a> (CC0)</bdi> · ${t("about.creditsFont", "Persian type:")} <bdi><a href="https://github.com/rastikerdar/vazirmatn" target="_blank" rel="noopener">Vazirmatn</a> (SIL OFL)</bdi> · ${t("about.creditsMade", "made with care by Amir.")}</p>
-      <p class="small">${t("about.own", "The story, its characters, the scenes, the writing and the code are the makers' own work; the models, recordings, sky and font above are used under their free licences.")}</p>
+      <p class="about-credits">${t("about.credits", "Built for fun with")} <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> · ${t("about.creditsPhysics", "physics by")} <a href="https://rapier.rs" target="_blank" rel="noopener">Rapier</a> · ${t("about.creditsModels", "creature models by")} <bdi class="no-fa-digits"><a href="https://quaternius.com" target="_blank" rel="noopener">Quaternius</a> (CC0)</bdi> · ${t("about.creditsAmbient", "recorded sounds from")} <bdi class="no-fa-digits"><a href="https://bigsoundbank.com" target="_blank" rel="noopener">BigSoundBank</a> (CC0)</bdi>, <bdi class="no-fa-digits"><a href="https://freesound.org" target="_blank" rel="noopener">Freesound</a> (CC0)</bdi>, <bdi><a href="https://mixkit.co" target="_blank" rel="noopener">Mixkit</a></bdi> · ${t("about.creditsMadeSounds", "some sound effects made with")} <bdi><a href="https://elevenlabs.io" target="_blank" rel="noopener">ElevenLabs</a></bdi> · ${t("about.creditsFont", "Persian type:")} <bdi><a href="https://github.com/rastikerdar/vazirmatn" target="_blank" rel="noopener">Vazirmatn</a> (SIL OFL)</bdi> · ${t("about.creditsMade", "made with care by Amir.")}</p>
+      <p class="small">${t("about.own", "The story, its characters, the scenes, the writing and the code are the makers' own work. The creature models, recordings and font above are used under their free licences, and the generated sound effects under ElevenLabs' terms.")} <a href="assets/vendor/NOTICES.txt" target="_blank" rel="noopener">${t("about.licences", "Licences")}</a></p>
       <p class="small about-version">${tf("about.version", "Version {v} · {d}", { v: `<bdi class="no-fa-digits" dir="ltr">${APP_VERSION}</bdi>`, d: (() => {
         try { return new Date(APP_BUILD + "T12:00:00").toLocaleDateString(isRtl() ? "fa-IR" : "en-GB", { year: "numeric", month: "long", day: "numeric" }); } catch { return APP_BUILD; }
       })() })}</p>

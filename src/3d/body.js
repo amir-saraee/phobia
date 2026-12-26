@@ -2,7 +2,7 @@
 // posture, face, first / third-person views.
 
 import * as THREE from "three";
-import { QUALITY, IS_LOW_POWER } from "./renderer.js";
+import { QUALITY, IS_LOW_POWER, disposeObject } from "./renderer.js";
 import { active } from "./live.js";
 import { _hsat, _sstep, _wob, _GAIT, _curve, _solePitch, _toePitch, _soleLow, _rockZ, _armSwing, _legReach, WRIST_REST_FOLD, BODY_TYPES_3D } from "./human-base.js";
 import { aimHand, newAim, holdAt } from "./grip.js";
@@ -2140,14 +2140,9 @@ class Body {
       if (L && L.parent) L.parent.remove(L);
     }
     if (this.group.parent) this.group.parent.remove(this.group);
-    if (this.rig && this.rig.skeleton) this.rig.skeleton.dispose();
-    this.group.traverse(o => {
-      if (o.geometry) o.geometry.dispose();
-      if (o.material) {
-        const mats = Array.isArray(o.material) ? o.material : [o.material];
-        mats.forEach(m => m.dispose());
-      }
-    });
+    // (Their pictures too: some are kept for the next traveler, and one still
+    // known to this renderer keeps the whole finished trial in memory.)
+    disposeObject(this.group);
   }
 }
 

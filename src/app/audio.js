@@ -13,7 +13,7 @@ const PhobiaAudio = (() => {
   //   what's beyond a wall ── wallIn (dull while it's shut) ── bedBus │
   //   everything above ──────────────────────── ears (under water) ───┼─ limit ─ out
   //   your own breath, water in your ears ───── headBus ──────────────┘
-  let ctx = null, master = null, creatureBus = null, headBus = null, bedBus = null, wallIn = null, muted = false;
+  let ctx = null, gate = null, master = null, creatureBus = null, headBus = null, bedBus = null, wallIn = null, muted = false;
   let ears = null, wallLp = null, wallGain = null, placeIn = null;
   // Last-known listener position (updateListener writes it): how far a thing
   // is sets how dull it gets and how much the place answers.
@@ -34,7 +34,8 @@ const PhobiaAudio = (() => {
       const limit = c.createDynamicsCompressor();
       limit.threshold.value = -5; limit.knee.value = 4; limit.ratio.value = 20; limit.attack.value = 0.002; limit.release.value = 0.18;
       const trim = c.createGain(); trim.gain.value = 0.72;   // (a compressor makes up gain by itself; this takes it back)
-      limit.connect(trim).connect(c.destination);
+      gate = c.createGain(); gate.gain.value = document.hidden ? 0 : 1;   // (shut while the game is out of sight, below)
+      limit.connect(trim).connect(gate).connect(c.destination);
       ears = c.createBiquadFilter(); ears.type = "lowpass"; ears.frequency.value = open; ears.Q.value = 0.5;
       ears.connect(limit);
       master.connect(ears);
@@ -66,6 +67,23 @@ const PhobiaAudio = (() => {
         c.resume().catch(() => {});
       }
     } catch {}
+  }
+
+  // Another app, another tab, a locked phone: the picture stops, and so must
+  // the rain and the dog (Android plays on from the background). Only the way
+  // out is shut. The clock runs on, or every tick and creak timed meanwhile
+  // would be waiting at one moment and go off together on the way back.
+  // An iPhone stops the sound itself for a call or the lock screen and doesn't
+  // always start it again: coming back asks, and so does the next touch or key.
+  const inHeadset = () => { try { return !!window.__active.renderer.xr.isPresenting; } catch { return false; } };
+  document.addEventListener("visibilitychange", () => {
+    if (!ctx) return;
+    const away = document.hidden && !inHeadset();
+    try { gate.gain.cancelScheduledValues(ctx.currentTime); gate.gain.setTargetAtTime(away ? 0 : 1, ctx.currentTime, away ? 0.05 : 0.25); } catch {}
+    if (!away) unlock();
+  });
+  for (const ev of ["pointerdown", "touchend", "keydown"]) {
+    window.addEventListener(ev, () => { if (ctx && ctx.state !== "running" && !document.hidden) unlock(); }, { capture: true, passive: true });
   }
 
   // Master output = base level × duck. Ducking pulls the environmental bed

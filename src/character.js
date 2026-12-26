@@ -233,7 +233,7 @@ function saveCharacter(c) {
   const idx = all.findIndex(x => x.id === c.id);
   if (idx >= 0) all[idx] = c;
   else all.push(c);
-  try { localStorage.setItem(CHARS_KEY, JSON.stringify(all)); } catch {}
+  try { localStorage.setItem(CHARS_KEY, JSON.stringify(all)); } catch { try { warnSaveFailed(); } catch {} }
   try { localStorage.setItem(ACTIVE_KEY, c.id); } catch {}
   // Notify the host so it can refresh derived state (per-character log, etc.)
   try { window.dispatchEvent(new CustomEvent("character-changed", { detail: { id: c.id } })); } catch {}
@@ -686,12 +686,6 @@ function viewCharacterCreator(existing, allPhobias) {
           <div class="avatar-hint">${charT("creator.hint", "↔ drag to rotate · 🎲 shuffle")}</div>
           <input class="char-name-input" id="charName" type="text" maxlength="24"
                  placeholder="${charT("creator.namePh", "Your name (optional)")}" value="${(c.name || "").replace(/"/g, "&quot;")}"/>
-          <div class="creator-section-label">${charT("creator.voice", "Coach voice")}</div>
-          <div class="char-preset-row">
-            <button type="button" class="preset-btn ${(c.voicePreset || "calm") === "calm" ? "selected" : ""}" data-preset="calm" title="${charT("creator.calmTip", "Slower pace, more grounding")}">${charT("creator.calm", "Calm")}</button>
-            <button type="button" class="preset-btn ${c.voicePreset === "encouraging" ? "selected" : ""}" data-preset="encouraging" title="${charT("creator.encTip", "Warmer, affirming")}">${charT("creator.enc", "Encouraging")}</button>
-            <button type="button" class="preset-btn ${c.voicePreset === "brief" ? "selected" : ""}" data-preset="brief" title="${charT("creator.briefTip", "Quicker, fewer words")}">${charT("creator.brief", "Brief")}</button>
-          </div>
         </div>
 
         <div class="creator-form">
@@ -873,27 +867,6 @@ function attachCreatorHandlers(existing, allPhobias, onSave, onCancel) {
     nameInput.addEventListener("input", () => { state.name = nameInput.value.trim(); });
   }
 
-  // Voice preset buttons (calm / encouraging / brief)
-  root.querySelectorAll(".preset-btn").forEach(btn => {
-    btn.addEventListener("click", () => {
-      state.voicePreset = btn.dataset.preset;
-      root.querySelectorAll(".preset-btn").forEach(b => b.classList.toggle("selected", b === btn));
-      // Live-preview the voice rate so the user can hear the difference
-      if (window.PhobiaVoice && window.PhobiaVoice.setRate) {
-        const rate = state.voicePreset === "calm" ? 0.78
-                   : state.voicePreset === "brief" ? 1.04
-                   : 0.90;
-        window.PhobiaVoice.setRate(rate);
-        if (window.PhobiaVoice.speak) {
-          const sample = state.voicePreset === "calm" ? "Slow breath. You are safe."
-                       : state.voicePreset === "brief" ? "Stay. Breathe."
-                       : "You can do this. Stay with it.";
-          window.PhobiaVoice.speak(sample);
-        }
-      }
-    });
-  });
-
   // Phobia checkboxes — keep an ordered list of chosen ones; first = primary
   function readChosen() {
     return [...root.querySelectorAll('input[name="phobias"]:checked')].map(c => c.value);
@@ -989,7 +962,6 @@ function attachCreatorHandlers(existing, allPhobias, onSave, onCancel) {
       const id = state[group.dataset.group];
       group.querySelectorAll(".swatch").forEach(b => b.classList.toggle("selected", b.dataset.id === id));
     });
-    root.querySelectorAll(".preset-btn").forEach(b => b.classList.toggle("selected", b.dataset.preset === state.voicePreset));
     rerender();
   }
   function shuffleAppearance() {

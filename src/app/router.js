@@ -163,7 +163,21 @@ function closeTopForBack() {
   let el;
   if ((el = q(".story-ov .st-skip"))) { el.click(); return true; }
   // (The last one: the safety check can open over the first notice.)
-  if ((el = [...document.querySelectorAll(".goal-modal-overlay")].pop())) { el.remove(); return true; }
+  if ((el = [...document.querySelectorAll(".goal-modal-overlay")].pop())) {
+    // The first notice over a trial opened from a link: Back means "not now".
+    // Taking the notice away and staying left a card whose button could never
+    // start anything, so the step back is taken (or Home, if there is none).
+    if (el.classList.contains("consent-overlay") && !hasConsented() && document.getElementById("stage")) {
+      el.remove();
+      if (location.hash === _lastRenderedHash) go("welcome");
+      return false;
+    }
+    // Its own way out first: some have something to finish when they close.
+    const out = el.querySelector("[data-dismiss], #wsCancel, #fbClose, #wsDone");
+    if (out) out.click();
+    if (el.isConnected) el.remove();
+    return true;
+  }
   if (q(".settings-drawer")) { closeSettings(); return true; }
   if (q(".menu-drawer")) { closeMenu(); return true; }
   if ((el = q(".page-breath .sb-close, .stage-breath:not(.gone) .sb-close"))) { el.click(); return true; }
@@ -300,7 +314,7 @@ function showRenderRecovery(view) {
     document.body.appendChild(a); a.click(); a.remove();
   };
   document.getElementById("recReset").onclick = () => {
-    if (!confirm(t("rec.confirm", "Erase every character, session and setting on this device? This can't be undone."))) return;
+    if (!confirm(t("rec.confirm", "Erase every traveler, session and setting on this device? This can't be undone."))) return;
     eraseAllLocalData();
     location.hash = "#/";
     location.reload();
@@ -310,6 +324,7 @@ function renderView(view, params) {
   // Leaving a live trial any way but "Step out" (Home, a typed address) walks
   // out of it: it isn't logged. ("Step out" has logged it by now.)
   const live = !!document.querySelector(".exposure-panel #stage");
+  window.__trialBegin = null;   // (the last room's own: a tap on a new card must not reach it)
   // Tear down any active 3D scene + audio + voice before swapping the DOM
   if (window.Scene3D && typeof window.Scene3D.unmount === "function") {
     window.Scene3D.unmount();
@@ -377,6 +392,9 @@ function renderView(view, params) {
   `;
   root.innerHTML = html;
   const v = document.getElementById("view");
+  // (A plain "#view" is an address here, and an unknown one goes Home: the
+  // skip link threw a trial in progress away.)
+  root.querySelector(".skip-link").addEventListener("click", (e) => { e.preventDefault(); v.focus(); v.scrollIntoView(); });
   // Set focus to main content for screen readers when navigating
   if (v && v.setAttribute) { v.setAttribute("tabindex", "-1"); }
   if (view === "welcome")     v.innerHTML = viewArrival();

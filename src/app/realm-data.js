@@ -106,7 +106,7 @@ const PHOBIAS = {
   },
   enclosed: {
     name: "Claustrophobia",
-    label: "Enclosed Spaces",
+    label: "Tight spaces",
     icon: roomIcon(),
     blurb: "Fear of confined spaces — small rooms, tight passages.",
     levels: [
@@ -338,7 +338,7 @@ const REALMS = {
   enclosed: {
     realmName: "The Narrow Passage",
     epithet: "where the walls stay put",
-    line: "Elevators, tunnels, tight rooms — my chest decides before I do. I'm taking the decision back.",
+    line: "Lifts, tunnels, tight rooms — my chest decides before I do. I'm taking the decision back.",
     clearedLine: "Small rooms are just rooms. Your breath fits in all of them.",
     whispers: [
       "A roomy space to start. Map the exits once, then stop checking — that's the rep.",
@@ -610,7 +610,7 @@ const SNAKE_SIGNALS = {
   rear:     { cls: "space",   icon: "⬆️", name: "Rears up",               look: "neck raised high, head facing you",
               means: "A defensive display: it's trying to look big so you'll leave it alone. Pause and give it room — that's reading it right, not running away." },
   sCoil:    { cls: "space",   icon: "🌀", name: "Pulls into an S",        look: "neck drawn back into an S, head level and still",
-              means: "An S is a warning: \"too close\". A step back and it relaxes. A strike from here is a warning shot that stops short." },
+              means: "An S is a warning: \"too close\". Step back and it relaxes. In here its strike always stops short. A real one may not." },
 };
 // (What the snake does here is only ever a reason to give it room. Nothing on
 // this list, or in its answer, may read as a reward for going closer.)
@@ -652,7 +652,7 @@ const HEIGHTS_SIGNALS = {
   gust:   { cls: "place", icon: "💨", name: "A gust",                look: "a gust of wind pushes at your jacket",
             means: "Wind is stronger up high, and it feels like more than it is. A gust that tugs your sleeve can't move a standing adult off their feet." },
   rattle: { cls: "place", icon: "🔩", name: "The railing rattles",   look: "the railing rattles when you shake it",
-            means: "Railings are loose-fitted and rated to hold a crowd leaning on them. Rattle is noise, not weakness." },
+            means: "This railing is fitted loosely, and it holds. The rattle is only noise. A real rail that moves is different: don't lean on it." },
   coin:   { cls: "place", icon: "🪙", name: "A long fall",           look: "the coin takes a long time to land",
             means: "That's just how far down it is — the drop is real, and so is the rail between you and it. Height isn't danger; falling is, and nothing here is making you fall." },
 };

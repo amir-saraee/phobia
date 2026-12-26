@@ -1,6 +1,6 @@
 # Lanternwalk: review pack for a clinician
 
-*Prepared 24 December 2026, from the version of the game dated that day.*
+*Prepared 24 December 2026, updated 26 December 2026 to match the game.*
 
 Thank you for looking at this. Lanternwalk is a free browser game for practising everyday fears. No clinician took part in making it. Please tell us **what to keep, change or remove**, starting with anything that could hurt someone.
 
@@ -9,7 +9,7 @@ Thank you for looking at this. Lanternwalk is a free browser game for practising
 - **You don't have to play first**, but one or two trials will help.
 
 > [!IMPORTANT]
-> This pack describes the game as it stood late on 24 December 2026. If you see different wording on the public website, the game has changed since. Please tell us which you are commenting on.
+> This pack describes the game as it stood on 26 December 2026. If you see different wording on the public website, the game has changed since. Please tell us which you are commenting on.
 
 ## 1. The game on one page
 
@@ -71,7 +71,7 @@ Indented lines are the game's exact words, with ‹ › around anything the game
 
 > Sit in a dark room that isn't your bedroom `src/app/progress.js:106`
 
-> Ride an elevator to the top floor and back, alone `src/app/progress.js:113`
+> Ride a lift to the top floor and back, alone `src/app/progress.js:113`
 
 > The back seat of a bus, or a seat on a bumpy train. Hold a cup of water and watch it, not your stomach. `src/app/progress.js:129`
 
@@ -299,17 +299,17 @@ Before a real step, the choices include dangers that could come true, such as th
 
 **Where:** the list of trials, a lesson card, the explainer and the background notes.
 
-> The same path a therapist would walk with you — in order, at your pace. `src/app/views-trial.js:309`
+> Five steps, in order, at your own pace. `src/app/views-trial.js:309`
 
-> Watching the thing you fear do nothing much is the medicine. Looking away skips the dose. `src/app/progress.js:35`
+> Watch the thing you fear do nothing much. Looking away skips the lesson. `src/app/progress.js:35`
 
-> This is practice for curiosity and courage, not therapy — but it's the same method therapists use, and for spider fear it works unusually well. `src/app/views-journey.js:56`
+> This is practice for curiosity and courage, not therapy. `src/app/views-journey.js:56`
 
-> exposure plus a short course of CBT often resolves it. `src/phobia-info.js:102`
+> Exposure with a trained therapist helps many people. `src/phobia-info.js:102`
 
-**Why we chose them:** to encourage people. But the game calls itself practice, and these lines pull the other way.
+**Why we chose them:** to encourage people. Until 26 December 2026 these lines borrowed a therapist's authority: "the same path a therapist would walk with you", "is the medicine", "it's the same method therapists use", "often resolves it". The game calls itself practice, so we took those words out.
 
-**We ask:** which would you cut? How would you encourage someone without borrowing a therapist's authority?
+**We ask:** does anything left in the game still promise too much? How would you encourage someone without borrowing a therapist's authority?
 
 ☐ Keep   ☐ Change   ☐ Remove   Notes:
 

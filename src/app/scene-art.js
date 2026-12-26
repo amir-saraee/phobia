@@ -817,16 +817,14 @@ function phobiaIconForFallback(key) {
   return p ? `<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg"><rect width="200" height="120" fill="var(--panel-3)"/><g transform="translate(84 44) scale(1.3)">${p.icon.replace(/<svg[^>]*>|<\/svg>/g, "")}</g></svg>` : "";
 }
 
-// SVG fallback renderers for the new phobias (used only if 3D fails)
-function renderFlying(el, lv) {
-  el.innerHTML = `<div style="color:#94a3b8;padding:30px;text-align:center;">Flying scene — 3D loading…</div>`;
+// The fears with no drawn stand-in: when the 3D room can't open, its picture
+// and a plain word about why. (It said "3D loading…", for ever.)
+function renderPicture(el, key) {
+  el.innerHTML = `<div class="no3d"><img src="assets/art/${key}.webp" alt="" onerror="this.remove()"><p>${t("stage.no3d", "The 3D room didn't open. Reload the page. If that doesn't help, try an up-to-date Chrome, Safari or Firefox.")}</p></div>`;
 }
-function renderNeedles(el, lv) {
-  el.innerHTML = `<div style="color:#94a3b8;padding:30px;text-align:center;">Needles scene — 3D loading…</div>`;
-}
-function renderSpeaking(el, lv) {
-  el.innerHTML = `<div style="color:#94a3b8;padding:30px;text-align:center;">Speaking scene — 3D loading…</div>`;
-}
-function renderDriving(el, lv)  { el.innerHTML = `<div style="color:#94a3b8;padding:30px;text-align:center;">Driving scene — 3D loading…</div>`; }
-function renderStorms(el, lv)   { el.innerHTML = `<div style="color:#94a3b8;padding:30px;text-align:center;">Storms scene — 3D loading…</div>`; }
-function renderDark(el, lv)     { el.innerHTML = `<div style="color:#94a3b8;padding:30px;text-align:center;">Dark scene — 3D loading…</div>`; }
+function renderFlying(el) { renderPicture(el, "flying"); }
+function renderNeedles(el) { renderPicture(el, "needles"); }
+function renderSpeaking(el) { renderPicture(el, "speaking"); }
+function renderDriving(el) { renderPicture(el, "driving"); }
+function renderStorms(el) { renderPicture(el, "storms"); }
+function renderDark(el) { renderPicture(el, "dark"); }

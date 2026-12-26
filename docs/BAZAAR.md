@@ -134,17 +134,17 @@ Wording to avoid in the listing (Bazaar's deceptive-behaviour rule, and words th
 ### Short description (51 of 60 characters)
 
 ```
-بازی‌ای آرام برای روبه‌رو شدنِ قدم‌به‌قدم با ترس‌ها
+نُه ترس، قدم‌به‌قدم. بازیِ تمرینی، نه درمان.
 ```
 
 ### Full description (780 of 800 characters)
 
 ```
-«فانوس‌به‌دست» بازی سه‌بعدیِ آرامی است دربارهٔ ترس‌های بزرگ: سگ، عنکبوت، مار، ارتفاع، تاریکی، جای تنگ، سوزن، پرواز و آبِ عمیق.
+«فانوس‌به‌دست» بازیِ سه‌بعدی‌ای است دربارهٔ نُه ترس: سگ، عنکبوت، مار، ارتفاع، تاریکی، جای تنگ، سوزن، پرواز و آبِ عمیق.
 
 هر ترس یک قلمرو با پنج آزمون است، از آسان‌ترین قدم تا سخت‌ترین. پیش از هر آزمون می‌گویی می‌ترسی چه بشود، وارد می‌شوی و می‌مانی، با یک ضربه به ترست نمره می‌دهی، و بعد می‌بینی همان شد یا نه. بازی بر اصولِ مواجههٔ تدریجی در روان‌شناسی ساخته شده است.
 
-داستانِ «فانوس‌های دره» با هر آزمون ورق می‌خورد و ۳۸ درسِ کوتاه دربارهٔ آغاز و آرام گرفتنِ ترس‌ها دارد. ستاره‌ها، قدم‌های زندگیِ واقعی، خودسنجی و گزارش پیشرفت هم کنارش هست.
+داستانِ «فانوس‌های دره» با هر آزمون ورق می‌خورد و ۵۶ درسِ کوتاه دربارهٔ آغاز و آرام گرفتنِ ترس‌ها دارد. ستاره‌ها، قدم‌های زندگیِ واقعی، خودسنجی و گزارش پیشرفت هم کنارش هست.
 
 پیش از نصب بدانید:
 • رایگان، بدون تبلیغ و ثبت‌نام؛ داده‌ها فقط روی گوشی می‌ماند.
@@ -158,17 +158,17 @@ Wording to avoid in the listing (Bazaar's deceptive-behaviour rule, and words th
 Name `Lanternwalk`; short description (56 characters):
 
 ```
-A gentle game for facing fears, one small step at a time
+Face nine fears, one step at a time. Practice, not therapy.
 ```
 
 Description (781 characters):
 
 ```
-Lanternwalk is a calm 3D game about big fears: dogs, spiders, snakes, heights, the dark and tight spaces.
+Lanternwalk is a 3D game about nine fears: dogs, spiders, snakes, heights, the dark, tight spaces, needles, flying and deep water.
 
 Each fear is a realm of five trials, from the easiest step to the hardest. Say what you're afraid will happen, go in, tap a number for how scared you are, then see whether it happened. The game is built on graded exposure.
 
-The story, The Lanterns of the Valley, turns a page with every trial and carries 38 short lessons on how fears start and settle. Stars, real-world steps, a self-check and a progress report sit beside it.
+The story, The Lanterns of the Valley, turns a page with every trial and carries 56 short lessons on how fears start and settle. Stars, real-world steps, a self-check and a progress report sit beside it.
 
 Good to know:
 • Free, no ads, no sign-up; your data stays on your phone.
@@ -190,15 +190,15 @@ Fill in the host first.
 ```
 این برنامه نسخهٔ اندرویدی (TWA) بازی تحت وب «فانوس‌به‌دست» در نشانی <host> است. عبارت check_validation بازار در فایل assetlinks.json سایت قرار دارد.
 
-بازی رایگان است، تبلیغ و خرید درون‌برنامه‌ای ندارد و حساب کاربری نمی‌خواهد. هیچ داده‌ای به سرور فرستاده نمی‌شود: مسافرها، سابقهٔ تمرین و تنظیمات فقط در حافظهٔ مرورگرِ همان گوشی می‌مانند. سیاست حریم خصوصی در اولین صفحهٔ بازی، در تنظیمات و در «دربارهٔ بازی» پیوند دارد: <host>/privacy.html
+بازی رایگان است، تبلیغ و خرید درون‌برنامه‌ای ندارد و حساب کاربری نمی‌خواهد. هیچ داده‌ای به سرور فرستاده نمی‌شود، مگر یادداشتِ بازخوردی که خودِ بازیکن بنویسد و بفرستد: مسافرها، سابقهٔ تمرین و تنظیمات فقط در حافظهٔ مرورگرِ همان گوشی می‌مانند. سیاست حریم خصوصی در اولین صفحهٔ بازی، در تنظیمات و در «دربارهٔ بازی» پیوند دارد: <host>/privacy.html
 
-برای دیدن بازی: در صفحهٔ آغاز یکی از نُه ترس را بزنید (مثلاً «سگ‌ها»)، یادداشت آغاز را بپذیرید و وارد آزمون اول شوید. هر صحنه را هر لحظه می‌شود ترک کرد و دکمهٔ «آرامم کن» تمرینی کوتاه برای آرام شدن باز می‌کند.
+برای دیدن بازی: در صفحهٔ آغاز یکی از نُه ترس را بزنید (مثلاً «سگ‌ها»)، یادداشت آغاز را بپذیرید و وارد آزمون اول شوید. هر صحنه را هر لحظه می‌شود ترک کرد و دکمهٔ «آرامش» تمرینی کوتاه برای آرام شدن باز می‌کند.
 
 بازی دربارهٔ ترس از سگ، عنکبوت، مار، ارتفاع، تاریکی، جای تنگ، سوزن، پرواز و آبِ عمیق است و بر اصول مواجههٔ تدریجی ساخته شده. خشونت یا آسیب در آن نیست؛ قلمروی سوزن یک واکسن زدنِ معمولی را در درمانگاه نشان می‌دهد. خودش را بازی تمرینی و آموزشی معرفی می‌کند، نه درمان یا ابزار پزشکی، و شمارهٔ اورژانس اجتماعی (۱۲۳) و صدای مشاور بهزیستی (۱۴۸۰) را برای مواقع بحران نشان می‌دهد.
 
 دسترسی اعلان (POST_NOTIFICATIONS) فقط برای یادآور روزانهٔ خود بازی است که بازیکن خودش در تنظیمات روشن یا خاموش می‌کند. هیچ اعلان تبلیغاتی فرستاده نمی‌شود.
 
-داستان، شخصیت‌ها، صحنه‌ها، نوشته‌ها و کد کار سازندهٔ بازی است. مدل‌های جانوران (Quaternius، CC0)، صداهای محیط (Mixkit)، نور آسمان (Poly Haven، CC0)، قلم وزیرمتن (SIL OFL) و کتابخانه‌های three.js و Rapier (MIT/Apache) با مجوز آزادشان به کار رفته‌اند و در «دربارهٔ بازی» آمده‌اند.
+داستان، شخصیت‌ها، صحنه‌ها، نوشته‌ها و کد کار سازندهٔ بازی است. مدل‌های جانوران (Quaternius، CC0)، صداهای ضبط‌شده (BigSoundBank و Freesound، CC0؛ Mixkit)، قلم وزیرمتن (SIL OFL) و کتابخانه‌های three.js و Rapier (MIT/Apache) با مجوز آزادشان به کار رفته‌اند، بخشی از جلوه‌های صوتی با ElevenLabs ساخته شده، و همه در «دربارهٔ بازی» آمده‌اند.
 پشتیبانی: info@go2game.ir
 ```
 

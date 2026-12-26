@@ -76,7 +76,7 @@ const PhobiaInfo = {
     physical: ["Goosebumps", "A crawling sensation on skin", "Recoil reflex", "Quick scan-the-room behaviour"],
     cognitive: ["\"It will run at me.\"", "\"There must be more I can't see.\"", "\"It's poisonous.\""],
     behaviour: ["Refusing to enter cellars/garages", "Asking someone else to clear webs", "Constant ceiling-scanning at home"],
-    science: "Looking at a still spider is the medicine. Avoidance keeps the brain certain it's dangerous. Sustained looking — five seconds, then ten, then thirty — without the feared event happening teaches the system: \"the spider sat there. Nothing happened.\"",
+    science: "Looking at a still spider is the practice. Avoidance keeps the brain certain it's dangerous. Sustained looking — five seconds, then ten, then thirty — without the feared event happening teaches the system: \"the spider sat there. Nothing happened.\"",
     tips: [
       "Watch the legs in motion — most spiders move in pulses, not lunges.",
       "Stand a fixed distance. You're not getting closer; you're just observing.",
@@ -99,7 +99,7 @@ const PhobiaInfo = {
       "Look at one fixed point. Eyes that dart fuel the panic loop.",
       "Remind yourself: \"the air in here is the same as the air outside.\""
     ],
-    warning: "If you cannot tolerate medical procedures or daily transport, ask your GP for a referral — exposure plus a short course of CBT often resolves it."
+    warning: "If this fear keeps you from medical care or daily travel, ask your doctor to refer you. Exposure with a trained therapist helps many people."
   },
 
   flying: {
@@ -140,14 +140,14 @@ const PhobiaInfo = {
     physical: ["Sharp gasp", "Frozen body or sudden flight reflex", "Skin crawl"],
     cognitive: ["\"It can strike from anywhere.\"", "\"It's poisonous.\"", "\"There must be more.\""],
     behaviour: ["Avoiding grass, hikes, garden work; refusing reptile zones at zoos"],
-    science: "Snakes left to themselves don't pursue people. Watching a snake — at distance, then closer over weeks — without being attacked builds the new prediction: \"it doesn't come for me.\" The freeze response loosens in proportion to time spent looking.",
+    science: "Snakes left to themselves don't pursue people. Watching one behind glass, from the doorway and then nearer over weeks, builds the new prediction: \"it doesn't come for me.\" The freeze response loosens in proportion to time spent looking.",
     tips: [
       "Most snakes are non-venomous and want to escape, not attack. Knowing this helps the body believe it.",
       "Trace the snake's outline with your eyes — active observation calms the threat-detector.",
       "Anchor your feet. Weight in the heels means \"I'm here, I'm not running.\"",
       "Talk yourself through it: \"It's coiled. It's still. It's busy being a snake.\""
     ],
-    warning: "If you live in a region with venomous species, learn the local first-aid; healthy caution is different from phobia."
+    warning: "If you live in a region with venomous species, learn the local first-aid; healthy caution is different from phobia. With any wild snake: stop, back away slowly, and never touch it."
   },
 
   speaking: {

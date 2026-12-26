@@ -82,6 +82,7 @@ function unmount() {
     // the browser's ~16-context cap drops the oldest ("context lost"), and a
     // scene fails to render. _teardown silences the loss handler's warning.
     active.renderer._teardown = true;
+    if (active.ctxListeners) active.ctxListeners();
     try { active.renderer.forceContextLoss(); } catch {}
     active.renderer.dispose();
     if (active.renderer.domElement && active.renderer.domElement.parentNode) {
@@ -550,7 +551,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
           mlToggle.className = "ml-toggle";
           mlToggle.innerHTML = window.TrialHud.settingHTML("mouse", window.t("hud.mouseLook", "Mouse look"));
           mlToggle.setAttribute("aria-pressed", "false");
-          mlToggle.title = window.t("stage.mouseLookTip", "Capture the mouse for smooth FPS look — press Esc to release");
+          mlToggle.title = window.t("stage.mouseLookTip", "Look around without holding the button. Esc frees the mouse.");
           mlToggle.addEventListener("click", (e) => {
             e.stopPropagation();
             window.TrialHud.sheet(false);
@@ -850,7 +851,20 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
         gyroCleanup = () => window.removeEventListener("deviceorientation", onGyro);
         let gyroPref = false;
         try { gyroPref = localStorage.getItem("fobia.gyro") === "1"; } catch {}
-        if (gyroPref) setGyro(true);
+        if (gyroPref && typeof DeviceOrientationEvent.requestPermission === "function") {
+          // An iPhone forgets the permission with every page load, and gives it
+          // back only from inside a tap: the switch said "on" and nothing
+          // moved. The first tap in the room asks (silently, once allowed).
+          const ask = () => {
+            dropAsk();
+            if (gyroOn) return;
+            DeviceOrientationEvent.requestPermission().then((s) => { if (s === "granted" && container.isConnected) setGyro(true); }).catch(() => {});
+          };
+          const dropAsk = () => container.removeEventListener("click", ask, true);
+          container.addEventListener("click", ask, true);
+          const off = gyroCleanup;
+          gyroCleanup = () => { off(); dropAsk(); };
+        } else if (gyroPref) setGyro(true);
       }
     } else {
       hint.style.display = "none";
@@ -1036,6 +1050,16 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     onClickFn = result && result.onClick;
   } catch (err) {
     loading.remove();
+    // The flat stand-in takes over (exposure.js). What was made so far belongs
+    // to nobody: let go of it, or every retry costs the browser a 3D context.
+    for (const made of [controls, hands, body, joystick]) { if (made) try { made.dispose(); } catch {} }
+    if (gyroCleanup) try { gyroCleanup(); } catch {}
+    try {
+      renderer._teardown = true;
+      renderer.forceContextLoss();
+      renderer.dispose();
+      renderer.domElement.remove();
+    } catch {}
     throw err;
   }
   // Called once the programs are linked and the loop starts (see below): the
@@ -1077,13 +1101,19 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     }
   }
   // Use pointerup so we don't conflict with drag-look
-  let downX = 0, downY = 0, downT = 0;
-  function onPointerDownTrack(e) { downX = e.clientX; downY = e.clientY; downT = performance.now(); }
+  // (One record a finger: the other thumb landing mid-drag made a tap of it.)
+  const downs = new Map();
+  function onPointerDownTrack(e) {
+    if (downs.size > 9) downs.clear();
+    downs.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
+  }
   function onPointerUpInteract(e) {
     // The click that ACQUIRED pointer lock must never fire an interaction.
+    const down = downs.get(e.pointerId); downs.delete(e.pointerId);
     if (controls && controls.wasJustLocked && controls.wasJustLocked()) return;
-    const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
-    const dur = performance.now() - downT;
+    if (!down) return;
+    const dist = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+    const dur = performance.now() - down.t;
     // A fingertip tap wobbles 8–15px and a nervous, deliberate tap is slow — a
     // 5px/350ms mouse tolerance silently reclassified the emotional-peak touch
     // (pet the dog, grip the rail) as a look-drag and did nothing. Widen on touch.
@@ -1125,6 +1155,12 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     // the fear model and the coach's clock ran on behind another tab.
     // (__tickNow calls tick() directly, so the QA drivers still step it.)
     if (document.hidden && !renderer.xr.isPresenting) return;
+    // Back from another tab or a locked phone: the time away didn't happen in
+    // the room. The creatures' timers used to come due all at once.
+    if (performance.now() - lastTime > 1500 && !renderer.xr.isPresenting) {
+      const now = performance.now();
+      t0 += now - lastTime - 16; lastTime = now - 16;
+    }
     // The headset is off your head, or its own menu is up: the picture still
     // follows your eyes, but nothing in the room moves on without you.
     if (vr && vr.paused) {
@@ -1766,11 +1802,12 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   // Exposure holds are ruined by the screen dimming mid-stare — keep the
   // display awake while a scene is mounted. Released on unmount; the OS
   // reclaims it on tab-hide, so we re-request when visibility returns.
-  let fxWakeLock = null;
+  let fxWakeLock = null, fxWakeOff = false;
   const fxReqWake = () => {
     try {
       if (navigator.wakeLock && document.visibilityState === "visible") {
-        navigator.wakeLock.request("screen").then(l => { fxWakeLock = l; }).catch(() => {});
+        // (Granted after the player had already left: let go at once.)
+        navigator.wakeLock.request("screen").then(l => { if (fxWakeOff) l.release().catch(() => {}); else fxWakeLock = l; }).catch(() => {});
       }
     } catch {}
   };
@@ -1778,6 +1815,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   fxReqWake();
   document.addEventListener("visibilitychange", fxOnVis);
   const wakeLockCleanup = () => {
+    fxWakeOff = true;
     document.removeEventListener("visibilitychange", fxOnVis);
     try { if (fxWakeLock) { fxWakeLock.release().catch(() => {}); } } catch {}
     fxWakeLock = null;
@@ -2366,7 +2404,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
   }
   if (active === mountedActive) active.ctxLostCleanup = clearCtxLost;
   if (renderer.domElement && renderer.domElement.addEventListener) {
-    renderer.domElement.addEventListener("webglcontextlost", (ev) => {
+    const onLost = (ev) => {
       ev.preventDefault();          // tells the browser we'll restore manually
       try { renderer.setAnimationLoop(null); } catch {}
       if (renderer._teardown) return;   // deliberate loss during unmount — not an error
@@ -2393,17 +2431,26 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
         ctxLostNote = note;
         if (active && active.overlays) active.overlays.push(note);
       }, 5000);
-    }, false);
-    renderer.domElement.addEventListener("webglcontextrestored", () => {
+    };
+    const onRestored = () => {
       console.warn("WebGL context restored — resuming scene");
       clearCtxLost();
       try { rebakeAfterRestore(); } catch (e) { console.warn("context restore re-bake:", e); }
+      try { if (result && result.contextRestored) result.contextRestored(); } catch {}
       try {
         // Force a resize so the renderer + composer rebuild their targets
         if (typeof onResize === "function") onResize();
       } catch {}
       try { renderer.setAnimationLoop(pacedTick); } catch {}
-    }, false);
+    };
+    const cv = renderer.domElement;
+    cv.addEventListener("webglcontextlost", onLost, false);
+    cv.addEventListener("webglcontextrestored", onRestored, false);
+    // (Taken off on the way out: they hold everything this trial made.)
+    if (active === mountedActive) active.ctxListeners = () => {
+      cv.removeEventListener("webglcontextlost", onLost, false);
+      cv.removeEventListener("webglcontextrestored", onRestored, false);
+    };
   }
 
   // ----- VR -----

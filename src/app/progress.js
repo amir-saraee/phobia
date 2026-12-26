@@ -32,7 +32,7 @@ const INSIGHT_CARDS = [
   { id: "newmemory",  icon: "🌱", title: "A new memory, not a deleted one",
     text: "Exposure doesn't erase the fear memory — it grows a stronger 'this is safe' memory on top of it. That's why practice matters: you're feeding the new one." },
   { id: "attention",  icon: "👁️", title: "Look at it, not away",
-    text: "Distraction feels kinder, but attention is what lets safety learning stick. Watching the thing you fear do nothing much is the medicine. Looking away skips the dose." },
+    text: "Distraction feels kinder, but attention is what lets safety learning stick. Watch the thing you fear do nothing much. Looking away skips the lesson." },
   { id: "openhand",   icon: "🫱", title: "Open hand, not clenched fist",
     text: "Fighting the feeling amplifies it. Letting fear be there — in the room, unfought — while you keep doing the thing loosens its grip faster than any struggle." },
   { id: "spiral",     icon: "🌀", title: "Wobbles are part of the path",
@@ -82,7 +82,7 @@ const BRIDGES = {
     { t: "Look at spider photos for 2 minutes", how: "Full-screen, not thumbnails. Stay till it's boring." },
     { t: "Watch a short spider video", how: "Legs moving and all. Watch it do ordinary spider things." },
     { t: "Look at a spider behind glass, from the doorway", how: "An insect house, a zoo or a pet shop. The doorway counts. Stay 2 minutes." },
-    { t: "Watch a real spider from a metre away", how: "2 minutes. Notice it wants nothing to do with you." },
+    { t: "Watch a real spider from a metre away", how: "2 minutes. Only look: don't touch it or catch it. If you don't know what kind it is, stay further back." },
     { t: "Stand at the glass while a spider moves", how: "5 minutes, close enough to see its legs. It cannot reach you, and there's nothing you have to touch." }
   ],
   snakes: [
@@ -108,9 +108,9 @@ const BRIDGES = {
   ],
   enclosed: [
     { t: "Sit in a small room with the door closed for 5 minutes", how: "Bathroom or closet-office. Notice the air keeps arriving." },
-    { t: "Ride an elevator one floor with someone", how: "One floor, together. Long exhale on the ride." },
-    { t: "Ride an elevator three floors alone", how: "No phone in hand. Watch the numbers, breathe out slow." },
-    { t: "Ride an elevator to the top floor and back, alone", how: "Stand at the back, not by the doors. If it stops for someone, stay in." },
+    { t: "Ride a lift one floor with someone", how: "One floor, together. Long exhale on the ride." },
+    { t: "Ride a lift three floors alone", how: "No phone in hand. Watch the numbers, breathe out slow." },
+    { t: "Ride a lift to the top floor and back, alone", how: "Stand at the back, not by the doors. If it stops for someone, stay in." },
     { t: "Choose one tight space you usually avoid — and stay", how: "Crowded aisle, middle seat, small café corner. 5 minutes." }
   ],
   // Needles: nothing here asks anyone to handle a real needle alone; the last
@@ -133,7 +133,7 @@ const BRIDGES = {
   // unless someone qualified is with you.
   water: [
     { t: "Stand by open water for 10 minutes", how: "A river bank, a harbour, a lake path, with someone. Look at the middle, not the edge." },
-    { t: "Put your face in a basin of water", how: "Breathe out slowly through your nose. Three times. Let the first gasp come and go." },
+    { t: "Put your face in a basin of water", how: "Lukewarm water, with someone nearby. Breathe in first, then put your face in, breathe out slowly through your nose, and lift your head for the next breath. Three times." },
     { t: "Stand in a pool up to your waist", how: "Where there's a lifeguard, with someone you trust. Stay until the cold stops being news." },
     { t: "Float, holding on", how: "Same pool, shallow end, someone beside you. Ears in the water. Loosen your legs." },
     { t: "Take one real swimming lesson", how: "Tell the teacher what you're afraid of. Deep water waits until they say you're ready. Never alone." }
@@ -545,6 +545,12 @@ function _cleanEntry(l) {
     else delete l.expect;
   }
   if (l.ev != null && !_isObj(l.ev)) delete l.ev;
+  if (l.ev) {
+    // Numbers are printed as they are, and the lists are walked.
+    for (const f of ["reads", "readsRight", "escapes", "barks", "dur", "minDist", "stareSec", "engagedSec"]) { if (l.ev[f] == null) continue; const n = _num(l.ev[f]); if (n == null) delete l.ev[f]; else l.ev[f] = n; }
+    for (const f of ["felt", "marks"]) if (l.ev[f] != null) l.ev[f] = Array.isArray(l.ev[f]) ? l.ev[f].filter((m) => _isObj(m) && _num(m.t) != null && (f !== "felt" || _num(m.v) != null)).map((m) => ({ ...m, t: _num(m.t), ...(f === "felt" ? { v: _num(m.v) } : {}) })) : [];
+  }
+  if (l.goals != null) l.goals = Array.isArray(l.goals) ? l.goals.filter(_isObj) : [];
   // The place it was in (places.js); older entries have none.
   if (l.place != null && !_wordId(l.place)) delete l.place;
   return true;
@@ -601,6 +607,11 @@ function _cleanSlice(s) {
   // A number, not a numeric string: "50" + 10 used to make 5010 courage.
   if (s.courage != null) s.courage = _num(s.courage) || 0;
   if (s.goals != null && !_isObj(s.goals)) s.goals = {};
+  for (const k of Object.keys(s.goals || {})) {
+    const g = s.goals[k], rung = _isObj(g) ? _num(g.targetRung) : null, week = _isObj(g) ? _num(g.perWeek) : null;
+    if (!_fearKey(k) || rung == null || week == null) { delete s.goals[k]; continue; }
+    g.targetRung = Math.max(0, Math.min(99, Math.round(rung))); g.perWeek = Math.max(1, Math.min(7, Math.round(week)));
+  }
   // Ids are strings; a null in either list drew as a blank card.
   if (s.sparks != null) s.sparks = Array.isArray(s.sparks) ? s.sparks.filter((x) => typeof x === "string") : [];
   if (s.milestones != null) s.milestones = Array.isArray(s.milestones) ? s.milestones.filter((x) => typeof x === "string") : [];
@@ -959,11 +970,11 @@ function recordCompletion(phobiaKey, levelIdx, peak, outcome, extra) {
     const phobia = PHOBIAS[phobiaKey];
     const isLast = levelIdx === phobia.levels.length - 1;
     if (isLast) {
-      showAchievement(t("ach.ladder", "Ladder complete"), tf("ach.ladderP", "You walked all 5 rungs of {fear}.", { fear: phLabel(phobiaKey) }), "🪜", "trial");
+      showAchievement(t("ach.ladder", "All five trials"), tf("ach.ladderP", "You walked all 5 trials of {fear}.", { fear: phLabel(phobiaKey) }), "🪜", "trial");
     } else if (levelIdx === 0) {
-      showAchievement(t("ach.first", "First rung climbed"), tf("ach.firstP", "You started {fear}.", { fear: phLabel(phobiaKey) }), "🌱", "trial");
+      showAchievement(t("ach.first", "First trial done"), tf("ach.firstP", "You started {fear}.", { fear: phLabel(phobiaKey) }), "🌱", "trial");
     } else if (levelIdx === Math.floor(phobia.levels.length / 2)) {
-      showAchievement(t("ach.half", "Halfway there"), tf("ach.halfP", "Rung {n} on {fear}.", { n: levelIdx + 1, fear: phLabel(phobiaKey) }), "🚩", "trial");
+      showAchievement(t("ach.half", "Halfway there"), tf("ach.halfP", "Trial {n} on {fear}.", { n: levelIdx + 1, fear: phLabel(phobiaKey) }), "🚩", "trial");
     }
   }
   // Award a brave-face if anxiety was high but you stayed (a full hold —
@@ -977,15 +988,15 @@ function recordCompletion(phobiaKey, levelIdx, peak, outcome, extra) {
 // fires once. Stored in state.byCharacter[id].milestones so they're per-character.
 const MILESTONES = [
   { id: "first_session",  title: "First session",      icon: "🌱",
-    desc: "You started. That is the hardest rung of all.",
+    desc: "You started. That is the hardest part of all.",
     check: () => state.log.length >= 1 },
-  { id: "rung_3",         title: "Mid-ladder",          icon: "🚩",
-    desc: "Reached the third rung on a phobia.",
+  { id: "rung_3",         title: "Halfway up",          icon: "🚩",
+    desc: "Reached the third trial of a fear.",
     check: () => Object.values(state.progress).some(p => p.highestCompleted >= 2) },
   // Retired: it paid for a low rating, and a rating is only useful while
   // nothing hangs on it. Whoever has it keeps it; nobody else is shown it.
-  { id: "low_on_high",    title: "Low SUDS on a high rung", icon: "🧘", retired: true,
-    desc: "Felt 4 or less on rung 4 or 5 — habituation working.",
+  { id: "low_on_high",    title: "Low fear in a hard trial", icon: "🧘", retired: true,
+    desc: "Felt 4 or less in trial 4 or 5.",
     check: () => false },
   { id: "three_rounds",   title: "Three rounds",         icon: "🔁",
     desc: "Went into the same trial three times in one visit.",
@@ -993,8 +1004,8 @@ const MILESTONES = [
   { id: "first_journal",  title: "Reflective journaler", icon: "📓",
     desc: "Wrote a journal note on a session.",
     check: () => state.log.some(l => l.note) },
-  { id: "ladder_complete",title: "Ladder conquered",     icon: "🪜",
-    desc: "Climbed every rung of a phobia.",
+  { id: "ladder_complete",title: "All five trials",     icon: "🪜",
+    desc: "Walked every trial of a fear.",
     check: () => Object.entries(PHOBIAS).some(([k, p]) =>
       state.progress[k] && state.progress[k].highestCompleted >= p.levels.length - 1) },
   { id: "custom_ladder",  title: "Architect",            icon: "🛠",

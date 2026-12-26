@@ -51,7 +51,7 @@ International research ethics rules put responsibility for participants on the r
 
 *What this means in practice:*
 
-- "Practice, not therapy" helps, but it may not outweigh other lines. The ones that pull the other way are in the pack, question 14: "the same path a therapist would walk with you", "is the medicine", "the same method therapists use".
+- "Practice, not therapy" helps, but it may not outweigh other lines. Lines that pulled the other way, such as "the same path a therapist would walk with you" and "is the medicine", were taken out of the game on 26 December 2026 (the pack, question 14).
 - Don't build the pilot's questionnaire into the game. Its licence doesn't allow it without permission either [19].
 - Don't write "clinician approved", "proven" or "treats phobias" anywhere, in either language.
 - **Question for a regulatory adviser in each main country:** "Is this a medical device as it is described today? Would running this study, or publishing its result, change that? Would the study itself need to be notified?"

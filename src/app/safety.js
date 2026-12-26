@@ -121,8 +121,8 @@ function careCardHTML(phobiaKey, levelIdx) {
 function careStepsHTML(phobiaKey) {
   const lines = [
     phobiaKey === "needles" && careHas("faint") && t("care.s.needles", "Feeling faint? Sit or lie down, and tense your arms, legs and middle. With a real needle, tell the nurse you've fainted before and ask to lie down."),
-    phobiaKey === "water" && careHas("seizure") && t("care.s.waterSeizure", "Ask your doctor before you swim. Never go in alone, and tell the lifeguard about your seizures."),
-    phobiaKey === "water" && careHas("faint") && !careHas("seizure") && t("care.s.waterFaint", "Ask a doctor about your fainting before you swim, and never go in alone."),
+    phobiaKey === "water" && careHas("seizure") && t("care.s.waterSeizure", "Skip the basin step. Ask your doctor before you swim. Never go in alone, and tell the lifeguard about your seizures."),
+    phobiaKey === "water" && careHas("faint") && !careHas("seizure") && t("care.s.waterFaint", "Don't do the basin step alone. Ask a doctor about your fainting before you swim, and never go in alone."),
     phobiaKey === "heights" && (careHas("seizure") || careHas("faint")) && t("care.s.heights", "Stay behind a solid rail or a closed window, and take someone with you."),
     careHas("trauma") && t("care.s.trauma", "With a trauma behind this fear, plan these with a professional. A doctor can point you to one."),
     careHas("panic") && t("care.s.panic", "If panic comes, stay where you are if it's safe, breathe slowly and let it pass. Most attacks last 5 to 20 minutes."),

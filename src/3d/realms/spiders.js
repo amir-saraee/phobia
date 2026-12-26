@@ -827,7 +827,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     if (jarMode || hitSpider) {
       const tx = hitSpider ? spider.position.x : hit.point.x;
       const tz = hitSpider ? spider.position.z : hit.point.z;
-      if (dropJarAt(tx, tz) && window.PhobiaVoice) window.PhobiaVoice.speak(window.t("sc.s.jarDown", "Jar down. It's contained. Slow breath."));
+      if (dropJarAt(tx, tz) && window.PhobiaVoice) window.PhobiaVoice.speak(window.t("sc.s.jarDown", "Glass down. It's contained. Slow breath."));
       jarMode = false;
     }
   }
@@ -919,9 +919,9 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
               if (Math.hypot(dx, dz) < 4) {
                 const down = dropJarAt(spider.position.x, spider.position.z);
                 jarMode = false;
-                if (down && window.PhobiaVoice) window.PhobiaVoice.speak(window.t("sc.s.jarDown", "Jar down. It's contained. Slow breath."));
+                if (down && window.PhobiaVoice) window.PhobiaVoice.speak(window.t("sc.s.jarDown", "Glass down. It's contained. Slow breath."));
               } else if (window.PhobiaVoice) {
-                window.PhobiaVoice.speak(IS_COARSE_POINTER ? window.t("sc.s.tapJar", "Tap the spider to lower the jar.") : window.t("sc.s.clickJar", "Click the spider to lower the jar."));
+                window.PhobiaVoice.speak(IS_COARSE_POINTER ? window.t("sc.s.tapJar", "Tap the spider to lower the glass.") : window.t("sc.s.clickJar", "Click the spider to lower the glass."));
               }
             }
             break;
@@ -1138,7 +1138,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
         // During a dart / close pass, prefer a calming ground-oriented hint
         // over a raw tooltip so the UX doesn't read as a game prompt mid-spike.
         if (pounceState !== "idle" || (skitterState === "skittering" && dist < 1.6)) {
-          return { gesture: "rest", hint: window.t("sc.s.hintFast", "it's fast — you can step back, or jar it") };
+          return { gesture: "rest", hint: window.t("sc.s.hintFast", "it's fast — you can step back, or put the glass over it") };
         }
         // …and when the glass is the thing to do: this rung's star or dare, or
         // the free time after both. During a hold it was a nudge to leave it.
@@ -1148,8 +1148,8 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
         return {
           gesture: "rest",
           hint: IS_COARSE_POINTER
-            ? (jarMode ? window.t("sc.s.hintJarT", "tap the spider to lower the jar") : window.t("sc.s.hintCatchT", "tap the spider to catch it under a jar"))
-            : (jarMode ? window.t("sc.s.hintJar", "click the spider to lower the jar") : window.t("sc.s.hintCatch", "click the spider to catch it under a jar")),
+            ? (jarMode ? window.t("sc.s.hintJarT", "tap the spider to lower the glass") : window.t("sc.s.hintCatchT", "tap the spider to catch it under the glass"))
+            : (jarMode ? window.t("sc.s.hintJar", "click the spider to lower the glass") : window.t("sc.s.hintCatch", "click the spider to catch it under the glass")),
         };
       }
       return { gesture: "rest" };
@@ -1551,7 +1551,9 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
           if (pounceState === "idle") {
             spiderCtrl.setCoil(0);
             if (elapsed > nextPounceAt && !spCalm && !inCover() && elapsed > SP_COIL_EARLIEST
-                && distP < (B.inZoneDist ?? 3.4) && distP > GUARD * 1.2) {
+                // (Right up against the wall in front of it you stand 0.56 m
+                // away; the floor's 0.60 meant it never jumped at the bravest.)
+                && distP < (B.inZoneDist ?? 3.4) && distP > GUARD * (onWall ? 1.05 : 1.2)) {
               pounceState = "coiling"; pounceT = 0; coilStartDist = distP; pounceFired = false;
               coilSX = spider.position.x; coilSZ = spider.position.z;
               // A coil can land mid-dart; the skitter machine is frozen while it
@@ -1916,7 +1918,8 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
           // (soon, and within 35 s) before it settles.
           // One more jump, not a string of them: once it has jumped since the
           // hold, the open star waits only for that jump's step-closer window.
-          const jumpStarOpen = rung === 3 && B.pounce && spCoach.goalOpen("jumpCloser") && elapsed - spHoldDoneAt < 35
+          // (The wall's star, staying put for one, is owed the same.)
+          const jumpStarOpen = B.pounce && ((rung === 3 && spCoach.goalOpen("jumpCloser")) || (rung === 4 && spCoach.goalOpen("pounceHeld"))) && elapsed - spHoldDoneAt < 35
             && (spPouncesAfterHold === 0 || !!spJump || pounceState !== "idle");
           const calmNow = elapsed < spCalmUntil || !!(window.PhobiaFear && window.PhobiaFear.isGrounding && window.PhobiaFear.isGrounding());
           if (jumpStarOpen && spPouncesAfterHold === 0 && !calmNow && !spJump && pounceState === "idle" && nextPounceAt > elapsed + 9) nextPounceAt = elapsed + 6 + Math.random() * 3;

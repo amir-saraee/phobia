@@ -24,7 +24,7 @@ if (typeof window.t !== "function") {
 // feedback note's technical details. privacy.html (static, no JS) and the
 // landing page (landing/) carry the same address — change all three together.
 const APP_VERSION = "1.0.0";
-const APP_BUILD = "2026-11-06";
+const APP_BUILD = "2026-12-26";
 const SUPPORT_EMAIL = "info@go2game.ir";
 const PRIVACY_URL = "privacy.html";
 
@@ -73,8 +73,14 @@ function readErrLog() {
 function safeRoute(h) {
   try { return String(h != null ? h : (location.hash || "")).replace(/^#\/[a-z]+(?=\/|$)/i, (m) => /^#\/(about|settings|camp|map|journal|story|insights|report|quiz|select|traveler|welcome|arrival)$/i.test(m) ? m : "#/*"); } catch { return ""; }
 }
+// …and minus the file it broke in, when that is named after a fear.
+function safeErr(s) {
+  return String(s == null ? "" : s).replace(/(realms\/)[\w-]+/g, "$1*").replace(/(assets\/(?:art|audio|models)\/)[^\s"')]+/g, "$1*")
+    .replace(/\b(yard|cellar|city|cabin|clinic|lake|kitchen|park|dayclinic|pool|dog-[a-z]+)\.js/g, "*.js");
+}
 function pushErrLog(entry) {
   try {
+    entry.msg = safeErr(entry.msg); if (entry.src) entry.src = safeErr(entry.src);
     const log = readErrLog();
     log.push(entry);
     while (log.length > 25) log.shift();

@@ -996,8 +996,8 @@
           panels: [
             P("mira", "Here's the trick. If the edges start going grey, don't relax. Do the opposite. Clench your arms, your legs, your middle, till your face goes warm. Ten seconds or so, ease off, and again. It pushes the blood pressure back up.",
               "ترفندش این است. اگر دیدی دورِ چشمت دارد خاکستری می‌شود، شل نکن. برعکس. دست‌ها، پاها، شکمت را سفت کن تا صورتت گرم شود. ده ثانیه یا همین حدود، رها کن، و دوباره. فشارِ خون را برمی‌گرداند بالا."),
-            P("davud", "You want me to make fists. At the clinic. That's the cure.", "می‌خواهی مشت کنم. توی درمانگاه. درمانش این است."),
-            P("mira", "That's the cure.", "درمانش این است."),
+            P("davud", "You want me to make fists. At the clinic. That's the trick.", "می‌خواهی مشت کنم. توی درمانگاه. ترفندش این است."),
+            P("mira", "That's the trick.", "ترفندش این است."),
             P("davud", "All my life they've been telling me to relax.", "یک عمر است همه به من می‌گویند شل کن."),
           ] },
         { id: "needles.close", lesson: "t.plan", closes: true,
@@ -1840,13 +1840,19 @@
   // Shown on the first visit of a calendar day — and kept for the rest of
   // that page load, so a re-render (a language switch) doesn't eat it.
   const NOTE_KEY = "fobia.story.noteDay";
-  let _noteThisLoad = null;
+  let _noteThisLoad = null, _noteOf = "";
+  const noteOf = () => { try { return window.Character.activeCharacterId() + "|" + window.I18n.currentLanguage(); } catch { return ""; } };
   function morningNoteHTML() {
-    if (_noteThisLoad != null) return _noteThisLoad;
+    // Kept for one traveler: switching to another used to show them the first
+    // one's session and fear numbers. (In the other language it is made again.)
+    const who = noteOf();
+    if (_noteThisLoad != null && _noteOf === who) return _noteThisLoad;
+    const again = _noteThisLoad != null && _noteOf.split("|")[0] === who.split("|")[0];
     const n = morningNote();
     if (!n) return "";
     const today = new Date().toDateString();
-    try { if (localStorage.getItem(NOTE_KEY) === today) return ""; localStorage.setItem(NOTE_KEY, today); } catch {}
+    try { if (!again && localStorage.getItem(NOTE_KEY) === today) return ""; localStorage.setItem(NOTE_KEY, today); } catch {}
+    _noteOf = who;
     // One line on the home page; the rest opens under it.
     return (_noteThisLoad = `<details class="mira-note">
       <summary><span class="mn-portrait" aria-hidden="true">${portrait("mira", 40)}</span>

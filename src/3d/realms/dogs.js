@@ -1116,8 +1116,16 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
   let retreatPraised = false;
   let lastGazeAlign = 0;         // written each frame from fear/gaze block
   // Rung 5 (the excited dog): energy, runs, warning cooldown, arrivals.
+  let kHoldDoneAt = null, kRunsAfterHold = 0;   // (rung 5: the star still open when the hold is done)
   let kExcite = 1, kRuns = 0, kLastRunAt = -99, kWarnCD = 0, kStareT = 0;
   if (intensity === "barking") nextBarkAt = 4.5;   // a beat to take the yard in first
+  // The star there is standing your ground while he bounds over. Whoever
+  // backed off the first time could lose it for the visit: he ran out of
+  // steam, or the hold ended and he lay down, under a card that said "stay
+  // for the last star". While it's open he keeps enough in him for another
+  // run (six at most), and one more once the hold is done, within 35 s.
+  const kRunOwed = (t) => coach.goalOpen("runHeld") && barkState !== "settling" && (kHoldDoneAt == null ? kRuns < 6
+    : t - kHoldDoneAt < 35 && (kRunsAfterHold === 0 || !!kArrive || barkState === "bounding" || barkState === "greeting"));
   let kClosing = 0, kGreetFor = 1.6, kArrive = null, kLay = false;
   let kSettleTold = false, kSettleRetryAt = 0, warnResolvedTold = false, kBarkWatch = null, kPressT = 0;
   const kPrev = { x: 0, z: 0, t: 0 };
@@ -3482,7 +3490,9 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
               if (dogCtrl.state !== "walking" && dogCtrl.state !== "galloping" && fetchPhase === "idle") dogCtrl.sit();
             } catch {}
           }, 500));
-        } else if (barkState !== "bounding" && barkState !== "warning") {
+        } else if (kHoldDoneAt == null) {
+          kHoldDoneAt = t;
+        } else if (barkState !== "bounding" && barkState !== "warning" && !kRunOwed(t)) {
           // Rung 5: he has run out of steam. The machine walks him to his
           // settle spot (near you, if you stayed near) next frame.
           completionBeatDone = true; _completedCalm = true;
@@ -3572,6 +3582,7 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
           const still = coachPlayerSpeed < 0.25;
           const brisk = coachPlayerSpeed > 0.9;
           kExcite = Math.max(0, kExcite - d * 0.0115 * (still && distP < 6.5 ? 2.0 : 1) * (brisk ? 0.45 : 1));
+          if (barkState !== "settling" && distP < 9 && kRunOwed(t)) kExcite = Math.max(0.36, kExcite);
         }
         if (completionBeatDone) kExcite = 0;
         dogCtrl.excitement = barkState === "settling" ? 0.15 : 0.35 + kExcite * 0.65;
@@ -3628,7 +3639,7 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
             // at the next warning instead of never.)
             if (!warnResolvedTold && window.PhobiaFX?.contextPrompt) {
               const shown = window.PhobiaFX.contextPrompt(window.tf("dc.warnDone",
-                "He shook it off — over. You read a warning and gave it a moment. That's all a warning ever asks.", { dog: dogName }), 4800);
+                "{dog} shook it off. It's over: you read the warning and stopped. If a real dog growls, don't go closer. Stand side-on, then back away slowly.", { dog: dogName }), 4800);
               if (shown !== false) warnResolvedTold = true;
             }
           }
@@ -3664,8 +3675,8 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
             // players standing close, and a 2 m floor meant it never ran — the
             // rung's skill star, holding your ground as he bounds over, could
             // not be earned from under 2 m, the bravest place to stand.)
-            const canBound = !grounding && inYard && distP > 1.3 && distP < 9 && kRuns < 4 && t - kLastRunAt > 8 && kExcite > 0.3;
-            if (canBound && (kRuns === 0 || Math.random() < 0.55)) {
+            const canBound = !grounding && inYard && distP > 1.3 && distP < 9 && (kRuns < 4 || kRunOwed(t)) && t - kLastRunAt > 8 && kExcite > 0.3;
+            if (canBound && (kRuns === 0 || (kHoldDoneAt != null && kRunOwed(t)) || Math.random() < 0.55)) {
               // Bound over — and stop short. From across the yard the stop
               // point is on the line from you to him, 1.7–2.1 m out, with a
               // little swing. If you're already standing close, he bounds
@@ -3688,6 +3699,7 @@ function setupDogs(scene, camera, level, levelIdx, ctx) {
               if (Math.hypot(bt.x - ppl.x, bt.z - ppl.z) >= 1.5 && Math.hypot(bt.x - dog.position.x, bt.z - dog.position.z) > 1.4) {
                 barkState = "bounding"; barkStateT = 0;
                 kRuns++; kLastRunAt = t;
+                if (kHoldDoneAt != null) kRunsAfterHold++;
                 dogCtrl._moveLockT = 0;
                 dogCtrl.gallopTo(bt.x, bt.z);
                 if (Math.random() < 0.5) dogCtrl.jumpLaunch();

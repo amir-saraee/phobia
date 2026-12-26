@@ -2188,7 +2188,7 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
   function snakePhrase() {
     const sp = snakeCtl.strikePhase;
     if (sp === "telegraph") return t("sn.telegraph", "Drawn back — the warning is loud now. Step back slowly.");
-    if (sp === "lunge")     return t("sn.lunge", "A strike at the air — range display, and it ends here.");
+    if (sp === "lunge")     return t("sn.lunge", "It struck at the air, to say \"too close\". It stops there.");
     if (sp === "recoil")    return t("sn.recoil", "Recoiling — the warning is spent. It settles if you let it.");
     switch (snakeCtl.state) {
       case "watch":     return t("sn.watch", "It noticed you. Watching is a snake's whole first language.");
@@ -2654,7 +2654,7 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
           }
         }
         if (snakeCtl.strikeT > LUNGE_DUR) { snakeCtl.strikePhase = "recoil"; snakeCtl.strikeT = 0; snakeCtl.jawTarget = 0; snakeCtl.strikeFired = false;
-          if (!holdPraised && window.PhobiaVoice) { holdPraised = true; window.PhobiaVoice.speak(window.t("sc.n.struck", "It struck, and stopped. Nothing reached you. That is the fear, not the danger."), { audible: true, praise: true }); }
+          if (!holdPraised && window.PhobiaVoice) { holdPraised = true; window.PhobiaVoice.speak(window.t("sc.n.struck", "It struck, and stopped short. Snakes in here always do. A real one might not, so give it room."), { audible: true, praise: true }); }
         }
       } else { // recoil
         snakeCtl.striking = false; snakeCtl.jawTarget = 0;

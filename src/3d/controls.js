@@ -416,12 +416,17 @@ class FPControls {
   _onKey(e) {
     // Only capture our movement keys so we don't break form input elsewhere.
     // Shift is tracked (creep modifier) but never preventDefault-ed.
+    // Cmd+R, Ctrl+W, Alt+← are the browser's: R used to turn the view and
+    // stop the reload. While Cmd is down a Mac never says the other key came
+    // up again, so whatever was held is let go.
+    if (e.metaKey) this.keys = Object.create(null);
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","ShiftLeft","ShiftRight"].includes(e.code)) {
       this.keys[e.code] = true;
       // Don't scroll the page when arrow keys are used in the stage
       if (e.code.startsWith("Arrow")) e.preventDefault();
     }
-    if (e.code === "KeyX" && this.opts.runSpeed && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.code === "KeyX" && this.opts.runSpeed) {
       this.keys.KeyX = true;
     }
     // Looking without a mouse: Q / R turn, Page Up / Page Down tilt. Turning
