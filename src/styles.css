@@ -5023,3 +5023,104 @@ body.light-mode:not(.home-mode) .tb-home .lw-lamp, body.light-mode .consent-h .l
 .pr-grid b { font-size: 15px; color: var(--text); }
 .goal-modal .pr-foot { margin: 16px 0 0; }
 .keep-list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding-inline-start: 20px; font-size: 15px; line-height: 1.55; }
+
+/* ==========================================================================
+   The valley by day (src/app/valley.js): a walk, not a trial. One line at the
+   top says what you're doing, one button at the bottom does it.
+   ========================================================================== */
+.vly, .vly .stage-wrap, .vly .stage { height: 100vh; height: 100dvh; }
+.vly .stage-wrap { overflow: hidden; }
+.vly .stage:focus { outline: none; }
+.vly-hud[hidden], .vly-hud [hidden] { display: none !important; }
+.hud .vly-more { position: absolute; top: calc(var(--edge) + env(safe-area-inset-top, 0px)); inset-inline-end: calc(var(--edge) + env(safe-area-inset-right, 0px)); }
+.vly-goal { position: absolute; top: calc(var(--edge) + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); max-width: min(46vw, 520px); display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 18px; border-radius: 22px; background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 15px; font-weight: 600; line-height: 1.35; }
+.vg-n { color: #ffd98c; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vg-a { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: #ffd98c; font-size: 14px; }
+.vg-a i { display: inline-flex; transition: transform .12s linear; }
+.vg-a b { font-weight: 600; min-width: 3.2em; }
+.vly-say { position: absolute; left: 50%; bottom: calc(108px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); margin: 0; max-width: min(86vw, 520px); padding: 10px 18px; border-radius: 18px; background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 16px; line-height: 1.45; text-align: center; animation: hudFade .25s both; }
+.hud .vly-do { position: absolute; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: inline-flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 26px; border-radius: 999px; border: 0; background: var(--go, #ffcf6e); color: var(--go-ink, #1b1405); font-size: 17px; font-weight: 700; white-space: nowrap; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.vly-do kbd { font: inherit; font-size: 13px; padding: 2px 7px; border-radius: 6px; background: rgba(0, 0, 0, .14); }
+@media (pointer: coarse) { .vly-do kbd { display: none; } }
+.vd-m { display: none; position: absolute; inset-inline: 0; bottom: calc(100% + 12px); height: 14px; border-radius: 7px; background: rgba(8, 11, 22, .72); overflow: hidden; direction: ltr; }
+.vly-do.on .vd-m { display: block; }
+.vd-m i { position: absolute; top: 0; bottom: 0; left: 0; }
+.vd-k { width: calc(var(--k, 0) * 100%); background: #fff; border-radius: 7px; }
+.vd-z { display: none; left: calc(var(--a, 0) * 100%) !important; width: calc((var(--b, 0) - var(--a, 0)) * 100%); background: #57c98a; }
+.vly-do.zone .vd-z { display: block; }
+.vly-do.zone .vd-k { width: 5px; left: calc(var(--k, 0) * 100%) !important; }
+.vly-bells { position: absolute; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; gap: 10px; direction: ltr; }
+.hud .vly-bells button { width: 58px; height: 58px; border-radius: 50%; border: 2px solid rgba(255, 224, 160, .7); background: #b98836; color: #1b1405; font-size: 19px; font-weight: 700; touch-action: manipulation; }
+.vly-bells.listen button { opacity: .6; }
+.vly-bells button.ring { animation: vlyRing .5s ease-out; }
+.vly-bells button:active { background: #ffd98c; }
+@keyframes vlyRing { 0% { background: #ffe9b8; transform: scale(1.14); opacity: 1; } 100% { transform: none; } }
+.vly-photo { position: absolute; margin: 0; top: calc(var(--edge) + 60px + env(safe-area-inset-top, 0px)); inset-inline-end: calc(var(--edge) + env(safe-area-inset-right, 0px)); width: min(300px, 40vw); padding: 8px 8px 0; background: #f4ecd9; color: #40331f; border-radius: 4px; box-shadow: 0 6px 20px rgba(0, 0, 0, .3); }
+.vly-photo img { display: block; width: 100%; height: auto; }
+.vly-photo figcaption { padding: 7px 2px 9px; font-size: 14px; font-weight: 600; text-align: center; }
+.vly-photo figcaption[data-w="3"] { color: #1f6b41; }
+.vly-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 30; }
+.vly-flash.on { animation: vlyFlash .5s ease-out; }
+@keyframes vlyFlash { from { opacity: .85; } to { opacity: 0; } }
+.vly-sheet { position: absolute; z-index: 40; left: 50%; bottom: 0; transform: translateX(-50%); width: min(600px, 100%); max-height: 78%; overflow-y: auto; overscroll-behavior: contain; padding: 20px 22px calc(20px + env(safe-area-inset-bottom, 0px)); border-radius: 22px 22px 0 0; background: #141a2b; color: #eef2fb; animation: vlyUp .24s cubic-bezier(.2, .8, .25, 1); }
+@media (min-width: 700px) { .vly-sheet { bottom: 24px; border-radius: 22px; } }
+@keyframes vlyUp { from { opacity: 0; transform: translate(-50%, 18px); } }
+.vly-sheet h2 { margin: 0 44px 10px 0; font-size: 21px; } html[dir="rtl"] .vly-sheet h2 { margin: 0 0 10px 44px; }
+.vly-sheet h3 { margin: 18px 0 6px; font-size: 14px; font-weight: 600; color: #aab5d0; }
+.vs-x { position: absolute; top: 10px; inset-inline-end: 10px; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #aab5d0; font-size: 17px; cursor: pointer; }
+.vs-who { display: flex; align-items: center; gap: 12px; } .vly-sheet .vs-who .cast-face { flex: none; width: 60px; height: 60px; border-radius: 50%; background: #2a3450; }
+.vs-who strong { display: block; font-size: 17px; } .vs-who small { color: #aab5d0; font-size: 14px; }
+.vly-sheet .vs-line { color: #eef2fb; margin: 14px 0 16px; font-size: 17px; line-height: 1.55; }
+.vs-opts { display: flex; flex-direction: column; gap: 8px; }
+.vly-sheet .vs-opt { width: 100%; min-height: 50px; margin: 0; }
+.vly-sheet .vs-opt.btn-ghost { color: #eef2fb; border-color: rgba(255, 255, 255, .22); background: transparent; }
+.vs-rows { list-style: none; margin: 0; padding: 0; }
+.vs-rows li + li { border-top: 1px solid rgba(255, 255, 255, .08); }
+.vs-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 8px 4px; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.vs-row:disabled { opacity: .5; cursor: default; } .vs-row strong { font-weight: 600; font-size: 16px; } .vs-row small { color: #aab5d0; font-size: 14px; } .vs-row span { margin-inline-start: auto; color: #ffd98c; font-size: 14px; white-space: nowrap; }
+@media (hover: hover) { .vs-row:not(:disabled):hover strong { color: #ffd98c; } }
+.vs-row .hi, .vs-road .hi { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.vs-road { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; padding: 12px 14px; border-radius: 14px; background: rgba(255, 207, 110, .1); font-size: 15px; line-height: 1.45; } .vs-road strong { display: block; color: #ffd98c; } .vs-road small { margin-inline-start: auto; color: #ffd98c; white-space: nowrap; }
+.vs-now { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 0; font-weight: 600; } .vs-now .btn-ghost { color: #eef2fb; border-color: rgba(255, 255, 255, .22); }
+.vs-foot { margin: 16px 0 0; color: #aab5d0; font-size: 14px; }
+.vly-fail { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; color: #eef2fb; text-align: center; }
+@media (max-width: 700px) {
+  .vly-goal { top: calc(var(--edge) + 54px + env(safe-area-inset-top, 0px)); max-width: calc(100vw - 32px); width: max-content; font-size: 14.5px; padding: 7px 14px; }
+  .vly-photo { top: calc(var(--edge) + 116px + env(safe-area-inset-top, 0px)); width: 168px; }
+  .hud .vly-bells button { width: 52px; height: 52px; }
+}
+@media (pointer: coarse) and (max-width: 700px) { .hud .vly-do { max-width: 78vw; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); } .vly-say { bottom: calc(224px + env(safe-area-inset-bottom, 0px)); } .vly-bells { bottom: calc(150px + env(safe-area-inset-bottom, 0px)); } }
+@media (max-height: 480px) { .vly-goal { max-width: 44vw; } .hud .vly-do { min-height: 48px; bottom: 16px; } .vly-say { bottom: 76px; } .vly-photo { width: 150px; } }
+
+/* Home: the walk in the valley, and the horror switch */
+.home-next.home-walk { min-height: 0; }
+.home-main.fresh .home-walk { width: 100%; text-align: start; }
+.home-main.fresh .home-walk .hn-in { padding-block: 22px; }
+.home-walk-go { align-self: flex-start; min-height: 46px; padding: 0 20px; border-radius: 999px; color: #fff; border: 1px solid rgba(255, 255, 255, .45); background: rgba(8, 12, 26, .45); }
+.home-qs { margin: -6px 0 0; font-size: 15px; line-height: 1.5; text-align: center; color: #dbe2f0; text-shadow: 0 1px 10px rgba(0, 0, 0, .8); }
+.home-mode { margin: 0; display: flex; justify-content: center; }
+.hm-sw { display: inline-flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 18px 8px 14px; border-radius: 24px; background: rgba(8, 12, 26, .55); color: #eef2fb; cursor: pointer; text-align: start; }
+.hm-sw input { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 44px; height: 26px; min-height: 0; margin: 0; border-radius: 13px; background: #46506a; cursor: pointer; transition: background .2s; }
+.hm-sw input::after { content: ""; position: absolute; top: 3px; inset-inline-start: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: inset-inline-start .2s; }
+.hm-sw input:checked { background: #b8453a; } .hm-sw input:checked::after { inset-inline-start: 21px; }
+.hm-sw input:focus-visible { outline: 2px solid #ffd27a; outline-offset: 3px; }
+.hm-t b { font-size: 15px; } .hm-t small { font-size: 14px; color: #c9d2e3; }
+.pl-h { font-style: normal; font-size: 12px; font-weight: 600; margin-inline-start: 6px; color: #f0a79c; } body.light-mode .pl-h { color: #a23a2e; }
+.pl-row.small .pl-h { font-size: 12px; }
+/* The five trials on the opening card */
+.tr-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; max-width: 340px; }
+.tr-b { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 48px; padding: 4px 2px; border: 1px solid rgba(150, 168, 204, .35); border-radius: 12px; background: none; color: #c9d2e3; font: inherit; cursor: pointer; }
+.tr-b b { font-size: 16px; line-height: 1.2; } .tr-b span { font-size: 12px; line-height: 1.2; } .tr-b span:empty { display: none; }
+.tr-b.did { background: rgba(255, 196, 107, .10); } .tr-b.on { border-color: #ffc46b; background: rgba(255, 196, 107, .2); color: #ffe2ae; cursor: default; }
+.tr-b:focus-visible { outline: 2px solid #ffc46b; outline-offset: 2px; }
+.tr-note { margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: #c9d2e3; }
+@media (max-width: 720px) {
+  /* A newcomer's phone: the words lie on the picture, so all nine fears still
+     fit on the first screen under it. */
+  .home-main.fresh .home-walk .hn-art { position: absolute; inset: 0; height: auto; }
+  .home-main.fresh .home-walk::after, [dir="rtl"] .home-main.fresh .home-walk::after { inset: 0; height: auto; background: linear-gradient(180deg, rgba(5, 8, 22, .30) 0%, rgba(5, 8, 22, .78) 45%, rgba(5, 8, 22, .92) 100%); }
+  .home-main.fresh .home-walk .hn-in { padding: 14px 16px; gap: 5px; }
+  .home-main.fresh .home-qs { display: none; }
+  .home-main.fresh .home-sheet .fear-tile { height: clamp(84px, 12.4dvh, 128px); }
+}
+body.light-mode #trialIntro .pl-h { color: #f0a79c; }   /* (the card is dark in both modes) */

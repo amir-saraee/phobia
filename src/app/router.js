@@ -25,6 +25,7 @@ function serializeRoute(view, params = {}) {
     case "about":     return "/about";
     case "journal":   return "/journal";
     case "story":     return "/story";
+    case "valley":    return "/valley";
     case "report":    return "/report";
     case "insights":  return "/insights";
     case "profiles":  return "/profiles";
@@ -49,6 +50,7 @@ function parseRoute(hash) {
     case "about":    return { view: "about",     params: {} };
     case "journal":  return { view: "journal",   params: {} };
     case "story":    return { view: "story",     params: {} };
+    case "valley":   return { view: "valley",    params: {} };
     case "report":   return { view: "report",    params: {} };
     case "insights": return { view: "insights",  params: {} };
     case "profiles": return { view: "profiles",  params: {} };
@@ -328,6 +330,7 @@ function renderView(view, params) {
   if (window.Scene3D && typeof window.Scene3D.unmount === "function") {
     window.Scene3D.unmount();
   }
+  if (window.Valley) window.Valley.leave();
   if (live) dropTrialInFlight();   // (after the unmount, which still reads it)
   // Shell vignettes (camp fire, realm heroes) are per-view; drop them too.
   if (window.ShellScenes && typeof window.ShellScenes.unmountAll === "function") {
@@ -356,7 +359,7 @@ function renderView(view, params) {
   // is the room, full screen, with nothing of the site around it; every
   // other page wears the slim bar (the lantern goes home, ☰ holds the rest).
   const isHome = view === "welcome";
-  const isTrial = view === "exposure" || view === "demo";
+  const isTrial = view === "exposure" || view === "demo" || view === "valley";
   document.body.classList.toggle("home-mode", isHome);
   document.body.classList.toggle("trial-mode", isTrial);
   document.body.classList.remove("landing-mode");
@@ -421,6 +424,7 @@ function renderView(view, params) {
       : viewJournal();
   }
   if (view === "about")       v.innerHTML = viewAbout();
+  if (view === "valley")      v.innerHTML = window.Valley.view();
   if (view === "report")      v.innerHTML = viewReport();
   if (view === "profiles")    v.innerHTML = viewProfiles();
   if (view === "custom")      v.innerHTML = viewCustom(params.editing);
@@ -460,6 +464,7 @@ function renderView(view, params) {
     } else mountNow();
   }
   if (view === "ladder") mountShell3D(view, params);
+  if (view === "valley") window.Valley.mount();
   // The trial these two pages lead to is made ready while they are read.
   if ((view === "ladder" || view === "complete") && isPhobiaKey(params.phobia) && realmOpen(params.phobia)) {
     const n = PHOBIAS[params.phobia].levels.length, ct = continueTarget();

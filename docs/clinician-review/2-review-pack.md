@@ -277,23 +277,25 @@ Before a real step, the choices include dangers that could come true, such as th
 
 ☐ Keep   ☐ Change   ☐ Remove   Notes:
 
-### 13. Which place should new players start in?
+### 13. Everyday places first, with a horror mode as an option
 
-**Where:** dogs, spiders, needles and water each have two places. The dark, moody one is the default. The other is an everyday one: a park, a kitchen, a day clinic, a pool.
+**Where:** each of the nine fears has two versions of its place. An everyday one is the default: a park, a kitchen, a day clinic, a pool, a nature reserve, a city on a clear day, a tidy bedroom, bright small rooms, a day flight. The dark, moody one is "Horror mode", a switch that starts off.
 
 ![The two places for dogs: the meadow yard and the park](img/places.jpg)
 
-> The five trials are the same in both. Practising in more than one place can help it carry over. `src/app/places.js:86`
+> The five trials are the same in both. Horror looks and sounds grimmer; it doesn't teach you more. `src/app/places.js`
 
-> A new place can feel stronger at first, even after a lot of practice. That's normal. `src/app/views-trial.js:1088`
+> A new place can feel stronger at first, even after a lot of practice. That's normal. `src/app/views-trial.js`
 
-> A small dog on the lawn. You asked, and its owner is happy for you to say hello. `src/app/places.js:125`
+Players can also start at any of the five trials, including the hardest. If they skip ahead, the card says:
 
-**Why we chose it:** the moody places came first and give the game its look. The everyday ones are closer to real life.
+> This skips the easier ones. That's fine, and it will feel stronger. You can step out, or pick an easier one, at any moment. `src/app/views-trial.js`
 
-**We ask:** **should the everyday place be the default for new players?** Are the bright pool and day clinic too easy for trials 4 and 5? In the park, is it enough to say that the owner was asked?
+**Why we chose it:** the everyday places are closer to real life, and some players want to reach the full trial quickly.
 
-☐ Everyday place first   ☐ Leave as it is   Notes:
+**We ask:** is it acceptable to offer horror mode at all, and is the name right? Is it acceptable to let a new player start at trial 5 with only that note? Are the bright places too easy for trials 4 and 5?
+
+☐ Acceptable as it is   ☐ Change   Notes:
 
 ### 14. Words that may promise too much
 

@@ -1377,6 +1377,130 @@ const shedTexture = () => baked("shed", () => { const t = new THREE.CanvasTextur
   g.strokeStyle = "rgba(226,216,188,0.85)"; g.lineWidth = 2.6;
   for (let j = -1; j < 5; j++) for (let i = -1; i < 5; i++) { const x = i * 16 + (j % 2 ? 8 : 0), y = j * 16; g.beginPath(); g.moveTo(x, y - 14); g.quadraticCurveTo(x + 9, y, x, y + 14); g.quadraticCurveTo(x - 9, y, x, y - 14); g.stroke(); }
 })); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; });
+// ---------- The reserve's own paint ----------
+// The same place on an ordinary sunny day (`ctx.place` "reserve") is dressed
+// from these instead: every one has its own cache key, so a player can go from
+// one look to the other within a session.
+// Rolled gravel and sand, kept in good order. About 2.2 m to the tile.
+const pathMaps = () => surfaceMaps("dayPath", 1024, 2.6, (x, y, at, o) => {
+  const a = at(1, 0, 0), b = at(3, 200, 77), c = at(9, 31, 400), r = Math.random(), k = 0.95 + (a - 0.5) * 0.20 + (b - 0.5) * 0.20 + (c - 0.5) * 0.26 + (r - 0.5) * 0.14, s = _ss(0.45, 0.8, at(1, 90, 350));
+  o[0] = 0.4 + (a - 0.5) * 0.3 + (b - 0.5) * 0.14 + (c - 0.5) * 0.14 + r * 0.04;
+  o[1] = (190 - 14 * s) * k; o[2] = (168 - 14 * s) * k; o[3] = (130 - 14 * s) * k;
+}, (h, C, S) => {
+  const m = S - 1, K = S / 1024;
+  for (let n = 0; n < 2600; n++) {                     // small stones, rolled in
+    const x0 = _rand(0, S), y0 = _rand(0, S), R = (1.6 + 5 * Math.pow(Math.random(), 3)) * K + 0.6, t = _rand(0.72, 1.12), w = _rand(-10, 12), sq = _rand(0.6, 1), an = _rand(0, 3.14), ca = Math.cos(an), sa = Math.sin(an);
+    for (let y = -Math.ceil(R); y <= R; y++) for (let x = -Math.ceil(R); x <= R; x++) { const u = (x * ca + y * sa) / R, v = (y * ca - x * sa) / R / sq, d = u * u + v * v; if (d >= 1) continue; const i = ((y0 + y | 0) & m) * S + ((x0 + x | 0) & m); h[i] += Math.sqrt(1 - d) * 0.05; C[i * 3] += ((186 + w) * t - C[i * 3]) * 0.7; C[i * 3 + 1] += (170 * t - C[i * 3 + 1]) * 0.7; C[i * 3 + 2] += ((146 - w) * t - C[i * 3 + 2]) * 0.7; }
+  }
+});
+// Short turf from above, clover in it.
+const turfTexture = () => baked("turf", () => {
+  const S = sceneQuality() === "low" ? 256 : 512;
+  return _tile(_canvas(S, S, (g) => {
+    g.fillStyle = "#3c5222"; g.fillRect(0, 0, S, S); g.lineCap = "round";
+    for (let i = 0; i < 5200; i++) {
+      const u = i / 5200, x = _rand(0, S), y = _rand(0, S), a = _rand(0, 6.283), L = S * _rand(0.02, 0.07);
+      g.strokeStyle = _hsl(_rand(74, 100), _rand(34, 50), 18 + 24 * u * _rand(0.6, 1)); g.lineWidth = S / 512 * _rand(0.9, 2.2);
+      for (const ox of x < L ? [0, S] : x > S - L ? [0, -S] : [0]) for (const oy of y < L ? [0, S] : y > S - L ? [0, -S] : [0]) { g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + Math.cos(a) * L, y + oy + Math.sin(a) * L); g.stroke(); }
+      if (i % 26 === 0) { g.fillStyle = _hsl(_rand(96, 116), 34, _rand(26, 36)); for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(x + Math.cos(a + k * 2.09) * S * 0.006, y + Math.sin(a + k * 2.09) * S * 0.006, S * 0.006, 0, 6.29); g.fill(); } }
+    }
+  }));
+});
+// Two sprays side by side: leaves in full health, and the same in flower.
+const leafySprigTexture = () => baked("leafySprig", () => {
+  const S = sceneQuality() === "low" ? 128 : 256;
+  return new THREE.CanvasTexture(_canvas(S * 2, S, (g) => {
+    _wash(g, S * 2, S, "rgba(70,102,40,0.05)");
+    for (let c = 0; c < 2; c++) {
+      const X = c * S + S / 2, Y = S / 2, n = 300;
+      g.save(); g.beginPath(); g.rect(c * S, 0, S, S); g.clip();
+      g.strokeStyle = "#5b4a34"; g.lineWidth = S * 0.007; for (let k = 0; k < 7; k++) { const a = k / 7 * 6.283 + _rand(-0.3, 0.3); g.beginPath(); g.moveTo(X, Y); g.lineTo(X + Math.cos(a) * S * 0.34, Y + Math.sin(a) * S * 0.34); g.stroke(); }
+      for (let i = 0; i < n; i++) {
+        const u = i / n, a = _rand(0, 6.283), q = Math.pow(Math.random(), 0.6) * S * (0.36 + 0.08 * Math.sin(a * 5 + c)), len = S * _rand(0.050, 0.085);
+        leafShape(g, X + Math.cos(a) * q, Y + Math.sin(a) * q, len, len * _rand(0.34, 0.46), a + 1.57 + _rand(-1, 1), _hsl(_rand(82, 104), _rand(36, 50), 20 + 20 * u + _rand(-3, 6)), u > 0.55 ? _hsl(78, 44, 56, 0.45) : null);
+      }
+      if (c) for (let i = 0; i < 46; i++) { const a = _rand(0, 6.283), q = Math.pow(Math.random(), 0.6) * S * 0.38, x = X + Math.cos(a) * q, y = Y + Math.sin(a) * q, s = S * _rand(0.014, 0.022); g.fillStyle = _hsl(40, 30, _rand(88, 97)); for (let p = 0; p < 5; p++) { const b = p / 5 * 6.283 + a; g.beginPath(); g.arc(x + Math.cos(b) * s * 0.8, y + Math.sin(b) * s * 0.8, s * 0.62, 0, 6.29); g.fill(); } g.fillStyle = "#d8b640"; g.beginPath(); g.arc(x, y, s * 0.4, 0, 6.29); g.fill(); }
+      g.restore();
+    }
+  }));
+});
+// Early summer, four clumps side by side: grass coming into seed, grass still
+// lush, wildflowers, and green bracken.
+const meadowTexture = () => baked("meadow", () => {
+  const q = sceneQuality(), S = q === "low" ? 160 : q === "medium" ? 256 : 384;
+  return new THREE.CanvasTexture(_canvas(S * PLANTS, S, (g) => {
+    _wash(g, S * PLANTS, S, "rgba(92,128,50,0.05)"); g.lineCap = "round";
+    const px = (v) => Math.max(0.7, S * v);
+    for (let c = 0; c < PLANTS; c++) {
+      g.save(); g.beginPath(); g.rect(c * S, 0, S, S); g.clip();
+      const X = c * S;
+      if (c === 3) for (let f = 0; f < 9; f++) {
+        let x = X + S * _rand(0.4, 0.6), y = S, a = -1.57 + (f - 4) * 0.17 + _rand(-0.08, 0.08); const bend = (a + 1.57) * 0.07, n = 24, L = S * _rand(0.028, 0.038), hue = _rand(84, 100);
+        for (let k = 0; k < n; k++) {
+          const x1 = x + Math.cos(a) * L, y1 = y + Math.sin(a) * L; g.strokeStyle = _hsl(hue - 8, 36, 30 + k * 0.5); g.lineWidth = px(0.006); g.beginPath(); g.moveTo(x, y); g.lineTo(x1, y1); g.stroke(); x = x1; y = y1; a += bend;
+          if (k > 5) for (const sd of [-1, 1]) { const w = S * 0.13 * Math.sin((k - 4) / (n - 3) * 2.6), b = a + sd * 1.1; for (let e = 0; e < 8; e++) { const u = e / 8; g.fillStyle = _hsl(hue + _rand(-5, 5), _rand(36, 48), _rand(24, 40)); g.beginPath(); g.ellipse(x + Math.cos(b) * w * u, y + Math.sin(b) * w * u, S * 0.014 * (1.1 - u), S * 0.006, b + sd * 0.7, 0, 6.29); g.fill(); } }
+        }
+      } else {
+        const n = [110, 120, 84][c];
+        for (let i = 0; i < n; i++) {
+          const u = i / n, x0 = X + S * (0.5 + _rand(-0.40, 0.40)), edge = Math.abs(x0 - X - S * 0.5) / (S * 0.42), tip = S - S * (c === 2 ? _rand(0.2, 0.6) : 0.35 + 0.60 * (1 - Math.pow(Math.random(), 1.4))) * (1 - 0.62 * edge * edge), lean = S * _rand(-0.16, 0.16), seed = c === 0 && i % 3 === 0, hue = _rand(76, 98), sat = _rand(34, 50), L = (28 + 22 * u) * _rand(0.8, 1.1);
+          const gr = g.createLinearGradient(0, S, 0, tip); gr.addColorStop(0, _hsl(hue + 6, sat, L * 0.55)); gr.addColorStop(0.5, _hsl(hue, sat, L * 0.85)); gr.addColorStop(1, seed ? _hsl(54, 40, 60) : _hsl(hue - 6, sat, L * 1.08));
+          g.strokeStyle = gr; g.lineWidth = px(_rand(0.004, 0.010)); const tx = x0 + lean;
+          g.beginPath(); g.moveTo(x0, S); g.quadraticCurveTo(x0 + lean * 0.15, S - (S - tip) * 0.62, tx, tip); g.stroke();
+          if (seed) for (let k = 0; k < 9; k++) { const v = k / 9, hx = tx - lean * 0.30 * v, hy = tip + S * 0.15 * v, w = S * 0.017 * (0.4 + v); g.strokeStyle = _hsl(50, 38, _rand(56, 68)); g.lineWidth = px(0.004); g.beginPath(); g.moveTo(hx, hy); g.lineTo(hx + (k % 2 ? w : -w), hy - S * 0.022); g.stroke(); }
+        }
+        if (c === 2) for (let i = 0; i < 17; i++) {              // oxeye daisies, buttercups, knapweed, cornflowers
+          const x0 = X + S * _rand(0.16, 0.84), y = S * _rand(0.10, 0.52), x = x0 + S * _rand(-0.06, 0.06), k = i % 4, s = S * (k === 0 ? 0.030 : k === 1 ? 0.018 : 0.024);
+          g.strokeStyle = _hsl(88, 36, 34); g.lineWidth = px(0.005); g.beginPath(); g.moveTo(x0, S); g.quadraticCurveTo(x0, (S + y) / 2, x, y); g.stroke();
+          const n = [12, 5, 11, 9][k]; g.fillStyle = ["#fbfaf4", "#f4cf2e", "#b768b8", "#5f7fd8"][k];
+          for (let p = 0; p < n; p++) { const a = p / n * 6.283; g.beginPath(); g.ellipse(x + Math.cos(a) * s * 0.66, y + Math.sin(a) * s * 0.46, s * 0.52, s * (k === 1 ? 0.40 : 0.20), a, 0, 6.29); g.fill(); }
+          g.fillStyle = ["#eab52a", "#e0a81c", "#8a4490", "#3f4f9c"][k]; g.beginPath(); g.ellipse(x, y, s * 0.36, s * 0.28, 0, 0, 6.29); g.fill();
+        }
+      }
+      g.restore();
+    }
+  }));
+});
+// Oak, birch and hawthorn in full leaf, for the middle distance.
+const leafyTreeTexture = () => baked("leafyTrees", () => {
+  const S = sceneQuality() === "low" ? 256 : 512;
+  return new THREE.CanvasTexture(_canvas(S * 3, S, (g) => {
+    _wash(g, S * 3, S, "rgba(74,106,48,0.05)");
+    const crowns = [
+      [[0.27, 0.58, 0.16], [0.74, 0.57, 0.16], [0.50, 0.54, 0.22], [0.20, 0.42, 0.14], [0.80, 0.42, 0.14], [0.40, 0.33, 0.19], [0.64, 0.30, 0.18], [0.50, 0.18, 0.14], [0.5, 0.4, 0.2]],
+      [[0.50, 0.70, 0.13], [0.42, 0.58, 0.14], [0.60, 0.52, 0.14], [0.46, 0.38, 0.15], [0.56, 0.27, 0.12], [0.49, 0.15, 0.09], [0.52, 0.46, 0.15]],
+      [[0.20, 0.68, 0.16], [0.82, 0.70, 0.15], [0.50, 0.64, 0.21], [0.33, 0.52, 0.17], [0.69, 0.53, 0.16], [0.53, 0.45, 0.14], [0.36, 0.80, 0.15], [0.66, 0.82, 0.15]],
+    ];
+    crowns.forEach((blobs, c) => {
+      g.save(); g.beginPath(); g.rect(c * S, 0, S, S); g.clip();
+      const X = (x) => (c + x) * S, hue = [94, 82, 100][c];
+      g.strokeStyle = c === 1 ? "#b9b2a4" : "#6a5842"; g.lineCap = "round"; g.lineWidth = (c === 1 ? 0.024 : 0.042) * S; g.beginPath(); g.moveTo(X(0.5), S * 1.02); g.quadraticCurveTo(X(0.505), S * 0.75, X(0.52), S * 0.45); g.stroke();
+      for (const [bx, by, br] of blobs) for (let k = 0; k < 1300; k++) {
+        const u = k / 1300, a = _rand(0, 6.283), rr = br * Math.pow(Math.random(), 0.55) * (1 + 0.10 * Math.sin(a * 5 + bx * 30) + 0.07 * Math.sin(a * 11 + by * 50)), dx = Math.cos(a) * rr, dy = Math.sin(a) * rr * 0.86;
+        const lit = clampK(0.50 - dy / br * 0.42 - dx / br * 0.10 + 0.09 * Math.sin((bx + dx) * 41 + dy * 23 + by * 9) + _rand(-0.10, 0.10));
+        g.fillStyle = _hsl(hue + _rand(-8, 8), _rand(28, 40), 17 + 25 * lit * (0.45 + 0.55 * u) + _rand(-2, 3));
+        const q = S * _rand(0.004, 0.0085); g.beginPath(); g.ellipse(X(bx + dx), (by + dy) * S, q, q * 0.6, _rand(0, 3), 0, 6.29); g.fill();
+      }
+      g.restore();
+    });
+  }));
+});
+// The board by the path: a map of the reserve and who lives in it. No words,
+// so it needs no language.
+const boardTexture = () => baked("board", () => new THREE.CanvasTexture(_canvas(256, 176, (g) => {
+  const R = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  R("#f3eddb", 0, 0, 256, 176); R("#2f6b45", 0, 0, 256, 26);
+  leafShape(g, 18, 22, 18, 7, 0.5, "#f3eddb", "#2f6b45"); for (let i = 0; i < 8; i++) R("#f3eddb", 40 + i * 17, 9, 13 - (i * 5 % 6), 8);
+  R("#b9d59a", 10, 36, 142, 130); g.fillStyle = "#8fc0dd"; g.beginPath(); g.ellipse(112, 72, 27, 17, 0.4, 0, 6.29); g.fill();
+  g.strokeStyle = "#c79a5c"; g.lineWidth = 6; g.lineCap = "round"; g.beginPath(); g.moveTo(24, 160); g.bezierCurveTo(50, 120, 20, 90, 66, 84); g.bezierCurveTo(110, 100, 90, 140, 142, 128); g.stroke();
+  for (const [x, y, r] of [[36, 56, 11], [52, 48, 9], [132, 104, 10], [120, 150, 12], [98, 156, 9], [62, 128, 10], [140, 46, 8]]) { g.fillStyle = "#5f9150"; g.beginPath(); g.arc(x, y, r, 0, 6.29); g.fill(); g.fillStyle = "#78aa62"; g.beginPath(); g.arc(x - r * 0.25, y - r * 0.3, r * 0.62, 0, 6.29); g.fill(); }
+  g.fillStyle = "#c8452f"; g.beginPath(); g.arc(40, 134, 5, 0, 6.29); g.fill();
+  for (let i = 0; i < 3; i++) { R("#ffffff", 164, 36 + i * 45, 82, 39); for (let k = 0; k < 3; k++) R("#a9a494", 204, 44 + i * 45 + k * 9, 36 - k * 8, 3); }
+  g.strokeStyle = "#6d7a3c"; g.lineWidth = 4; g.beginPath(); g.moveTo(170, 64); g.bezierCurveTo(178, 46, 184, 74, 190, 56); g.bezierCurveTo(192, 48, 197, 50, 198, 54); g.stroke();                  // a grass snake
+  g.fillStyle = "#d9772f"; for (const s of [-1, 1]) { g.beginPath(); g.ellipse(183 + s * 7, 98, 8, 6, s * -0.6, 0, 6.29); g.fill(); g.beginPath(); g.ellipse(183 + s * 6, 107, 6, 4.4, s * 0.6, 0, 6.29); g.fill(); } R("#3b2c20", 182, 93, 2, 18);    // a butterfly
+  g.fillStyle = "#f7f3e6"; for (let p = 0; p < 9; p++) { const a = p / 9 * 6.283; g.beginPath(); g.ellipse(183 + Math.cos(a) * 8, 145 + Math.sin(a) * 8, 6, 3, a, 0, 6.29); g.fill(); g.strokeStyle = "#c9c2ae"; g.lineWidth = 0.8; g.stroke(); } g.fillStyle = "#e8b32c"; g.beginPath(); g.arc(183, 145, 5, 0, 6.29); g.fill();
+})));
+const clampK = (v) => Math.max(0, Math.min(1, v));
 const cloudTexture = () => baked("cloud", () => { const t = _tile(_canvas(256, 256, (g) => { const N = noiseField(sceneQuality() === "low" ? 512 : 1024), S = Math.sqrt(N.length), q = S / 256, img = g.createImageData(256, 256); for (let y = 0, i = 0; y < 256; y++) for (let x = 0; x < 256; x++, i += 4) { img.data[i] = img.data[i + 1] = img.data[i + 2] = N[y * q * S + x * q] * 255; img.data[i + 3] = 255; } g.putImageData(img, 0, 0); }), true); return t; });
 
 const _up = new THREE.Vector3(0, 1, 0);
@@ -1450,13 +1574,13 @@ function cardGeometry(w, h, n = 1, base = 0) {
 // A tussock of real blades, a metre tall before the instance scales it: thin,
 // arching, some gone to seed, some snapped over. No alpha test for a phone's
 // GPU to choke on, and nothing that turns to face you.
-function bladeClump(n, segs, r) {
+function bladeClump(n, segs, r, day = false) {
   const P = [], N = [], U = [], C = [], I = [];
   for (let i = 0; i < n; i++) {
     const a = _rand(0, 6.283), d = r * Math.sqrt(Math.random()), stem = Math.random() < 0.34, h = (stem ? _rand(0.72, 1.12) : _rand(0.30, 0.85)) * (1 - 0.25 * d / r), w = stem ? _rand(0.0024, 0.0034) : _rand(0.0034, 0.0056), yaw = _rand(0, 6.283);
     const lean = (stem ? _rand(0.04, 0.22) : _rand(0.14, 0.62)) * h, droop = stem ? 0.04 : _rand(0.08, 0.42), x = Math.cos(a) * d, z = Math.sin(a) * d, cx = Math.cos(yaw), sz = Math.sin(yaw), b0 = P.length / 3;
     const grey = Math.random() < 0.3, green = !stem && Math.random() < 0.10, tone = _rand(0.72, 1.12);
-    const root = [0.050, 0.040, 0.024], tip = green ? [0.21, 0.22, 0.09] : grey ? [0.34, 0.31, 0.24] : [0.44, 0.355, 0.215];
+    const root = day ? [0.030, 0.062, 0.014] : [0.050, 0.040, 0.024], tip = day ? (stem ? [0.46, 0.44, 0.20] : grey ? [0.27, 0.38, 0.09] : [0.17, 0.32, 0.065]) : green ? [0.21, 0.22, 0.09] : grey ? [0.34, 0.31, 0.24] : [0.44, 0.355, 0.215];
     for (let k = 0; k <= segs; k++) {
       const u = k / segs, seed = stem ? 2.4 * _ss(0.72, 0.88, u) : 0, ww = w * (1 - u * u * (stem ? 0.3 : 0.80) + seed), off = lean * u * u, y = h * (u - droop * u * u * u);
       for (const sd of k === segs ? [0] : [-1, 1]) {
@@ -1545,6 +1669,16 @@ const TRAILS = [
     sun: [12, 52], sunC: 0x9fb2d0, sunI: 1.25, hemi: [0x66789a, 0x2c2a26, 1.30], fog: [0x252d38, 3.0, 15], glow: [0xb4c2d6, 15], back: 0.15,
     sky: { top: 0x121a28, mid: 0x26303f, hz: 0x465260, glow: 0x5a6a80, glowI: 0.2, disc: 0, cloud: 0.5, gain: 0.80 } },
 ];
+// The reserve: the same path, the same five trials, on one fine day in early
+// summer. The sun is behind you or to one side, so the snake is in good light.
+const FAIR = { top: 0x2f70ba, mid: 0x7cb2e2, hz: 0xcfe3ef, glow: 0xfff2dc, glowI: 0.16, disc: 0, cloud: 0.50, gain: 1 };
+const RESERVE = [
+  { hour: "morning",   trees: 3, sun: [-126, 40], sunC: 0xffefd6, sunI: 3.5, hemi: [0xb9d6f2, 0x7d8b4c, 1.05], fog: [0xcddfe9, 22, 92], back: 0.10, sky: FAIR },
+  { hour: "morning",   trees: 3, sun: [148, 52], sunC: 0xfff6e6, sunI: 3.7, hemi: [0xbcd8f2, 0x7f8d4c, 1.05], fog: [0xcddfea, 24, 98], back: 0.08, sky: { ...FAIR, cloud: 0.46 } },
+  { hour: "noon",      trees: 4, sun: [-160, 62], sunC: 0xfffaf0, sunI: 3.7, hemi: [0xc0daf0, 0x82904e, 1.10], fog: [0xd0e1ea, 24, 98], back: 0.08, sky: { ...FAIR, cloud: 0.54 } },
+  { hour: "afternoon", trees: 6, sun: [128, 47], sunC: 0xfff0d8, sunI: 3.7, hemi: [0xbad6f0, 0x7f8c4c, 1.30], fog: [0xcfdfe6, 22, 90], back: 0.12, sky: { ...FAIR, cloud: 0.48 } },
+  { hour: "afternoon", trees: 7, sun: [-162, 40], sunC: 0xffe4be, sunI: 4.0, hemi: [0xb9d2ec, 0x868a4c, 1.40], fog: [0xdfe0d8, 24, 94], back: 0.16, sky: { ...FAIR, top: 0x3472b6, mid: 0x86b7e0, hz: 0xe6e5da, cloud: 0.52 } },
+].map((d, i) => ({ ...TRAILS[i], day: true, weather: "clear", damp: 0, litter: 0.22, glow: [0xffffff, 0], ...d }));
 const SKY_VERT = "varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
 const SKY_FRAG = `
 varying vec3 vD; uniform vec3 uTop, uMid, uHz, uGlow, uSunD, uFogC; uniform float uGlowI, uDisc, uCloud, uGain, uT, uDim; uniform sampler2D uN;
@@ -1564,9 +1698,33 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
+// The reserve's sky: fair-weather cloud, white on top and grey-blue beneath,
+// and two lines of wooded hills a long way off.
+const DAY_SKY_FRAG = `
+varying vec3 vD; uniform vec3 uTop, uMid, uHz, uGlow, uSunD, uFogC; uniform float uGlowI, uDisc, uCloud, uGain, uT, uDim; uniform sampler2D uN;
+void main() {
+  vec3 d = normalize(vD); float y = d.y, s = max(dot(d, uSunD), 0.0);
+  vec3 c = mix(uHz, uMid, smoothstep(0.0, 0.26, y)); c = mix(c, uTop, smoothstep(0.14, 0.78, y));
+  c += uGlow * uGlowI * (0.30 * pow(s, 4.0) + 0.42 * pow(s, 22.0));
+  if (y > 0.01) {
+    vec2 p = d.xz / (y + 0.16) * 0.115 + vec2(uT * 0.0004, 0.0), q = normalize(uSunD.xz) * 0.022;
+    float n = texture2D(uN, p).r * 0.62 + texture2D(uN, p * 2.9 + 0.31).r * 0.27 + texture2D(uN, p * 8.1 + 0.7).r * 0.11;
+    float up = texture2D(uN, p + q).r * 0.62 + texture2D(uN, p * 2.9 + 0.31 + q * 2.0).r * 0.38, e = 1.0 - uCloud;
+    float k = smoothstep(e, e + 0.17, n) * smoothstep(0.03, 0.18, y), lit = clamp(0.72 + (n - up) * 2.6 - (n - e) * 0.9, 0.0, 1.0);
+    c = mix(c, mix(vec3(0.60, 0.68, 0.78), vec3(1.0, 0.99, 0.97), lit), k * 0.92);
+  }
+  c *= uGain;
+  float az = atan(d.x, -d.z), h1 = 0.092 + 0.026 * sin(az * 3.0 + 1.0) + 0.013 * sin(az * 8.0) + 0.004 * sin(az * 37.0), h2 = 0.064 + 0.022 * sin(az * 4.0 + 3.6) + 0.010 * sin(az * 11.0 + 1.0) + 0.005 * sin(az * 61.0) * sin(az * 23.0);
+  float wd = texture2D(uN, vec2(az * 1.9, y * 6.0)).r;
+  c = mix(c, mix(vec3(0.27, 0.40, 0.44), uFogC, 0.52), smoothstep(h1 + 0.003, h1 - 0.003, y));
+  c = mix(c, mix(vec3(0.12, 0.24, 0.10) * (0.6 + 0.9 * wd), uFogC, 0.34), smoothstep(h2 + 0.003, h2 - 0.003, y));
+  gl_FragColor = vec4(c * uDim, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
 
-function buildTrail(scene, rung, snakeZ, renderer) {
-  const M = TRAILS[rung], TIER = sceneQuality(), LOW = TIER === "low";
+function buildTrail(scene, rung, snakeZ, renderer, place = null) {
+  const DAY = place === "reserve", M = (DAY ? RESERVE : TRAILS)[rung], TIER = sceneQuality(), LOW = TIER === "low";
   const tier = (hi, md, lo) => (TIER === "high" ? hi : TIER === "medium" ? md : lo);
   const pieces = [], textures = [];
   const dress = (o) => { o.userData.noCollide = true; scene.add(o); pieces.push(o); return o; };
@@ -1608,7 +1766,7 @@ function buildTrail(scene, rung, snakeZ, renderer) {
   scene.background = fogBase.clone();
   const K = M.sky, skyU = { uTop: { value: col(K.top) }, uMid: { value: col(K.mid) }, uHz: { value: col(K.hz) }, uGlow: { value: col(K.glow) }, uGlowI: { value: K.glowI }, uDisc: { value: K.disc }, uCloud: { value: K.cloud }, uGain: { value: K.gain }, uSunD: { value: sunD }, uFogC: { value: scene.fog.color }, uT: { value: 0 }, uDim: { value: 1 }, uN: { value: cloudTexture() } };
   textures.push(skyU.uN.value);
-  const sky = dress(new THREE.Mesh(new THREE.SphereGeometry(38, 32, 20), new THREE.ShaderMaterial({ uniforms: skyU, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false })));
+  const sky = dress(new THREE.Mesh(new THREE.SphereGeometry(38, 32, 20), new THREE.ShaderMaterial({ uniforms: skyU, vertexShader: SKY_VERT, fragmentShader: DAY ? DAY_SKY_FRAG : SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false })));
   sky.renderOrder = -10; sky.frustumCulled = false; sky.userData.noPick = sky.userData.ssaoSkip = true;
   // Image-based light from this same sky, computed small on the CPU: a
   // texture the engine can bake again if the GPU context is lost.
@@ -1630,7 +1788,7 @@ function buildTrail(scene, rung, snakeZ, renderer) {
   // ---- stone ----
   const stone = stoneMaps(); textures.push(stone.map); if (stone.normal) textures.push(stone.normal);
   const stoneMat = new THREE.MeshStandardMaterial({ map: stone.map, normalMap: stone.normal, roughness: 0.93 - 0.35 * M.damp, envMapIntensity: 0.55, vertexColors: true });
-  stoneMat.color.setScalar(1 - 0.38 * M.damp);
+  stoneMat.color.setScalar(DAY ? 1.35 : 1 - 0.38 * M.damp);
   if (stone.normal) stoneMat.normalScale.set(0.9, 0.9);
   const solid = [];                                  // circles you can't walk through
   const clear = [];                                  // circles nothing grows in
@@ -1685,7 +1843,7 @@ function buildTrail(scene, rung, snakeZ, renderer) {
   // ---- wood ---- the hollow log, fallen branches, scrub, trunks and roots.
   const bark = barkMaps(); textures.push(bark.map); if (bark.normal) textures.push(bark.normal);
   const barkMat = new THREE.MeshStandardMaterial({ map: bark.map, normalMap: bark.normal, roughness: 0.94 - 0.25 * M.damp, envMapIntensity: 0.5, vertexColors: true, side: THREE.DoubleSide });
-  barkMat.color.setScalar(1 - 0.35 * M.damp);
+  barkMat.color.setScalar(DAY ? 1.5 : 1 - 0.35 * M.damp);
   if (bark.normal) barkMat.normalScale.set(0.8, 0.8);
   const wood = [];
   // The log lies beside the path with its hollow end toward you.
@@ -1733,11 +1891,30 @@ function buildTrail(scene, rung, snakeZ, renderer) {
       wood.push(limb(pts, _rand(0.009, 0.016), 0.003, { sides: 3, segs: 5, rough: 0, tone: _rand(0.45, 0.85) }));
       for (let e = 0; e < (LOW ? 1 : 3); e++) { const b = pts[1 + e % 3], da = a + _rand(-1.6, 1.6), l = _rand(0.18, 0.42); wood.push(limb([b, [b[0] + Math.cos(da) * l * 0.5, b[1] + l * _rand(0.1, 0.5), b[2] + Math.sin(da) * l * 0.5], [b[0] + Math.cos(da) * l, b[1] + l * _rand(0.0, 0.7), b[2] + Math.sin(da) * l]], 0.005, 0.0018, { sides: 3, segs: 2, rough: 0, tone: _rand(0.4, 0.8) })); }
     }
-    for (let k = 0; k < tier(18, 13, 8); k++) cards.push([x, g0 + H * 0.62, z, 0.62, H * 0.46, 0.62, _rand(0.30, 0.52), Math.random() < 0.62 ? 1 : 0, 0.9]);
+    if (DAY) { const fl = Math.random() < 0.4; for (let k = 0; k < tier(30, 22, 12); k++) cards.push([x, g0 + H * 0.50, z, 0.66, H * 0.42, 0.66, _rand(0.46, 0.70), fl && Math.random() < 0.7 ? 1 : 0, _rand(0.85, 1.1)]); }
+    else for (let k = 0; k < tier(18, 13, 8); k++) cards.push([x, g0 + H * 0.62, z, 0.62, H * 0.46, 0.62, _rand(0.30, 0.52), Math.random() < 0.62 ? 1 : 0, 0.9]);
   }
+  const HZ = M.holeZ;
   // Trees over the path on the dark rungs, their roots across its edge.
   const trunks = [];
-  for (let i = 0; i < (LOW ? Math.min(6, M.trees) : M.trees); i++) {
+  // In the reserve they stand in full leaf, well apart, back from the path.
+  for (let i = 0; DAY && i < M.trees; i++) {
+    const sd = i % 2 ? S0 : -S0, close = rung > 2;
+    // (Its shade must not fall where the snake lies: that stays in the sun.)
+    let x, z; const shades = () => { const k = 4.4 / sunD.y; return Math.hypot((x - sunD.x * k - pathX(snakeZ)) * 0.8, z - sunD.z * k - snakeZ) < 3.0; };
+    for (let n = 0; n < 12; n++) { z = (close ? 3.2 : 0.6) - (i + _rand(0.1, 0.9)) * (close ? 2.5 : 4.0) - n * 0.5; x = sd * (M.bound + (close ? _rand(1.0, 1.7) : _rand(2.4, 4.2)) + n * 0.15); if (!shades()) break; }
+    if (shades() || trunks.some(([a, b]) => Math.hypot(a - x, b - z) < 1.6)) continue;
+    const g0 = groundY(x, z), H = _rand(4.6, 6.2), r = _rand(0.14, 0.20), tx = x + _rand(-0.3, 0.3), tz = z + _rand(-0.3, 0.3), cy = g0 + H * 0.70, R = H * _rand(0.34, 0.42);
+    trunks.push([x, z, r]); clear.push([x, z, r + 0.12]);
+    wood.push(limb([[x, g0 - 0.25, z], [x + 0.03, g0 + 0.5, z], [(x + tx) / 2, g0 + H * 0.4, (z + tz) / 2], [tx, g0 + H * 0.78, tz]], r * 1.35, r * 0.36, { sides: LOW ? 8 : 12, segs: LOW ? 6 : 10, rough: 0.10, tone: 1.25 }));
+    const nB = LOW ? 5 : 7;
+    for (let b = 0; b < nB; b++) {
+      const a = b * 2.4 + i, top = b === 0, out = top ? 0 : R * _rand(0.45, 0.66), bx = tx + Math.cos(a) * out, bz = tz + Math.sin(a) * out, by = top ? g0 + H * 0.90 : cy + R * _rand(-0.34, 0.30), br = R * _rand(0.46, 0.60);
+      if (!top) wood.push(limb([[(x + tx) / 2, g0 + H * _rand(0.38, 0.52), (z + tz) / 2], [(tx + bx) / 2, by - 0.35, (tz + bz) / 2], [bx, by, bz]], r * 0.42, 0.02, { sides: LOW ? 4 : 6, segs: 4, rough: 0.08, tone: 1.1 }));
+      for (let c = 0; c < tier(26, 18, 10); c++) cards.push([bx, by, bz, br, br * 0.72, br, _rand(0.85, 1.25) * (LOW ? 1.35 : 1), 0, _rand(0.80, 1.05) * (0.86 + 0.22 * _ss(cy - R * 0.5, cy + R * 0.5, by))]);
+    }
+  }
+  for (let i = 0; !DAY && i < (LOW ? Math.min(6, M.trees) : M.trees); i++) {
     const dead = M.trees === 1, sd = dead ? -1 : i % 2 ? 1 : -1, z = dead ? snakeZ - 3.4 : 5.4 - (i + _rand(0.2, 0.8)) * (LOW ? 2.6 : 1.75), x = sd * (M.bound + (dead ? 2.2 : sd < 0 ? _rand(0.95, 1.5) : _rand(0.55, 1.2))), g0 = groundY(x, z), H = _rand(4.4, 5.8), r = _rand(0.13, 0.21), top = [x - sd * _rand(0.3, 0.9), g0 + H, z + _rand(-0.6, 0.6)];
     trunks.push([x, z, r]); clear.push([x, z, r + 0.12]);
     const bole = [[x + sd * 0.04, g0 - 0.25, z], [x, g0 + 0.5, z], [x - sd * _rand(0.05, 0.35), g0 + H * 0.5, z + _rand(-0.25, 0.25)], top];
@@ -1755,8 +1932,33 @@ function buildTrail(scene, rung, snakeZ, renderer) {
       wood.push(limb(pts, r * 0.42, 0.012, { sides: LOW ? 5 : 8, segs: LOW ? 6 : 12, rough: 0.12, ends: true, tone: 0.62 }));
     }
   }
+  // The reserve has a cleft-rail fence where the old trail has its broken wall,
+  // marker posts with a yellow band, a bench further on, and a board.
+  let board = null;
+  if (DAY) {
+    const dye = (g, r, gg, b) => { const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * r, c.getY(i) * gg, c.getZ(i) * b); return g; };
+    const rail = (a, b, r, k = 1) => wood.push(dye(limb([a, [(a[0] + b[0]) / 2 + _rand(-0.012, 0.012), (a[1] + b[1]) / 2 + _rand(-0.015, 0.012), (a[2] + b[2]) / 2], b], r, r * 0.92, { sides: LOW ? 5 : 7, segs: LOW ? 2 : 4, rough: 0.14, ends: true }), 2.1 * k, 1.72 * k, 1.28 * k));
+    const block = (w, h, d, m, k = [2.1, 1.75, 1.3]) => { const g = new THREE.BoxGeometry(w, h, d), n = g.attributes.position.count; g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); wood.push(dye(g, ...k).applyMatrix4(m)); };
+    const at = (x, y, z, ry = 0, rx = 0) => new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationY(ry)).multiply(new THREE.Matrix4().makeRotationX(rx));
+    const bz = rung > 2 ? -0.9 : -1.6;                 // the board stands in a gap
+    for (let i = 0; i < 12; i++) {
+      const z = 6.6 - i * 1.9, z1 = z - 1.9, x = wallX(z), x1 = wallX(z1), y = groundY(x, z), y1 = groundY(x1, z1), k = _rand(0.88, 1.08);
+      rail([x, y - 0.1, z], [x, y + 1.06, z], 0.055, k); if (i < 11 && !(z > bz - 0.7 && z1 < bz + 1.5)) for (const h of [0.46, 0.88]) rail([x + 0.03, y + h + _rand(-0.02, 0.02), z + 0.08], [x1 + 0.03, y1 + h + _rand(-0.02, 0.02), z1 - 0.08], 0.036, _rand(0.90, 1.12));
+    }
+    for (const z of [2.0, -2.6, -7.2, -11.8]) {
+      const x = M.bound + 0.24; if (HZ != null && Math.abs(z - HZ) < 0.9) continue; const y = groundY(x, z);
+      block(0.095, 1.0, 0.095, at(x, y + 0.36, z, 0.1)); block(0.100, 0.10, 0.100, at(x, y + 0.72, z, 0.1), [6.5, 4.6, 0.55]);
+    }
+    { const z = -12.6, x = pathX(z) + S0 * (M.half + 0.85), y = groundY(x, z), q = -S0 * 1.1; for (const o of [-0.17, 0, 0.17]) block(1.5, 0.045, 0.15, at(x, y + 0.45, z, q).multiply(at(0, 0, o))); for (const h of [0.66, 0.84]) block(1.5, 0.13, 0.04, at(x, y + h, z, q).multiply(at(0, 0, -0.27, 0, -0.18))); for (const e of [-0.6, 0.6]) { block(0.08, 0.95, 0.07, at(x, y + 0.45, z, q).multiply(at(e, 0, -0.24, 0, -0.10))); block(0.08, 0.45, 0.07, at(x, y + 0.21, z, q).multiply(at(e, 0, 0.18))); } }
+    // (Outside where anyone can walk, turned to where you come in.)
+    const bx = -(M.bound + 0.36), by = groundY(bx, bz), ry = Math.atan2(-bx, 4 - bz) * 0.8;
+    for (const e of [-0.43, 0.43]) block(0.07, 1.42, 0.07, at(bx, by + 0.70, bz, ry).multiply(at(e, 0, 0)));
+    block(0.86, 0.62, 0.035, at(bx, by + 1.08, bz, ry).multiply(at(0, 0, 0.02)), [1.5, 1.25, 0.95]); block(1.06, 0.05, 0.20, at(bx, by + 1.44, bz, ry).multiply(at(0, 0, 0.03, 0, 0.12)));
+    board = new THREE.Mesh(new THREE.PlaneGeometry(0.80, 0.55), new THREE.MeshStandardMaterial({ map: boardTexture(), roughness: 0.55, envMapIntensity: 0.4 })); board.applyMatrix4(at(bx, by + 1.08, bz, ry).multiply(at(0, 0, 0.040))); board.receiveShadow = true; board.userData.noPick = true; dress(board);
+    clear.push([bx, bz, 0.5], [bx + 0.35, bz + 0.45, 0.45]);
+  }
   // Inside the wall: black, so every gap between the stones is a hole.
-  for (let z = 6; z > -11; z -= 1) wood.push((() => { const g = new THREE.BoxGeometry(0.16, 0.5, 1.02), n = g.attributes.position.count; g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 3).fill(0.012), 3)); return g.translate(wallX(z - 0.5), -0.84 + 0.10 * Math.sin(z * 1.3), z - 0.5); })());
+  for (let z = 6; !DAY && z > -11; z -= 1) wood.push((() => { const g = new THREE.BoxGeometry(0.16, 0.5, 1.02), n = g.attributes.position.count; g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 3).fill(0.012), 3)); return g.translate(wallX(z - 0.5), -0.84 + 0.10 * Math.sin(z * 1.3), z - 0.5); })());
   const woodMesh = dress(new THREE.Mesh(mergeGeometries(wood), barkMat)); wood.forEach((g) => g.dispose());
   woodMesh.castShadow = !LOW; woodMesh.receiveShadow = true;
 
@@ -1796,16 +1998,16 @@ function buildTrail(scene, rung, snakeZ, renderer) {
   // ---- the dry-stone wall, tumbled stones, grit ---- one instanced stone.
   {
     const list = [], put = (x, y, z, a, b, c, tilt, tone) => list.push([x, y, z, a, b, c, tilt, tone]);
-    for (let z = 6.2; z > -11; z -= LOW ? 0.44 : 0.30) {
+    for (let z = 6.2; !DAY && z > -11; z -= LOW ? 0.44 : 0.30) {
       const h = (0.62 + 0.22 * Math.sin(z * 0.9) + 0.18 * Math.sin(z * 2.3 + 1)) * (Math.sin(z * 0.55 + 2) < -0.75 ? 0.45 : 1), big = LOW ? 1.35 : 1;
       for (let c = 0, y = 0; y < h; c++) { const sy = _rand(0.075, 0.125) * big; put(wallX(z) + _rand(-0.05, 0.05), -1 + y + sy * 0.8, z + (c % 2) * 0.15 + _rand(-0.05, 0.05), _rand(0.13, 0.20), sy, _rand(0.14, 0.215) * big, 0.10, _rand(0.78, 1.28) * (0.62 + 0.38 * _ss(0, 0.45, y))); y += sy * 1.62; }
       if (Math.random() < 0.34) put(wallX(z) + _rand(0.2, 0.5), -1 + 0.04, z, _rand(0.08, 0.16), _rand(0.05, 0.10), _rand(0.08, 0.16), 0.5, _rand(0.6, 1));
     }
-    for (let i = 0; i < tier(46, 32, 14); i++) {        // loose on the hillside and round the rock
+    for (let i = 0; i < (DAY ? tier(30, 22, 10) : tier(46, 32, 14)); i++) {        // loose on the hillside and round the rock
       let x, z; if (RK && i % 3 === 0) { const a = _rand(0, 6.283), r = rockEdge(a) + _rand(0, 0.35); x = RK.x + Math.cos(a) * r; z = RK.z + Math.sin(a) * r; if (Math.abs(x - pathX(z)) < M.half * 0.6) continue; } else { z = _rand(-11, 6); x = pathX(z) + (Math.random() < 0.5 ? -1 : 1) * (M.half + _rand(-0.1, 1) * (i % 2 ? 1 : 4)); }
       const s = _rand(0.05, 0.17) * (RK && i % 3 === 0 ? 1.2 : 1); put(x, groundY(x, z) + s * 0.1, z, s * _rand(0.8, 1.4), s * _rand(0.45, 0.8), s * _rand(0.8, 1.4), 0.3, _rand(0.55, 1.05));
     }
-    for (let i = 0; i < tier(380, 230, 70); i++) {      // grit
+    for (let i = 0; i < (DAY ? tier(240, 150, 50) : tier(380, 230, 70)); i++) {      // grit
       const z = _rand(-10, 5.6), e = Math.random(), x = pathX(z) + (Math.random() < 0.5 ? -1 : 1) * M.half * (i % 3 ? 0.55 + 0.55 * e : e * 0.9); if (rockLiftAt(x, z) > 0) continue;
       const s = 0.007 + 0.024 * Math.pow(Math.random(), 2.6); put(x, -1 + s * 0.12, z, s * _rand(0.9, 1.5), s * _rand(0.5, 0.8), s, 0.4, _rand(0.6, 1.15));
     }
@@ -1820,7 +2022,7 @@ function buildTrail(scene, rung, snakeZ, renderer) {
   // as a hundred flat cards.
   if (cards.length) {
     const leafGeo = cardGeometry(1, 1, 1, -0.42), nrm = new THREE.Vector3(), q2 = new THREE.Quaternion(), v0 = new THREE.Vector3(), nA = new Float32Array(cards.length * 3);
-    const sprigs = instances(leafGeo, plantMaterial(sprigTexture(), { cols: 2, cut: 0.38, roughness: 0.8 }), cards.length, (o, i) => {
+    const sprigs = instances(leafGeo, plantMaterial(DAY ? leafySprigTexture() : sprigTexture(), { cols: 2, cut: 0.38, roughness: 0.8, envMapIntensity: DAY ? 1.15 : 0.5 }), cards.length, (o, i) => {
       const [x, y, z, rx, ry, rz, size, column, shade] = cards[i], v = _rand(-0.8, 1), th = _rand(0, 6.283), h = Math.sqrt(1 - v * v), d = Math.pow(Math.random(), 0.45);
       nrm.set(h * Math.cos(th), v, h * Math.sin(th)); o.p.set(x + nrm.x * rx * d, y + nrm.y * ry * d, z + nrm.z * rz * d); nA.set([nrm.x, nrm.y * 0.8 + 0.45, nrm.z], i * 3);
       o.q.setFromUnitVectors(_up, q2.identity() && nrm.multiplyScalar(0.8).add(v0.set(_rand(-0.6, 0.6), 0.45, _rand(-0.6, 0.6))).normalize()); o.q.multiply(q2.setFromAxisAngle(_up, _rand(0, 6.283)));
@@ -1840,13 +2042,13 @@ function buildTrail(scene, rung, snakeZ, renderer) {
     const NG = tier(112, 92, 60), g = new THREE.PlaneGeometry(2, 2, NG, NG), pos = g.attributes.position, uv = g.attributes.uv, warp = (u) => 42 * (0.24 * u + 0.76 * u * u * u);
     for (let i = 0; i < pos.count; i++) { const x = warp(pos.getX(i)), z = -3 - warp(pos.getY(i)); pos.setXYZ(i, x, groundY(x, z), z); uv.setXY(i, x / 2.2, -z / 2.2); }
     g.computeVertexNormals();
-    const earth = earthMaps(), thatch = thatchTexture(), SH = 26, px = LOW ? 256 : 512;
+    const earth = DAY ? pathMaps() : earthMaps(), thatch = DAY ? turfTexture() : thatchTexture(), SH = 26, px = LOW ? 256 : 512;
     const shade = new THREE.CanvasTexture(_canvas(px, px, (c) => {
       c.fillStyle = "#000"; c.fillRect(0, 0, px, px); const k = px / SH;
       const blob = (x, z, r, a, hard = 0.3, ch = 0) => { const cx = (x + SH / 2) * k, cz = (z + 3 + SH / 2) * k, q = c.createRadialGradient(cx, cz, r * k * hard, cx, cz, r * k), rgb = ch ? "0,0,255" : "255,0,0"; q.addColorStop(0, `rgba(${rgb},${a})`); q.addColorStop(1, `rgba(${rgb},0)`); c.fillStyle = q; c.beginPath(); c.arc(cx, cz, r * k, 0, 6.29); c.fill(); };
       if (RK) blob(RK.x, RK.z, RK.r * 1.3, 0.8, 0.72);
       const sg = logSeg(); for (let i = 0; i <= 14; i++) blob(sg.ax + (sg.bx - sg.ax) * i / 14, sg.az + (sg.bz - sg.az) * i / 14, 0.50, 0.30, 0.2);
-      for (let z = 6; z > -11; z -= 0.4) blob(wallX(z), z, 0.55, 0.45, 0.3);
+      for (let z = 6; z > -11; z -= 0.4) blob(wallX(z), z, DAY ? 0.3 : 0.55, DAY ? 0.10 : 0.45, 0.3);
       for (const [x, , z] of BUSHES) blob(x, z, 1.1, 0.6, 0.1);
       for (const [x, z, r] of trunks) blob(x, z, r + 0.6, 0.8, 0.3);
       blob(LAMP.x, LAMP.z, 0.48, 0.8, 0.45); if (SKIN) blob(SKIN.x, SKIN.z, 0.3, 0.7, 0.4);
@@ -1867,6 +2069,7 @@ function buildTrail(scene, rung, snakeZ, renderer) {
         if (distance(vWp, uHole.xyz) < uHole.w) discard;
         vec3 eA = texture2D(map, vMapUv).rgb, eB = texture2D(map, vMapUv.yx * 0.37 + 0.21).rgb, eC = texture2D(map, vMapUv * 0.083 + 0.4).rgb;
         vec3 tA = texture2D(uThatch, vMapUv * 1.7).rgb, tB = texture2D(uThatch, vMapUv.yx * 0.61 + 0.3).rgb;
+        ${DAY ? "eA *= 0.50; eB *= 0.50; eC *= 0.50; tA *= 0.62; tB *= 0.62;" : ""}
         vec4 shd = texture2D(uShade, vec2(vWp.x / ${SH.toFixed(1)} + 0.5, 0.5 - (vWp.z + 3.0) / ${SH.toFixed(1)}));
         float px = abs(vWp.x - uPath.y * sin(-vWp.z * 0.28)), rag = (eB.g - 0.19) * 1.5 + (eC.g - 0.19) * 2.0 + (tA.g - 0.05) * 1.2;
         float bareK = max(1.0 - smoothstep(uPath.x - 0.16, uPath.x + 0.30, px + rag), smoothstep(0.30, 0.75, shd.b - rag * 0.6));
@@ -1875,11 +2078,14 @@ function buildTrail(scene, rung, snakeZ, renderer) {
         soil = mix(soil, tA * 1.15, litter);
         // Far off, the ground IS the grass: standing straw seen edge-on.
         turf = mix(turf, vec3(0.200, 0.158, 0.096) * (0.35 + 2.6 * eC.g + 1.2 * eB.g), smoothstep(5.0, 15.0, length(vWp.xz + vec2(0.0, 3.0))) * 0.9);
+${DAY ? `
+        soil *= 1.75; turf = mix(tA, tB, 0.45) * 1.55 * (0.62 + 2.0 * eC.g);
+        turf = mix(turf, mix(vec3(0.150, 0.215, 0.055), vec3(0.225, 0.245, 0.080), smoothstep(0.16, 0.24, eC.g)) * (0.75 + 1.3 * eB.g), smoothstep(5.0, 15.0, length(vWp.xz + vec2(0.0, 3.0))) * 0.85);` : ""}
         gWet = uPath.z * smoothstep(0.30, 0.02, eA.g * 0.55 + eC.g * 0.75) * bareK;
         diffuseColor.rgb *= mix(turf, soil, bareK) * (1.0 - 0.80 * shd.r) * (1.0 - 0.45 * uPath.z) * (1.0 - 0.45 * gWet);`)
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor * (1.0 - 0.35 * uPath.z), 0.30, gWet);");
     };
-    mat.customProgramCacheKey = () => "dryGround";
+    mat.customProgramCacheKey = () => (DAY ? "dayGround" : "dryGround");
     const floor = dress(new THREE.Mesh(g, mat)); floor.receiveShadow = true; floor.name = "trailGround";
   }
 
@@ -1888,13 +2094,15 @@ function buildTrail(scene, rung, snakeZ, renderer) {
   const windU = { uWind: { value: 0 }, uHush: { value: 1 }, uPush: { value: push }, uSunW: { value: sunD }, uBack: { value: col(M.sunC).multiplyScalar(M.sunI * M.back) } };
   const sg = logSeg();
   // Drifts of colour: bleached, greyed, and here and there still green at heart.
-  const hue = (c, x, z, t) => { const g = _ss(0.15, 0.6, _rn(x * 0.55 + 3, 0, z * 0.55)), w = _ss(0.1, 0.6, _rn(x * 0.4 - 7, 2, z * 0.4 + 5)); t *= (1 - 0.35 * M.damp) * (1 - 0.18 * g); c.setRGB(t * _rand(0.96, 1.04) * (1 - 0.20 * g - 0.04 * w), t * (1 - 0.02 * g), t * _rand(0.9, 1.04) * (1 - 0.06 * g + 0.22 * w)); };
-  const free = (x, z) => rockLiftAt(x, z) <= 0.002 && segDist(x, z, sg) > LG.r + 0.02 && Math.abs(x - wallX(z)) > 0.24 && !clear.some(([a, b, r]) => (x - a) * (x - a) + (z - b) * (z - b) < r * r);
+  let hueDay = null;
+  const hue = (c, x, z, t) => { if (hueDay) return hueDay(c, x, z, t); const g = _ss(0.15, 0.6, _rn(x * 0.55 + 3, 0, z * 0.55)), w = _ss(0.1, 0.6, _rn(x * 0.4 - 7, 2, z * 0.4 + 5)); t *= (1 - 0.35 * M.damp) * (1 - 0.18 * g); c.setRGB(t * _rand(0.96, 1.04) * (1 - 0.20 * g - 0.04 * w), t * (1 - 0.02 * g), t * _rand(0.9, 1.04) * (1 - 0.06 * g + 0.22 * w)); };
+  if (DAY) hueDay = (c, x, z, t) => { const g = _ss(0.1, 0.6, _rn(x * 0.55 + 3, 0, z * 0.55)), w = _ss(0.1, 0.6, _rn(x * 0.4 - 7, 2, z * 0.4 + 5)); c.setRGB(t * _rand(0.92, 1.08) * (1 + 0.26 * g - 0.12 * w), t * (1 + 0.04 * g), t * _rand(0.9, 1.06) * (1 - 0.12 * g + 0.16 * w)); };
+  const free = (x, z) => rockLiftAt(x, z) <= 0.002 && segDist(x, z, sg) > LG.r + 0.02 && Math.abs(x - wallX(z)) > (DAY ? 0.07 : 0.24) && !clear.some(([a, b, r]) => (x - a) * (x - a) + (z - b) * (z - b) < r * r);
   {
     // Two lots of the same grass: the path's own edge, which bends fully and
     // throws a shadow, and the grass behind it, where nobody could tell.
     const bladeM = plantMaterial(null, { wind: windU, sway: 0.06, vertexColors: true });
-    const tufts = (n, blades, segs, edge) => instances(bladeClump(blades, segs, 0.20), bladeM, n, (o, k) => {
+    const tufts = (n, blades, segs, edge) => instances(bladeClump(blades, segs, 0.20, DAY), bladeM, n, (o, k) => {
       let x, z, e, h = 1;
       if (edge && RK && k < tier(110, 70, 36)) { const a = _rand(0, 6.283), r = rockEdge(a) + _rand(0.0, 0.28); x = RK.x + Math.cos(a) * r; z = RK.z + Math.sin(a) * r; e = Math.abs(x - pathX(z)) - M.half; if (e < -M.half * 0.45) return false; h = 0.42; }
       else { z = 5.9 - 15 * Math.pow(Math.random(), 1.15); const sd = Math.random() < 0.5 ? -1 : 1; e = !edge ? _rand(0.3, 2.2) : k % 24 === 0 ? -_rand(0.1, 0.5) * M.half : 0.95 * Math.pow(Math.random(), 1.3); x = pathX(z) + sd * (M.half + e); h = e < 0 ? 0.22 : 0.40 + 0.60 * _ss(0, 0.45, e); }
@@ -1906,7 +2114,7 @@ function buildTrail(scene, rung, snakeZ, renderer) {
     const edgeT = tufts(tier(1040, 640, 300), tier(26, 22, 15), LOW ? 2 : 3, true), backT = tufts(tier(640, 400, 180), tier(26, 22, 15), 2, false);
     edgeT.castShadow = TIER === "high";
     for (const t of [edgeT, backT]) { t.frustumCulled = false; dress(t); }
-    const plants = instances(cardGeometry(0.78, 1, 2), plantMaterial(plantTexture(), { cols: PLANTS, wind: windU, sway: 0.08, cut: 0.36 }), tier(2300, 1500, 760), (o, k) => {
+    const plants = instances(cardGeometry(0.78, 1, 2), plantMaterial(DAY ? meadowTexture() : plantTexture(), { cols: PLANTS, wind: windU, sway: 0.08, cut: 0.36 }), tier(2300, 1500, 760), (o, k) => {
       let x, z; const near = k % 5 < 3, sd = Math.random() < 0.5 ? -1 : 1;
       if (near) { z = _rand(-12, 7.5); x = pathX(z) + sd * (M.half + 0.34 + 3.6 * Math.pow(Math.random(), 1.5)); }
       else { const r = 6 + 17 * Math.pow(Math.random(), 1.2), a = _rand(0, 6.283); x = Math.cos(a) * r; z = -3 + Math.sin(a) * r; if (Math.abs(x - pathX(z)) < M.half + 0.45) return false; }
@@ -1914,22 +2122,23 @@ function buildTrail(scene, rung, snakeZ, renderer) {
       const d = Math.hypot(x, z), s = _rand(0.75, 1.2), w = s * (1 + 0.025 * d); o.col = Math.random() < (rung > 2 ? 0.30 : 0.05) ? 3 : Math.floor(Math.random() * 3);
       o.p.set(x, groundY(x, z) - 0.02, z); o.q.setFromAxisAngle(_up, _rand(0, 3.14)); o.s.set(w * 0.85, M.grass * 1.18 * s * (near ? _rand(0.8, 1.15) : 1.1), w * 0.85);
       hue(o.c, x, z, _rand(0.78, 1.12));
+      if (DAY && o.col === 2 && k % 3) o.col = k % 2;         // (flowers here and there, not a border)
     }, { cols: PLANTS });
     plants.frustumCulled = false; dress(plants);
     // Leaf litter, drifted to the path's edges and under the trees.
     const lg = new THREE.PlaneGeometry(0.75, 1, 2, 2).rotateX(-Math.PI / 2); { const p = lg.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, 0.55 * p.getX(i) * p.getX(i) + 0.30 * p.getZ(i) * p.getZ(i)); lg.computeVertexNormals(); }
-    const e3 = new THREE.Euler(), leaves = instances(lg, new THREE.MeshStandardMaterial({ map: fallenLeafTexture(true), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.86 - 0.3 * M.damp, envMapIntensity: 0.4 }), Math.round(tier(560, 340, 100) * M.litter), (o, k) => {
+    const e3 = new THREE.Euler(), leaves = instances(lg, new THREE.MeshStandardMaterial({ map: fallenLeafTexture(!DAY), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.86 - 0.3 * M.damp, envMapIntensity: 0.4 }), Math.round(tier(560, 340, 100) * M.litter), (o, k) => {
       const z = _rand(-9.5, 5.8), sd = Math.random() < 0.5 ? -1 : 1, x = pathX(z) + sd * M.half * (k % 4 ? 1.12 - 0.62 * Math.pow(Math.random(), 1.8) : Math.random()); if (segDist(x, z, sg) < LG.r) return false;
       const s = _rand(0.028, 0.062); o.p.set(x, groundY(x, z) + rockLiftAt(x, z) + 0.003 + 0.006 * Math.random(), z); o.q.setFromEuler(e3.set(_rand(-0.35, 0.35), _rand(0, 6.283), _rand(-0.35, 0.35))); o.s.set(s, s, s);
       const t = _rand(0.45, 1.05) * (1 - 0.4 * M.damp); o.c.setRGB(t * _rand(1, 1.15), t, t * _rand(0.8, 1));
     });
     leaves.frustumCulled = false; dress(leaves);
     // Scrub oak on the rises; on the dark rungs they stand close.
-    const close = rung > 2, trees = instances(cardGeometry(1, 1, 1, -0.03), plantMaterial(treeTexture(), { cols: 3, cut: 0.42, roughness: 1, envMapIntensity: 0.25 }), tier(120, 100, 66), (o, k) => {
+    const close = rung > 2 && !DAY, trees = instances(cardGeometry(1, 1, 1, -0.03), plantMaterial(DAY ? leafyTreeTexture() : treeTexture(), { cols: 3, cut: 0.42, roughness: 1, envMapIntensity: 0.25 }), tier(120, 100, 66), (o, k) => {
       const copse = k % 11, a = close ? _rand(0, 6.283) : copse * 0.5712 + 0.24 + _rand(-0.2, 0.2), r = close ? _rand(9, 20) : k % 5 === 0 ? _rand(15, 22) : _rand(23, 35), x = Math.cos(a) * r, z = -3 + Math.sin(a) * r;
       if (Math.abs(x - pathX(z)) < (close ? 1.7 : 3)) return false;
-      const pick = Math.random(); o.col = close ? Math.floor(pick * 3) : pick < 0.56 ? 2 : pick < 0.9 ? 0 : 1; const h = close ? _rand(4.5, 7) : o.col === 2 ? _rand(1.6, 3.4) : _rand(2.4, 5); o.p.set(x, groundY(x, z) - 0.1, z); o.q.setFromAxisAngle(_up, Math.atan2(-x, -3 - z) + _rand(-0.25, 0.25)); o.s.set(h * (Math.random() < 0.5 ? 1 : -0.94), o.col === 2 ? h * 0.8 : h, h);
-      const t = _rand(1.05, 1.6); o.c.setRGB(t * 1.04, t, t * 0.9);
+      const pick = Math.random(); o.col = close ? Math.floor(pick * 3) : pick < 0.56 ? 2 : pick < 0.9 ? 0 : 1; const h = close ? _rand(4.5, 7) : o.col === 2 ? DAY ? _rand(2.2, 4) : _rand(1.6, 3.4) : DAY ? _rand(4, 7) : _rand(2.4, 5); o.p.set(x, groundY(x, z) - 0.1, z); o.q.setFromAxisAngle(_up, Math.atan2(-x, -3 - z) + _rand(-0.25, 0.25)); o.s.set(h * (Math.random() < 0.5 ? 1 : -0.94), o.col === 2 ? h * 0.8 : h, h);
+      const t = DAY ? _rand(0.95, 1.3) : _rand(1.05, 1.6); o.c.setRGB(t * (DAY ? _rand(0.95, 1.15) : 1.04), t, t * 0.9);
     }, { cols: 3 });
     trees.receiveShadow = false; trees.frustumCulled = false; dress(trees);
   }
@@ -1939,8 +2148,24 @@ function buildTrail(scene, rung, snakeZ, renderer) {
   for (let i = 0; i < nM; i++) { mote(i, true); ms.push([_rand(0, 6.28), _rand(0.6, 1.4)]); }
   const mg = new THREE.BufferGeometry(), ma = new THREE.BufferAttribute(mp, 3); ma.setUsage(THREE.DynamicDrawUsage); mg.setAttribute("position", ma);
   const moteTex = baked("mote", () => new THREE.CanvasTexture(_canvas(32, 32, (g) => { const q = g.createRadialGradient(16, 16, 0, 16, 16, 16); q.addColorStop(0, "rgba(255,244,220,1)"); q.addColorStop(1, "rgba(255,244,220,0)"); g.fillStyle = q; g.fillRect(0, 0, 32, 32); })));
-  const motes = dress(new THREE.Points(mg, new THREE.PointsMaterial({ size: 0.013, map: moteTex, color: M.sunC, transparent: true, opacity: [0.35, 0.30, 0.75, 0.30, 0.16][rung], blending: THREE.AdditiveBlending, depthWrite: false })));
+  const motes = dress(new THREE.Points(mg, new THREE.PointsMaterial({ size: 0.013, map: moteTex, color: M.sunC, transparent: true, opacity: DAY ? 0.22 : [0.35, 0.30, 0.75, 0.30, 0.16][rung], blending: THREE.AdditiveBlending, depthWrite: false })));
   motes.frustumCulled = false; motes.userData.ssaoSkip = motes.userData.noPick = true;
+
+  // ---- butterflies ---- over the flowers by day: four, in one mesh.
+  let flutter = null;
+  if (DAY) {
+    const n = 4, P = new Float32Array(n * 18), C = new Float32Array(n * 18), g = new THREE.BufferGeometry(), a = new THREE.BufferAttribute(P, 3); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute("position", a);
+    const who = Array.from({ length: n }, (_, i) => { const sd = i % 2 ? 1 : -1, z = _rand(-5, 1.6); return { x: pathX(z) + sd * (M.half + _rand(0.5, 1.1)), z, p: _rand(0, 6), s: _rand(0.028, 0.040) }; });
+    who.forEach((b, i) => { const c = col([0xf4d23c, 0xf6f2e6, 0xe0782c, 0x7fa4e6][i]); for (let k = 0; k < 6; k++) C.set([c.r, c.g, c.b], i * 18 + k * 3); }); g.setAttribute("color", new THREE.BufferAttribute(C, 3));
+    const m = dress(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }))); m.frustumCulled = false; m.userData.noPick = m.userData.ssaoSkip = true;
+    flutter = (t) => {
+      who.forEach((b, i) => {
+        const u = t * 0.33 + b.p, x = b.x + 0.55 * Math.sin(u * 1.3) + 0.12 * Math.sin(t * 2.3 + b.p), z = b.z + 0.7 * Math.cos(u) + 0.10 * Math.cos(t * 2.9 + b.p), y = -1 + M.grass + 0.34 + 0.22 * Math.sin(u * 2.1) + 0.05 * Math.sin(t * 5 + b.p), yaw = u * 1.4 + Math.sin(t * 0.9 + b.p), f = 0.35 + 0.95 * Math.abs(Math.sin(t * 13 + b.p * 3)), cx = Math.cos(yaw), sz = Math.sin(yaw), q = i * 18;
+        for (let w = 0; w < 2; w++) { const sd = w ? 1 : -1, o = q + w * 9, lx = Math.cos(f) * b.s * sd, ly = Math.sin(f) * b.s; [[0, 0, b.s * 0.55], [lx, ly, b.s * 0.95], [lx * 0.8, ly * 0.8, -b.s * 0.9]].forEach(([a0, b0, c0], k) => { P[o + k * 3] = x + a0 * cx + c0 * sz; P[o + k * 3 + 1] = y + b0; P[o + k * 3 + 2] = z - a0 * sz + c0 * cx; }); }
+      });
+      a.needsUpdate = true;
+    };
+  }
 
   // ---- something in the grass ---- a line of it parts and closes, with the
   // rustle that goes with it, and stops. A mouse, a lizard, another snake:
@@ -1970,9 +2195,11 @@ function buildTrail(scene, rung, snakeZ, renderer) {
       }
       for (let i = 0; i < nM; i++) { const [ph, k] = ms[i]; mp[i * 3] += (Math.sin(t * k + ph) * 0.10 + 0.03) * dt; mp[i * 3 + 1] += (-0.03 + 0.05 * Math.sin(t * 0.7 * k + ph * 2)) * dt; mp[i * 3 + 2] += Math.cos(t * 0.8 * k + ph) * 0.09 * dt; if (mp[i * 3 + 1] < -0.95 || Math.abs(mp[i * 3]) > 3) mote(i); }
       ma.needsUpdate = true;
+      if (flutter) flutter(t);
     },
     // Fear takes the warmth and a little of the light, never adds any.
     setFear(g) {
+      if (DAY) g *= 0.3;
       sun.intensity = base.sunI * (1 - g * 0.20); sun.color.copy(base.sunC).lerp(cool, g * 0.28 * (rung > 2 ? 0.4 : 1));
       hemi.intensity = base.hemiI * (1 - g * (rung > 2 ? 0.10 : 0.30)); glow.intensity = base.glowI * (1 - g * 0.10);
       skyU.uDim.value = 1 - g * 0.16; scene.fog.color.copy(fogBase).multiplyScalar(1 - g * 0.14).lerp(dark, g * 0.06); scene.background.copy(scene.fog.color);
@@ -2040,7 +2267,8 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
   let _fearGrade = 0;
   const distance = 9 - size * 8;
   // The place: one trail, its hour and how close it closes in set by the rung.
-  const trail = buildTrail(scene, rung, -distance, scene.userData.renderer);
+  const trail = buildTrail(scene, rung, -distance, scene.userData.renderer, V.place);
+  const DAY = V.place === "reserve";       // (the everyday look: src/app/places.js)
   const { groundY, rockLiftAt, logSeg, segDist, pathX, LAMP } = trail, TR = trail.M, LOG_R = trail.logR;
   const REDUCED = (() => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches || localStorage.getItem("fobia.reducedMotion") === "1"; } catch { return false; } })();
 
@@ -2994,8 +3222,9 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
     },
     // The shared first-person hands (they toss the leaf).
     hands: { skinColor: 0xd4a07a, sleeveColor: 0x2c9d96 },
-    travelerTone: [0.95, 0.95, 0.80, 0.70, 0.62][levelIdx] || 0.8,
-    bloom: { strength: 0.24, threshold: 0.95 },
+    travelerTone: DAY ? 1 : [0.95, 0.95, 0.80, 0.70, 0.62][levelIdx] || 0.8,
+    travelerEnv: DAY ? 0.7 : undefined,
+    bloom: DAY ? { strength: 0.10, threshold: 0.98 } : { strength: 0.24, threshold: 0.95 },
     fearGradePass: true,
     cameraFar: 45,
     messageQueue: true,
@@ -3003,7 +3232,7 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
     groundY: -1,        // feet + eye line anchored to the path
     conditions: { hour: TR.hour, weather: TR.weather },   // this rung's own hour, for the record and the sounds
     vary: { daylight: 0 },
-    lantern: { x: LAMP.x, y: LAMP.y, z: LAMP.z, mount: "ground", ry: 0.5, scale: 1.1, maxI: rung > 2 ? 1.6 : 1.1 },
+    lantern: { x: LAMP.x, y: LAMP.y, z: LAMP.z, mount: "ground", ry: 0.5, scale: 1.1, maxI: DAY ? 0.5 : rung > 2 ? 1.6 : 1.1 },
     update(t, controls, dt) {
       if (controls) snakesControls = controls;
       // Small no-overlap collider around the snake: you can't walk through it.
@@ -3206,7 +3435,7 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
       }, snakeCtl.state === "watch" || snakeCtl.state === "defensive" ? 0.25 : 1);
       // Something else goes through the grass: later rungs, more often. Never
       // while the snake has your attention, and it always runs AWAY from you.
-      if (rung > 1 && controls && !REDUCED) {
+      if (rung > 1 && controls && !REDUCED && !DAY) {
         const quiet = snakeCtl.state !== "watch" && snakeCtl.state !== "defensive" && !window.__rungHoldComplete;
         if (quiet) runNext -= dtN;
         if (runNext <= 0) { runNext = _rand(...RUN_GAP); trail.startRunner(controls.position.x, controls.position.z); }
@@ -3239,8 +3468,9 @@ function setupSnakes(scene, camera, level, levelIdx, ctx) {
 }
 
 // The one-time work of a first visit, in pieces (main.js does it ahead).
-setupSnakes.warm = (rung) => [
-  () => noiseField(sceneQuality() === "low" ? 512 : 1024), cloudTexture, earthMaps, stoneMaps, barkMaps, treeTexture, plantTexture, thatchTexture, sprigTexture,
+setupSnakes.warm = (rung, room, me, place) => [
+  () => noiseField(sceneQuality() === "low" ? 512 : 1024), cloudTexture, stoneMaps, barkMaps,
+  ...(place === "reserve" ? [pathMaps, leafyTreeTexture, meadowTexture, turfTexture, leafySprigTexture, boardTexture] : [earthMaps, treeTexture, plantTexture, thatchTexture, sprigTexture]),
   () => snakeSkinTexture(["grass", "grass", "dice", "bull", "bull"][rung], coatFor("snake", SNAKE_COATS)),   // (as LOOK has it)
 ];
 

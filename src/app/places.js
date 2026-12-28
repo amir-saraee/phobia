@@ -1,17 +1,34 @@
 // ---------- Where a realm's trials happen ----------
-// Four realms can be practised in two places: the one their story is told in
-// (the first of each pair: the default, and what a log entry with no place
-// means) and an everyday one, where the player may really meet the thing next.
-// Same five trials, same rules, same stars. Only the room is another room.
+// Every realm can be practised in two versions of its place. The second of
+// each pair is ordinary life: a kitchen, a park, a tidy bedroom. It is what
+// opens unless the player asks otherwise. The first is the grim one the game
+// began with, now "horror mode": a switch for people who want it (Settings,
+// Home, a realm's page), never the way in. (An old log entry with no place
+// means the first one.) Same five trials, same rules, same stars.
 //
-// The rooms are src/3d/<id>.js, fetched when chosen (src/3d/places.js); their
-// pictures are assets/art/<realm>-<id>.webp; their words are PLACE_TEXT below.
+// Four everyday places are rooms of their own, src/3d/<id>.js, fetched when
+// chosen (src/3d/places.js). The other five are the realm's own scene built
+// another way (`ctx.place` in the realm's file). Their pictures are
+// assets/art/<realm>-<id>.webp; their words are PLACE_TEXT below.
 const REALM_PLACES = {
   spiders: ["cellar", "kitchen"],
   dogs: ["yard", "park"],
   needles: ["clinic", "dayclinic"],
   water: ["lake", "pool"],
+  snakes: ["trail", "reserve"],
+  heights: ["highcity", "daycity"],
+  dark: ["oldhouse", "bedroom"],
+  enclosed: ["tightrooms", "brightrooms"],
+  flying: ["nightflight", "dayflight"],
 };
+// Horror mode: off unless the player turned it on, on this device.
+function horrorOn() { return prefGet("fobia.horror") === "1"; }
+// Turning it either way moves every fear to that side at once; the places
+// picked one by one before belong to the old setting.
+function setHorror(on) {
+  prefSet("fobia.horror", on ? "1" : "0");
+  try { const s = activeCharSlice(); if (_isObj(s.places)) { s.places = {}; saveState(); } } catch {}
+}
 // (Functions, not consts, where the saved state is read while files still load.)
 function placesOf(phobiaKey) { return _ownKey(REALM_PLACES, phobiaKey) ? REALM_PLACES[phobiaKey] : []; }
 function _ownKey(o, k) { return typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k); }
@@ -22,7 +39,7 @@ function placeNow(phobiaKey) {
   if (!all.length) return null;
   let id = null;
   try { const p = activeCharSlice().places; id = p && _ownKey(p, phobiaKey) ? p[phobiaKey] : null; } catch {}
-  return all.includes(id) ? id : all[0];
+  return all.includes(id) ? id : all[horrorOn() ? 0 : 1];
 }
 // Just the everyday one, or null: what the 3D side and the word table ask.
 function everydayPlace(phobiaKey) {
@@ -48,6 +65,8 @@ function placeOfEntry(l) {
 const PLACE_NAMES = {
   cellar: "Old cellar", kitchen: "Kitchen", yard: "Meadow yard", park: "Park",
   clinic: "Late clinic", dayclinic: "Day clinic", lake: "Still lake", pool: "Swimming pool",
+  trail: "Dry trail", reserve: "Nature reserve", highcity: "Old high city", daycity: "City, clear day", oldhouse: "Old dark house", bedroom: "Tidy bedroom",
+  tightrooms: "Bare little rooms", brightrooms: "Bright, modern rooms", nightflight: "Night flight", dayflight: "Day flight",
 };
 function placeName(id, en) { const n = PLACE_NAMES[id] || ""; return en ? n : t(`place.${id}`, n); }
 // "in the kitchen", inside a sentence (its own string: grammar differs).
@@ -55,12 +74,18 @@ function placeIn(id) {
   return t(`place.in.${id}`, ({
     cellar: "in the cellar", kitchen: "in the kitchen", yard: "in the yard", park: "in the park",
     clinic: "in the late clinic", dayclinic: "in the day clinic", lake: "at the lake", pool: "at the pool",
+    trail: "on the dry trail", reserve: "in the nature reserve", highcity: "in the old high city", daycity: "in the city, on a clear day",
+    oldhouse: "in the old house", bedroom: "in a tidy bedroom", tightrooms: "in the bare little rooms", brightrooms: "in bright, modern rooms",
+    nightflight: "on the night flight", dayflight: "on a day flight",
   })[id] || "");
 }
 function placeLine(id) {
   return t(`place.line.${id}`, ({
     cellar: "Dark and old", kitchen: "Lived in, by day", yard: "Fenced in and overgrown", park: "Open grass, by day",
     clinic: "Small, late in the day", dayclinic: "Bright and modern", lake: "Black water, getting dark", pool: "Clear water, with a lifeguard",
+    trail: "Dead grass, dust and haze", reserve: "Green, sunny, a marked path", highcity: "Smog, rust and wind", daycity: "Blue sky and solid railings",
+    oldhouse: "Creaks, and a coat on a hook", bedroom: "Clean, warm, your own things", tightrooms: "Dim, worn and airless", brightrooms: "Clean, lit, somewhere you'd really go",
+    nightflight: "Rain, and tired lights", dayflight: "Sun through the windows",
   })[id] || "");
 }
 // Has this traveler practised a realm in more than one place? Then a row or a
@@ -71,19 +96,21 @@ function placesMixed(entries) { return new Set((entries || []).map(placeOfEntry)
 // trial: one line of two small buttons, and never on the very first card.
 function placePickerHTML(phobiaKey, small) {
   const all = placesOf(phobiaKey), now = placeNow(phobiaKey);
+  // The everyday one stands first: it is the one meant for everybody.
+  const shown = all.slice().reverse();
   if (all.length < 2) return "";
   const label = escapeHtml(t("place.q", "Where do you want to practise?"));
   const btn = (id) => `
         <button type="button" class="pl-b${id === now ? " on" : ""}" role="radio" aria-checked="${id === now}" data-action="set-place" data-phobia="${phobiaKey}" data-place="${id}">
           ${small ? "" : `<span class="pl-pic" aria-hidden="true" style='${placeArt(phobiaKey, id)}'></span>`}
-          <span class="pl-t"><b>${escapeHtml(placeName(id))}</b>${small ? "" : `<i>${escapeHtml(placeLine(id))}</i>`}</span>
+          <span class="pl-t"><b>${escapeHtml(placeName(id))}</b>${id === all[0] ? `<em class="pl-h">${t("place.horror", "Horror")}</em>` : ""}${small ? "" : `<i>${escapeHtml(placeLine(id))}</i>`}</span>
         </button>`;
   return small
-    ? `<div class="pl-row small" role="radiogroup" aria-label="${label}">${all.map(btn).join("")}</div>`
+    ? `<div class="pl-row small" role="radiogroup" aria-label="${label}">${shown.map(btn).join("")}</div>`
     : `<section class="place-pick" aria-labelledby="plQ">
         <h3 class="pl-q" id="plQ">${label}</h3>
-        <div class="pl-row" role="radiogroup" aria-labelledby="plQ">${all.map(btn).join("")}</div>
-        <p class="pl-note">${t("place.note", "The five trials are the same in both. Practising in more than one place can help it carry over.")}</p>
+        <div class="pl-row" role="radiogroup" aria-labelledby="plQ">${shown.map(btn).join("")}</div>
+        <p class="pl-note">${t("place.note2", "The five trials are the same in both. Horror looks and sounds grimmer; it doesn't teach you more.")}</p>
       </section>`;
 }
 function placeArt(phobiaKey, id, big) {
@@ -100,6 +127,104 @@ function placeArt(phobiaKey, id, big) {
 const PLACE_ICONS = { pool: { dark: "🔵", weed: "♨️", creak: "🫧" } };
 function placeIcon(realm, id, icon) { const m = PLACE_ICONS[everydayPlace(realm)]; return (m && _ownKey(m, id) && m[id]) || icon; }
 const PLACE_TEXT = {
+  dayflight: {
+    "realm.flying.name": "The Day Flight",
+    "realm.flying.epithet": "a window seat on a clear morning",
+    "realm.flying.whisper.0": "Watch one leave. Then another. It happens all morning, and nobody at the window looks up.",
+    "level.flying.0.desc": "A sunny morning at gate 14. Planes push back and take off while you watch.",
+    "level.flying.1.desc": "Through the aircraft door, into a long, bright cabin, to your seat.",
+    "level.flying.4.desc": "High up, in and out of white cloud. The cabin drops and shakes, and the belt sign chimes.",
+    "vl.flying.0.0": "The gate, on a clear morning. They leave one after another.",
+    "vl.flying.0.1": "Pick one, and follow it until it's a dot.",
+    "vl.flying.4.0": "Blue sky and white cloud. It drops and it shakes.",
+    "dc.f.foot.0": "gate 14, a clear morning",
+    "dc.f.foot.2": "doors shut, rolling in the sun",
+    "dc.f.foot.4": "above the clouds, a bumpy stretch",
+    "dare.f.down": "Look straight down at the ground for 5 seconds",
+    "story.flying.open.next": "Trial 1: the gate window, on a clear morning. Watch them leave.",
+    "story.flying.a3.next": "The last trial: high up, white cloud, and rough air.",
+  },
+  brightrooms: {
+    "realm.enclosed.name": "Small, Bright Rooms",
+    "realm.enclosed.epithet": "ordinary rooms, only smaller",
+    "realm.enclosed.line": "Lifts, little rooms, a scanner: my chest decides before I do. I'm taking the decision back.",
+    "level.enclosed.0.desc": "A bright little meeting room. Close the door behind you. Plenty of air.",
+    "level.enclosed.1.desc": "A glass door, walls within reach, and colleagues at work outside.",
+    "level.enclosed.2.desc": "A clean, modern lift. The doors close. Two floors, then out.",
+    "level.enclosed.3.desc": "Tidy shelves at your shoulders. The light is yours.",
+    "level.enclosed.4.desc": "Lying still in a bright scanner. Loud, safe, and someone is watching over you.",
+    "vl.enclosed.0.0": "A small, bright meeting room. Close the door behind you.",
+    "vl.enclosed.1.0": "A phone booth in a bright, busy office.",
+    "vl.enclosed.3.0": "A storage closet. Tidy shelves at your shoulders.",
+    "primer.e.kicker": "One minute before the small room",
+    "story.enclosed.open.next": "Trial 1: a small, bright room. You close the door behind you.",
+    "story.enclosed.close.recap": "The small rooms' lantern is lit. There were two people in the lift.",
+  },
+  bedroom: {
+    "realm.dark.name": "The Bedroom",
+    "realm.dark.epithet": "your own room, with the lights going down",
+    "realm.dark.cleared": "The dark is just your room with the lights off. Goodnight.",
+    "realm.dark.whisper.1": "A long shadow is only a lamp and a chair. Watch one until it's boring.",
+    "realm.dark.whisper.2": "In low light your mind fills the gaps with guesses. Notice it guessing. That's the trick.",
+    "level.dark.0.title": "Bedside lamp on",
+    "level.dark.0.desc": "Your own tidy bedroom, in the evening. The bedside lamp is on.",
+    "level.dark.1.desc": "Only a night-light by the wall. The same room, softer.",
+    "level.dark.3.title": "The hallway at night",
+    "level.dark.3.desc": "The hallway outside your room, with the lights off. A streetlight outside.",
+    "level.dark.4.desc": "Every light off. Give your eyes a minute, and they find the outlines.",
+    "vl.dark.0.0": "Your bedroom, in the evening. The lamp is on.",
+    "vl.dark.3.0": "The hallway, with the lights off.",
+    "vl.dark.3.1": "The same hallway you walk every day. Take it slowly.",
+    "dc.d.n.coat": "a dressing gown on a hook",
+    "dc.d.namedCoat": "A dressing gown on a hook. That was the tall shape.",
+    "dsig.figure.look": "a tall shape hanging by the wall",
+    "dsig.figure.means": "In the dark your brain fills the gaps with the shapes it's ready to fear. With a little light: a dressing gown on a hook.",
+    "dsig.tap.means": "A leafy branch from the tree outside, touching the glass. By day you'd never notice it.",
+    "primer.d.kicker": "One minute before lights out",
+    "story.dark.open.next": "Trial 1: your own bedroom in the evening, the lamp still on.",
+    "story.dark.a0.next": "Next: curtains drawn. Only a night-light.",
+    "story.dark.a2.next": "Next: the hallway outside your room, lights off.",
+    "story.dark.a3.next": "The last trial: every light off. Only the sounds of the house.",
+    "story.dark.close.recap": "The bedroom's lantern is lit, and Nima's window is dark.",
+  },
+  daycity: {
+    "realm.heights.name": "The City, on a Clear Day",
+    "realm.heights.epithet": "a bright city, seen from higher and higher",
+    "realm.heights.line": "Everyone else goes up for the view. I'd like to stand there and just look, too.",
+    "realm.heights.cleared": "It's as high as it ever was. Now you get to enjoy the view.",
+    "realm.heights.whisper.3": "A breeze is just a breeze. The railing is solid, and the city is still there below, going about its day.",
+    "level.heights.0.desc": "A café terrace, knee-high over a sunny square. Step up and look down.",
+    "level.heights.1.desc": "About 3 metres up, with flowers on the balcony and a solid railing in front of you.",
+    "level.heights.2.desc": "A sunny terrace, 30 metres up. The street is below, and some of the floor is glass.",
+    "level.heights.3.desc": "Top of a tall building, 90 metres up. Clear sky, a breeze, and a very long view.",
+    "level.heights.4.desc": "Out past the edge of the tallest tower, on glass, on a clear day. 165 metres.",
+    "vl.heights.0.0": "A café terrace over a sunny square. The edge is only knee-high.",
+    "vl.heights.3.0": "A rooftop, 90 metres up. Clear sky, and a breeze.",
+    "vl.heights.3.1": "You'll feel the breeze, and the rail holds. Stay and let the alarm crest.",
+    "vl.heights.4.0": "Glass underfoot, 165 metres up, the whole city in the sun.",
+    "narb.heights.arrival.0": "You're up here, and it's a clear day. Take a moment. There's no rush.",
+    "narb.heights.arrival.1": "You made it up. Notice the sun and the air on your skin.",
+    "primer.h.kicker": "One minute before you go up",
+    "story.heights.open.next": "Trial 1: a café terrace, knee-high over a sunny square.",
+    "story.heights.a2.next": "Next: a rooftop edge, ninety metres up, under a clear sky.",
+    "story.heights.a3.next": "The last trial: the glass skywalk, 165 metres up, on a clear day.",
+    "story.heights.close.recap": "The city's lantern is lit, and the whole valley heard the bell.",
+  },
+  reserve: {
+    "realm.snakes.name": "The Nature Reserve",
+    "realm.snakes.epithet": "a sunny path through the wildflowers",
+    "realm.snakes.line": "A stick on a path once stopped my heart. I'd like to enjoy a walk again.",
+    "realm.snakes.cleared": "The reserve is somewhere to walk again. Sometimes a snake is out enjoying the sun too.",
+    "level.snakes.0.desc": "On a warm rock beside a marked path. Coiled, still, sunning itself.",
+    "level.snakes.2.desc": "It slides across the path in front of you, tongue flicking, then reads the air.",
+    "vl.snakes.0.0": "A nature reserve on a sunny day. A snake is basking, a good way down the path.",
+    "vl.snakes.0.1": "Just watch from here. Notice the sun, and your feet on the path.",
+    "narb.snakes.arrival.1": "Take the reserve in first. Green grass, wildflowers, one snake somewhere ahead.",
+    "primer.sn.kicker": "One minute before the walk",
+    "keep.sn.kicker": "Keep going for walks",
+    "story.snakes.open.next": "Trial 1: a snake basking on a rock, a good way down the reserve's path.",
+    "story.snakes.close.recap": "The reserve's lantern is lit, and Bahman has a new story.",
+  },
   kitchen: {
     "realm.spiders.name": "The Kitchen",
     "realm.spiders.epithet": "a lived-in kitchen, by day",

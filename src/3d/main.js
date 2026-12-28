@@ -46,7 +46,8 @@ const codeInFlight = new Set();
 // (human-head.js) and the clothes they stand in (human-body.js). The player
 // first, then whoever else is in the room with them.
 const NURSE = ["woman", "tee"];
-const COMPANY = { needles: [NURSE], flying: [NURSE], water: [["woman", "jacket"]] };
+const COMPANY = { needles: [NURSE], flying: [NURSE], water: [["woman", "jacket"]],
+  valley: [["woman", "jacket"], ["man", "jacket"], ["woman", "tee"], ["man", "tee"], ["boy", "hoodie"]] };
 const PLACE_COMPANY = { park: [["man", "jacket"]], pool: [["woman", "tee"], ["woman", "tee", "shorts"]], dayclinic: [NURSE] };
 // The everyday place the player has chosen for a realm, if any (src/app/places.js).
 const placeOf = (phobiaKey) => { try { return (window.everydayPlace && window.everydayPlace(phobiaKey)) || null; } catch { return null; } };
@@ -90,7 +91,7 @@ function preload(phobiaKey) {
 // afterwards, so it can be done beforehand, a piece at a time: between two
 // frames while the player is on a page (prefetch), or, for whoever is quicker
 // than that, behind the realm's picture with the page still answering (mount).
-// Each realm lists its own pieces: `setup.warm(rung, room, traveler)`.
+// Each realm lists its own pieces: `setup.warm(rung, room, traveler, place)`.
 const _ready = new Set();
 const rungOf = (levelIdx) => Math.max(0, Math.min(4, levelIdx | 0));
 const traveler = () => { try { return window.Character.loadCharacter() || window.Character.defaultCharacter(); } catch { return {}; } };
@@ -99,7 +100,7 @@ const readyKey = (phobiaKey, levelIdx, place, me = traveler()) =>
 async function makeReady(phobiaKey, levelIdx, place, giveWay, stopped) {
   const me = traveler(), key = readyKey(phobiaKey, levelIdx, place, me), setup = engine.setupOf(phobiaKey);
   if (_ready.has(key)) return;
-  const pieces = (setup && setup.warm && setup.warm(rungOf(levelIdx), roomOf(place), me)) || [];
+  const pieces = (setup && setup.warm && setup.warm(rungOf(levelIdx), roomOf(place), me, place)) || [];
   for (const piece of [...pieces, () => warmHead(me)]) {
     await giveWay();
     if (stopped()) return;

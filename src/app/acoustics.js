@@ -72,7 +72,8 @@ const PhobiaAcoustics = (() => {
   // (a lift, a scanner, under the water) says so itself.
   function placeFor(realm, rung = 0, info = {}) {
     const lv = info.lv || {};
-    if (info.place) return { pool: "poolhall" }[info.place] || info.place;
+    const own = { pool: "poolhall", kitchen: "kitchen", park: "park", dayclinic: "dayclinic" }[info.place];   // (the other places keep their realm's shape)
+    if (own) return own;
     switch (realm) {
       case "dogs": return "yard";
       case "spiders": return "cellar";

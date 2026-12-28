@@ -185,9 +185,10 @@ const spriteTex = bakedOnce(() => {
 // Facades: a tile of 4 × 4 windows. Albedo is near-neutral, so one tile makes
 // many buildings through the vertex tint; the packed map holds roughness (g)
 // and the window mask (b), which also decides what glows at night. Nothing on
-// it is clean: water has run down from every sill for forty years.
+// it is clean: water has run down from every sill for forty years. With `day`
+// (the everyday city, H.day) it is the same drawing, freshly painted.
 const KINDS = ["brick", "stone", "glass", "plaster", "slab", "shop"];
-const facadeTex = bakedOnce((kind) => {
+const facadeTex = bakedOnce((kind, day) => {
   const low = sceneQuality() === "low", S = low ? 256 : 512, shop = kind === "shop", k = S / 512;
   const W = S, H = shop ? S / 4 : S, R = rng(kind.length * 131 + kind.charCodeAt(0));
   // The relief is baked at half size: no wall is close enough to tell, and
@@ -204,7 +205,7 @@ const facadeTex = bakedOnce((kind) => {
   // One pane: a dark room, and whatever hangs in it, never two at one height.
   const pane = (x, y, w, hh, o = {}) => {
     put(x, y, w, hh, "#30373d", o.ht ?? 70, 22, 255);
-    fade(x, y, w, hh, "#4c5860", "#1c2125");
+    if (day) fade(x, y, w, hh, "#8fb0c6", "#40596b"); else fade(x, y, w, hh, "#4c5860", "#1c2125");
     const r = R();
     if (o.plain) return;
     if (r < 0.30) { const b = hh * (0.15 + R() * 0.7), v = 128 + R() * 42; put(x, y, w, b, grey(v, 6), null, 130, 130); for (let i = 2; i < b; i += 4) put(x, y + i, w, 1, grey(v * 0.72, 5), null, 130, 130); if (R() < 0.3) put(x, y + b, w * 0.6, 3, grey(v * 0.8, 5), null, 130, 130); }
@@ -212,30 +213,30 @@ const facadeTex = bakedOnce((kind) => {
     else if (r < 0.62) put(x, y, w, hh, grey(122 + R() * 30, 5), null, 170, 100);
   };
   // What a sill does to the wall under it.
-  const run = (x, y, w, len, al = 0.34) => { for (let i = 0; i < 5; i++) { const q = R(), sx = x + (i < 2 ? (i ? w - 4 : 0) : R() * w); fade(sx, y, 2 + R() * 6, len * (0.35 + 0.65 * q), `rgba(26,23,19,${al * (0.4 + 0.6 * q)})`, "rgba(26,23,19,0)"); } };
+  const run = (x, y, w, len, al = 0.34) => { if (day) al *= 0.12; for (let i = 0; i < 5; i++) { const q = R(), sx = x + (i < 2 ? (i ? w - 4 : 0) : R() * w); fade(sx, y, 2 + R() * 6, len * (0.35 + 0.65 * q), `rgba(26,23,19,${al * (0.4 + 0.6 * q)})`, "rgba(26,23,19,0)"); } };
   const grain = (n, lo, hi) => { for (let i = 0; i < n * k * k; i++) { a.fillStyle = R() < 0.5 ? `rgba(0,0,0,${lo + R() * hi})` : `rgba(255,255,255,${lo + R() * hi})`; a.fillRect(R() * W, R() * H, 1 + R() * 3, 1 + R() * 2); } };
-  const blot = (n, al, r0, r1) => { for (let i = 0; i < n; i++) { const x = R() * W, y = R() * H, r = (r0 + R() * r1) * k, q = a.createRadialGradient(x, y, r * 0.2, x, y, r); q.addColorStop(0, `rgba(${R() < 0.7 ? "34,30,25" : "225,220,210"},${al * (0.4 + R())})`); q.addColorStop(1, "rgba(60,55,48,0)"); a.fillStyle = q; a.fillRect(x - r, y - r, 2 * r, 2 * r); } };
-  put(0, 0, 512, 512, "#b9b3a9", 150, 225);
+  const blot = (n, al, r0, r1) => { if (day) al *= 0.2; for (let i = 0; i < n; i++) { const x = R() * W, y = R() * H, r = (r0 + R() * r1) * k, q = a.createRadialGradient(x, y, r * 0.2, x, y, r); q.addColorStop(0, `rgba(${R() < 0.7 ? "34,30,25" : "225,220,210"},${al * (0.4 + R())})`); q.addColorStop(1, "rgba(60,55,48,0)"); a.fillStyle = q; a.fillRect(x - r, y - r, 2 * r, 2 * r); } };
+  put(0, 0, 512, 512, day ? "#e2ddd3" : "#b9b3a9", 150, 225);
   if (kind === "brick") {
     for (let r = 0; r < 128; r++) for (let c = -1; c < 32; c++) {
-      const v = 142 + R() * 66 - (R() < 0.06 ? 46 : 0), x = c * 16 + (r % 2) * 8;
+      const v = (day ? 176 : 142) + R() * 66 - (R() < 0.06 ? 46 : 0), x = c * 16 + (r % 2) * 8;
       put(x + 1, r * 4 + 1, 15, 3, `rgb(${v | 0},${v * 0.89 | 0},${v * 0.82 | 0})`, low ? null : 150 + R() * 16);
     }
     if (!low) for (let r = 0; r < 128; r++) put(0, r * 4, 512, 1, null, 118);
     blot(16, 0.20, 20, 70);
   } else if (kind === "stone") {
     for (let r = 0; r < 32; r++) for (let c = -1; c < 11; c++) {
-      const v = 170 + R() * 34; put(c * 48 + (r % 2) * 24, r * 16, 47, 15, grey(v, 6), 152 + R() * 8); }
+      const v = (day ? 212 : 170) + R() * 34; put(c * 48 + (r % 2) * 24, r * 16, 47, 15, grey(v, 6), 152 + R() * 8); }
     if (!low) for (let r = 0; r < 32; r++) put(0, r * 16 + 15, 512, 1, null, 105);
     grain(1800, 0.01, 0.06); blot(16, 0.20, 20, 80);
   } else if (kind === "plaster") {
-    put(0, 0, 512, 512, "#bdb6aa", 150, 235); grain(5200, 0.01, 0.06); blot(26, 0.20, 16, 80);
+    put(0, 0, 512, 512, day ? "#efebe3" : "#bdb6aa", 150, 235); grain(5200, 0.01, 0.06); blot(26, 0.20, 16, 80);
     // Render that has come away, and the places someone patched.
-    for (let i = 0; i < 5; i++) { const x = R() * 470, y = R() * 470; for (let j = 0; j < 7; j++) put(x + R() * 26, y + R() * 22, 6 + R() * 16, 5 + R() * 12, i % 2 ? "#8b7f73" : "#cbc5ba", i % 2 ? 128 : 156, 235); }
+    if (!day) for (let i = 0; i < 5; i++) { const x = R() * 470, y = R() * 470; for (let j = 0; j < 7; j++) put(x + R() * 26, y + R() * 22, 6 + R() * 16, 5 + R() * 12, i % 2 ? "#8b7f73" : "#cbc5ba", i % 2 ? 128 : 156, 235); }
   } else if (kind === "slab") {
-    put(0, 0, 512, 512, "#a29e96", 150, 230); grain(3600, 0.01, 0.07); blot(24, 0.20, 20, 80);
+    put(0, 0, 512, 512, day ? "#e6e3dd" : "#a29e96", 150, 230); grain(3600, 0.01, 0.07); blot(24, 0.20, 20, 80);
   } else if (kind === "glass") {
-    put(0, 0, 512, 512, "#4c555c", 150, 90);
+    put(0, 0, 512, 512, day ? "#8299a8" : "#4c555c", 150, 90);
   }
   for (let cy = 0; cy < (shop ? 0 : 4); cy++) for (let cx = 0; cx < 4; cx++) {
     const x = cx * 128, y = cy * 128;
@@ -259,35 +260,35 @@ const facadeTex = bakedOnce((kind) => {
       put(wx - 5, wy - 5, ww + 10, wh + 10, "#c3bdb1", 172, 220);
       pane(wx, wy, ww, wh); put(wx + ww / 2 - 2, wy, 4, wh, "#bdb7ab", 96, 170); put(wx, wy + 38, ww, 3, "#bdb7ab", 96, 170);
       if (sh) for (const sx of [wx - 26, wx + ww + 2]) {
-        if (R() < 0.12) continue;                                   // one has blown off
-        const v = 74 + R() * 26; put(sx, wy - 2, 24, wh + 4, `rgb(${v * 0.92 | 0},${v | 0},${v * 0.92 | 0})`, 188, 190);
+        if (R() < 0.12 && !day) continue;                           // one has blown off
+        const v = (day ? 128 : 74) + R() * 26; put(sx, wy - 2, 24, wh + 4, `rgb(${v * 0.92 | 0},${v | 0},${v * 0.92 | 0})`, 188, 190);
         if (!low) for (let i = 0; i < 13; i++) if (R() > 0.08) put(sx + 3, wy + 3 + i * 6, 18, 2, `rgb(${v * 0.62 | 0},${v * 0.68 | 0},${v * 0.63 | 0})`, 168, 190);
       }
       put(wx - 9, wy + wh + 3, ww + 18, 6, "#bab4a8", 215, 220); run(wx - 9, wy + wh + 9, ww + 18, 70, 0.46);
       if (R() < 0.35) { const ax = wx + 8 + R() * 14; put(ax, wy + wh + 12, 24, 15, "#a9aaa7", 226, 160); put(ax + 3, wy + wh + 14, 12, 11, "#55585a", 200, 160); run(ax, wy + wh + 27, 24, 40, 0.5); }
     } else if (kind === "slab") {
-      put(x, y + 30, 128, 64, "#6a6e72", 105, 150);
+      put(x, y + 30, 128, 64, day ? "#a9b4bb" : "#6a6e72", 105, 150);
       for (let i = 0; i < 2; i++) pane(x + 3 + i * 64, y + 34, 58, 56);
       put(x, y + 94, 128, 5, "#aaa69d", 205, 220); put(x, y + 26, 128, 4, "#86827a", 170, 225);
       put(x - 1, y, 2, 30, "#6f6b65", 110, 230); put(x - 1, y + 99, 2, 29, "#6f6b65", 110, 230);
-      run(x, y + 99, 128, 30, 0.5); run(x, y + 99, 128, 44, 0.4); fade(x, y, 128, 26, "rgba(20,18,16,.05)", "rgba(20,18,16,.30)");
+      run(x, y + 99, 128, 30, 0.5); run(x, y + 99, 128, 44, 0.4); fade(x, y, 128, 26, "rgba(20,18,16,.05)", day ? "rgba(20,18,16,.10)" : "rgba(20,18,16,.30)");
       if (R() < 0.3) { const ax = x + 12 + R() * 80; put(ax, y + 101, 24, 15, "#9b9c99", 226, 160); put(ax + 3, y + 103, 12, 11, "#4a4d4f", 200, 160); }
     } else {
       for (let i = 0; i < 2; i++) {
         pane(x + 3 + i * 64, y + 22, 58, 103, { plain: R() < 0.62, ht: 118 + R() * 5 });
-        put(x + 3 + i * 64, y + 3, 58, 17, "#495259", 126, 70, 40);
-        put(x + i * 64 - 1.5, y, 4, 128, "#717a80", 210, 80);
+        put(x + 3 + i * 64, y + 3, 58, 17, day ? "#7d94a3" : "#495259", 126, 70, 40);
+        put(x + i * 64 - 1.5, y, 4, 128, day ? "#b9c4cb" : "#717a80", 210, 80);
       }
       put(x, y + 125, 128, 3, "#656e74", 190, 80); put(x, y + 20, 128, 2, "#656e74", 180, 80);
     }
   }
   if (shop) {
-    put(0, 0, 512, 128, "#8d867b", 170, 220);
-    const signs = ["#3c4a45", "#5c3a33", "#333f4c", "#6a5c40"];
+    put(0, 0, 512, 128, day ? "#dcd4c6" : "#8d867b", 170, 220);
+    const signs = day ? ["#2f7a62", "#c2563f", "#2f6796", "#d09a34"] : ["#3c4a45", "#5c3a33", "#333f4c", "#6a5c40"];
     for (let i = 0; i < 4; i++) {
-      const x = i * 128, shut = i === 2 || i === 0;
+      const x = i * 128, shut = !day && (i === 2 || i === 0);
       put(x + 3, 4, 122, 22, signs[i], 200, 150);
-      for (let j = 0, lx = x + 26; j < 7; j++) { const lw = 5 + R() * 6; put(lx, 11, lw, 8, "rgba(214,208,192,.6)"); lx += lw + 3; }
+      for (let j = 0, lx = x + 26; j < 7; j++) { const lw = 5 + R() * 6; put(lx, 11, lw, 8, day ? "rgba(255,250,238,.92)" : "rgba(214,208,192,.6)"); lx += lw + 3; }
       put(x + 6, 28, 116, 100, "#2c2a28", 110, 170);
       const door = i % 2 ? 84 : 10;
       for (const [px, pw] of [[i % 2 ? 10 : 48, 72], [door, 32]]) {
@@ -299,13 +300,13 @@ const facadeTex = bakedOnce((kind) => {
           continue;
         }
         pane(x + px, 32, pw, ph, { plain: true, ht: 90 });
-        fade(x + px, 32, pw, ph, "rgba(190,164,124,.30)", "rgba(26,22,18,.5)");
-        for (let j = 0; j < 6; j++) { const c = ["#5b4a3f", "#857756", "#4a524d", "#5e4440", "#8d877a"][R() * 5 | 0], bh = 8 + R() * 26; put(x + px + 3 + R() * (pw - 14), 32 + ph - 2 - bh, 6 + R() * 8, bh, c, null, 180, 150); }
+        fade(x + px, 32, pw, ph, day ? "rgba(250,226,184,.42)" : "rgba(190,164,124,.30)", day ? "rgba(120,92,64,.35)" : "rgba(26,22,18,.5)");
+        for (let j = 0; j < 6; j++) { const c = (day ? ["#c8704e", "#e0b256", "#5d9a86", "#d98f8a", "#efe6d2"] : ["#5b4a3f", "#857756", "#4a524d", "#5e4440", "#8d877a"])[R() * 5 | 0], bh = 8 + R() * 26; put(x + px + 3 + R() * (pw - 14), 32 + ph - 2 - bh, 6 + R() * 8, bh, c, null, 180, 150); }
       }
       put(x + door + 15, 32, 2, 90, "#1d1b19", 150, 120);
       if (!shut) put(x + (i % 2 ? 10 : 48), 106, 72, 22, signs[i], 150, 170);
-      put(x - 5, 26, 10, 102, "#99928a", 215, 215); run(x - 5, 26, 118, 30, 0.5);
-      fade(x, 100, 128, 28, "rgba(20,18,16,0)", "rgba(20,18,16,.5)");
+      put(x - 5, 26, 10, 102, day ? "#ece6da" : "#99928a", 215, 215); run(x - 5, 26, 118, 30, 0.5);
+      if (!day) fade(x, 100, 128, 28, "rgba(20,18,16,0)", "rgba(20,18,16,.5)");
     }
   }
   const out = { map: asTex(a, true), orm: asTex(m, false) };
@@ -314,41 +315,42 @@ const facadeTex = bakedOnce((kind) => {
 });
 
 // Bitumen felt: strips lapped over each other, patched, bird-stained.
-const roofTex = bakedOnce(() => {
+const roofTex = bakedOnce((day) => {
   const S = sceneQuality() === "low" ? 256 : 512, k = S / 512, g = ctx2d(S), R = rng(5);
   g.fillStyle = "#a3a19d"; g.fillRect(0, 0, S, S);
-  for (let i = 0; i < 8; i++) { const v = 146 + R() * 26; g.fillStyle = `rgb(${v | 0},${v | 0},${v * 0.98 | 0})`; g.fillRect(i * 64 * k, 0, 64 * k, S); g.fillStyle = "rgba(22,22,24,.55)"; g.fillRect(i * 64 * k, 0, 2.5 * k, S); g.fillRect(i * 64 * k, (90 + (i * 197) % 400) * k, 64 * k, 2.5 * k); }
-  for (let i = 0; i < 9; i++) { g.fillStyle = `rgba(${R() < 0.6 ? "44,44,47" : "178,175,168"},${0.3 + R() * 0.4})`; g.fillRect(R() * S, R() * S, (14 + R() * 60) * k, (12 + R() * 44) * k); }
+  for (let i = 0; i < 8; i++) { const v = (day ? 206 : 146) + R() * 26; g.fillStyle = `rgb(${v | 0},${v | 0},${v * 0.98 | 0})`; g.fillRect(i * 64 * k, 0, 64 * k, S); g.fillStyle = day ? "rgba(60,60,64,.28)" : "rgba(22,22,24,.55)"; g.fillRect(i * 64 * k, 0, 2.5 * k, S); g.fillRect(i * 64 * k, (90 + (i * 197) % 400) * k, 64 * k, 2.5 * k); }
+  if (!day) for (let i = 0; i < 9; i++) { g.fillStyle = `rgba(${R() < 0.6 ? "44,44,47" : "178,175,168"},${0.3 + R() * 0.4})`; g.fillRect(R() * S, R() * S, (14 + R() * 60) * k, (12 + R() * 44) * k); }
   for (let i = 0; i < 6000 * k; i++) { g.fillStyle = `rgba(${R() < 0.55 ? "0,0,0" : "255,255,255"},${0.04 + R() * 0.12})`; g.fillRect(R() * S, R() * S, 1 + R() * 2, 1 + R() * 2); }
-  for (let i = 0; i < 14; i++) { const x = R() * S, y = R() * S, r = (24 + R() * 80) * k, q = g.createRadialGradient(x, y, r * 0.3, x, y, r); q.addColorStop(0, `rgba(26,25,24,${0.12 + R() * 0.22})`); q.addColorStop(1, "rgba(26,25,24,0)"); g.fillStyle = q; g.fillRect(0, 0, S, S); }
+  if (!day) for (let i = 0; i < 14; i++) { const x = R() * S, y = R() * S, r = (24 + R() * 80) * k, q = g.createRadialGradient(x, y, r * 0.3, x, y, r); q.addColorStop(0, `rgba(26,25,24,${0.12 + R() * 0.22})`); q.addColorStop(1, "rgba(26,25,24,0)"); g.fillStyle = q; g.fillRect(0, 0, S, S); }
   return { map: asTex(g, true) };
 });
 
 // Asphalt with its markings. Left half: the avenue's 20 m section; right half:
 // a 12 m street; 16 m of road per repeat along v.
-function asphalt(g, x, y, w, h, R, n) {
-  g.fillStyle = "#4b4c4f"; g.fillRect(x, y, w, h);
-  for (let i = 0; i < 26; i++) { const X = x + R() * w, Y = y + R() * h, r = w * (0.04 + R() * 0.14), q = g.createRadialGradient(X, Y, 0, X, Y, r); q.addColorStop(0, `rgba(${R() < 0.6 ? "20,20,22" : "128,126,120"},${0.10 + R() * 0.12})`); q.addColorStop(1, "rgba(60,60,60,0)"); g.fillStyle = q; g.fillRect(x, y, w, h); }
+function asphalt(g, x, y, w, h, R, n, day) {
+  g.fillStyle = day ? "#77797d" : "#4b4c4f"; g.fillRect(x, y, w, h);
+  for (let i = 0; i < (day ? 8 : 26); i++) { const X = x + R() * w, Y = y + R() * h, r = w * (0.04 + R() * 0.14), q = g.createRadialGradient(X, Y, 0, X, Y, r); q.addColorStop(0, `rgba(${R() < 0.6 ? "20,20,22" : "128,126,120"},${0.10 + R() * 0.12})`); q.addColorStop(1, "rgba(60,60,60,0)"); g.fillStyle = q; g.fillRect(x, y, w, h); }
   for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${R() < 0.55 ? "0,0,0" : "230,228,222"},${0.03 + R() * 0.08})`; g.fillRect(x + R() * w, y + R() * h, 1 + R() * 2, 1 + R() * 2); }
 }
-const roadTex = bakedOnce(() => {
+const roadTex = bakedOnce((day) => {
   const S = sceneQuality() === "low" ? 512 : 1024, H = S / 2, g = ctx2d(S, H), R = rng(9), M = H / 16;
-  asphalt(g, 0, 0, S, H, R, 7000);
+  asphalt(g, 0, 0, S, H, R, 7000, day);
   const lane = (x0, w, metres, marks) => {
     const s = w / metres, X = (m) => x0 + (m + metres / 2) * s;
     // wheel tracks and an oil line down each lane
     for (const c of marks.lanes) { for (const o of [-0.8, 0.8]) { g.fillStyle = "rgba(20,20,24,.10)"; g.fillRect(X(c + o - 0.25), 0, 0.5 * s, H); } g.fillStyle = "rgba(16,16,18,.10)"; g.fillRect(X(c - 0.15), 0, 0.3 * s, H); }
-    g.fillStyle = "rgba(200,199,190,.72)";
+    g.fillStyle = day ? "rgba(250,249,244,.95)" : "rgba(200,199,190,.72)";
     for (const c of marks.dash) for (let i = 0; i < 2; i++) g.fillRect(X(c - 0.07), (i * 8 + 1) * M, 0.15 * s, 3 * M);
     for (const c of marks.solid) g.fillRect(X(c - 0.06), 0, 0.12 * s, H);
     // parking bays at both kerbs
     g.fillStyle = "rgba(235,235,228,.6)";
     for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) g.fillRect(Math.min(X(sd * metres / 2), X(sd * (metres / 2 - 2.1))), (i * 16 / 3) * M, 2.1 * s, 0.1 * M);
     g.fillStyle = "rgba(14,14,16,.35)"; g.fillRect(x0, 0, 0.35 * s, H); g.fillRect(x0 + w - 0.35 * s, 0, 0.35 * s, H);
-    for (let i = 0; i < 5; i++) { g.fillStyle = `rgba(18,18,22,${0.12 + R() * 0.14})`; g.fillRect(X((R() - 0.5) * metres * 0.7), R() * H, (0.8 + R() * 2) * s, (1 + R() * 3) * M); }
+    if (!day) for (let i = 0; i < 5; i++) { g.fillStyle = `rgba(18,18,22,${0.12 + R() * 0.14})`; g.fillRect(X((R() - 0.5) * metres * 0.7), R() * H, (0.8 + R() * 2) * s, (1 + R() * 3) * M); }
     g.fillStyle = "rgba(30,30,32,.8)"; g.beginPath(); g.arc(X(marks.lanes[0]), 6 * M, 0.34 * s, 0, 7); g.fill();
     // The trench the gas board dug, tar run along the cracks, and paint worn
     // off wherever tyres cross it.
+    if (day) return;
     g.fillStyle = "rgba(26,26,29,.5)"; g.fillRect(X(marks.lanes[0] + 0.5), 9 * M, 0.7 * s, 5.5 * M);
     g.strokeStyle = "rgba(12,12,14,.6)"; g.lineWidth = Math.max(1, 0.06 * s);
     for (let i = 0; i < 6; i++) { let cx = X((R() - 0.5) * metres * 0.8), cy = R() * H; g.beginPath(); g.moveTo(cx, cy); for (let j = 0; j < 9; j++) { cx += (R() - 0.5) * 0.9 * s; cy += (R() - 0.2) * 1.1 * M; g.lineTo(cx, cy); } g.stroke(); }
@@ -360,31 +362,31 @@ const roadTex = bakedOnce(() => {
 });
 // Junctions: left half plain asphalt; right half the last 6 m of a street
 // (lower) and of the avenue (upper): stop line and zebra.
-const junctionTex = bakedOnce(() => {
+const junctionTex = bakedOnce((day) => {
   const S = sceneQuality() === "low" ? 512 : 1024, H = S / 2, g = ctx2d(S, H), R = rng(19);
-  asphalt(g, 0, 0, S, H, R, 7000);
+  asphalt(g, 0, 0, S, H, R, 7000, day);
   g.strokeStyle = "rgba(14,14,16,.16)"; g.lineWidth = S * 0.012;
   for (let i = 0; i < 5; i++) { g.beginPath(); g.arc(R() < 0.5 ? 0 : H, R() < 0.5 ? 0 : H, H * (0.35 + R() * 0.3), 0, 7); g.save(); g.beginPath(); g.rect(0, 0, H, H); g.clip(); g.beginPath(); g.arc(R() < 0.5 ? 0 : H, R() < 0.5 ? 0 : H, H * (0.35 + R() * 0.3), 0, 7); g.stroke(); g.restore(); }
   const end = (y0, metres) => {
     const s = H / metres, hy = H / 2, m = hy / 6;
-    g.fillStyle = "rgba(196,195,187,.78)";
+    g.fillStyle = day ? "rgba(252,251,247,.96)" : "rgba(196,195,187,.78)";
     for (let x = 0.5; x < metres - 0.4; x += 1) g.fillRect(H + x * s, y0 + 1.2 * m, 0.55 * s, 3 * m);
     g.fillRect(H + 0.4 * s, y0 + 5.1 * m, metres * 0.46 * s, 0.4 * m);
   };
   // canvas top = v 1: y0 is the junction side of each strip
   end(H / 2, 12); end(0, 20);
-  for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(70,71,74,${0.3 + R() * 0.5})`; g.fillRect(H + R() * H, R() * H, 1 + R() * 3, 1 + R() * 3); }
+  if (!day) for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(70,71,74,${0.3 + R() * 0.5})`; g.fillRect(H + R() * H, R() * H, 1 + R() * 3, 1 + R() * 3); }
   return { map: asTex(g, true, false) };
 });
-const pavingTex = bakedOnce(() => {
+const pavingTex = bakedOnce((day) => {
   const S = sceneQuality() === "low" ? 256 : 512, g = ctx2d(S), h = ctx2d(S), R = rng(29), k = S / 256;
-  g.fillStyle = "#4e4b46"; g.fillRect(0, 0, S, S); h.fillStyle = "#505050"; h.fillRect(0, 0, S, S);
+  g.fillStyle = day ? "#a39c90" : "#4e4b46"; g.fillRect(0, 0, S, S); h.fillStyle = "#505050"; h.fillRect(0, 0, S, S);
   for (let r = 0; r < 8; r++) for (let c = -1; c < 4; c++) {
-    const v = 128 + R() * 34, x = (c * 64 + (r % 2) * 32) * k, y = r * 32 * k, q = 150 + R() * 18;
+    const v = (day ? 162 : 128) + R() * 34, x = (c * 64 + (r % 2) * 32) * k, y = r * 32 * k, q = 150 + R() * 18;
     for (const o of c === 3 && r % 2 ? [0, -S] : [0]) { g.fillStyle = `rgb(${v | 0},${v * 0.985 | 0},${v * 0.955 | 0})`; g.fillRect(x + o + 1, y + 1, 64 * k - 2, 32 * k - 2); h.fillStyle = `rgb(${q | 0},${q | 0},${q | 0})`; h.fillRect(x + o + 1, y + 1, 64 * k - 2, 32 * k - 2); }
   }
-  for (let i = 0; i < 26; i++) { const x = R() * S, y = R() * S, r = (6 + R() * 30) * k, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(26,24,21,${0.10 + R() * 0.22})`); q.addColorStop(1, "rgba(26,24,21,0)"); g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
-  for (let i = 0; i < 70; i++) { g.fillStyle = `rgba(30,28,27,${0.3 + R() * 0.4})`; g.beginPath(); g.arc(R() * S, R() * S, (0.7 + R() * 0.9) * k, 0, 7); g.fill(); }   // chewing gum
+  if (!day) for (let i = 0; i < 26; i++) { const x = R() * S, y = R() * S, r = (6 + R() * 30) * k, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(26,24,21,${0.10 + R() * 0.22})`); q.addColorStop(1, "rgba(26,24,21,0)"); g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+  if (!day) for (let i = 0; i < 70; i++) { g.fillStyle = `rgba(30,28,27,${0.3 + R() * 0.4})`; g.beginPath(); g.arc(R() * S, R() * S, (0.7 + R() * 0.9) * k, 0, 7); g.fill(); }   // chewing gum
   for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(${R() < 0.55 ? "0,0,0" : "255,255,255"},${0.03 + R() * 0.09})`; g.fillRect(R() * S, R() * S, 1 + R() * 2, 1 + R() * 2); }
   return { map: asTex(g, true), normal: normalTex(h, 0.9) };
 });
@@ -405,9 +407,9 @@ const settsTex = bakedOnce(() => {
 // The square's own drawing, 80 × 60 m: seen from thirty floors up it is the
 // one thing you recognise, so it is a single picture, not a tile. Laid once,
 // long ago, and dug up and patched since.
-const squareTex = bakedOnce(() => {
+const squareTex = bakedOnce((day) => {
   const S = sceneQuality() === "low" ? 512 : 1024, H = S * 0.75, g = ctx2d(S, H), M = S / 80, R = rng(41);
-  const cx = S / 2, cy = H / 2, pale = "#8d8880", warm = "#7b736a", dark = "#56534f";
+  const cx = S / 2, cy = H / 2, pale = day ? "#b5a894" : "#8d8880", warm = day ? "#a5705a" : "#7b736a", dark = day ? "#7b6a5e" : "#56534f";
   g.fillStyle = pale; g.fillRect(0, 0, S, H);
   for (let x = 0; x < 40; x++) for (let y = 0; y < 30; y++) { const v = R(); g.fillStyle = v < 0.5 ? `rgba(40,34,28,${v * 0.22})` : `rgba(210,206,196,${(v - 0.5) * 0.18})`; g.fillRect(x * 2 * M, y * 2 * M, 2 * M, 2 * M); }
   g.strokeStyle = warm; g.lineWidth = 0.7 * M;
@@ -416,9 +418,10 @@ const squareTex = bakedOnce(() => {
   const disc = (r, col) => { g.fillStyle = col; g.beginPath(); g.arc(cx, cy, r * M, 0, 7); g.fill(); };
   disc(18.6, dark); disc(18, pale); disc(17, warm); disc(16.4, pale);
   for (let i = 0; i < 16; i++) { const a0 = i / 16 * Math.PI * 2; g.fillStyle = i % 2 ? warm : dark; g.globalAlpha = 0.75; g.beginPath(); g.arc(cx, cy, 16 * M, a0, a0 + 0.12); g.arc(cx, cy, 9.4 * M, a0 + 0.12, a0, true); g.fill(); } g.globalAlpha = 1;
-  disc(9.4, dark); disc(8.9, pale); disc(7.6, warm); disc(7.2, "#8a857c");
+  disc(9.4, dark); disc(8.9, pale); disc(7.6, warm); disc(7.2, day ? "#b0a490" : "#8a857c");
   g.strokeStyle = dark; g.lineWidth = 0.5 * M; g.strokeRect(1.4 * M, 1.4 * M, S - 2.8 * M, H - 2.8 * M);
   // Drain runs, a filled trench, manholes, asphalt where slabs were stolen.
+  if (day) return { map: asTex(g, true, false) };
   g.fillStyle = "rgba(20,20,20,.75)"; for (const y of [-21, 21]) g.fillRect(0, cy + y * M, S, 0.16 * M);
   g.fillStyle = "rgba(52,52,54,.85)"; g.save(); g.translate(cx + 13 * M, 0); g.rotate(0.13); g.fillRect(0, 0, 0.9 * M, H * 0.42); g.restore();
   for (let i = 0; i < 9; i++) { g.fillStyle = `rgba(48,48,50,${0.5 + R() * 0.35})`; g.fillRect(R() * S, R() * H, (0.8 + R() * 3) * M, (0.8 + R() * 2.4) * M); }
@@ -428,16 +431,16 @@ const squareTex = bakedOnce(() => {
   return { map: asTex(g, true, false) };
 });
 // The suburbs, seen from above: two blocks by two, roofs and trees.
-const carpetTex = bakedOnce(() => {
+const carpetTex = bakedOnce((day) => {
   const S = sceneQuality() === "low" ? 256 : 512, g = ctx2d(S), e = ctx2d(S), R = rng(57), M = S / 132;
-  g.fillStyle = "#4c4e52"; g.fillRect(0, 0, S, S); e.fillStyle = "#000"; e.fillRect(0, 0, S, S);
-  const cols = ["#8d8278", "#a3978a", "#77736f", "#9c6b52", "#b0a695", "#66686c", "#8a5f4a", "#c0b7a8"];
+  g.fillStyle = day ? "#8b8f94" : "#4c4e52"; g.fillRect(0, 0, S, S); e.fillStyle = "#000"; e.fillRect(0, 0, S, S);
+  const cols = day ? ["#cf7f5e", "#e6dccb", "#c26a4b", "#d99a76", "#f0e8da", "#b9bcc0", "#b8684c", "#ead9b8"] : ["#8d8278", "#a3978a", "#77736f", "#9c6b52", "#b0a695", "#66686c", "#8a5f4a", "#c0b7a8"];
   for (let bx = 0; bx < 2; bx++) for (let by = 0; by < 2; by++) {
     const x0 = (bx * 66 + 6) * M, y0 = (by * 66 + 6) * M;
-    g.fillStyle = "#6e7360"; g.fillRect(x0, y0, 54 * M, 54 * M);
+    g.fillStyle = day ? "#6f9a4e" : "#6e7360"; g.fillRect(x0, y0, 54 * M, 54 * M);
     for (let i = 0; i < 16; i++) {
       const x = x0 + (i % 4) * 13.5 * M, y = y0 + (i / 4 | 0) * 13.5 * M, w = (9 + R() * 4) * M, h = (9 + R() * 4) * M;
-      g.fillStyle = "rgba(10,10,14,.45)"; g.fillRect(x + 2 * M, y + 1 * M, w, h);
+      g.fillStyle = day ? "rgba(20,28,40,.28)" : "rgba(10,10,14,.45)"; g.fillRect(x + 2 * M, y + 1 * M, w, h);
       g.fillStyle = cols[R() * cols.length | 0]; g.fillRect(x, y, w, h);
       g.fillStyle = "rgba(255,255,255,.10)"; g.fillRect(x, y, w, h * 0.5);
     }
@@ -450,16 +453,16 @@ const carpetTex = bakedOnce(() => {
 });
 // Leaves: a cluster to stamp on cards, a solid leaf patch for the core of the
 // crown (bottom left) and bark (bottom right).
-const leafTex = bakedOnce(() => {
-  const S = sceneQuality() === "low" ? 256 : 512, g = ctx2d(S), R = rng(63), k = S / 256;
-  const leaf = (x, y, r, a, v) => { const w = R(); g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = `rgb(${v * (0.86 + w * 0.34) | 0},${v | 0},${v * (0.56 + w * 0.1) | 0})`; g.beginPath(); g.ellipse(0, 0, r, r * 0.48, 0, 0, 7); g.fill(); g.restore(); };
+const leafTex = bakedOnce((day) => {
+  const S = sceneQuality() === "low" ? 256 : 512, g = ctx2d(S), R = rng(63), k = S / 256, B = day ? 1.45 : 1, RD = day ? 0.80 : 1;
+  const leaf = (x, y, r, a, v) => { const w = R(); g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = `rgb(${v * (0.86 + w * 0.34) * RD | 0},${v | 0},${v * (0.56 + w * 0.1) | 0})`; g.beginPath(); g.ellipse(0, 0, r, r * 0.48, 0, 0, 7); g.fill(); g.restore(); };
   g.strokeStyle = "#3a3128"; for (let i = 0; i < 16; i++) { const a = R() * 7, d = (40 + R() * 40) * k; g.lineWidth = (0.8 + R()) * k; g.beginPath(); g.moveTo(128 * k, 80 * k); g.quadraticCurveTo((128 + Math.cos(a + 0.4) * 26) * k, (80 + Math.sin(a + 0.4) * 26) * k, 128 * k + Math.cos(a) * d, 80 * k + Math.sin(a) * d * 0.9); g.stroke(); }
   for (let i = 0; i < 900; i++) {
     const c = i % 11, ca = c * 2.4, cr = 20 + (c * 37 % 50), a = R() * 7, d = Math.pow(R(), 0.7) * 30, sh = 0.42 + 0.58 * (i / 900);   // in tufts, with sky between them
-    leaf((128 + Math.cos(ca) * cr + Math.cos(a) * d) * k, (78 + Math.sin(ca) * cr * 0.8 + Math.sin(a) * d * 0.8) * k, (2.6 + R() * 2.6) * k, R() * 7, (62 + R() * 58) * sh);
+    leaf((128 + Math.cos(ca) * cr + Math.cos(a) * d) * k, (78 + Math.sin(ca) * cr * 0.8 + Math.sin(a) * d * 0.8) * k, (2.6 + R() * 2.6) * k, R() * 7, (62 + R() * 58) * sh * B);
   }
-  g.fillStyle = "#23281a"; g.fillRect(0, 176 * k, 128 * k, 80 * k);
-  for (let i = 0; i < 700; i++) { g.save(); g.beginPath(); g.rect(0, 176 * k, 128 * k, 80 * k); g.clip(); leaf(R() * 128 * k, (176 + R() * 80) * k, (3 + R() * 3) * k, R() * 7, 26 + R() * 56); g.restore(); }
+  g.fillStyle = day ? "#4c6a2c" : "#23281a"; g.fillRect(0, 176 * k, 128 * k, 80 * k);
+  for (let i = 0; i < 700; i++) { g.save(); g.beginPath(); g.rect(0, 176 * k, 128 * k, 80 * k); g.clip(); leaf(R() * 128 * k, (176 + R() * 80) * k, (3 + R() * 3) * k, R() * 7, (26 + R() * 56) * (day ? 1.7 : 1)); g.restore(); }
   g.fillStyle = "#4c453d"; g.fillRect(140 * k, 176 * k, 116 * k, 80 * k);
   for (let i = 0; i < 130; i++) { g.fillStyle = `rgba(${R() < 0.5 ? "14,11,8" : "130,124,112"},.3)`; g.fillRect((140 + R() * 114) * k, (176 + R() * 60) * k, 2 * k, (10 + R() * 26) * k); }
   return { map: asTex(g, true, false) };
@@ -488,11 +491,19 @@ const HOURS = [
 const SKIES = {                    // cover, sun, fill, haze, greying
   clear: [0, 1, 1, 1, 0], hazy: [0.6, 0.84, 1.06, 0.72, 0.14], overcast: [0.92, 0.34, 1.12, 0.86, 0.6], rain: [1.02, 0.16, 1.05, 0.6, 0.72],
 };
+// The everyday city: the same hours to climb by, all of them clear and all of
+// them day. White-ish light, small fair-weather clouds, a view to the hills.
+const FAIR = { id: "day", sun: 0xfff2de, sunI: 2.75, zen: 0x2e6cb4, mid: 0x6ea6da, hor: 0xc3dbec, glow: 0xffffff, glowK: 0.22, cover: 0.56, wet: 0, mist: [0, 1, 0, 0],
+  cloudL: 0xffffff, cloudD: 0xb6c6d8, hemiS: 0xe9edf0, hemiG: 0xd2c2a8, hemiI: 1.75, env: 0.72, fog: [180, 1900], night: 0, lit: 0 };
+const FAIR_HOURS = [
+  { ...FAIR, az: -112, el: 34, sun: 0xffecd0 }, { ...FAIR, az: -136, el: 46 }, { ...FAIR, az: 126, el: 50 },
+  { ...FAIR, az: 128, el: 40, fog: [420, 3400] }, { ...FAIR, az: -128, el: 33, sun: 0xffeace, fog: [600, 4200] },
+];
 function cityHour(rung, ctx) {
-  const T = HOURS[rung];
-  let w = (ctx && ctx.weather && ctx.weather.id) || "clear"; if (!SKIES[w]) w = "clear";
+  const day = !!ctx && ctx.place === "daycity", T = (day ? FAIR_HOURS : HOURS)[rung];
+  let w = (ctx && ctx.weather && ctx.weather.id) || "clear"; if (!SKIES[w] || day) w = "clear";
   // Ten floors up it is always a grey, windy day: only whether it rains varies.
-  if (rung === 2 && w !== "rain") w = "overcast";
+  if (rung === 2 && w !== "rain" && !day) w = "overcast";
   const W = SKIES[w];
   // Weather used to lean on the hour at half strength, which had rain falling
   // out of a blue sky. Now the sky obeys it; only the low sun of the roof
@@ -509,7 +520,7 @@ function cityHour(rung, ctx) {
     sunCol: grey(T.sun, 1), sunI: T.sunI * (1 + (W[1] - 1) * sk), hemiS: grey(T.hemiS, 1), hemiG: lin(T.hemiG), hemiI: T.hemiI * (1 + (W[2] - 1) * k),
     zen: mul(grey(T.zen, 1), down), mid: mul(grey(T.mid, 1), down), hor: mul(grey(T.hor, 1), rung === 3 ? 0.5 + 0.5 * down : down), glow: grey(T.glow, 1), glowK: T.glowK * (1 - 0.7 * W[4] * k),
     cloudL: mul(grey(T.cloudL, 1), down), cloudD: mul(grey(T.cloudD, 1), down), cover,
-    env: T.env, fog: [T.fog[0] * W[3], T.fog[1] * W[3]],
+    env: T.env, fog: [T.fog[0] * W[3], T.fog[1] * W[3]], day: day || undefined,
   };
 }
 
@@ -672,13 +683,13 @@ function cityMat(params, U, key, o = {}) {
 // After dark the street lamps are what lights a street: warm at the kerb, gone
 // by the third floor, uneven from lamp to lamp.
 const STREETLIGHT = "totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .69, .42) * uNight * uNight * 1.25 * exp(-max(vCW.y, 0.) * .16) * (.35 + 1.3 * texture2D(tN, vCW.xz * .012).r);\n";
-const SHADE = "diffuseColor.rgb *= mix(.58, 1., smoothstep(-2., 26., vCW.y));";
+const SHADE = "diffuseColor.rgb *= mix(.58, 1., smoothstep(-2., 26., vCW.y));", SHADE_DAY = "diffuseColor.rgb *= mix(.86, 1., smoothstep(-2., 20., vCW.y));";
 
-function facadeMat(kind, U) {
-  const T = facadeTex(kind), glass = kind === "glass", shop = kind === "shop";
+function facadeMat(kind, U, day) {
+  const T = facadeTex(kind, day), glass = kind === "glass", shop = kind === "shop";
   return cityMat({
-    map: T.map, normalMap: T.normal || null, roughnessMap: T.orm, metalnessMap: T.orm, roughness: 1, metalness: glass ? 0.9 : 0.55, vertexColors: true,
-  }, U, "facade-" + (shop ? "shop" : "w") + (T.normal ? "n" : ""), {
+    map: T.map, normalMap: T.normal || null, roughnessMap: T.orm, metalnessMap: T.orm, roughness: 1, metalness: glass ? (day ? 0.6 : 0.9) : day ? 0.2 : 0.55, vertexColors: true,
+  }, U, "facade-" + (shop ? "shop" : "w") + (T.normal ? "n" : "") + (day ? "D" : ""), {
     vHead: "attribute vec2 aB; varying vec2 vB;", vert: "vB = aB;",
     fHead: "varying vec2 vB; float cW, cR, cR2, cLod; vec2 cId, cF;",
     // Every window is its own: tint, tilt and lamp come from its cell and the
@@ -691,13 +702,13 @@ function facadeMat(kind, U) {
       diffuseColor.rgb *= mix(1., mix(.45 + 1.0 * cR, .92, cLod), cW);
       { float along = dot(vCW.xz, vec2(1., .92)); vec2 so = vec2(along * .052 + vB.x * 9., vCW.y * .0052 + vB.x);
         float st = texture2D(tN, so).r * .6 + texture2D(tN, so * vec2(3.7, 2.1)).g * .4, bl = texture2D(tN, vec2(along * .013, vCW.y * .017) + vB.x * 3.).r;
-        float dirt = mix(1., .52 + .96 * st, .8) * (.72 + .56 * bl); diffuseColor.rgb *= mix(dirt, 1., cW * .75); }
+        float dirt = ${day ? "(.95 + .08 * st) * (.94 + .1 * bl)" : "mix(1., .52 + .96 * st, .8) * (.72 + .56 * bl)"}; diffuseColor.rgb *= mix(dirt, 1., cW * .75); }
       // A tower far away is not a flat box: plant floors, piers and panes that
       // took the light differently still show when no single window does.
-      { float fl = floor(cId.y / 9.); float plant = step(8.5, mod(cId.y, 9.)) * step(.5, fl + 1.) * step(8., cId.y); diffuseColor.rgb *= 1. - .42 * plant;
+      { float fl = floor(cId.y / 9.); float plant = step(8.5, mod(cId.y, 9.)) * step(.5, fl + 1.) * step(8., cId.y); diffuseColor.rgb *= 1. - ${day ? ".16" : ".42"} * plant;
         float pier = texture2D(tN, vec2(vMapUv.x * .21 + vB.x * 5., vMapUv.y * .008)).g, pn = texture2D(tN, vec2(vMapUv.x * .11, vMapUv.y * .13) + vB.x).g;
-        diffuseColor.rgb *= mix(1., (.55 + .9 * pier) * (.66 + .68 * pn), cLod * .85); }
-      ${SHADE}`,
+        diffuseColor.rgb *= mix(1., ${day ? "(.80 + .4 * pier) * (.84 + .32 * pn)" : "(.55 + .9 * pier) * (.66 + .68 * pn)"}, cLod * .85); }
+      ${day ? SHADE_DAY : SHADE}`,
     normal: "normal = normalize(normal + cW * (1. - cLod) * (vec3(cR, cR2, .5) - .5) * .09);",
     glow: `{ float fl = cHash(vec2(cId.y, vB.x * 5.3)); float p = clamp(vB.y * (.35 + 1.3 * fl * fl), 0., 1.);
       float on = mix(step(cR2, p), p, cLod);
@@ -712,6 +723,13 @@ const C = {
   iron: lin(0x23262a), steel: lin(0x7d8388), pale: lin(0xb3aea4), stone: lin(0x96908a), wood: lin(0x6a5744), dark: lin(0x15171a),
   kerb: lin(0x8f8b84), hedge: lin(0x333c27), soil: lin(0x39312a), white: [0.6, 0.6, 0.58], glass: lin(0x2a333c), red: lin(0x6e443b), cream: lin(0xa39b8b), tank: lin(0x5c4c3f), ac: lin(0x8f9190),
 };
+// The two paint boxes. setupHeights picks one before anything is built and puts
+// the first one back when it is done (see cityPaint).
+const WORN = { ...C }, FRESH = {
+  iron: lin(0x3a4248), steel: lin(0xb4bcc2), pale: lin(0xf2eee4), stone: lin(0xd8d0c2), wood: lin(0xb07f4e), dark: lin(0x2a2e33),
+  kerb: lin(0xcfcac0), hedge: lin(0x4f7f34), soil: lin(0x5a4433), white: [0.85, 0.85, 0.83], glass: lin(0x6f93ab), red: lin(0xcf4f3c), cream: lin(0xf6ecd6), tank: lin(0xa4764c), ac: lin(0xe2e4e4),
+};
+const cityPaint = (day) => { Object.assign(C, day ? FRESH : WORN); };
 function carGeo(van, far) {
   const g = new Geo(), P = [1, 1, 1], D = [0.035, 0.038, 0.042], T = [0.05, 0.05, 0.05];
   const ring = (secs, col) => {
@@ -874,7 +892,7 @@ function planterBox(G, x0, z0, x1, z1, y, h, col, plant, seed = 1) {
 // opts: { rung, hour, offsetZ, reach, reserve: [x0,z0,x1,z1] | null, row: { z0, z1, gap } | null,
 //   own: the player's building as wall boxes, pots: [x, z, scale, y] small trees } (own and pots in world z)
 function buildCity(opts) {
-  const { rung, hour: H } = opts, Q = sceneQuality(), low = Q === "low", seed = rng(4021);
+  const { rung, hour: H } = opts, day = H.day, dk = day ? "D" : "", Q = sceneQuality(), low = Q === "low", seed = rng(4021);
   const group = new THREE.Group();
   group.name = "city"; group.position.z = opts.offsetZ || 0;
   group.userData.noCollide = true;
@@ -916,11 +934,14 @@ function buildCity(opts) {
   const F = {}; for (const k of KINDS) F[k] = new Geo(true);
   const roofs = new Geo(), props = new Geo(), pave = new Geo(), grass = new Geo(), bulbs = [], beacons = [], trees = [];
   // Tints: many hues per material, all within what that material can be.
-  const TINT = {
+  const TINT = day ? {
+    brick: [0xcf9478, 0xc07f6a, 0xd6ad8c, 0xdcbd9e, 0xb8796a, 0xe0c8ac].map(lin), stone: [0xf4ead6, 0xefe2cc, 0xf6f0e2, 0xe8dcc8, 0xf0dcc0].map(lin),
+    glass: [0xb6d2e2, 0xa3c4d8, 0xc6dbe4, 0x9ec6d2, 0xc8d6da].map(lin), plaster: [0xf0d494, 0xeab896, 0xf4ecda, 0xbdd3bf, 0xe0a088, 0xb4cbdc, 0xe9c0b6].map(lin), slab: [0xf2eee4, 0xdfe6ea, 0xf0dcbc, 0xd6dfe0].map(lin),
+  } : {
     brick: [0x9a5c49, 0x7d4a3d, 0x9c7053, 0x8a6650, 0x6e4639, 0xa3876a].map(lin), stone: [0xbcb3a2, 0xa89f90, 0xc4bcae, 0x9a9287, 0xb0a696].map(lin),
     glass: [0x84949d, 0x6f8089, 0x8c969c, 0x65757e, 0x8f9694].map(lin), plaster: [0xc4ad83, 0xb89a7e, 0xc8bda6, 0xa3ac9a, 0xb1876f, 0xbdab9c, 0x98a6ae].map(lin), slab: [0xb2aea5, 0x9b9b97, 0xa49b8c, 0x8b8e91].map(lin),
   };
-  const ROOF = [0x5f5e5b, 0x4c4c4d, 0x76716a, 0x45474a, 0x84807a].map(lin), TILE = [0x714d40, 0x65493e, 0x7a5a4c, 0x4c4e52].map(lin);
+  const ROOF = (day ? [0xa39c90, 0x8d9092, 0xbf7a5a, 0x7f9a68, 0xb9ae9c] : [0x5f5e5b, 0x4c4c4d, 0x76716a, 0x45474a, 0x84807a]).map(lin), TILE = (day ? [0xc96f4c, 0xb9603f, 0xd4835e, 0xa8573c] : [0x714d40, 0x65493e, 0x7a5a4c, 0x4c4e52]).map(lin);
   const pick = (a) => a[(seed() * a.length) | 0];
 
   const walls = (G, x0, z0, x1, z1, y0, y1, nv, tint, sd, lit, bay = BAY, vScale = 0.25) => {
@@ -958,7 +979,7 @@ function buildCity(opts) {
     for (let i = 0; i < 2; i++) { const x = x0 + 2 + seed() * (x1 - x0 - 4), z = z0 + 2 + seed() * (z1 - z0 - 4); props.box(x - 0.35, y + 0.4, z - 0.35, x + 0.35, y + h + 0.9, z + 0.35, lin(0x6d5247)); }
   };
   const building = (x0, z0, x1, z1, floors, kind, det, faces) => {
-    const sd = 0.03 + seed() * 0.94, tint = mul(pick(TINT[kind]), 0.86 + seed() * 0.24), G = F[kind], trim = kind === "brick" ? lin(0x9a9184) : mul(tint, 0.92);
+    const sd = 0.03 + seed() * 0.94, tint = mul(pick(TINT[kind]), 0.86 + seed() * 0.24), G = F[kind], trim = day ? lin(0xf5efe2) : kind === "brick" ? lin(0x9a9184) : mul(tint, 0.92);
     const lit = clamp01(H.lit * (0.55 + seed() * 0.9) * (kind === "glass" ? 1.15 : 1));
     let y = PAVE, top = floors;
     if (kind !== "glass" && kind !== "slab" || det > 1) {
@@ -993,7 +1014,7 @@ function buildCity(opts) {
     // Balconies and awnings on the sides the square sees.
     if (det > 1 && faces) for (const [nx, nz] of faces) {
       const wid = nx ? z1 - z0 : x1 - x0, wx = nx ? (nx > 0 ? x1 : x0) : (x0 + x1) / 2, wz = nz ? (nz > 0 ? z1 : z0) : (z0 + z1) / 2, tx = -nz, tz = nx;
-      if (seed() < 0.8) { const cols = pick([[C.red], [lin(0x3a4a44)], [lin(0x3c4754), C.cream], [lin(0x6b604c)], [lin(0x4b4a48)]]), n = Math.max(1, Math.round(wid / 6.4)); for (let i = 0; i < n; i++) if (seed() < 0.45) { const u = -wid / 2 + (i + 0.5) * wid / n; awning(props, wx + tx * u, wz + tz * u, 4.6, nx, nz, PAVE + 3.35, cols); } }
+      if (seed() < 0.8) { const cols = pick(day ? [[C.red, C.cream], [lin(0x3f8f78), C.cream], [lin(0x3a78a8), C.cream], [lin(0xe0a83a), C.cream], [C.red]] : [[C.red], [lin(0x3a4a44)], [lin(0x3c4754), C.cream], [lin(0x6b604c)], [lin(0x4b4a48)]]), n = Math.max(1, Math.round(wid / 6.4)); for (let i = 0; i < n; i++) if (seed() < 0.45) { const u = -wid / 2 + (i + 0.5) * wid / n; awning(props, wx + tx * u, wz + tz * u, 4.6, nx, nz, PAVE + 3.35, cols); } }
       if (!low && (kind === "plaster" || kind === "stone") && floors < 9) {
         const n = Math.round(wid / BAY); for (let f = 0; f < top; f++) for (let i = 0; i < n; i++) if ((i * 7 + f * 3 + (sd * 9 | 0)) % (kind === "stone" ? 4 : 3) === 0) {
           const u = -wid / 2 + (i + 0.5) * wid / n, y0 = PAVE + SHOP_H + f * STOREY + 0.28, cx = wx + tx * u + nx * 0.42, cz = wz + tz * u + nz * 0.42, hx = nx ? 0.42 : 0.95, hz = nx ? 0.95 : 0.42;
@@ -1001,7 +1022,7 @@ function buildCity(opts) {
           const rx = wx + tx * u + nx * 0.8, rz = wz + tz * u + nz * 0.8, ex = Math.abs(tx) * 0.93, ez = Math.abs(tz) * 0.93;
           for (const h of [0.55, 1]) props.box(rx - ex - 0.02, y0 + h, rz - ez - 0.02, rx + ex + 0.02, y0 + h + 0.05, rz + ez + 0.02, C.iron);
           if (rung < 3) for (let b = -3; b <= 3; b++) props.box(rx + tx * b * 0.3 - 0.015, y0 + 0.1, rz + tz * b * 0.3 - 0.015, rx + tx * b * 0.3 + 0.015, y0 + 1, rz + tz * b * 0.3 + 0.015, C.iron, { noTop: true });
-          if (seed() < 0.4) props.box(rx - ex * 0.8, y0 + 0.75, rz - ez * 0.8 - 0.05, rx + ex * 0.8, y0 + 1.08, rz + ez * 0.8 + 0.05, pick([C.hedge, mul(C.pale, 0.9), lin(0x5a6470), C.ac]));
+          if (seed() < 0.4) props.box(rx - ex * 0.8, y0 + 0.75, rz - ez * 0.8 - 0.05, rx + ex * 0.8, y0 + 1.08, rz + ez * 0.8 + 0.05, pick(day ? [C.hedge, lin(0xe26d6a), C.hedge, lin(0xf0c24c)] : [C.hedge, mul(C.pale, 0.9), lin(0x5a6470), C.ac]));
         }
       }
     }
@@ -1132,7 +1153,7 @@ function buildCity(opts) {
       if (i < 4) { bench(props, s * 22.6, z + 5.5, PAVE, s * -Math.PI / 2); trees.push([s * 34, z + 5.5, 1.2 + seed() * 0.2]); }
     }
     for (const z of [FZ - 20, FZ - 7, FZ + 7, FZ + 20]) if (!(opts.row && z > -36)) lampPost(props, bulbs, s * 19.5, z, PAVE, "globe");
-    for (let i = 0; i < 3; i++) { const z = FZ - 15 + i * 5.2; cafeSet(props, s * 31 + (i % 2) * 2.2, z, PAVE, s > 0 ? [C.red] : [lin(0x3d4a45)], 11 + i + (s > 0 ? 7 : 0)); }
+    for (let i = 0; i < 3; i++) { const z = FZ - 15 + i * 5.2; cafeSet(props, s * 31 + (i % 2) * 2.2, z, PAVE, s > 0 ? (day ? [C.red, C.cream] : [C.red]) : day ? [lin(0x3f8f78), C.cream] : [lin(0x3d4a45)], 11 + i + (s > 0 ? 7 : 0)); }
   }
   // Scruffy shrubs in four arcs round the basin, with gaps where some died:
   // the crown of a small tree, standing in the ground up to its leaves.
@@ -1142,7 +1163,7 @@ function buildCity(opts) {
     trees.push([Math.cos(a) * r, FZ + Math.sin(a) * r, k, PAVE - 2.75 * k]);
   }
   // Kiosk: a green newsstand by the west alley.
-  { const x = -31, z = FZ + 13.5; if (!(opts.row && z > -34)) { const gr = lin(0x2c3833); props.box(x - 1.4, PAVE, z - 1.1, x + 1.4, PAVE + 2.3, z + 1.1, gr, { lowCol: mul(gr, 0.7) }); props.box(x - 1.8, PAVE + 2.3, z - 1.5, x + 1.8, PAVE + 2.45, z + 1.5, mul(gr, 1.4), { bottom: true }); props.tube(x, PAVE + 2.45, z, x, PAVE + 3.3, z, 1.5, 0.1, mul(gr, 1.2), 8); } }
+  { const x = -31, z = FZ + 13.5; if (!(opts.row && z > -34)) { const gr = lin(day ? 0x2f7a5c : 0x2c3833); props.box(x - 1.4, PAVE, z - 1.1, x + 1.4, PAVE + 2.3, z + 1.1, gr, { lowCol: mul(gr, 0.7) }); props.box(x - 1.8, PAVE + 2.3, z - 1.5, x + 1.8, PAVE + 2.45, z + 1.5, mul(gr, 1.4), { bottom: true }); props.tube(x, PAVE + 2.45, z, x, PAVE + 3.3, z, 1.5, 0.1, mul(gr, 1.2), 8); } }
   for (let x = -38; x <= 38; x += 3.8) { if (!opts.row) props.tube(x, PAVE, SQ.z1 - 1, x, PAVE + 0.8, SQ.z1 - 1, 0.07, 0.07, C.iron, 6); props.tube(x, PAVE, SQ.z0 + 1, x, PAVE + 0.8, SQ.z0 + 1, 0.07, 0.07, C.iron, 6); }
 
   // --- signals at the junctions round the square ---
@@ -1158,7 +1179,7 @@ function buildCity(opts) {
   }
 
   // --- a tower crane, its hook hanging out in the air in front of you ---
-  if (rung === 2 || rung === 3) {
+  if (!day && (rung === 2 || rung === 3)) {
     const cx = -80, cz = -50, hy = rung === 2 ? 64 : 126, w = 0.9, yel = lin(0x8a7434), r = 0.09, hook = rung === 2 ? [-13, -21] : [-15, -19], a = Math.atan2(hook[1] - cz, hook[0] - cx), dx = Math.cos(a), dz = Math.sin(a), n = Math.round(hy / 5);
     for (const [q, e] of [[-w, -w], [w, -w], [w, w], [-w, w]]) props.tube(cx + q, 0, cz + e, cx + q, hy + 2, cz + e, r, r, yel, 4);
     for (let i = 0; i < n; i++) { const y = hy * i / n, y2 = hy * (i + 1) / n, f = i % 2 ? 1 : -1; for (const e of [-w, w]) { props.tube(cx - w * f, y, cz + e, cx + w * f, y2, cz + e, 0.05, 0.05, yel, 3); props.tube(cx + e, y, cz - w * f, cx + e, y2, cz + w * f, 0.05, 0.05, yel, 3); } }
@@ -1182,16 +1203,16 @@ function buildCity(opts) {
     lathe([[0.42, 2.0], [0.36, 2.4], [0.28, 2.9], [0.42, 3.12], [0.98, 3.3], [1.18, 3.46], [1.2, 3.56], [1.1, 3.56], [0.95, 3.44], [0.2, 3.38]], low ? 20 : 30);
     lathe([[0.2, 3.3], [0.16, 3.8], [0.24, 4.0], [0.3, 4.16], [0.2, 4.36], [0.08, 4.5], [0.001, 4.62]], 14);
   }
-  const water = new Geo(), aqua = lin(0x1d2a2b);
+  const water = new Geo(), aqua = lin(day ? 0x5fa8b8 : 0x1d2a2b);
   { const disc = (r, y) => { const g = new THREE.CircleGeometry(r, 32); g.rotateX(-Math.PI / 2); water.add(g, new THREE.Matrix4().makeTranslation(0, PAVE + y, FZ), aqua); g.dispose(); }; disc(5.02, 0.52); disc(2.08, 2.29); disc(1.02, 3.5); }
 
   // --- river, embankment, bridge ---
   { const [rz0, rz1] = rowZ(RIVER_ROW), L = Math.max(roadLen, 900); if (rung >= 1) {
-    const deep = lin(0x27343a); water.quad([-L, -1.6, rz1], [L, -1.6, rz1], [L, -1.6, rz0], [-L, -1.6, rz0], deep, null, [0, 1, 0]);
+    const deep = lin(day ? 0x4b8ba6 : 0x27343a); water.quad([-L, -1.6, rz1], [L, -1.6, rz1], [L, -1.6, rz0], [-L, -1.6, rz0], deep, null, [0, 1, 0]);
     props.box(-L, -1.6, rz1, L, 0.7, rz1 + 0.8, C.stone); props.box(-L, -1.6, rz0 - 0.8, L, 0.7, rz0, C.stone);
     for (const s of [-1, 1]) {                                        // the avenue's suspension bridge
-      props.box(s * (AVE + 0.6) - 0.5, -0.9, rz0, s * (AVE + 0.6) + 0.5, 0.9, rz1, lin(0x4e4a46));
-      for (const z of [rz0 + 9, rz1 - 9]) props.box(s * (AVE + 0.8) - 1, -3, z - 1.3, s * (AVE + 0.8) + 1, 21, z + 1.3, lin(0x5e5751));
+      props.box(s * (AVE + 0.6) - 0.5, -0.9, rz0, s * (AVE + 0.6) + 0.5, 0.9, rz1, lin(day ? 0xb8b0a4 : 0x4e4a46));
+      for (const z of [rz0 + 9, rz1 - 9]) props.box(s * (AVE + 0.8) - 1, -3, z - 1.3, s * (AVE + 0.8) + 1, 21, z + 1.3, lin(day ? 0xd8cdbc : 0x5e5751));
       const x = s * (AVE + 0.8), zA = rz0 + 9, zB = rz1 - 9; let px = null;
       for (let i = 0; i <= 14; i++) { const k = i / 14, z = zA + (zB - zA) * k, y = 3 + 17.4 * Math.pow(2 * k - 1, 2); if (px) props.tube(x, px[0], px[1], x, y, z, 0.16, 0.16, C.iron, 4); if (i % 2) props.tube(x, 0.9, z, x, y, z, 0.05, 0.05, C.iron, 3); if (H.night) bulbs.push([x, y + 0.2, z, 0.18]); px = [y, z]; }
       props.tube(x, 20.4, zA, x, 0.9, rz0 - 14, 0.16, 0.16, C.iron, 4); props.tube(x, 20.4, zB, x, 0.9, rz1 + 14, 0.16, 0.16, C.iron, 4); beacons.push([x, 21.6, zA], [x, 21.6, zB]);
@@ -1201,25 +1222,25 @@ function buildCity(opts) {
   // Street-level ground still takes the live shadows: the terrace and the
   // balcony throw theirs right where you look over the edge.
   const L = rung < 2 ? 1 : 0;
-  for (const k of KINDS) if (F[k].nv) add(F[k].build(), facadeMat(k, U), { cast: 1 });
-  add(props.build(), cityMat({ vertexColors: true, roughness: 0.78, metalness: 0.05 }, U, "props", { map: "{ float a = texture2D(tN, vCW.xz * .11 + vCW.y * .13).r, b = texture2D(tN, vec2(dot(vCW.xz, vec2(.31, .27)), vCW.y * .05)).g; diffuseColor.rgb *= .50 + .52 * a + .48 * b; }" + SHADE }), { cast: 1 });
+  for (const k of KINDS) if (F[k].nv) add(F[k].build(), facadeMat(k, U, day), { cast: 1 });
+  add(props.build(), cityMat({ vertexColors: true, roughness: 0.78, metalness: 0.05 }, U, "props" + dk, { map: day ? "diffuseColor.rgb *= .92 + .14 * texture2D(tN, vCW.xz * .11 + vCW.y * .13).r;" + SHADE_DAY : "{ float a = texture2D(tN, vCW.xz * .11 + vCW.y * .13).r, b = texture2D(tN, vec2(dot(vCW.xz, vec2(.31, .27)), vCW.y * .05)).g; diffuseColor.rgb *= .50 + .52 * a + .48 * b; }" + SHADE }), { cast: 1 });
   // Grime at two scales breaks up every tiled surface you look down on, and
   // water lies wherever the ground has sunk.
-  const grime = `{ float a = texture2D(tN, vCW.xz * .021).r, b = texture2D(tN, vCW.xz * .19).g, c = texture2D(tN, vCW.xz * .0067 + .4).g; diffuseColor.rgb *= (.52 + .52 * a + .34 * b) * (.72 + .56 * c);
+  const grime = day ? "diffuseColor.rgb *= .86 + .14 * texture2D(tN, vCW.xz * .021).r + .10 * texture2D(tN, vCW.xz * .19).g;" : `{ float a = texture2D(tN, vCW.xz * .021).r, b = texture2D(tN, vCW.xz * .19).g, c = texture2D(tN, vCW.xz * .0067 + .4).g; diffuseColor.rgb *= (.52 + .52 * a + .34 * b) * (.72 + .56 * c);
     float pn = texture2D(tN, vCW.xz * .043).r * .62 + b * .38; cPud = smoothstep(.70 - .20 * uWet, .74 - .20 * uWet, pn) * smoothstep(.05, .3, uWet) * smoothstep(.95, .99, dot(normalize(vNormal), (viewMatrix * vec4(0., 1., 0., 0.)).xyz));
     diffuseColor.rgb *= mix(1. - .28 * uWet, .46, cPud); }`;
   const damp = "roughnessFactor = mix(roughnessFactor * (1. - uWet * (.30 + .35 * smoothstep(.35, .62, texture2D(tN, vCW.xz * .07).r))), .12, cPud);";
   const flatWater = "normal = normalize(mix(normal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz, cPud * .94));";
-  add(roofs.build(), cityMat({ map: roofTex().map, vertexColors: true, roughness: 0.92 }, U, "roof", { map: grime, rough: damp, normal: flatWater }), { cast: 1 });
-  const RT = roadTex().map, JT = junctionTex().map, PT = pavingTex(), ST = settsTex(), GT = makeGrassMaps(), KT = carpetTex();
-  add(road.build(), cityMat({ map: RT, roughness: 0.9 }, U, "road", { map: grime, rough: damp, normal: flatWater }));
-  add(junc.build(), cityMat({ map: JT, roughness: 0.9 }, U, "road", { map: grime, rough: damp, normal: flatWater }));
-  add(pave.build(), cityMat({ map: PT.map, normalMap: PT.normal, roughness: 0.86, vertexColors: true }, U, "pave", { map: grime, rough: damp, normal: "{ vec2 fw = fwidth(vCW.xz * .3125) * 8.; normal = normalize(mix(nonPerturbedNormal, normal, 1. - smoothstep(.12, .4, max(fw.x, fw.y)))); }" + flatWater }), { recv: L });
-  add(grass.build(), cityMat({ map: GT.albedo, roughness: 1, vertexColors: true, color: 0x8d9378 }, U, "pave0", { map: grime }), {});
+  add(roofs.build(), cityMat({ map: roofTex(day).map, vertexColors: true, roughness: 0.92 }, U, "roof" + dk, { map: grime, rough: damp, normal: flatWater }), { cast: 1 });
+  const RT = roadTex(day).map, JT = junctionTex(day).map, PT = pavingTex(day), ST = settsTex(), GT = makeGrassMaps(), KT = carpetTex(day);
+  add(road.build(), cityMat({ map: RT, roughness: 0.9 }, U, "road" + dk, { map: grime, rough: damp, normal: flatWater }));
+  add(junc.build(), cityMat({ map: JT, roughness: 0.9 }, U, "road" + dk, { map: grime, rough: damp, normal: flatWater }));
+  add(pave.build(), cityMat({ map: PT.map, normalMap: PT.normal, roughness: 0.86, vertexColors: true }, U, "pave" + dk, { map: grime, rough: damp, normal: "{ vec2 fw = fwidth(vCW.xz * .3125) * 8.; normal = normalize(mix(nonPerturbedNormal, normal, 1. - smoothstep(.12, .4, max(fw.x, fw.y)))); }" + flatWater }), { recv: L });
+  add(grass.build(), cityMat({ map: GT.albedo, roughness: 1, vertexColors: true, color: day ? 0xd6e6a6 : 0x8d9378 }, U, "pave0" + dk, { map: grime }), {});
   // The setts are drawn on top of the picture, and only as long as one of them
   // is a few pixels wide. Left in further off, the grid beat against the
   // screen's own and shimmered like a wire screen.
-  const SM = cityMat({ map: squareTex().map, normalMap: ST.normal, roughness: 0.84 }, U, "square", {
+  const SM = cityMat({ map: squareTex(day).map, normalMap: ST.normal, roughness: 0.84 }, U, "square" + dk, {
     fHead: "uniform sampler2D tSet; float cFine;", map: "{ vec2 fw = fwidth(vCW.xz * .42) * 16.; cFine = 1. - smoothstep(.09, .30, max(fw.x, fw.y)); diffuseColor.rgb *= mix(vec3(1.02), texture2D(tSet, vCW.xz * .42).rgb * 1.42, cFine); }" + grime, rough: damp,
     normal: "normal = normalize(mix(nonPerturbedNormal, normal, cFine));" + flatWater });
   const SU = SM.onBeforeCompile; SM.onBeforeCompile = (s) => { SU(s); s.uniforms.tSet = { value: ST.map }; };
@@ -1239,7 +1260,7 @@ function buildCity(opts) {
   // The mesh is only the skyline and the haze; the slopes are lit per pixel
   // from the noise's own gradient, or they read as slabs of ice.
   {
-    const g = new Geo(true), dark = H.night > 0.9, hr = rng(515), rock = dark ? lin(0x141a2c) : lin(0x4d5a70), snow = dark ? lin(0x39435e) : lin(0xeef2f8);
+    const g = new Geo(true), dark = H.night > 0.9, hr = rng(515), rock = dark ? lin(0x141a2c) : lin(day ? 0x5d7a78 : 0x4d5a70), snow = dark ? lin(0x39435e) : lin(0xeef2f8);
     const ridge = (n) => { const a = new Float32Array(n + 1).fill(0); for (const [c, w] of [[13, 0.40], [31, 0.28], [83, 0.18], [197, 0.14]]) { const v = Array.from({ length: c }, () => hr()); for (let i = 0; i <= n; i++) { const q = i / n * c, k = q | 0, f = q - k; a[i] += w * (v[k % c] * (1 - f) + v[(k + 1) % c] * f); } } const hi = Math.max(...a), lo = Math.min(...a); return a.map((q) => (q - lo) / (hi - lo)); };
     [[2350, 380, 0.46, 1], [1950, 200, 0.34, 0], [1600, 95, 0.22, 0]].forEach(([r, h, k, high]) => {
       const N = low ? 200 : 420, top = ridge(N);
@@ -1268,7 +1289,7 @@ function buildCity(opts) {
   // --- trees ---
   const want = low ? 70 : Q === "medium" ? 190 : 270; trees.sort((a, b) => Math.hypot(a[0], a[1] + 47) - Math.hypot(b[0], b[1] + 47)); trees.length = Math.min(trees.length, want);
   for (const [x, z, s, y] of opts.pots || []) trees.push([x, z - off, s, y]);
-  const TT = leafTex().map, D4 = new THREE.Object3D(), tc = new THREE.Color();
+  const TT = leafTex(day).map, D4 = new THREE.Object3D(), tc = new THREE.Color();
   const TM = cityMat({ map: TT, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.85, vertexColors: true }, U, "tree", {
     // The leaves turn a little in the air; light also comes through them.
     vert: `{ float w = smoothstep(2., 5., position.y); vec3 o = (instanceMatrix * vec4(0., 0., 0., 1.)).xyz; transformed.x += sin(uT * 1.3 + o.x + position.y) * .05 * w; transformed.z += sin(uT * 1.7 + o.z + position.x) * .04 * w;
@@ -1278,7 +1299,7 @@ function buildCity(opts) {
     // A leaf card seen along its edge is a spike sticking out of the crown.
     map: "if (vMapUv.y > .36) { vec3 fn = normalize(cross(dFdx(vCW), dFdy(vCW))); diffuseColor.a *= smoothstep(.10, .38, abs(dot(fn, normalize(cameraPosition - vCW)))); }" });
   const treeM = new THREE.InstancedMesh(treeGeo(low ? 16 : rung > 2 ? 18 : rung > 1 ? 30 : 48), TM, trees.length);
-  trees.forEach(([x, z, s, y], i) => { D4.position.set(x, y ?? PAVE, z); D4.rotation.y = seed() * 6.28; D4.scale.set(s, s * (0.95 + seed() * 0.2), s); D4.updateMatrix(); treeM.setMatrixAt(i, D4.matrix); const v = seed(); treeM.setColorAt(i, tc.setRGB(0.70 + v * 0.42, 0.92 + seed() * 0.26, 0.58 + v * 0.3)); });
+  trees.forEach(([x, z, s, y], i) => { D4.position.set(x, y ?? PAVE, z); D4.rotation.y = seed() * 6.28; D4.scale.set(s, s * (0.95 + seed() * 0.2), s); D4.updateMatrix(); treeM.setMatrixAt(i, D4.matrix); const v = seed(); treeM.setColorAt(i, day ? tc.setRGB(0.62 + v * 0.36, 1.02 + seed() * 0.26, 0.50 + v * 0.25) : tc.setRGB(0.70 + v * 0.42, 0.92 + seed() * 0.26, 0.58 + v * 0.3)); });
   add(treeM, null, { cast: 1, noAO: 1 }); treeM.computeBoundingSphere();
 
   // --- lamps ---
@@ -1339,7 +1360,7 @@ function buildCity(opts) {
   // --- traffic ---
   // Lanes are loops: a car follows the one ahead, stops at red, and re-enters
   // at the far end. Everyone in the city shares one signal.
-  const lanes = [], moving = [], parked = [], PAINT = [0xa9adb0, 0x17191c, 0x6b7176, 0x5e2a27, 0x25324a, 0xc3c3bd, 0x32363a, 0x5c5953, 0x1d2a2e, 0x7f8386, 0x101214].map((h) => new THREE.Color(h)), TAXI = new THREE.Color(0xb58a32);
+  const lanes = [], moving = [], parked = [], PAINT = (day ? [0xf2f3f3, 0x3a4046, 0xb4bcc2, 0xc8382e, 0x2f62a4, 0xf4f1e8, 0x6d7a84, 0xe4d2a6, 0x2f8a86, 0xc6ccd0, 0x9ec2dc] : [0xa9adb0, 0x17191c, 0x6b7176, 0x5e2a27, 0x25324a, 0xc3c3bd, 0x32363a, 0x5c5953, 0x1d2a2e, 0x7f8386, 0x101214]).map((h) => new THREE.Color(h)), TAXI = new THREE.Color(day ? 0xf6b92c : 0xb58a32);
   const stopsX = vX.map((x) => [x - HALF - 6, x + HALF + 6]), stopsZ = hZ.map((z) => [z - HALF - 6, z + HALF + 6]);
   const lane = (ax, c, dir, from, to, dens) => {
     const L = to - from, src = ax === "x" ? stopsX.concat(c < -80 ? [[-AVE - 6, AVE + 6]] : []) : stopsZ;
@@ -1403,7 +1424,7 @@ function buildCity(opts) {
   P([[-38, -91], [-11.6, -91], [-11.6, -140], [-12.6, -140], [-12.6, -92], [-38, -92]], 8); P([[38, -91], [11.6, -91], [11.6, -140], [12.6, -140], [12.6, -92], [38, -92]], 8);
   if (front) { P([[-38, -2.2], [38, -2.2], [38, -3.4], [-38, -3.4]], 14); P([[-37, -18.6], [37, -18.6], [37, -20], [-37, -20]], 9); P([[-37, -3.6], [-37, -19.5], [-35.8, -19.5], [-35.8, -3.6]], 6, { x: 1 }); P([[37, -3.6], [37, -19.5], [35.8, -19.5], [35.8, -3.6]], 6, { x: 1 }); }
   const folk = [], fk = low ? 0.55 : 1; for (const p of paths) { const n = Math.max(1, Math.round(p.n * fk)); for (let i = 0; i < n; i++) folk.push({ p, s: seed() * p.L, v: 1.05 + seed() * 0.5, dir: 1, off: (seed() - 0.5) * 0.9 }); }
-  const wg = walkerGeo(rung > 1 || low ? 0.6 : 1), nF = folk.length, A1 = new Float32Array(nF * 3), A2 = new Float32Array(nF * 3), A3 = new Float32Array(nF * 3), TOP = [0x4e2f2e, 0x2a3646, 0x8b8069, 0x3a4439, 0x6b6e73, 0x74503a, 0x1f2024, 0xa7a297, 0x443c4a, 0x25282b].map(lin), LEG = [0x23293a, 0x2a2a2c, 0x5a4b3a, 0x3d4652].map(lin);
+  const wg = walkerGeo(rung > 1 || low ? 0.6 : 1), nF = folk.length, A1 = new Float32Array(nF * 3), A2 = new Float32Array(nF * 3), A3 = new Float32Array(nF * 3), TOP = (day ? [0xd9574a, 0x3b78b4, 0xf2ead8, 0x4f9a72, 0xf0b840, 0xe08a5a, 0x34405a, 0xffffff, 0x8a6fae, 0x5f8fa6] : [0x4e2f2e, 0x2a3646, 0x8b8069, 0x3a4439, 0x6b6e73, 0x74503a, 0x1f2024, 0xa7a297, 0x443c4a, 0x25282b]).map(lin), LEG = [0x23293a, 0x2a2a2c, 0x5a4b3a, 0x3d4652].map(lin);
   folk.forEach((f, i) => { A1.set(mul(pick(TOP), 0.8 + seed() * 0.4), i * 3); A2.set(pick(LEG), i * 3); A3.set([f.v * 4.3, seed() * 6.28, 0.42], i * 3); f.k = 0.94 + seed() * 0.12; });
   wg.setAttribute("aTop", new THREE.InstancedBufferAttribute(A1, 3)); wg.setAttribute("aLeg", new THREE.InstancedBufferAttribute(A2, 3)); const gait = new THREE.InstancedBufferAttribute(A3, 3); wg.setAttribute("aGait", gait);
   const FM = cityMat({ vertexColors: true, roughness: 0.85 }, U, "folk", {
@@ -1450,7 +1471,7 @@ function buildCity(opts) {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` })), null, { noAO: 1 }); m.frustumCulled = false; m.renderOrder = 3; group.userData.sig = m; }
-  { const src = [[-39.5, -11, 1], [40.5, -84, 1], [7, -83, 1.2], [-6, -146, 1.2], [3, -200, 1.2], [47, -40, 1]].concat(rung > 1 ? [[-62, -30, 1.6, 21], [30, -110, 1.8, 30], [66, -118, 1.6, 26]] : []), per = low ? 7 : 12, n = src.length * per, P = new Float32Array(n * 3), K = new Float32Array(n * 3);
+  if (!day) { const src = [[-39.5, -11, 1], [40.5, -84, 1], [7, -83, 1.2], [-6, -146, 1.2], [3, -200, 1.2], [47, -40, 1]].concat(rung > 1 ? [[-62, -30, 1.6, 21], [30, -110, 1.8, 30], [66, -118, 1.6, 26]] : []), per = low ? 7 : 12, n = src.length * per, P = new Float32Array(n * 3), K = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { const q = src[(i / per) | 0]; P.set([q[0], q[3] || 0.1, q[1]], i * 3); K.set([(i % per) / per, seed(), q[2]], i * 3); }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("aS", new THREE.BufferAttribute(K, 3));
     const c = H.night > 0.9 ? [0.20, 0.17, 0.15] : mixc(H.hor, [0.8, 0.8, 0.8], 0.25);
@@ -1468,7 +1489,7 @@ function buildCity(opts) {
     const n = low ? 10 : 24, g = new THREE.BufferGeometry(), v = [];
     for (const s of [-1, 1]) v.push(0, 0, -0.13, s * 0.34, 0, -0.05, 0, 0, 0.12, s * 0.34, 0, -0.05, s * 0.62, 0, 0.06, 0, 0, 0.12); v.push(-0.045, 0, -0.2, 0.045, 0, -0.2, 0, 0.02, 0.3);
     g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); const B = new Float32Array(n * 4); for (let i = 0; i < n; i++) B.set([seed() * 6.28, seed() * 3, (seed() - 0.5) * 3.4, 0.8 + seed() * 0.4], i * 4); g.setAttribute("aF", new THREE.InstancedBufferAttribute(B, 4));
-    const y0 = [8, 11, 17, 66, 150][rung], hi = rung > 1, m = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, fog: false, uniforms: Object.assign({ uC: { value: new THREE.Vector4(rung < 2 ? 6 : -3, y0, rung < 2 ? FZ - 8 : -24, rung < 2 ? 17 : rung === 2 ? 15 : 19) }, uB: { value: V3(hi ? mixc(H.hor, [0.52, 0.52, 0.52], 0.65) : mixc(H.hor, [0.10, 0.11, 0.13], 0.82)) } }, U),
+    const y0 = [8, 11, 17, 66, 150][rung], hi = rung > 1, m = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, fog: false, uniforms: Object.assign({ uC: { value: new THREE.Vector4(rung < 2 ? 6 : -3, y0, rung < 2 ? FZ - 8 : -24, rung < 2 ? 17 : rung === 2 ? 15 : 19) }, uB: { value: V3(day ? [0.62, 0.64, 0.66] : hi ? mixc(H.hor, [0.52, 0.52, 0.52], 0.65) : mixc(H.hor, [0.10, 0.11, 0.13], 0.82)) } }, U),
       vertexShader: `attribute vec4 aF; uniform vec4 uC; uniform float uT; varying float vS; void main(){ float a = uT * .30 + aF.x * .16; float fl = sin(uT * 10. * aF.w + aF.x * 9.) * smoothstep(-.2, .5, sin(uT * .5 + aF.x)); vec3 p = position; vS = 1. - abs(p.x) * .7; p.y += abs(p.x) * fl * .8; p *= .8;
         float r = uC.w + aF.y * 2.4 + sin(a * 2.) * 3.; vec2 c = vec2(cos(a), sin(a)); vec3 w = vec3(c.x * r, aF.z + sin(a * 3. + aF.x) * 1.2, c.y * r * .7); vec2 h = normalize(vec2(-c.y, c.x * .7)); p = vec3(p.x * -h.y - p.z * h.x, p.y + p.x * .3, p.x * h.x - p.z * h.y);
         gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(p + w + uC.xyz, 1.); }`,
@@ -1481,7 +1502,7 @@ function buildCity(opts) {
   const basin = (x, z) => {
     const lz = z - off, y = PAVE + 0.44, r = 1.3, G = new Geo(), w = new Geo();
     const g = new THREE.LatheGeometry([[1.56, 0], [1.56, 0.1], [1.44, 0.14], [1.44, 0.46], [1.52, 0.5], [1.52, 0.58], [1.28, 0.58], [1.28, 0.1], [0.001, 0.1]].map(([a, b]) => new THREE.Vector2(a, b)), 36); G.add(g, new THREE.Matrix4().makeTranslation(x, PAVE, lz), C.stone); g.dispose();
-    const d = new THREE.CircleGeometry(1.29, 32); d.rotateX(-Math.PI / 2); w.add(d, new THREE.Matrix4().makeTranslation(x, y, lz), lin(0x3f5553)); d.dispose();
+    const d = new THREE.CircleGeometry(1.29, 32); d.rotateX(-Math.PI / 2); w.add(d, new THREE.Matrix4().makeTranslation(x, y, lz), lin(day ? 0x6fb6c2 : 0x3f5553)); d.dispose();
     for (let i = 0; i < 14; i++) { const a = i * 2.4, q = 0.25 + (i * 0.37 % 1) * 0.9; G.tube(x + Math.cos(a) * q, y + 0.004, lz + Math.sin(a) * q, x + Math.cos(a) * q, y + 0.008, lz + Math.sin(a) * q, 0.035, 0.035, lin(0xd8b04a), 8); }
     add(G.build(), cityMat({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }, U, "stone", { map: "diffuseColor.rgb *= .72 + .5 * texture2D(tN, vec2(vCW.x * .11 + vCW.z * .07, vCW.y * .22)).r;" }), { cast: 1 }); add(w.build(), WM);
     const rings = [0, 1, 2].map(() => { const m = add(new THREE.RingGeometry(0.86, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }), { noAO: 1 }); m.matrixAutoUpdate = true; m.rotation.x = -Math.PI / 2; m.position.set(x, y + 0.012, lz); m.visible = false; return m; });
@@ -1562,8 +1583,8 @@ function buildRain(n, deep = false) {
 
 // Everything painted here, a sheet at a time, for whoever wants it done before
 // the first visit rather than all at once inside it (main.js).
-const warmCity = () => [
-  noiseTex, ...KINDS.map((k) => () => facadeTex(k)), roofTex, roadTex, junctionTex, pavingTex, settsTex, makeGrassMaps, carpetTex, squareTex, leafTex, spriteTex,
+const warmCity = (day) => [
+  noiseTex, ...KINDS.map((k) => () => facadeTex(k, day)), ...[roofTex, roadTex, junctionTex, pavingTex].map((f) => () => f(day)), settsTex, makeGrassMaps, ...[carpetTex, squareTex, leafTex].map((f) => () => f(day)), spriteTex,
 ];
 
-export { warmCity, noiseTex, normalTex, buildCity, buildSky, buildRain, buildMotes, cityHour, cityEnvironment, Geo, C as cityColors, lin, mul, bakedOnce, ctx2d, asTex, awning, cafeSet, bench, planterBox, pavingTex, PAVE };
+export { warmCity, cityPaint, noiseTex, normalTex, buildCity, buildSky, buildRain, buildMotes, cityHour, cityEnvironment, Geo, C as cityColors, lin, mul, bakedOnce, ctx2d, asTex, awning, cafeSet, bench, planterBox, pavingTex, PAVE };

@@ -205,6 +205,89 @@ const artMaps = () => onceEach("art", (low) => {
   return { map: g };
 });
 
+// ---------- The same rooms, lived in today (ctx.place "bedroom") ----------
+// Pale oak boards, painted walls, clean linen: light and nearly plain, since
+// the part's own colour multiplies them. Each has a name of its own in the
+// store, so changing the look never hands back the old house's sheet.
+const oakMaps = () => onceEach("home-boards", (low) => {
+  const S = low ? 512 : 1024, u = S / 1024, rnd = seeded(43), a = pad(S), h = pad(S), r = halfPad(S), N = 15, bw = S / N;
+  h.fillStyle = "#b0b0b0"; h.fillRect(0, 0, S, S); r.fillStyle = "#a6a6a6"; r.fillRect(0, 0, S, S);
+  for (let i = 0; i < N; i++) {
+    const x0 = i * bw, joint = (0.12 + 0.76 * rnd()) * S;
+    for (const [y0, y1] of [[0, joint], [joint, S]]) {
+      const v = 0.93 + rnd() * 0.11, w = rnd() * 8; a.save(); a.beginPath(); a.rect(x0, y0, bw, y1 - y0); a.clip(); a.fillStyle = `rgb(${212 * v},${184 * v - w * 0.4},${148 * v - w})`; a.fillRect(x0, y0, bw, y1 - y0);
+      for (let k = 0; k < (low ? 14 : 26); k++) { const gx = x0 + rnd() * bw, ph = rnd() * 6, am = (0.6 + rnd() * 2) * u; a.strokeStyle = rnd() < 0.7 ? `rgba(134,96,58,${0.05 + rnd() * 0.13})` : `rgba(248,230,200,${rnd() * 0.16})`; a.lineWidth = (0.5 + rnd() * 1.5) * u; a.beginPath(); for (let q = 0; q <= 16; q++) a.lineTo(gx + Math.sin(q * 0.785 + ph) * am, q / 16 * S); a.stroke(); }
+      a.restore();
+    }
+    for (const [g, c, wd] of [[a, "rgba(92,64,40,.55)", 1.6], [h, "#5a5a5a", 2]]) { g.fillStyle = c; g.fillRect(x0, 0, wd * u, S); g.fillRect(x0, joint, bw, wd * u); }
+  }
+  mottle(a, S, 6, 0.10, "soft-light", rnd, 60, 200); mottle(r, S, 24, 0.20, "soft-light", rnd);
+  return { map: a, normalMap: reliefMap(h, S, 0.010), roughnessMap: r };
+});
+// Emulsion off a roller on the walls; satin on the doors and trim.
+const wallMaps = () => onceEach("home-wall", (low) => {
+  const S = low ? 128 : 256, rnd = seeded(29), a = pad(S), h = pad(S), r = pad(S / 2);
+  a.fillStyle = "#f3f1ec"; a.fillRect(0, 0, S, S); h.fillStyle = "#808080"; h.fillRect(0, 0, S, S); r.fillStyle = "#ebebeb"; r.fillRect(0, 0, S / 2, S / 2);
+  mottle(a, S, 5, 0.06, "soft-light", rnd, 60, 200); mottle(h, S, 128, 0.22, "soft-light", rnd); mottle(h, S, 48, 0.16, "soft-light", rnd);
+  return { map: a, normalMap: reliefMap(h, S, 0.005), roughnessMap: r };
+});
+const satinMaps = () => onceEach("home-satin", (low) => { const S = low ? 64 : 128, rnd = seeded(31), a = pad(S), h = pad(S); a.fillStyle = "#f5f3ee"; a.fillRect(0, 0, S, S); h.fillStyle = "#808080"; h.fillRect(0, 0, S, S); mottle(h, S, 24, 0.10, "soft-light", rnd); return { map: a, normalMap: reliefMap(h, S, 0.006) }; });
+const grainMaps = () => onceEach("home-wood", (low) => {
+  const S = low ? 256 : 512, u = S / 512, rnd = seeded(17), a = pad(S), h = pad(S), r = pad(S / 2);
+  a.fillStyle = "#ebe3d6"; a.fillRect(0, 0, S, S); h.fillStyle = "#a0a0a0"; h.fillRect(0, 0, S, S); r.fillStyle = "#a8a8a8"; r.fillRect(0, 0, S / 2, S / 2);
+  for (let k = 0; k < 150; k++) { const x = rnd() * S, ph = rnd() * 6, am = (1 + rnd() * 4) * u, al = 0.03 + rnd() * 0.10; for (const g of [a, h]) { g.strokeStyle = `rgba(116,80,46,${al})`; g.lineWidth = (0.5 + rnd() * 1.6) * u; g.beginPath(); for (let q = 0; q <= 12; q++) g.lineTo(x + Math.sin(q / 12 * 6.283 + ph) * am, q / 12 * S); g.stroke(); } }
+  return { map: a, normalMap: reliefMap(h, S, 0.006), roughnessMap: r };
+});
+const linenMaps = () => onceEach("home-cloth", (low) => {
+  const S = low ? 256 : 512, u = S / 512, rnd = seeded(67), a = pad(S), h = pad(S);
+  a.fillStyle = "#efece6"; a.fillRect(0, 0, S, S); h.fillStyle = "#909090"; h.fillRect(0, 0, S, S);
+  for (let k = 0; k < S; k += 4) { h.fillStyle = `rgba(0,0,0,${0.08 + rnd() * 0.12})`; h.fillRect(0, k, S, 2); h.fillStyle = `rgba(255,255,255,${0.05 + rnd() * 0.10})`; h.fillRect(k, 0, 2, S); a.fillStyle = `rgba(90,80,66,${rnd() * 0.05})`; a.fillRect(0, k, S, 2); a.fillStyle = `rgba(255,255,255,${rnd() * 0.08})`; a.fillRect(k, 0, 2, S); }
+  for (let i = 0; i < 8; i++) { const x = rnd() * S, y = rnd() * S, an = rnd() * 6.28, l = (60 + rnd() * 160) * u, wd = (12 + rnd() * 22) * u; for (const o of [-1, 1]) { h.strokeStyle = o > 0 ? "rgba(255,255,255,.06)" : "rgba(0,0,0,.07)"; h.lineWidth = wd; h.lineCap = "round"; h.beginPath(); h.moveTo(x + o * wd * 0.4, y); h.lineTo(x + Math.cos(an) * l + o * wd * 0.4, y + Math.sin(an) * l); h.stroke(); } }
+  return { map: a, normalMap: reliefMap(h, S, 0.012) };
+});
+const homeArt = () => onceEach("home-art", (low) => {
+  const S = low ? 512 : 1024, rnd = seeded(6), g = pad(S), fill = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  const cell = (k, paint) => { const [a, b, u, v] = ART[k]; g.save(); g.beginPath(); g.rect(a * S, b * S, (u - a) * S, (v - b) * S); g.clip(); g.translate(a * S, b * S); paint((u - a) * S, (v - b) * S); g.restore(); };
+  fill("#d8d2c6", 0, 0, S, S);
+  const weave = (w, h) => { for (let y = 0; y < h; y += 2) fill(`rgba(70,60,50,${rnd() * 0.10})`, 0, y, w, 1); };
+  cell("rug", (w, h) => { fill("#e4dccd", 0, 0, w, h); for (const [k, c] of [[0.035, "#7f9aa6"], [0.075, "#c98f63"]]) { g.strokeStyle = c; g.lineWidth = h * 0.018; g.strokeRect(w * k, h * k * 1.45, w * (1 - 2 * k), h * (1 - 2.9 * k)); } g.lineWidth = h * 0.012; for (let i = -6; i < 16; i++) for (const s of [1, -1]) { g.strokeStyle = "rgba(127,154,166,.55)"; g.save(); g.beginPath(); g.rect(w * 0.11, h * 0.16, w * 0.78, h * 0.68); g.clip(); g.beginPath(); g.moveTo(w * i / 10, s > 0 ? 0 : h); g.lineTo(w * i / 10 + h, s > 0 ? h : 0); g.stroke(); g.restore(); } weave(w, h); });
+  cell("runner", (w, h) => { fill("#d9d0c0", 0, 0, w, h); for (const y of [0.07, 0.89]) fill("#6f8c98", 0, h * y, w, h * 0.04); for (const y of [0.14, 0.84]) fill("#c98f63", 0, h * y, w, h * 0.018); for (let i = 0; i < 16; i++) { g.strokeStyle = "rgba(111,140,152,.45)"; g.lineWidth = h * 0.02; g.beginPath(); g.moveTo(w * i / 16, h * 0.32); g.lineTo(w * (i + 0.5) / 16, h * 0.5); g.lineTo(w * i / 16, h * 0.68); g.stroke(); } weave(w, h); });
+  cell("lake", (w, h) => {                // a bay in the morning, painted loosely
+    fill("#f7f3ea", 0, 0, w, h); const X = w * 0.09, Y = h * 0.11, W = w * 0.82, H = h * 0.78; g.beginPath(); g.rect(X, Y, W, H); g.clip(); const q = g.createLinearGradient(0, Y, 0, Y + H); q.addColorStop(0, "#a9d0e2"); q.addColorStop(0.5, "#f0e2c4"); q.addColorStop(0.52, "#6fa9b8"); q.addColorStop(1, "#3f8496"); fill(q, X, Y, W, H);
+    for (const [y, c, a, p] of [[0.50, "#8fb0a6", 0.10, 1], [0.53, "#6f9a7c", 0.07, 2.6]]) { g.fillStyle = c; g.beginPath(); g.moveTo(X, Y + H * 0.54); for (let i = 0; i <= 24; i++) g.lineTo(X + W * i / 24, Y + H * (y - a * Math.max(0, Math.sin(i * 0.22 + p)))); g.lineTo(X + W, Y + H * 0.54); g.fill(); }
+    g.fillStyle = "#f3dfae"; g.beginPath(); g.moveTo(X, Y + H); g.quadraticCurveTo(X + W * 0.35, Y + H * 0.72, X + W * 0.75, Y + H); g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.moveTo(X + W * 0.62, Y + H * 0.64); g.lineTo(X + W * 0.62, Y + H * 0.42); g.lineTo(X + W * 0.70, Y + H * 0.64); g.fill(); fill("#b4573c", X + W * 0.58, Y + H * 0.65, W * 0.13, H * 0.025);
+    for (let i = 0; i < 40; i++) fill(`rgba(255,255,255,${rnd() * 0.35})`, X + W * rnd(), Y + H * (0.56 + 0.4 * rnd()), W * (0.02 + 0.07 * rnd()), h * 0.006);
+  });
+  [["photo1", 0], ["photo2", 1], ["photo3", 2]].forEach(([k, i]) => cell(k, (w, h) => {
+    fill("#faf8f3", 0, 0, w, h); const X = w * 0.13, Y = h * 0.11, W = w * 0.74, H = h * 0.72; g.beginPath(); g.rect(X, Y, W, H); g.clip(); fill(["#a9d3e6", "#bfe0ee", "#f0d9b0"][i], X, Y, W, H); fill(["#7fae6a", "#8dba74", "#e2c08c"][i], X, Y + H * 0.62, W, H * 0.4);
+    if (i === 1) { fill("#f2ece0", X + W * 0.25, Y + H * 0.38, W * 0.5, H * 0.34); g.fillStyle = "#b9583e"; g.beginPath(); g.moveTo(X + W * 0.18, Y + H * 0.40); g.lineTo(X + W * 0.5, Y + H * 0.18); g.lineTo(X + W * 0.82, Y + H * 0.40); g.fill(); fill("#4f7f8f", X + W * 0.43, Y + H * 0.52, W * 0.14, H * 0.2); }
+    else for (let p = 0; p < 3 + (i >> 1); p++) { const x = w * (0.30 + p * (0.40 / (2 + (i >> 1)))), s = [1, 0.96, 0.7, 0.85][p]; g.fillStyle = ["#e9b48e", "#c98d66", "#efc2a0", "#d6a27c"][p]; g.beginPath(); g.ellipse(x, h * (0.64 - 0.22 * s), w * 0.036, w * 0.044, 0, 0, 6.3); g.fill(); g.fillStyle = ["#d2694e", "#3f7f97", "#eec25a", "#5f9a6d"][p]; g.beginPath(); g.ellipse(x, h * (0.72 - 0.10 * s), w * 0.058, h * 0.15 * s, 0, 0, 6.3); g.fill(); }
+  }));
+  cell("clock", (w, h) => {
+    fill("#fbfaf6", 0, 0, w, h); g.translate(w / 2, h / 2); g.fillStyle = "#2b2d30"; for (let i = 0; i < 12; i++) { g.save(); g.rotate(i * 0.5236); g.fillRect(-w * 0.008, -h * 0.44, w * 0.016, h * (i % 3 ? 0.05 : 0.09)); g.restore(); }
+    for (const [an, l, lw] of [[5.02, 0.24, 0.030], [3.67, 0.36, 0.018]]) { g.save(); g.rotate(an); g.fillRect(-w * lw / 2, -h * l, w * lw, h * (l + 0.05)); g.restore(); } g.fillStyle = "#c8643f"; g.beginPath(); g.arc(0, 0, w * 0.022, 0, 6.3); g.fill();      // twenty-five to ten
+  });
+  cell("page", (w, h) => { fill("#f8f6f0", 0, 0, w, h); for (let i = 2; i < 24; i++) fill("rgba(60,64,72,.45)", w * 0.12, h * i / 26, w * (0.55 + 0.2 * rnd()), h * 0.010); });
+  cell("bare", (w, h) => { fill("#ffffff", 0, 0, w, h); });
+  return { map: g };
+});
+// The street outside at bedtime: a clear blue night, a neighbour's lit
+// windows, a leafy tree. One small branch reaches the glass: it is what taps.
+function homeSky(g, S, rung) {
+  const k = S / 256, rn = seeded(88), last = rung === 4, hall = rung === 3, q = g.createLinearGradient(0, 0, 0, S * 0.8), blob = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x * k, y * k, r * k, 0, 6.3); g.fill(); };
+  [[0, "#1c2c50"], [0.6, "#33507c"], [1, "#6a7f9c"]].forEach(([t, c]) => q.addColorStop(t, last ? ["#141b2c", "#1a2438", "#222c40"][Math.round(t * 1.4)] : c)); g.fillStyle = q; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 46; i++) blob(rn() * 256, rn() * 130, 0.35 + rn() * 0.5, `rgba(236,242,255,${0.25 + rn() * 0.6})`);
+  if (rung === 2) { const m = g.createRadialGradient(74 * k, 66 * k, 2, 74 * k, 66 * k, 60 * k); m.addColorStop(0, "rgba(214,226,250,.55)"); m.addColorStop(1, "rgba(160,184,230,0)"); g.fillStyle = m; g.fillRect(0, 0, S, S); blob(74, 66, 9, "#f3f0e2"); }
+  g.fillStyle = last ? "#0d121b" : "#182338"; g.beginPath(); for (const [x, y] of [[20, 256], [20, 176], [78, 142], [136, 176], [136, 256]]) g.lineTo(x * k, y * k); g.fill(); g.fillRect(150 * k, 190 * k, 110 * k, 70 * k); g.fillRect(100 * k, 144 * k, 10 * k, 20 * k);
+  if (!last) for (const [x, y] of [[44, 186], [96, 186], [44, 216]]) { g.fillStyle = "#ffcf86"; g.fillRect(x * k, y * k, 16 * k, 18 * k); g.fillStyle = "#6a5236"; g.fillRect((x + 7.4) * k, y * k, 1.3 * k, 18 * k); g.fillRect(x * k, (y + 8) * k, 16 * k, 1.3 * k); }
+  if (hall) { const m = g.createRadialGradient(150 * k, 118 * k, 0, 150 * k, 118 * k, 70 * k); [[0, "rgba(255,238,200,1)"], [0.06, "rgba(255,214,150,.9)"], [0.3, "rgba(255,196,120,.25)"], [1, "rgba(255,190,110,0)"]].forEach((s) => m.addColorStop(...s)); g.fillStyle = m; g.fillRect(0, 0, S, S); g.fillStyle = "#1b2230"; g.fillRect(149 * k, 122 * k, 2 * k, 130 * k); }
+  const leaf = last ? ["#0f1512", "#121a15"] : ["#1b3230", "#234039", "#2b4c40"]; for (let i = 0; i < 420; i++) { const an = rn() * 6.3, r = Math.sqrt(rn()) * 42; blob(214 + Math.cos(an) * r * 1.15, 172 + Math.sin(an) * r, 1.4 + rn() * 3, leaf[i % leaf.length]); } g.fillStyle = leaf[0]; g.fillRect(210 * k, 200 * k, 7 * k, 56 * k);
+  g.strokeStyle = leaf[0]; g.lineWidth = 2 * k; g.beginPath(); g.moveTo(236 * k, 100 * k); g.quadraticCurveTo(206 * k, 98 * k, 178 * k, 112 * k); g.stroke(); for (let i = 0; i < 15; i++) { g.fillStyle = leaf[i % leaf.length]; const t = i / 14; g.beginPath(); g.ellipse((180 + t * 56) * k, (111 - 12 * t + (i % 2 ? -5 : 5)) * k, 5.6 * k, 2.9 * k, (i % 2 ? -0.9 : 0.9), 0, 6.3); g.fill(); }
+}
+// What the old house's own parts are painted today (doors, skirting, stairs):
+// old colour, new one.
+const REPAINT = new Map([[0x9b917b, 0xece8e0], [0x8d836e, 0xe6e2d9], [0x9a917d, 0xf0ede6], [0x81775f, 0xe3dfd6], [0xa89e87, 0xf0ede6], [0x5a5344, 0xeae6de], [0x6a614f, 0xf0ede6], [0x3a362e, 0xd9d4ca], [0x2a1f16, 0xcdb594], [0xa1977f, 0xf0ede6], [0x6e654f, 0xdedad0], [0x8c826c, 0xf2efe9], [0x8d8571, 0xf4f3ef], [0xb9b2a4, 0xf7f5f0]]);
+
 // The light baked into the vertices, kept per layout and tier (see bake()).
 const _bakes = new Map();
 
@@ -224,6 +307,8 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
   const rung = Math.max(0, Math.min(4, levelIdx || 0));
   const V = ctx || sceneContext("dark", levelIdx, false);
   const hall = rung === 3;
+  // The everyday look: the same two places, in a home somebody keeps nicely.
+  const HOME = V.place === "bedroom";
   const add = (o) => { scene.add(o); return o; };
   const r = scene.userData && scene.userData.renderer;
   if (r) r.toneMappingExposure = 1.15;
@@ -322,10 +407,11 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
   // material: colour lives in the vertices. Collision is separate (solid()),
   // and so is what stops light in the bake (shade()).
   const rnd = seeded(hall ? 1201 : 1187);
-  const board = boardMaps(), paper = paperMaps(), wood = woodMaps(), paint = paintMaps(), cloth = clothMaps(), art = artMaps();
+  const [board, paper, wood, paint, cloth, art] = (HOME ? HOME_MAPS : OLD_MAPS).map((bake) => bake());
+  if (HOME) for (const t of [paper.map, paper.normalMap, paper.roughnessMap]) t.repeat.set(5, 5);
   board.map.repeat.set(1 / 2.4, 1 / 2.4); board.normalMap.repeat.copy(board.map.repeat); board.roughnessMap.repeat.copy(board.map.repeat);
   const M = {
-    floor: matte({ ...board, vertexColors: true, roughness: 1, normalScale: new THREE.Vector2(1.1, 1.1) }),
+    floor: matte({ ...board, vertexColors: true, roughness: HOME ? 0.8 : 1, normalScale: new THREE.Vector2(1.1, 1.1) }),
     paper: matte({ ...paper, vertexColors: true, roughness: 1 }),
     wood: matte({ ...wood, vertexColors: true, roughness: 0.95 }),
     paint: matte({ ...paint, vertexColors: true, roughness: 0.55 }),
@@ -359,6 +445,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
     }
   }
   const put = (mat, geo, hex, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+    if (HOME) hex = REPAINT.get(hex) ?? hex;
     if (!geo.index) { const n = geo.attributes.position.count, ix = []; for (let i = 0; i < n; i++) ix.push(i); geo.setIndex(ix); }
     if (!geo.userData.mapped && mat !== "plain") mapPart(geo, mat);
     for (const k of Object.keys(geo.attributes)) if (!/^(position|normal|uv|color)$/.test(k)) geo.deleteAttribute(k);
@@ -396,7 +483,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
   const bend = (g, fn) => { const p = g.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); fn(v); p.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals(); return g; };
   const solid = (w, h, d, x, y, z, ry = 0) => { const m = add(new THREE.Mesh(box(w, h, d), M.plain)); m.position.set(x, y, z); m.rotation.y = ry; m.visible = false; m.userData.noPick = true; };
   const mesh = (geo, mat, x, y, z, cast = true) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; m.userData.noCollide = m.userData.house = true; return m; };
-  const WOOD = 0x6a4a30, WOOD_D = 0x3f2a1b, OAK = 0x7c6044, TRIM = 0xbdb39a, BRASS = 0x6f5a33, IRON = 0x24211e;
+  const [WOOD, WOOD_D, OAK, TRIM, BRASS, IRON] = HOME ? [0xcfa674, 0xbf9361, 0xcaa172, 0xf4f1ea, 0xb99a62, 0x55585a] : [0x6a4a30, 0x3f2a1b, 0x7c6044, 0xbdb39a, 0x6f5a33, 0x24211e];
 
   // What blocks the light in the bake: a few boxes, in world space.
   const occ = [];
@@ -418,7 +505,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
     return best;
   };
   function bake(m, name) {
-    const g = m.geometry, p = g.attributes.position, nn = g.attributes.normal, n = p.count, key = `${hall ? "hall" : "room"}|${LOW}|${name}|${n}`;
+    const g = m.geometry, p = g.attributes.position, nn = g.attributes.normal, n = p.count, key = `${HOME ? "home-" : ""}${hall ? "hall" : "room"}|${LOW}|${name}|${n}`;
     let out = _bakes.get(key);
     if (!out) {
       out = new Float32Array(n * 3); m.updateMatrixWorld(true);
@@ -438,7 +525,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
         }
         out[i * 3] = Math.pow(1 - dark / RAYS.length, 1.35);
         // Down the stairs and out in the passage it simply goes on into black.
-        if (oz > R.z1 + 0.03) out[i * 3] *= Math.exp(-(oz - R.z1) * 2.4); if (oy < -1.02) out[i * 3] *= Math.exp((oy + 1.02) * 1.9);
+        if (oz > R.z1 + 0.03) out[i * 3] *= Math.exp(-(oz - R.z1) * (HOME ? 0.7 : 2.4)); if (oy < -1.02) out[i * 3] *= Math.exp((oy + 1.02) * 1.9);
         let sky = 0;
         if (oz > R.z0 - 0.005) for (let a = 0; a < G; a++) for (let b = 0; b < G; b++) {
           const lx = WIN.cx + ((a + 0.5) / G * 2 - 1) * WIN.hw - ox, ly = WIN.cy + ((b + 0.5) / G * 2 - 1) * WIN.hh - oy, lz = R.z0 - 0.03 - oz, d2 = lx * lx + ly * ly + lz * lz, d = Math.sqrt(d2);
@@ -460,6 +547,13 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
     return m;
   }
 
+  // A house plant in a pot, foot at (x, y, z).
+  const plant = (x, y, z, k = 1, pot = 0xf0ece2) => {
+    const f = frame; frame = new THREE.Matrix4().makeTranslation(x, y, z); put("plain", cyl(0.062 * k, 0.046 * k, 0.10 * k, 18), pot, 0, 0.05 * k, 0); put("plain", cyl(0.056 * k, 0.056 * k, 0.006, 14), 0x4a3a2c, 0, 0.098 * k, 0);
+    for (let i = 0; i < (LOW ? 11 : 17); i++) { const an = i * 2.4, lean = 0.25 + 0.75 * (i / 17), L = (0.13 + 0.06 * ((i * 7) % 5) / 5) * k; put("cloth", bend(new THREE.PlaneGeometry(0.052 * k, L, 2, 4), (v) => { const t = Math.max(0, v.y / L + 0.5), w = Math.sin(Math.pow(t, 0.8) * 3.0 + 0.12); const px = v.x * w, out = lean * L * t * (0.5 + t * 0.6), up = L * t * (1.25 - 0.55 * lean * t); v.set(Math.cos(an) * out - Math.sin(an) * px, 0.095 * k + up + Math.abs(v.x) * 0.25, Math.sin(an) * out + Math.cos(an) * px); }), [0x5f8f58, 0x6f9f62, 0x4f7f50][i % 3]); }
+    frame = f;
+  };
+
   // ---- Walls, floor, ceiling ----
   // Sheets subdivided finely enough to carry the baked light, and stained in
   // the vertices so no mark repeats with the paper.
@@ -468,7 +562,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
   const sheet = (mat, w, h, x, y, z, ry, rx, hex, tint, u0 = 0) => {
     const g = new THREE.PlaneGeometry(w, h, Math.max(1, Math.round(w / STEP)), Math.max(1, Math.round(h / STEP)));
     if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); g.translate(x, y, z);
-    const p = g.attributes.position, u = g.attributes.uv, n = p.count, col = new Float32Array(n * 3), c = Math.cos(ry), s = Math.sin(ry); _col.set(hex);
+    const p = g.attributes.position, u = g.attributes.uv, n = p.count, col = new Float32Array(n * 3), c = Math.cos(ry), s = Math.sin(ry); _col.set(HOME ? REPAINT.get(hex) ?? hex : hex); if (HOME) tint = null;   // (no stains)
     for (let i = 0; i < n; i++) {
       const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i), k = tint ? tint(X, Y, Z) : [1, 1, 1];
       if (mat === "paper") u.setXY(i, (X * c - Z * s) / 2.65 + u0, (Y + 1) / 2.6);
@@ -490,7 +584,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
   };
   const floorTint = (x, y, z) => { const n = nz3(x * 1.3 + 7, 1, z * 1.3), path = Math.exp(-(((x - (hall ? 0 : 0.15 + 0.12 * Math.sin(z))) / 0.42) ** 2)); const k = 0.66 + 0.42 * n + 0.22 * path; return [k, k * 0.99, k * 0.97]; };
   const ceilTint = (x, y, z) => { const n = nz3(x * 1.1 + 1, 4, z * 1.1), f = nz3(x * 4, 2, z * 4), k = 0.60 + 0.34 * n + 0.08 * f; const t = wallTint(x, 1.35, z); return [k * (0.5 + 0.5 * Math.min(1.1, t[0])), k * 0.97 * (0.5 + 0.5 * Math.min(1.1, t[1])), k * 0.90 * (0.5 + 0.5 * Math.min(1.1, t[2]))]; };
-  const PAPER = hall ? 0xd2c4aa : 0xc9ccb8;
+  const PAPER = HOME ? (hall ? 0xf1ebe0 : 0xe9e4da) : hall ? 0xd2c4aa : 0xc9ccb8;
   sheet("floor", W, D + 0.1, CX, -1, CZ + 0.05, 0, -Math.PI / 2, 0xffffff, floorTint);
   sheet("paint", W, D, CX, R.top, CZ, 0, Math.PI / 2, 0xb9b2a4, ceilTint);
   {
@@ -506,7 +600,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
   }
   // Skirting with a century of shoes on it, a picture rail, a cornice crack.
   {
-    const run = (w, x, z, ry) => { at(x, 0, z, ry); put("paint", box(w, 0.17, 0.022), 0x9b917b, 0, -0.915, 0.011); put("paint", box(w, 0.022, 0.030), 0x8d836e, 0, -0.822, 0.012); put("wood", box(w, 0.034, 0.022), 0x5b4632, 0, R.top - 0.46, 0.012); put("paint", box(w, 0.045, 0.045), 0x9a917d, 0, R.top - 0.022, 0.022); room0(); };
+    const run = (w, x, z, ry) => { at(x, 0, z, ry); put("paint", box(w, 0.17, 0.022), 0x9b917b, 0, -0.915, 0.011); put("paint", box(w, 0.022, 0.030), 0x8d836e, 0, -0.822, 0.012); if (!HOME) put("wood", box(w, 0.034, 0.022), 0x5b4632, 0, R.top - 0.46, 0.012); put("paint", box(w, 0.045, 0.045), 0x9a917d, 0, R.top - 0.022, 0.022); room0(); };
     run(W, CX, R.z0, 0); run(D, R.x0, CZ, Math.PI / 2);
     if (!hall) { run(D, R.x1, CZ, -Math.PI / 2); run(DOOR.cx - DOOR.hw - 0.09 - R.x0, (DOOR.cx - DOOR.hw - 0.09 + R.x0) / 2, R.z1, Math.PI); run(R.x1 - DOOR.cx - DOOR.hw - 0.09, (R.x1 + DOOR.cx + DOOR.hw + 0.09) / 2, R.z1, Math.PI); }
     else { run(STAIR.z0 - R.z0, R.x1, (STAIR.z0 + R.z0) / 2, -Math.PI / 2); run(R.z1 - STAIR.z1, R.x1, (R.z1 + STAIR.z1) / 2, -Math.PI / 2); }
@@ -538,11 +632,13 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
     // upper sash behind, lower sash in front and 4 cm up
     for (const [y0, y1, dz] of [[cy - 0.02, cy + hh, -0.075], [cy - hh + 0.04, cy + 0.03, -0.035]]) { const h = y1 - y0, y = (y0 + y1) / 2; bar(hw * 2, 0.045, cx, y0 + 0.022, dz); bar(hw * 2, 0.040, cx, y1 - 0.02, dz); bar(0.045, h, cx - hw + 0.022, y, dz); bar(0.045, h, cx + hw - 0.022, y, dz); bar(0.018, h, cx, y, dz); }
   }
+  if (HOME) { const bx = WIN.cx + (hall ? 0.16 : 0.30), y = WIN.cy - WIN.hh + 0.004; plant(bx, y, R.z0 + 0.03, hall ? 0.7 : 0.8); }
   // The night outside: a low sky, bare twigs across it, roofs with nobody up.
   const SKYLINE = [[0x20, 0x26, 0x33], [0x10, 0x13, 0x1a], [0x39, 0x46, 0x5c], [0x30, 0x27, 0x20], [0x18, 0x1c, 0x25]][rung];
   let outside = null;
   {
     const S = LOW ? 256 : 512, g = pad(S), rn = seeded(300 + rung), [a, b, c] = SKYLINE, k = S / 256;
+    if (HOME) homeSky(g, S, rung); else {
     const sky = g.createLinearGradient(0, 0, 0, S); sky.addColorStop(0, `rgb(${a * 0.7},${b * 0.7},${c * 0.75})`); sky.addColorStop(0.72, `rgb(${a * 1.25},${b * 1.2},${c * 1.1})`); sky.addColorStop(1, `rgb(${a},${b},${c})`); g.fillStyle = sky; g.fillRect(0, 0, S, S);
     mottle(g, S, 4, 0.55, "soft-light", rn, 10, 245); mottle(g, S, 9, 0.30, "soft-light", rn, 20, 235);
     if (rung === 2) { const m = g.createRadialGradient(62 * k, 42 * k, 2, 62 * k, 42 * k, 70 * k); m.addColorStop(0, "rgba(206,218,240,.85)"); m.addColorStop(0.12, "rgba(170,188,220,.42)"); m.addColorStop(0.45, "rgba(120,140,180,.14)"); m.addColorStop(1, "rgba(120,140,180,0)"); g.fillStyle = m; g.fillRect(0, 0, S, S); }
@@ -552,6 +648,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
     }
     const twig = (x, y, an, len, w) => { if (w < 0.5) return; const bend1 = (rn() - 0.5) * 0.5, x1 = x + Math.cos(an) * len * 0.5, y1 = y + Math.sin(an) * len * 0.5, x2 = x1 + Math.cos(an + bend1) * len * 0.5, y2 = y1 + Math.sin(an + bend1) * len * 0.5; g.strokeStyle = "#050608"; g.lineCap = "round"; g.lineWidth = w * k; g.beginPath(); g.moveTo(x * k, y * k); g.quadraticCurveTo(x1 * k, y1 * k, x2 * k, y2 * k); g.stroke(); twig(x2, y2, an + bend1 - 0.25 - rn() * 0.45, len * (0.62 + rn() * 0.2), w * 0.66); twig(x2, y2, an + bend1 + 0.2 + rn() * 0.5, len * (0.58 + rn() * 0.2), w * 0.6); };
     twig(262, 128, Math.PI + 0.35, 58, 6.5); twig(262, 60, Math.PI - 0.05, 44, 4);
+    }
     const t = new THREE.CanvasTexture(g.canvas); t.colorSpace = THREE.SRGBColorSpace;
     outside = add(new THREE.Mesh(new THREE.PlaneGeometry(WIN.hw * 2 + 1.3, WIN.hh * 2 + 1.2), new THREE.MeshBasicMaterial({ map: t })));
     outside.position.set(WIN.cx, WIN.cy, R.z0 - 0.75); outside.userData.noCollide = true;
@@ -562,7 +659,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
   // free hem moves in the draught; the rail holds the top.
   const curtains = [];
   {
-    const closed = rung === 1, top = WIN.cy + WIN.hh + 0.16, bottom = hall ? WIN.cy - WIN.hh - 0.16 : -0.965, ch = top - bottom, mat = matte({ ...cloth, color: hall ? 0x8a7e69 : 0x7f806c, roughness: 0.98, side: THREE.DoubleSide }, ch);
+    const closed = rung === 1, top = WIN.cy + WIN.hh + 0.16, bottom = hall ? WIN.cy - WIN.hh - 0.16 : -0.965, ch = top - bottom, mat = matte({ ...cloth, color: HOME ? (hall ? 0xe8e0d2 : 0x9fb4b6) : hall ? 0x8a7e69 : 0x7f806c, roughness: 0.98, side: THREE.DoubleSide }, ch);
     for (const side of [-1, 1]) {
       const cw = closed ? WIN.hw + 0.13 : hall ? 0.17 : 0.36, folds = (closed ? 7.5 : 5.5) + side * 0.4;
       const geo = new THREE.PlaneGeometry(cw, ch, LOW ? 30 : 64, LOW ? 6 : 14), p = geo.attributes.position, u = geo.attributes.uv;
@@ -588,11 +685,12 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
   const COAT = hall ? { x: 0.79, z: -2.6, ry: -Math.PI / 2 } : { x: 1.72, z: -2.79, ry: 0 };
   const LEDS = hall ? { x: 0.62, y: -0.945, z: -5.95 } : { x: 1.513, y: -0.712, z: -0.20 };
   const LAMP = hall ? { x: 0.60, y: -0.185, z: -4.98 } : { x: -0.33, y: -0.478, z: -2.46 };     // where the trial's lantern stands
-  const BOOKS = [0x4a2a22, 0x27343a, 0x4d4128, 0x2f3a2c, 0x35293a, 0x6b6048, 0x1e232c, 0x54442f];
+  const BOOKS = HOME ? [0xc8643f, 0x3f7f97, 0xe0b45c, 0x6f9a7c, 0x4f6f8a, 0xe9e2d2, 0xb9583e, 0x8ba0a6] : [0x4a2a22, 0x27343a, 0x4d4128, 0x2f3a2c, 0x35293a, 0x6b6048, 0x1e232c, 0x54442f];
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   const books = (x0, x1, y, z, hMax) => { for (let x = x0; x < x1 - 0.03;) { const w = 0.020 + rnd() * 0.034, h = hMax * (0.66 + rnd() * 0.34), lean = rnd() < 0.10 ? 0.20 : 0; put("wood", box(w, h, 0.15 + rnd() * 0.03), pick(BOOKS), x + w / 2 + lean * h / 2, y + h / 2, z + rnd() * 0.02, 0, 0, -lean); x += w + 0.002 + lean * h + (rnd() < 0.07 ? 0.05 : 0); } };
   const pillow = (w, h, d) => bend(new THREE.SphereGeometry(0.5, LOW ? 16 : 26, LOW ? 9 : 14), (v) => { const s = (q) => Math.sign(q) * Math.pow(Math.abs(q * 2), 0.55) / 2; const x = s(v.x), z = s(v.z), e = 1 - 0.55 * Math.pow(Math.max(Math.abs(x), Math.abs(z)) * 2, 6); const y = v.y * e - 0.17 * Math.exp(-((x * x + z * z) / 0.045)) * (v.y > 0 ? 1 : 0); v.set(x * w + 0.02 * Math.sin(z * 19), y * h + 0.010 * Math.sin(x * 21 + z * 13), z * d); });
-  if (!hall) {
+  if (HOME) { if (hall) homeHall(); else homeRoom(); }
+  else if (!hall) {
     // The bed, left the way somebody left it: the blanket pushed into a long
     // heap with the pillow above it, and a hand's breadth of black under the
     // rails. By lamplight, a heap; by no light, someone lying very still.
@@ -754,6 +852,105 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
     put("plain", cyl(0.0035, 0.0035, 0.26, 5), IRON, 0, R.top - 0.13, -1.7); put("cloth", cyl(0.08, 0.17, 0.16, 22, true), 0x5e533e, 0, R.top - 0.34, -1.7);
   }
 
+  // ---- The same furniture in the same places, as you'd choose it now ----
+  function clockAt(x, y, z) { put("plain", cyl(0.155, 0.155, 0.035, 32), 0xe9e6df, x, y, z, 0, 0, Math.PI / 2); const g = new THREE.CircleGeometry(0.140, 30), u = g.attributes.uv, [a, b, c, d2] = ART.clock; for (let i = 0; i < u.count; i++) u.setXY(i, a + (c - a) * u.getX(i), 1 - d2 + (d2 - b) * u.getY(i)); g.userData.mapped = true; put("art", g, 0xffffff, x - 0.0185, y, z, 0, -Math.PI / 2); }
+  function homeRoom() {
+    // The bed, made: an upholstered headboard, a plump quilt turned back, a throw.
+    const LINEN = 0xf6f3ec, QUILT = 0xb9c9c4, BLUE = 0x8ba0a6;
+    at(-1.46, -1, -1.72);
+    put("cloth", rbox(1.46, 0.74, 0.09, 0.04, 5), BLUE, 0, 0.74, -1.02); for (const x of [-0.36, 0, 0.36]) put("cloth", rbox(0.012, 0.66, 0.012, 0.004, 1), 0x788d93, x, 0.75, -0.972);
+    put("wood", box(1.42, 0.16, 2.02), WOOD, 0, 0.27, 0); for (const x of [-0.62, 0.62]) for (const z of [-0.9, 0.9]) put("wood", cyl(0.028, 0.020, 0.19, 10), WOOD_D, x, 0.095, z);
+    put("cloth", rbox(1.38, 0.22, 1.98, 0.07), LINEN, 0, 0.455, 0);
+    const quilt = (w, d, z0, lift, hex, over = 0.24) => put("cloth", bend(new THREE.PlaneGeometry(w, d, LOW ? 22 : 40, LOW ? 14 : 30).rotateX(-Math.PI / 2), (v) => { const x = v.x, z = v.z + z0, o = Math.max(0, Math.abs(x) - 0.70), e = Math.max(0, z - 0.99); v.set(o ? Math.sign(x) * (0.70 + lift * 0.55 + 0.045 * ease(0, 0.08, o) + 0.010 * Math.sin(z * 13)) : x, 0.592 + lift + 0.030 * Math.cos(x * 6.2) * Math.cos(z * 7.4) * (o ? 0 : 1) + 0.006 * Math.sin(x * 19 + z * 11) - Math.min(over, o * 1.05) - e * 1.2, Math.min(z, 1.0) + 0.012 * Math.sin(x * 6)); }), hex);
+    quilt(1.86, 1.42, 0.32, 0.03, QUILT); quilt(1.80, 0.24, -0.37, 0.062, LINEN); quilt(1.90, 0.46, 0.62, 0.048, 0xd48c62, 0.26);
+    put("cloth", pillow(0.64, 0.26, 0.42), LINEN, -0.33, 0.70, -0.74, 0.42, 0.04); put("cloth", pillow(0.64, 0.26, 0.42), LINEN, 0.33, 0.70, -0.74, 0.42, -0.04); put("cloth", pillow(0.40, 0.18, 0.34), 0xe0b45c, 0.02, 0.76, -0.56, 0.75, 0.05);
+    room0(); solid(1.48, 0.75, 2.12, -1.46, -0.62, -1.72);
+    shade(-2.17, -0.80, -2.74, -0.76, -0.40, -0.70); shade(-2.17, -0.4, -2.78, -0.75, 0.10, -2.70);
+    // Nightstand: white, an oak top; the lamp, tonight's book, a glass of water.
+    at(-0.46, -1, -2.55);
+    put("paint", rbox(0.46, 0.34, 0.40, 0.012, 2), 0xf2efe8, 0, 0.33, 0); put("wood", rbox(0.50, 0.024, 0.43, 0.008, 2), WOOD, 0, 0.511, 0); for (const [x, z] of [[-0.19, -0.16], [0.19, -0.16], [-0.19, 0.16], [0.19, 0.16]]) put("wood", cyl(0.016, 0.012, 0.16, 8), WOOD, x, 0.08, z);
+    for (const y of [0.41, 0.25]) { put("paint", box(0.42, 0.145, 0.012), 0xfaf8f3, 0, y, 0.204); put("plain", ball(0.013), BRASS, 0, y, 0.217); }
+    put("plain", lampBase(), 0xe9e0d0, -0.115, 0.524, 0); put("plain", cyl(0.006, 0.006, 0.08, 8), BRASS, -0.115, 0.74, 0);
+    put("wood", box(0.125, 0.022, 0.185), 0x3f7f97, 0.12, 0.534, 0.10, 0, 0.25); put("plain", box(0.118, 0.014, 0.176), 0xf4efe2, 0.121, 0.534, 0.101, 0, 0.25);
+    room0(); solid(0.48, 0.52, 0.42, -0.46, -0.74, -2.55); shade(-0.72, -0.84, -2.78, -0.20, -0.48, -2.33);
+    lampShade = mesh(cyl(0.095, 0.125, 0.17, 30, true), matte({ ...cloth, color: 0xf2e6cf, roughness: 0.95, side: THREE.DoubleSide, emissive: 0xffc27c, emissiveIntensity: 0 }), -0.575, -0.215, -2.55, false); add(lampShade);
+    if (rung === 0) { lampLight = add(new THREE.PointLight(0xffc790, LAMP_I, 9, 1.5)); lampLight.position.set(-0.575, -0.20, -2.55); lampLight._lowKept = true; }
+    // Wardrobe: plain white doors, both shut, a long mirror on one; baskets on top.
+    at(1.88, -1, -0.55, -Math.PI / 2);
+    const W0 = 0xf3f0ea; put("paint", box(1.24, 1.98, 0.56), W0, 0, 1.03, 0); put("wood", box(1.20, 0.05, 0.50), WOOD_D, 0, 0.025, 0); put("wood", box(1.28, 0.028, 0.60), WOOD, 0, 2.034, 0.01);
+    for (const s of [-1, 1]) { put("paint", rbox(0.606, 1.90, 0.020, 0.005, 2), 0xfaf8f3, s * 0.306, 1.03, 0.291); put("wood", rbox(0.018, 0.26, 0.022, 0.007, 2), WOOD_D, s * 0.045, 1.05, 0.313); }
+    put("plain", box(0.44, 1.56, 0.012), 0xc9c4b8, 0.312, 1.09, 0.301);
+    for (const [x, w, c] of [[-0.32, 0.44, 0xd2b083], [0.24, 0.50, 0xc49f70]]) put("cloth", rbox(w, 0.20, 0.38, 0.03, 3), c, x, 2.15, 0.02); room0();
+    [[0.045, 0xc8643f, 0.05], [0.032, 0x3f7f97, -0.14], [0.050, 0xe0b45c, 0.10], [0.028, 0xf0ece2, -0.06], [0.040, 0x6f9a7c, 0.16], [0.055, 0x4f6f8a, -0.09]].reduce((y, [h, hex, ry]) => { put("wood", box(0.165, h, 0.235), hex, 1.468, y + h / 2, -0.20, 0, ry); return y + h; }, -1);
+    solid(0.62, 2.0, 1.28, 1.88, 0, -0.55); solid(0.2, 0.3, 0.26, 1.47, -0.85, -0.20); solid(0.20, 1.8, 0.10, 1.50, 0, -1.0);
+    shade(1.60, -0.96, -1.17, 2.18, 1.03, 0.07); U.uOccA.value[0].set(1.56, -1, -1.2); U.uOccB.value[0].set(2.2, 1.06, 0.1); U.uOccA.value[1].set(-2.18, -0.75, -2.75); U.uOccB.value[1].set(-0.74, -0.36, -0.68);
+    // Desk by the door: a closed laptop, pens, a plant, a small white lamp.
+    at(1.90, -1, 1.42, -Math.PI / 2);
+    put("wood", rbox(1.12, 0.030, 0.58, 0.008, 2), WOOD, 0, 0.755, 0); put("paint", box(0.36, 0.62, 0.50), 0xf2efe8, 0.36, 0.43, -0.01); for (const y of [0.62, 0.43, 0.23]) { put("paint", box(0.33, 0.175, 0.014), 0xfaf8f3, 0.36, y, 0.247); put("wood", box(0.09, 0.014, 0.016), WOOD_D, 0.36, y + 0.05, 0.258); } for (const z of [-0.23, 0.23]) put("wood", box(0.040, 0.74, 0.040), WOOD, -0.50, 0.37, z);
+    put("plain", rbox(0.33, 0.016, 0.23, 0.006, 2), 0xc3c8cb, -0.08, 0.779, 0.05, 0, 0.06); put("art", pic("page", 0.21, 0.29).rotateX(-Math.PI / 2), 0xffffff, -0.36, 0.7715, 0.06, 0, 0.18);
+    put("plain", cyl(0.036, 0.034, 0.095, 16), 0x6f9a7c, 0.20, 0.818, -0.16); [[0.01, 0x3f7f97], [-0.012, 0xe0b45c], [0.002, 0xc8643f]].forEach(([x, c], i) => put("plain", cyl(0.0035, 0.0035, 0.16, 6), c, 0.20 + x, 0.87, -0.16 + (i - 1) * 0.012, (i - 1) * 0.16, 0, x * 14));
+    put("plain", cyl(0.070, 0.075, 0.016, 20), W0, 0.44, 0.778, -0.12); put("plain", tube([[0.44, 0.78, -0.12], [0.45, 0.98, -0.15], [0.40, 1.14, -0.12], [0.31, 1.17, -0.02]], 0.007, 14, 7), W0); put("plain", new THREE.ConeGeometry(0.075, 0.11, LOW ? 12 : 22, 1, true), W0, 0.28, 1.13, 0.02, 0.35, 0, -0.5); room0(); plant(1.99, -0.23, 1.90, 0.95, 0xd48c62);
+    solid(0.58, 0.76, 1.14, 1.90, -0.62, 1.42); shade(1.62, -0.94, 0.88, 2.18, -0.23, 1.96);
+    clockAt(2.182, 0.90, 0.5);
+    // A chair at the foot of the bed, tomorrow's jumper folded on the seat.
+    at(-1.02, -1, 0.04, Math.PI + 0.42);
+    put("wood", rbox(0.44, 0.032, 0.42, 0.012, 2), WOOD, 0, 0.455, 0); for (const x of [-0.18, 0.18]) { put("wood", cyl(0.017, 0.012, 0.45, 10), WOOD, x, 0.225, -0.17); put("wood", cyl(0.017, 0.012, 0.45, 10), WOOD, x, 0.225, 0.17, 0.06); put("wood", cyl(0.013, 0.016, 0.42, 10), WOOD, x, 0.66, 0.205, -0.10); }
+    put("wood", bend(rbox(0.42, 0.13, 0.022, 0.010, 4), (v) => { v.z += 0.9 * v.x * v.x * -0.4; }), WOOD, 0, 0.86, 0.232, -0.10);
+    put("cloth", rbox(0.32, 0.062, 0.27, 0.030, 4), 0xc9705a, 0, 0.503, 0.0, 0, 0.05); put("cloth", rbox(0.30, 0.050, 0.25, 0.024, 4), 0x4f6f8a, 0.005, 0.553, 0.0, 0, -0.06); room0();
+    solid(0.46, 0.95, 0.60, -1.04, -0.52, 0.10, 0.42); shade(-1.25, -0.56, -0.18, -0.80, -0.50, 0.26);
+    // Shelves by the door: books that get read, two boxes, a plant.
+    at(-2.03, -1, 1.32, Math.PI / 2);
+    for (const x of [-0.45, 0.45]) put("wood", box(0.024, 1.62, 0.28), WOOD, x, 0.81, 0); put("paint", box(0.9, 1.62, 0.010), 0xefebe2, 0, 0.81, -0.135); for (let i = 0; i < 5; i++) put("wood", box(0.88, 0.022, 0.28), WOOD, 0, 0.05 + i * 0.385, 0); put("wood", box(0.94, 0.03, 0.30), WOOD, 0, 1.63, 0);
+    books(-0.42, 0.16, 0.446, 0.02, 0.29); books(-0.02, 0.42, 0.831, 0.02, 0.28); books(-0.42, 0.10, 1.216, 0.02, 0.27); for (const x of [-0.22, 0.22]) { put("cloth", rbox(0.38, 0.27, 0.25, 0.02, 3), 0xd2b083, x, 0.20, 0.01); put("plain", box(0.09, 0.03, 0.006), 0xf4efe2, x, 0.24, 0.138); }
+    put("wood", box(0.18, 0.23, 0.014), WOOD_D, 0.31, 0.575, 0.05, -0.12); put("art", pic("photo1", 0.155, 0.20), 0xffffff, 0.31, 0.576, 0.0585, -0.12); put("plain", ball(0.075, 1, 1.15, 1), 0x8ba0a6, -0.26, 0.92, 0.02); put("plain", cyl(0.024, 0.036, 0.06, 14), 0x8ba0a6, -0.26, 1.02, 0.02); put("cloth", rbox(0.20, 0.14, 0.17, 0.05, 4), 0xc9a27a, 0.28, 1.30, 0.02); for (const s of [-1, 1]) put("cloth", ball(0.032), 0xc9a27a, 0.28 + s * 0.07, 1.39, 0.02); room0();
+    plant(-2.03, 0.645, 1.52, 1.05); solid(0.3, 1.6, 0.92, -2.03, -0.2, 1.32); shade(-2.17, -0.98, 0.86, -1.90, 0.63, 1.78);
+    put("art", bend(pic("rug", 1.9, 1.3, 4).rotateX(-Math.PI / 2), (v) => { v.y = 0.008; }), 0xffffff, 0.16, -0.996, -0.42, 0, 0.0);
+    for (const [x, z, ry] of [[-0.62, -1.30, 1.57], [-0.62, -1.42, 1.57]]) { put("cloth", rbox(0.088, 0.024, 0.25, 0.011, 4), 0xf0e6d6, x, -0.985, z, 0, ry); put("cloth", rbox(0.092, 0.050, 0.13, 0.024, 4), 0xd48c62, x - 0.055, -0.968, z, 0, ry); }
+    // A painting of the bay over the bed's foot, two photographs beside it.
+    at(R.x0, 0.52, -0.45, Math.PI / 2); put("wood", box(0.68, 0.54, 0.022), WOOD, 0, 0, 0.012); put("art", pic("lake", 0.62, 0.48), 0xffffff, 0, 0, 0.0245); for (const [k, x, y] of [["photo2", -0.62, 0.13], ["photo3", -0.62, -0.19]]) { put("wood", box(0.21, 0.27, 0.020), 0xf4f1ea, x, y, 0.011); put("art", pic(k, 0.185, 0.245), 0xffffff, x, y, 0.0225); } room0();
+    // A paper globe on the ceiling, off.
+    put("plain", cyl(0.045, 0.045, 0.022, 16), 0xf4f1ea, -0.1, R.top - 0.012, 0.25); put("plain", cyl(0.003, 0.003, 0.30, 5), 0xf4f1ea, -0.1, R.top - 0.16, 0.25); put("cloth", bend(new THREE.SphereGeometry(0.21, LOW ? 16 : 28, LOW ? 12 : 22), (v) => { v.y *= 0.9; }), 0xfaf6ec, -0.1, R.top - 0.46, 0.25);
+    lineAt.push(...[-0.36, -0.18, 0, 0.18, 0.36].map((q) => [DOOR.cx - 0.62 + q, R.z1 + 1.40, 0, -1]));
+  }
+  function lampBase() { return new THREE.LatheGeometry([[0, 0], [0.050, 0], [0.066, 0.05], [0.070, 0.10], [0.050, 0.155], [0.016, 0.180], [0.012, 0.200], [0, 0.200]].map(([x, y]) => new THREE.Vector2(x, y)), LOW ? 14 : 26); }
+  // The hallway outside: white doors, family photographs, a console table with
+  // a plant on it, a radiator, and the stairs going down on the right.
+  function homeHall() {
+    for (const [x, z, sd] of [[-0.8, -1.0, 1], [0.8, -3.9, -1], [-0.8, -4.8, 1]]) {
+      at(x, -1, z, sd * Math.PI / 2); put("paint", box(0.80, 2.0, 0.036), 0xf6f3ed, 0, 1.012, 0.004); for (const [py, ph] of [[1.50, 0.76], [0.62, 0.76]]) { put("paint", box(0.56, ph, 0.004), 0xdedad0, 0, py, 0.0225); put("paint", box(0.52, ph - 0.04, 0.010), 0xf6f3ed, 0, py, 0.0225); }
+      put("plain", cyl(0.024, 0.024, 0.010, 18), 0xb8bbbd, 0.33, 1.0, 0.026, Math.PI / 2); put("plain", tube([[0.33, 1.0, 0.024], [0.33, 1.0, 0.062], [0.31, 1.0, 0.070], [0.23, 1.0, 0.070]], 0.0085, 14, 8), 0xc4c7c9);
+      for (const q of [-0.455, 0.455]) put("paint", box(0.09, 2.08, 0.05), TRIM, q, 1.04, 0.012); put("paint", box(1.0, 0.09, 0.05), TRIM, 0, 2.08, 0.012);
+    }
+    room0(); lineAt.push(...[-0.34, -0.17, 0, 0.17, 0.34].map((q) => [-0.77, -4.8 + q, 1, 0]));
+    for (let i = 0; i < 5; i++) put("art", bend(pic("runner", 1.38, 0.72, 2).rotateX(-Math.PI / 2), (v) => { v.y = 0.006; }), 0xffffff, 0, -0.997, 0.35 - i * 1.38, 0, Math.PI / 2);
+    put("paint", rbox(0.085, 0.60, 0.84, 0.012, 2), 0xf6f5f1, -0.735, -0.60, -2.82); for (let i = 0; i < 20; i++) put("paint", box(0.006, 0.54, 0.018), 0xe2dfd8, -0.692, -0.60, -3.21 + i * 0.041); put("plain", cyl(0.010, 0.010, 0.16, 8), 0xc4c7c9, -0.725, -0.92, -3.28); shade(-0.78, -0.9, -3.24, -0.69, -0.30, -2.40);
+    put("wood", rbox(0.36, 0.03, 0.74, 0.01, 2), WOOD, 0.61, -0.2, -5.2); for (const [x, z] of [[0.47, -5.52], [0.47, -4.88], [0.76, -5.52], [0.76, -4.88]]) put("wood", cyl(0.014, 0.010, 0.78, 8), WOOD, x, -0.60, z); put("wood", box(0.30, 0.018, 0.66), WOOD, 0.62, -0.74, -5.2); put("cloth", rbox(0.26, 0.18, 0.30, 0.03, 3), 0xd2b083, 0.62, -0.64, -5.33); shade(0.45, -0.24, -5.56, 0.79, -0.19, -4.84);
+    plant(0.62, -0.185, -5.42, 1.25, 0x8ba0a6); put("plain", cyl(0.055, 0.035, 0.03, 18), 0xe0b45c, 0.54, -0.17, -5.16);
+    for (const [k, z, y] of [["photo1", -1.80, 0.60], ["photo2", -2.18, 0.60], ["photo3", -3.35, 0.60], ["photo1", -3.72, 0.60]]) { at(-0.8, y, z, Math.PI / 2); put("wood", box(0.27, 0.35, 0.022), WOOD, 0, 0, 0.012); put("art", pic(k, 0.235, 0.31), 0xffffff, 0, 0, 0.0245); } room0();
+    const { z0, z1, x1 } = STAIR, L = z1 - z0, zc = (z0 + z1) / 2, xm = (x1 + R.x1) / 2, w = x1 - R.x1;
+    sheet("paper", L, 4.6, x1, R.top - 2.3, zc, -Math.PI / 2, 0, PAPER, null, 0.4); sheet("paper", w, 4.6, xm, R.top - 2.3, z1, Math.PI, 0, PAPER, null, 0.1); sheet("paper", w, 4.6, xm, R.top - 2.3, z0, 0, 0, PAPER, null, 0.8); sheet("paint", w, L, xm, R.top, zc, 0, Math.PI / 2, 0xb9b2a4, null);
+    put("paint", box(0.05, 0.30, L), TRIM, R.x1 + 0.02, -1.15, zc); for (let i = 0; i < 9; i++) { const y = -1.18 - i * 0.185, z = z1 - 0.12 - i * 0.225; put("wood", box(w - 0.04, 0.03, 0.26), OAK, xm + 0.02, y, z); put("paint", box(w - 0.04, 0.17, 0.016), TRIM, xm + 0.02, y - 0.09, z - 0.10); }
+    const xr = R.x1 - 0.03; put("wood", rbox(0.06, 0.05, L + 0.02, 0.018, 2), WOOD, xr, -0.09, zc); for (let i = 0; i <= 13; i++) put("paint", box(0.022, 0.88, 0.022), TRIM, xr, -0.55, z0 + 0.09 + i * (L - 0.18) / 13); put("paint", box(0.05, 0.045, L), TRIM, xr, -0.975, zc); for (const z of [z0 + 0.02, z1 - 0.02]) { put("paint", box(0.080, 1.06, 0.080), TRIM, xr, -0.47, z); put("wood", box(0.095, 0.025, 0.095), WOOD, xr, 0.07, z); } solid(0.10, 1.0, L, xr, -0.5, zc);
+    for (const [x, z, ry, hex] of [[0.63, -1.78, 1.55, 0xf0ece2], [0.63, -1.90, 1.59, 0xf0ece2], [0.62, -2.10, 1.55, 0x4f6f8a], [0.62, -2.22, 1.60, 0x4f6f8a]]) { put("cloth", rbox(0.085, 0.028, 0.27, 0.012, 3), 0xfaf8f3, x, -0.984, z, 0, ry); put("cloth", rbox(0.080, 0.055, 0.25, 0.026, 4), hex, x, -0.952, z, 0, ry); put("cloth", rbox(0.078, 0.080, 0.12, 0.03, 3), hex, x + 0.062, -0.935, z, 0, ry); }
+    clockAt(0.782, 0.80, 1.0); put("plain", cyl(0.003, 0.003, 0.22, 5), 0xf4f1ea, 0, R.top - 0.11, -1.7); put("cloth", cyl(0.13, 0.16, 0.15, 26, true), 0xfaf6ec, 0, R.top - 0.30, -1.7);
+  }
+
+  // A dressing gown hung by its loop from one peg: no shoulders in it, the
+  // cloth gathered at the top, both sleeves hanging, the belt through its loops.
+  function robe(tint) {
+    const C = 0xe7b7a0, D = 0xd9a48c, SH = [[0, 0.035, 0.030], [0.06, 0.085, 0.055], [0.16, 0.140, 0.075], [0.40, 0.170, 0.082], [0.70, 0.190, 0.088], [1, 0.205, 0.092]];
+    const at2 = (dn) => { let i = 0; while (i < SH.length - 2 && dn > SH[i + 1][0]) i++; const k = ease(SH[i][0], SH[i + 1][0], dn); return [1, 2].map((j) => SH[i][j] + (SH[i + 1][j] - SH[i][j]) * k); };
+    tint(bend(new THREE.CylinderGeometry(0.5, 0.5, 1, LOW ? 28 : 56, LOW ? 12 : 24, true), (v) => { const dn = 0.5 - v.y, a = Math.atan2(v.z, v.x), [w, d] = at2(dn), f = 1 + (0.05 + 0.13 * dn) * Math.sin(a * 9 + 0.6 + dn) + 0.05 * dn * Math.sin(a * 17 + 2); v.set(Math.cos(a) * w * f, -0.03 - dn * 1.18, Math.max(0.018, 0.105 + Math.sin(a) * d * f)); }), C);
+    for (const s of [-1, 1]) {
+      tint(bend(new THREE.CylinderGeometry(0.052, 0.070, 0.62, LOW ? 10 : 16, 8, true), (v) => { const dn = 0.31 - v.y; v.x = v.x * 0.8 + s * (0.105 + 0.085 * ease(0, 0.5, dn)); v.z = v.z * 0.7 * (1 + 0.12 * Math.sin(dn * 16)) + 0.135; v.y -= 0.47; }), D);
+      tint(new THREE.CylinderGeometry(0.073, 0.074, 0.09, LOW ? 10 : 16, 1, true).scale(0.82, 1, 0.74).translate(s * 0.190, -0.76, 0.135), 0xf7efe6);
+      tint(bend(new THREE.PlaneGeometry(0.075, 0.74, 2, 10), (v) => { const t = 0.37 - v.y; v.set(s * 0.018 + (v.x * 0.6 + s * 0.052 * Math.sin(Math.min(1, t / 0.74) * 3.0)), -0.05 - t, 0.105 + at2(Math.min(1, t / 1.18))[1] * 1.12 + 0.006); }), 0xf7efe6);
+      tint(tube([[s * 0.02, -0.66, 0.205], [s * 0.045, -0.80, 0.215], [s * 0.05, -1.02, 0.212]], 0.010, 10, 6), D);
+      tint(rbox(0.115, 0.14, 0.014, 0.005, 2).translate(s * 0.105, -0.86, 0.196), D);
+    }
+    tint(rbox(0.30, 0.048, 0.016, 0.006, 3).translate(0, -0.655, 0.198), D); tint(new THREE.TorusGeometry(0.020, 0.004, 5, 14).translate(0, -0.012, 0.105), 0xf7efe6);
+  }
+
   // ---- The tall shape ----
   // A long overcoat on its peg with a hat hung over it and boots stood under
   // it: exactly a man, at exactly a man's height, until a light says whose
@@ -761,6 +958,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
   let coat = null;
   {
     const parts = [], tint = (g, hex, k = 1) => { _col.set(hex); const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set([_col.r * k, _col.g * k, _col.b * k], i * 3); g.setAttribute("color", new THREE.BufferAttribute(c, 3)); if (!g.index) { const ix = []; for (let i = 0; i < n; i++) ix.push(i); g.setIndex(ix); } mapPart(g, "cloth"); parts.push(g); };
+    if (HOME) robe(tint); else {
     const CL = 0x5a534a;
     const lerpK = (K, t) => { let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++; const s = ease(K[i][0], K[i + 1][0], t); return [1, 2].map((j) => K[i][j] + (K[i + 1][j] - K[i][j]) * s); };
     const SH = [[0, 0.070, 0.055], [0.045, 0.125, 0.075], [0.095, 0.215, 0.098], [0.15, 0.232, 0.108], [0.45, 0.205, 0.105], [0.62, 0.222, 0.112], [1, 0.285, 0.140]];
@@ -780,12 +978,14 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
     // Hat: brim dipped at the front, a pinched crown.
     tint(bend(new THREE.CylinderGeometry(0.158, 0.158, 0.010, LOW ? 20 : 34, 1), (v) => { const a = Math.atan2(v.z, v.x), q = Math.hypot(v.x, v.z) / 0.158; v.y += 0.020 + q * q * (0.012 * Math.cos(a * 2) - 0.016 * Math.sin(a)); v.z = v.z * 0.90 + 0.140; }), 0x4a3c2f);
     tint(bend(new THREE.CylinderGeometry(0.076, 0.095, 0.115, LOW ? 18 : 30, 4), (v) => { if (v.y > 0.05) v.y -= 0.028 * Math.exp(-((v.x / 0.03) ** 2)); if (v.y > 0) { v.x *= 1 - 0.16 * Math.max(0, v.z / 0.09) * (v.y / 0.057); } v.y += 0.080; v.z = v.z * 1.08 + 0.138; }), 0x4a3c2f); tint(new THREE.CylinderGeometry(0.0965, 0.0975, 0.026, 26, 1, true).scale(1, 1, 1.08).translate(0, 0.040, 0.138), 0x100e0d);
+    }
     coat = add(mesh(mergeGeometries(parts.map((g) => { for (const k of Object.keys(g.attributes)) if (!/^(position|normal|uv|color)$/.test(k)) g.deleteAttribute(k); return g; })), matte({ ...cloth, vertexColors: true, roughness: 0.98, side: THREE.DoubleSide }), COAT.x, HOOK, COAT.z));
     parts.forEach((g) => g.dispose());
     coat.rotation.order = "YXZ"; coat.rotation.y = COAT.ry; coat.name = "coat";
     at(COAT.x, -1, COAT.z, COAT.ry); put("wood", box(0.70, 0.10, 0.022), WOOD_D, 0, 1.80, 0.012); for (const x of [-0.26, 0, 0.26]) { put("plain", cyl(0.008, 0.010, 0.10, 8), BRASS, x, 1.80, 0.06, Math.PI / 2 - 0.30); put("plain", ball(0.013), BRASS, x, 1.815, 0.112); }
+    if (HOME) { put("cloth", bend(rbox(0.26, 0.30, 0.09, 0.03, 4), (v) => { v.x *= 1 + 0.15 * (0.5 - v.y); }), 0xe9dcc3, -0.29, 1.36, 0.075); for (const q of [-0.07, 0.07]) put("cloth", tube([[-0.29 + q, 1.48, 0.075], [-0.262 + q * 0.3, 1.70, 0.085], [-0.26, 1.80, 0.09]], 0.007, 8, 5), 0xc9a27a); } else
     put("cloth", rbox(0.10, 0.52, 0.05, 0.020, 4), 0x6d675a, -0.265, 1.52, 0.055, 0, 0, -0.03);        // a bag on the next peg
-    for (const s of [-1, 1]) { put("cloth", bend(cyl(0.062, 0.052, 0.33, 14, true), (v) => { v.x += 0.006 * Math.sin(v.y * 30); }), 0x15120f, s * 0.085, 0.235, 0.115); put("cloth", rbox(0.098, 0.085, 0.27, 0.035, 5), 0x15120f, s * 0.090, 0.045, 0.165, 0, s * 0.10); } room0();
+    if (!HOME) for (const s of [-1, 1]) { put("cloth", bend(cyl(0.062, 0.052, 0.33, 14, true), (v) => { v.x += 0.006 * Math.sin(v.y * 30); }), 0x15120f, s * 0.085, 0.235, 0.115); put("cloth", rbox(0.098, 0.085, 0.27, 0.035, 5), 0x15120f, s * 0.090, 0.045, 0.165, 0, s * 0.10); } room0();
     // You can't walk into it, only up to it.
     if (hall) solid(0.24, 1.7, 0.5, COAT.x - 0.12, -0.1, COAT.z); else solid(0.54, 1.7, 0.26, COAT.x, -0.1, COAT.z + 0.13);
     const sn = Math.sin(COAT.ry), cs = Math.cos(COAT.ry); shade(COAT.x - 0.22 * Math.abs(cs) + 0.03 * sn, -0.55, COAT.z - 0.22 * Math.abs(sn) + 0.03 * cs, COAT.x + 0.22 * Math.abs(cs) + 0.24 * sn, 0.62, COAT.z + 0.22 * Math.abs(sn) + 0.24 * cs);
@@ -817,11 +1017,11 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
     glassMat = new THREE.ShaderMaterial({
       uniforms: {
         uA: { value: new THREE.Vector3(R.x0, -1, R.z0) }, uB: { value: new THREE.Vector3(R.x1, R.top, R.z1) }, uLift: U.uLift, uWin: U.uWin, uDoor: { value: new THREE.Vector3(DOOR.cx, DOOR.hw, DOOR.top) }, uLampAt: { value: new THREE.Vector3(-0.575, -0.2, -2.55) },
-        uAmb: { value: new THREE.Color() }, uPane: { value: new THREE.Color() }, uLed: { value: new THREE.Vector3(LEDS.x - 0.012, LEDS.y, LEDS.z) }, uLamp: { value: 0 }, uYou: { value: new THREE.Vector3(0, 0.62, 9) }, uFlame: { value: new THREE.Vector4(0, -9, 0, 0) }, uShut: { value: rung === 1 ? 1 : 0 },
+        uAmb: { value: new THREE.Color() }, uPane: { value: new THREE.Color() }, uOld: { value: HOME ? 0 : 1 }, uLed: { value: new THREE.Vector3(LEDS.x - 0.012, LEDS.y, LEDS.z) }, uLamp: { value: 0 }, uYou: { value: new THREE.Vector3(0, 0.62, 9) }, uFlame: { value: new THREE.Vector4(0, -9, 0, 0) }, uShut: { value: rung === 1 ? 1 : 0 },
       },
       vertexShader: "varying vec3 vP; varying vec2 vUv2; void main() { vUv2 = uv; vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
       fragmentShader: `
-        varying vec3 vP; varying vec2 vUv2; uniform vec3 uA, uB, uDoor, uLampAt, uAmb, uPane, uYou, uLed; uniform vec4 uWin, uFlame; uniform float uLamp, uShut, uLift;
+        varying vec3 vP; varying vec2 vUv2; uniform vec3 uA, uB, uDoor, uLampAt, uAmb, uPane, uYou, uLed; uniform vec4 uWin, uFlame; uniform float uLamp, uShut, uLift, uOld;
         float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         float s2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }
         float slab(vec3 o, vec3 d, vec3 a, vec3 b) { vec3 x = (a - o) / d, y = (b - o) / d, lo = min(x, y), hi = max(x, y); float n = max(lo.x, max(lo.y, lo.z)), f = min(hi.x, min(hi.y, hi.z)); return n < f && n > 0.0 ? n : 1e3; }
@@ -833,7 +1033,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
           vec3 far = max((uA - vP) / d, (uB - vP) / d); float t = min(far.x, min(far.y, far.z)); vec3 p = vP + d * t;
           vec3 e = min(p - uA, uB - p); float c1 = min(max(e.x, e.y), min(max(e.y, e.z), max(e.x, e.z)));
           float open = 0.45 + 0.55 * smoothstep(0.0, 0.7, c1);
-          vec3 col = uAmb * (p.y < -0.98 ? 0.012 : 0.022) * open;
+          vec3 col = uAmb * (p.y < -0.98 ? 0.012 : 0.022) * (3.0 - 2.0 * uOld) * open;
           col += vec3(1.0, 0.55, 0.24) * uLamp * 0.045 / (0.22 + dot(p - uLampAt, p - uLampAt)) + vec3(1.0, 0.52, 0.22) * uFlame.w * 0.050 / (0.35 + dot(p - uFlame.xyz, p - uFlame.xyz));
           if (p.z < uA.z + 0.02) {                    // the window wall
             vec2 q = abs(p.xy - uWin.xy); float pane = (1.0 - smoothstep(uWin.z - 0.03, uWin.z + 0.02, q.x)) * (1.0 - smoothstep(uWin.w - 0.03, uWin.w + 0.02, q.y)) * smoothstep(0.006, 0.022, q.x) * smoothstep(0.012, 0.034, q.y);
@@ -858,10 +1058,10 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
           // the glass itself: silver gone at the edges, spots, a skin of dust
           vec2 u = vUv2; float rim = min(min(u.x, 1.0 - u.x) * 0.41, min(u.y, 1.0 - u.y) * 1.52);
           float spots = smoothstep(0.70, 0.84, s2(w * vec2(74.0, 52.0)) * 0.50 + s2(w * vec2(27.0, 16.0) + 3.0) * 0.50 + 0.16 * smoothstep(0.10, 0.0, rim));
-          float gone = clamp(spots + 0.8 * smoothstep(0.045, 0.0, rim + 0.03 * (s2(w * 24.0) - 0.5)), 0.0, 1.0);
+          float gone = uOld * clamp(spots + 0.8 * smoothstep(0.045, 0.0, rim + 0.03 * (s2(w * 24.0) - 0.5)), 0.0, 1.0);
           float haze = 0.35 + 0.65 * s2(w * 4.0 + 20.0);
           vec3 veil = (uAmb * 0.004 + vec3(1.0, 0.55, 0.24) * uLamp * 0.004) * haze;
-          col = mix(col * vec3(0.66, 0.62, 0.52), uAmb * 0.006, gone * 0.85) + veil;
+          col = mix(col * mix(vec3(0.90), vec3(0.66, 0.62, 0.52), uOld), uAmb * 0.006, gone * 0.85) + veil;
           { vec3 f = uLed - vP; float a = max(0.0, dot(f, d)), q = length(f - d * a), r = 0.0045 + 0.0011 * length(vP - cameraPosition); col += vec3(0.16, 0.85, 0.34) * 0.8 * (1.0 - smoothstep(r * 0.6, r * 1.3, q)); }
           gl_FragColor = vec4(col + uLift, 1.0);
           #include <tonemapping_fragment>
@@ -890,6 +1090,15 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
     { air: [0x9a93a0, 0x201d1c], night: [0.5, 1.4], sky: [1.0, 0.64, 0.32], skyI: [3, 8], out: [1.0, 1.4], drain: 0.55, eig: 0.32, fovea: 0.18, car: 0.55 },
     { air: [0x8ea6d8, 0x1c1e26], night: [0.27, 0.9], sky: [0.50, 0.64, 1.0], skyI: [0.8, 3.4], out: [1.1, 3.0], drain: 0.92, eig: 0.55, fovea: 0.32, car: 0 },
   ][rung];
+  // At home the lamp fills the room, the night is blue rather than black, and
+  // the eye makes fewer patterns of its own. The last rung is still dark.
+  if (HOME) Object.assign(LOOK, [
+    { air: [0xffe9cc, 0xb08d68], night: [2.1, 2.4], sky: [0.42, 0.56, 0.95], skyI: [2.5, 3], out: [1.0, 1.1], drain: 0.05, car: 0.12 },
+    { air: [0xffdcb4, 0x8a6a4c], night: [0.62, 0.95], out: [1, 1.2], drain: 0.10, eig: 0, car: 0.20 },
+    { air: [0xa9c0ee, 0x4c5264], night: [0.42, 0.95], skyI: [2.2, 4.4], out: [0.8, 1.0], drain: 0.35, eig: 0.10, fovea: 0, car: 0.40 },
+    { air: [0xe2cdb4, 0x7a6248], night: [0.55, 1.15], sky: [1.0, 0.74, 0.46], skyI: [3, 6], out: [0.9, 1.1], drain: 0.25, eig: 0.12, fovea: 0, car: 0.25 },
+    { air: [0x9cb2e0, 0x2c303c], night: [0.13, 0.42], skyI: [0.45, 1.7], out: [0.7, 1.5], drain: 0.70, eig: 0.30, fovea: 0.15 },
+  ][rung]);
   let alarmNow = 0;
   const offFear = LOW ? null : window.PhobiaFear?.subscribe?.((v) => { alarmNow = Math.max(0, Math.min(1, v / 100)); });
   let eyeAdapt = rung === 0 ? 0.6 : 0, colour = rung === 0 ? 1 : 0;
@@ -915,7 +1124,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
   if (rung === 1) {
     // It is plugged in behind the chair, so what the far wall shows over the
     // bed is the chair's shadow, twice as big as anybody.
-    const nl = add(new THREE.SpotLight(0xff9a50, 8, 9, 1.2, 0.5, 1.2)); nl.position.set(-1.24, -0.58, 2.50); nl.target.position.set(-0.35, 0.05, -2.8); add(nl.target); shadows(nl, LOW ? 512 : 1024, 0.10, 8, -0.002);
+    const nl = add(new THREE.SpotLight(HOME ? 0xffb676 : 0xff9a50, HOME ? 3.2 : 8, 9, 1.2, 0.5, 1.2)); nl.position.set(-1.24, -0.58, 2.50); nl.target.position.set(-0.35, 0.05, -2.8); add(nl.target); shadows(nl, LOW ? 512 : 1024, 0.10, 8, -0.002);
     const g0 = add(new THREE.PointLight(0xff9448, 0.22, 2.2, 2)); g0.position.set(-1.24, -0.55, 2.44); g0._lowKept = true;
     add(mesh(new THREE.SphereGeometry(0.030, 14, 10, 0, 6.2832, 0, 1.5708).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.56, 0.22) }), -1.24, -0.58, 2.59, false));
   }
@@ -934,7 +1143,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
     g.fillStyle = "#000"; g.fillRect(0, 0, S, S);
     const poly = (xa, xb, ya, yb, c) => { g.fillStyle = c; g.beginPath(); for (const [x, y] of [[xa, ya], [xb, ya], [xb, yb], [xa, yb]]) g.lineTo(...pt(x, y)); g.fill(); };
     const edge = [0.10, 0.075, 0.05, 0.03]; edge.forEach((e, i) => { const k = Math.round(255 * [0.22, 0.5, 0.8, 1][i]); for (const [xa, xb] of [[-1, 0], [0, 1]]) for (const [ya, yb] of [[-0.93, 0.0], [0.04, 1]]) poly(xa + e * (xa < 0 ? 0.9 : 0.55), xb - e * (xb > 0 ? 0.9 : 0.55), ya + e * 0.7, yb - e * 0.7, `rgb(${k},${k},${k})`); });
-    if (!hall) { g.strokeStyle = "rgba(0,0,0,.55)"; g.lineCap = "round"; const rn = seeded(12), tw = (x, y, an, l, w) => { if (w < 0.8) return; const x2 = x + Math.cos(an) * l, y2 = y + Math.sin(an) * l; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke(); tw(x2, y2, an - 0.3 - rn() * 0.4, l * 0.74, w * 0.68); tw(x2, y2, an + 0.25 + rn() * 0.45, l * 0.7, w * 0.62); }; tw(S * 1.02, S * 0.34, Math.PI + 0.25, S * 0.20, 7); }
+    if (!hall && !HOME) { g.strokeStyle = "rgba(0,0,0,.55)"; g.lineCap = "round"; const rn = seeded(12), tw = (x, y, an, l, w) => { if (w < 0.8) return; const x2 = x + Math.cos(an) * l, y2 = y + Math.sin(an) * l; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke(); tw(x2, y2, an - 0.3 - rn() * 0.4, l * 0.74, w * 0.68); tw(x2, y2, an + 0.25 + rn() * 0.45, l * 0.7, w * 0.62); }; tw(S * 1.02, S * 0.34, Math.PI + 0.25, S * 0.20, 7); }
     const t = new THREE.CanvasTexture(g.canvas); own.push(t);
     moon = add(new THREE.SpotLight(hall ? 0xf2a868 : 0xa9c0f0, MOON_I, 40, half, 0.01, 0)); moon.map = t; moon.position.copy(from); moon.target.position.copy(c0); add(moon.target);
     shadows(moon, LOW ? 512 : 1024, 12.4, 24, -0.0008);
@@ -1368,8 +1577,9 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
       cameraModeLocked: "fp",
     },
     hands: { skinColor: 0xd4a07a, sleeveColor: 0x1a1c22 },
-    travelerTone: 0.72,
-    bloom: { strength: 0.35, threshold: 0.9 },
+    travelerTone: HOME ? [1, 0.85, 0.8, 0.8, 0.7][rung] : 0.72,
+    ...(HOME ? { corners: 0.14, conditions: { hour: "night", weather: "clear" } } : {}),
+    bloom: HOME ? { strength: 0.16, threshold: 0.95 } : { strength: 0.35, threshold: 0.9 },
     environment: false,
     surface: hall ? "soft" : "wood",
     groundY: -1,
@@ -1547,6 +1757,7 @@ function setupDark(scene, camera, level, levelIdx, ctx) {
 }
 
 // The one-time work of a first visit, in pieces (main.js does it ahead).
-setupDark.warm = () => [boardMaps, paperMaps, woodMaps, paintMaps, clothMaps, artMaps];
+const OLD_MAPS = [boardMaps, paperMaps, woodMaps, paintMaps, clothMaps, artMaps], HOME_MAPS = [oakMaps, wallMaps, grainMaps, satinMaps, linenMaps, homeArt];
+setupDark.warm = (rung, room, me, place) => (place === "bedroom" ? HOME_MAPS : OLD_MAPS);
 
 export { setupDark };

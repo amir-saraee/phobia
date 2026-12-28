@@ -3393,6 +3393,12 @@ const PhobiaAudio = (() => {
     o.connect(g).connect(out); o.start(at); o.stop(at + dur + 0.03);
     return o;
   }
+  // One bell of the rail in the valley: a hand bell's partials, `f` its note.
+  function chime(f, pos, k = 1) {
+    const c = ensureCtx(); if (!c) return;
+    const out = spatial(pos, { refDistance: 2.4, maxDistance: 40, air: true }), at = c.currentTime + 0.01;
+    for (const [r, d, g] of [[0.5, 1.9, 0.10], [1, 1.6, 0.20], [2.02, 1.0, 0.09], [2.98, 0.6, 0.05], [5.4, 0.18, 0.03]]) _tone(out, at, "sine", f * r, 0, d, g * 0.62 * k, 0.003);
+  }
   // A slow swell of filtered noise — gusts, surges, far rumbles.
   function _swell(out, at, dur, type, hz, q, peak, pink) {
     const c = ctx;
@@ -3606,6 +3612,12 @@ const PhobiaAudio = (() => {
       case "dayclinic":   // the air handling, and reception down the corridor
         bed("vent_small", 0.11, { still: true }); bed("office_open", 0.075, { lowpass: 1800 });
         return beds;
+      case "reserve":     // a green meadow with the sun on it
+        bed("clearing_noon", 0.22); bed("yard_gold", 0.10);
+        return beds;
+      case "bedroom":     // the same night outside, a quieter house
+        bed("house_night", 0.15);
+        return beds;
       case "pool":        // water at the overflow, voices blurred by the hall
         bed("lake_shore", 0.17, { highpass: 260 }); bed("audience", 0.075, { lowpass: 1500 }); bed("vent_small", 0.07, { still: true });
         return beds;
@@ -3642,7 +3654,7 @@ const PhobiaAudio = (() => {
         if (any || h < 0.4) bed("square_near", h < 0.1 ? 0.30 : 0.24);
         if (any || h >= 0.4) bed("city_below", 0.28 - 0.14 * Math.min(1, (h - 0.4) / 0.6));
         if (any || h < 0.4) bed("wind_low", 0.06 + h * 0.2 + (overcast ? 0.06 : 0));
-        if (any || h >= 0.4) bed("wind_tower", 0.10 + (h - 0.4) * 0.42 + (overcast ? 0.06 : 0));
+        if (any || h >= 0.4) bed("wind_tower", (0.10 + (h - 0.4) * 0.42) * (info.place === "daycity" ? 0.5 : 1) + (overcast ? 0.06 : 0));
         if (any || rain) bed("rain_leaves", 0.22);
         break;
       }
@@ -3745,7 +3757,7 @@ const PhobiaAudio = (() => {
         // one; the landing (rung 4) is a corridor with its window at the end.
         const hall = levelIdx === 3;
         H.push(startHouseNightLife({
-          intensity: 0.8 + levelIdx * 0.1,
+          intensity: info.place === "bedroom" ? 0.45 : 0.8 + levelIdx * 0.1,
           window: hall ? { x: 0, y: 0.55, z: -6.2 } : { x: 0.55, y: 0.5, z: -2.8 },
           clock: hall ? { x: 0.75, y: 0.8, z: 1.0 } : { x: 2.1, y: 0.9, z: 0.5 },
         }));
@@ -3795,7 +3807,7 @@ const PhobiaAudio = (() => {
     // Crowd foley + applause (speaking scene)
     crowdCough, crowdShuffle,
     // Dog movement foley
-    dogFootfall, ballBounce, propImpact, dogMouthGrab, dogLapping, collarJingle,
+    chime, dogFootfall, ballBounce, propImpact, dogMouthGrab, dogLapping, collarJingle,
     // Where you are, and what's between you and the rest of it
     place, wall, flinch, get where() { return _place && _place.name; },
     // Wind events

@@ -10,7 +10,7 @@
 //     round trip for each before a trial.
 //   - Cross-origin (CDN) requests: network-first with cache fallback.
 
-const VERSION = "lanternwalk-v48";
+const VERSION = "lanternwalk-v49";
 // Installed on the first visit, in the background — so it holds only what the
 // nine open realms need to boot and play offline: their code, plus the models
 // and textures of the creature realms (dogs, spiders, snakes; the place realms
@@ -49,6 +49,7 @@ const SHELL = [
   "./src/app/views-trial.js",
   "./src/app/experiments.js",
   "./src/app/exposure.js",
+  "./src/app/valley.js",
   "./src/app/data-tools.js",
   "./src/app/boot.js",
   "./src/3d/main.js",
@@ -71,6 +72,7 @@ const SHELL = [
   "./src/3d/human-rig.js",
   "./src/3d/grip.js",
   "./src/3d/lantern.js",
+  "./src/3d/valley-land.js",
   "./src/3d/cabin.js",
   "./src/3d/cellar.js",
   "./src/3d/clinic.js",
@@ -103,6 +105,7 @@ const SHELL = [
   "./src/3d/realms/needles.js",
   "./src/3d/realms/snakes.js",
   "./src/3d/realms/spiders.js",
+  "./src/3d/realms/valley.js",
   "./src/3d/realms/water.js",
   // The realms' pictures on Home, small size: Home is the first thing an
   // offline start shows.

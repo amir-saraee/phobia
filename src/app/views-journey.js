@@ -558,6 +558,20 @@ function viewArrival() {
         </span>
       </button>`;
   }).join("");
+  // Two things to do here, and they are said first: walk about, or go straight
+  // to the fear.
+  const v = window.Valley, line = v && !fresh ? v.nextLine() : null, walked = v ? v.pagesFound() : 0;
+  const walk = !v ? "" : `
+      <section class="home-next home-walk" aria-label="${t("home.walkAria", "Explore the valley")}">
+        <span class="hn-art" aria-hidden="true" style='background-image:url("assets/art/valley.webp")'></span>
+        <div class="hn-in">
+        <span class="hn-kicker">${walked ? tf("home.walkK", "The tenth lantern · {n} of {m} found", { n: walked, m: 12 }) : t("home.walkK0", "Explore")}</span>
+        <strong class="hn-title">${line ? escapeHtml(line) : t("home.walkT", "Walk around the valley")}</strong>
+        <p class="hn-body">${walked ? t("home.walkP2", "People to help, things to find, and nothing to be afraid of.") : t("home.walkP", "Meet the people who live here, help them out, and find out why your grandmother left. Nothing here is frightening.")}</p>
+        <button class="${fresh ? "home-btn-primary" : "btn-ghost home-walk-go"}" data-action="walk-valley">${walked ? t("home.walkGo2", "Go for a walk") : t("home.walkGo", "Start exploring")} <span aria-hidden="true">${isRtl() ? "←" : "→"}</span></button>
+        </div>
+      </section>`;
+  const mode = `<p class="home-mode"><label class="hm-sw"><input type="checkbox" data-horror ${horrorOn() ? "checked" : ""}><span class="hm-t"><b>${t("horror.name", "Horror mode")}</b> <small>${horrorOn() ? t("horror.on", "On: dark, grim places.") : t("horror.off", "Off: everyday places, like a park or a kitchen.")}</small></span></label></p>`;
   if (fresh || !tgt) {
     return `${top}
   <div class="home-main fresh">
@@ -565,10 +579,13 @@ function viewArrival() {
       <h1 class="home-title">${t("arrive.title2", "Light a path through the valley")}</h1>
       <p class="home-sub">${t("home.story2", "Nine lanterns went dark in this valley, one fear at a time. Walk a path, and light one again.")}</p>
     </header>
+    ${walk}
     <section class="home-sheet" aria-labelledby="homeQ">
-      <h2 class="home-q" id="homeQ">${t("arrive.pickQ", "Choose a fear")}</h2>
+      <h2 class="home-q" id="homeQ">${t("arrive.pickQ2", "Or go straight to a fear")}</h2>
+      <p class="home-qs">${t("arrive.pickS", "Each one is a realistic simulation in five trials, from easy to the real thing. You can start at any of them.")}</p>
       <div class="fear-tiles">${tiles}</div>
-      <p class="home-note">${t("home.promise", "Start with the easiest trial. You can stop any time.")}</p>
+      <p class="home-note">${t("home.promise2", "You can stop any time, in any trial.")}</p>
+      ${mode}
       <button class="home-link" data-action="open-quiz">${t("arrive.quiz2", "Not sure where to start? Take the self-check")}</button>
     </section>
   </div>`;
@@ -641,10 +658,12 @@ function viewArrival() {
     </header>
     <div class="home-sheet">
       ${cont}
+      ${walk}
       ${waitingPlanHTML() || comeBackHTML(comeBackKey())}
       ${side}
       <h2 class="home-q">${t("home.fearsQ2", "Or choose any fear")}</h2>
       <div class="fear-tiles">${tiles}</div>
+      ${mode}
       ${backup || note}
     </div>
   </div>`;
@@ -797,7 +816,7 @@ function viewReport() {
   const sections = keys.map(k => {
     const p = PHOBIAS[k];
     const sessions = log.filter(l => l.phobia === k);
-    const done = Math.min(p.levels.length, (state.progress[k]?.highestCompleted ?? -1) + 1);
+    const done = trialsDone(k);
     // Context variety. Practice repeated in identical surroundings generalises
     // poorly; the count of DISTINCT conditions a level was met in is the part a
     // clinician would actually want next to the SUDS numbers.

@@ -13,7 +13,7 @@ import { buildLantern } from "./lantern.js";
 import { sceneContext, CTX_DAYLIGHT, applyContextDaylight } from "./scene-context.js";
 import { PhobiaPhysics, PhobiaGrab } from "./physics.js";
 import { REALMS } from "./realms/index.js";
-import { isRoom, roomOf } from "./places.js";
+import { isPlace, roomOf } from "./places.js";
 import { active, setActive, steadyLight } from "./live.js";
 
 // The context of the most recently mounted exposure. Outlives `active` on
@@ -449,7 +449,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
     // One context per mount — the hour, weather and dressing this visit gets.
     sceneCtx = sceneContext(phobiaKey, levelIdx, true);
     // The room, when it isn't the realm's own (places.js).
-    sceneCtx.place = isRoom(opts.place) ? opts.place : null;
+    sceneCtx.place = isPlace(opts.place) ? opts.place : null;
     sceneCtx.room = roomOf(sceneCtx.place);
     // Survives unmount so the rate view can still record it (see currentContext).
     lastSceneCtx = {
@@ -1856,11 +1856,14 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
       // Base term is 0 (was 0.05): at fear=0 a calm rung must have CLEAN corners,
       // not a permanent dread-tint working against the safe-entry design.
       fxBeatBoost = steadyLight() ? 0 : Math.max(0, fxBeatBoost - fxDt * 0.5);   // (no throb at all while lights are held)
+      // In an everyday place the picture stays an ordinary day: fear only just
+      // tints it. The heavy version belongs to horror mode.
+      const fearLook = opts.place ? 0.4 : 1;
       if (gradePass) {
         // In-render grade: the ShaderPass owns desaturation, vignette and the
         // heartbeat throb. DOM vignette + CSS filter stay off so the two
         // pipelines never stack.
-        gradePass.uniforms.uFear.value = fear01;
+        gradePass.uniforms.uFear.value = fear01 * fearLook;
         gradePass.uniforms.uBeat.value = Math.min(1, fxBeatBoost * 5);
         // Film grain changes at film's pace; it holds still for reduced motion.
         gradePass.uniforms.uGrain.value = steadyLight() || (controls && controls._reduceMotion) ? 0 : (Math.floor(performance.now() / 45) % 61) / 61;
@@ -1870,9 +1873,9 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
         // only when they change — three style writes a frame otherwise. The
         // gradient stop is whole percent: each new value repaints the full-
         // stage gradient, and a tenth of a percent changed nearly every frame.)
-        fxStyle(fearVignette, "--fv-opacity", (fear01 * 0.9 + fxBeatBoost).toFixed(2));
+        fxStyle(fearVignette, "--fv-opacity", (fear01 * 0.9 * fearLook + fxBeatBoost).toFixed(2));
         // The clear ellipse SHRINKS as fear rises — peripheral vision narrows
-        fxStyle(fearVignette, "--fv-clear", `${Math.round(Math.max(15, 60 - fear01 * 45))}%`);
+        fxStyle(fearVignette, "--fv-clear", `${Math.round(Math.max(15, 60 - fear01 * fearLook * 45))}%`);
         // Canvas-level filter: desaturate + slight red bias as fear rises.
         // Removed outright when there is nothing to show: even an identity
         // filter makes the compositor filter the whole canvas every frame.
@@ -1883,7 +1886,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
         if (!IS_LOW_POWER && renderer && renderer.domElement) {
           // In 2 % steps of fear, so the filter string (and the compositor's
           // filter setup) changes a few times a second, not every frame.
-          const fq = Math.round(fear01 * 50) / 50;
+          const fq = Math.round(fear01 * fearLook * 50) / 50;
           const sat = Math.max(0, 1.0 - fq * 0.20);
           const hue = -fq * 6;              // small shift toward red
           const f = fear01 < 0.01 ? ""

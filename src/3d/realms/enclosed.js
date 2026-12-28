@@ -11,6 +11,7 @@ import { buildHand } from "../human-rig.js";
 import { holdAt } from "../grip.js";
 import { bodyShade } from "../human-body.js";
 import { active } from "../live.js";
+import { gardenView } from "../room-kit.js";
 
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const smooth = (a, b, x) => { const k = clamp01((x - a) / (b - a)); return k * k * (3 - 2 * k); };
@@ -87,11 +88,13 @@ function surface(name, size, tile, bump, bake) {
   for (const k in T) { out[k] = T[k].clone(); out[k].anisotropy = texAniso(); out[k].repeat.set(1 / tile, 1 / tile); }
   return out;
 }
+// (`c` asks for the clean twin the bright rooms use: same make, nobody's dirt.)
 const SURF = {
   // Wall paint: roller stipple, a few old damp patches, chips down to filler.
-  paint: () => surface("paint", 512, 1.7, 1.0, (S, r) => {
+  paint: (c) => surface(c ? "paint-clean" : "paint", 512, 1.7, c ? 0.35 : 1.0, (S, r) => {
     const A = fbm(S, 3, 3, 3, r), B = fbm(S, 15, 15, 3, r), C = fbm(S, S >> 2, S >> 2, 2, r);
     const chip = ink(S, 5, (g, q, k) => { for (let i = 0; i < 17; i++) { const x = q() * S, y = q() * S, s = (0.8 + q() * q() * 5) * k; g.globalAlpha = 0.5 + q() * 0.5; g.beginPath(); for (let j = 0; j < 6; j++) g.lineTo(x + Math.cos(j) * s * (0.4 + q()), y + Math.sin(j) * s * (0.4 + q())); g.fill(); } });
+    if (c) return (i, o) => { const l = 0.965 + (B[i] - 0.5) * 0.02 + (C[i] - 0.5) * 0.03; o.r = l; o.g = l * 0.998; o.b = l * 0.99; o.h = C[i] * 0.4 + B[i] * 0.2; o.q = 0.78 + (B[i] - 0.5) * 0.1; };
     return (i, o) => {
       const st = smooth(0.56, 0.80, A[i]), l = 0.91 + (B[i] - 0.5) * 0.10 + (C[i] - 0.5) * 0.05 - st * 0.10 - chip[i] * 0.17;
       o.r = l; o.g = l * (0.988 - st * 0.025); o.b = l * (0.962 - st * 0.075);
@@ -110,44 +113,46 @@ const SURF = {
     };
   }),
   // Suspended ceiling, 60 cm tiles: fissured mineral board in a steel grid.
-  ceil: () => surface("ceil", 512, 1.2, 1.6, (S, r) => {
+  ceil: (c) => surface(c ? "ceil-clean" : "ceil", 512, 1.2, c ? 0.7 : 1.6, (S, r) => {
     const A = fbm(S, 3, 3, 3, r), C = fbm(S, S >> 1, S >> 1, 1, r), T = [r(), r(), r(), r()];
     const fis = ink(S, 9, (g, q, k) => { for (let i = 0; i < 1500; i++) { g.globalAlpha = 0.35 + q() * 0.65; g.fillRect(q() * S, q() * S, (0.8 + q() * 1.4) * k, (0.8 + q() * 1.4) * k); } for (let i = 0; i < 240; i++) { const x = q() * S, y = q() * S; g.globalAlpha = 0.4 + q() * 0.5; g.lineWidth = (0.7 + q()) * k; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + (q() - 0.5) * 9 * k, y + (q() - 0.5) * 9 * k, x + (q() - 0.5) * 16 * k, y + (q() - 0.5) * 16 * k); g.stroke(); } });
     const H = S / 2;
     return (i, o, x, y) => {
       const e = Math.min(x % H, H - x % H, y % H, H - y % H) / H * 0.6, bar = 1 - smooth(0.0105, 0.0125, e), gap = smooth(0.0105, 0.0125, e) * (1 - smooth(0.014, 0.020, e));
-      const l = bar ? 0.80 + (C[i] - 0.5) * 0.03 : 0.83 + (T[((y / H) | 0) * 2 + ((x / H) | 0)] - 0.5) * 0.05 + (A[i] - 0.5) * 0.08 - fis[i] * 0.30 - gap * 0.32;
-      o.r = l; o.g = l * 0.985; o.b = l * 0.945; o.h = bar * 1.6 - fis[i] * 0.8 - gap * 0.8 + C[i] * 0.2; o.q = bar ? 0.5 : 0.95;
+      const l = c ? (bar ? 0.90 : 0.95 - fis[i] * 0.07 - gap * 0.20) : bar ? 0.80 + (C[i] - 0.5) * 0.03 : 0.83 + (T[((y / H) | 0) * 2 + ((x / H) | 0)] - 0.5) * 0.05 + (A[i] - 0.5) * 0.08 - fis[i] * 0.30 - gap * 0.32;
+      o.r = l; o.g = l * (c ? 0.998 : 0.985); o.b = l * (c ? 0.99 : 0.945); o.h = bar * 1.6 - fis[i] * 0.8 - gap * 0.8 + C[i] * 0.2; o.q = bar ? 0.5 : 0.95;
     };
   }),
   // Vinyl sheet: marbled streaks, a worn path through old polish, heel marks.
-  lino: () => surface("lino", 512, 1.3, 0.7, (S, r) => {
+  lino: (c) => surface(c ? "lino-clean" : "lino", 512, 1.3, c ? 0.3 : 0.7, (S, r) => {
     const A = fbm(S, 3, 3, 3, r), B = fbm(S, 9, 40, 3, r), C = fbm(S, S >> 1, S >> 1, 1, r);
     const heel = ink(S, 13, (g, q, k) => { for (let i = 0; i < 24; i++) { const x = q() * S, y = q() * S, a = q() * 6.3, l = (10 + q() * 46) * k; g.globalAlpha = 0.15 + q() * 0.4; g.lineWidth = (0.8 + q() * 2.4) * k; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * l * 0.5 + 6 * k, y + Math.sin(a) * l * 0.5, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } });
+    if (c) return (i, o) => { const l = 0.90 + (B[i] - 0.5) * 0.07 + (C[i] - 0.5) * 0.05 + (A[i] - 0.5) * 0.04; o.r = l; o.g = l * 0.995; o.b = l * 0.985; o.h = C[i] * 0.14; o.q = 0.42 + (B[i] - 0.5) * 0.08; };
     return (i, o) => {
       const l = 0.72 + (B[i] - 0.5) * 0.20 + (C[i] - 0.5) * 0.07 - smooth(0.5, 0.8, A[i]) * 0.12 - heel[i] * 0.30;
       o.r = l; o.g = l * 0.985; o.b = l * 0.945; o.h = C[i] * 0.14 - heel[i] * 0.05 + B[i] * 0.10; o.q = 0.46 + (A[i] - 0.5) * 0.5 + heel[i] * 0.2 + (B[i] - 0.5) * 0.12;
     };
   }),
   // Office carpet tile: loops in rows, quarter-turned, flattened and grubby.
-  carpet: () => surface("carpet", 512, 1.0, 3.2, (S, r) => {
+  carpet: (c) => surface(c ? "carpet-clean" : "carpet", 512, 1.0, 3.2, (S, r) => {
     const A = fbm(S, 4, 4, 3, r), C = fbm(S, S >> 1, S >> 1, 1, r), H = S / 2, T = [r(), r(), r(), r()], P = 6.2832 / (S / 128);
     return (i, o, x, y) => {
       const tx = (x / H) | 0, ty = (y / H) | 0, u = (tx + ty) % 2 ? x : y, v = (tx + ty) % 2 ? y : x, e = Math.min(x % H, H - x % H, y % H, H - y % H), seam = e < S / 400 ? 1 : 0;
-      const loop = 0.5 + 0.5 * Math.sin(u * P) * Math.cos(v * P * 0.5 + (((u / (S / 128)) | 0) % 2) * 3.1), l = 0.50 + (T[ty * 2 + tx] - 0.5) * 0.05 + (C[i] - 0.5) * 0.24 + loop * 0.10 - smooth(0.52, 0.78, A[i]) * 0.10 - seam * 0.12;
+      const loop = 0.5 + 0.5 * Math.sin(u * P) * Math.cos(v * P * 0.5 + (((u / (S / 128)) | 0) % 2) * 3.1), l = (c ? 0.72 : 0.50) + (T[ty * 2 + tx] - 0.5) * 0.05 + (C[i] - 0.5) * 0.24 + loop * 0.10 - (c ? 0 : smooth(0.52, 0.78, A[i]) * 0.10) - seam * 0.12;
       o.r = l; o.g = l; o.b = l * 0.99; o.h = loop * 0.5 + C[i] * 0.35 - seam; o.q = 0.97;
     };
   }),
   // Pressed felt: short crossed fibres, bobbles, the grey of years of heads.
-  felt: () => surface("felt", 512, 0.42, 1.2, (S, r) => {
+  felt: (c) => surface(c ? "felt-clean" : "felt", 512, 0.42, c ? 0.8 : 1.2, (S, r) => {
     const A = fbm(S, 3, 3, 3, r), B = fbm(S, 40, 40, 3, r), C = fbm(S, S >> 1, S >> 1, 1, r);
     const f = ink(S, 17, (g, q, k) => { for (let i = 0; i < 1700; i++) { const x = q() * S, y = q() * S, a = q() * 6.3, l = (6 + q() * 20) * k; g.globalAlpha = 0.12 + q() * 0.5; g.lineWidth = (0.5 + q() * 0.8) * k; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * l * 0.5 + (q() - 0.5) * 8 * k, y + Math.sin(a) * l * 0.5 + (q() - 0.5) * 8 * k, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } });
-    return (i, o) => { const l = 0.60 + (A[i] - 0.5) * 0.12 + (B[i] - 0.5) * 0.18 + (C[i] - 0.5) * 0.13 + f[i] * 0.15; o.r = l; o.g = l * 0.995; o.b = l * 0.985; o.h = f[i] * 0.20 + B[i] * 0.35 + C[i] * 0.55; o.q = 1; };
+    return (i, o) => { const l = (c ? 0.80 : 0.60) + (A[i] - 0.5) * (c ? 0.03 : 0.12) + (B[i] - 0.5) * (c ? 0.08 : 0.18) + (C[i] - 0.5) * 0.13 + f[i] * 0.15; o.r = l; o.g = l * 0.995; o.b = l * 0.985; o.h = f[i] * 0.20 + B[i] * 0.35 + C[i] * 0.55; o.q = 1; };
   }),
   // Lift steel: brushed upright, scoured, breathed on, keyed.
-  steel: () => surface("steel", 1024, 0.62, 0.8, (S, r) => {
+  steel: (c) => surface(c ? "steel-clean" : "steel", 1024, 0.62, c ? 0.35 : 0.8, (S, r) => {
     const A = fbm(S, 3, 4, 3, r), F = field(S, S, 4, r), G = field(S, S >> 2, 3, r);
     const scr = ink(S, 23, (g, q, k) => { for (let i = 0; i < 64; i++) { const x = q() * S, y = q() * S, a = q() < 0.75 ? 1.57 + (q() - 0.5) * 0.5 : q() * 6.3, l = (10 + q() * q() * q() * 330) * k; g.globalAlpha = 0.08 + q() * q() * 0.5; g.lineWidth = (0.5 + q() * 0.7) * k; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * l * 0.5 + (q() - 0.5) * 12 * k, y + Math.sin(a) * l * 0.5, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } });
+    if (c) return (i, o) => { const b = (F[i] - 0.5) * 0.7 + (G[i] - 0.5) * 0.5, l = 0.80 + b * 0.05; o.r = l; o.g = l; o.b = l * 1.005; o.h = b * 0.14; o.q = 0.46 + b * 0.10; o.m = 0.72; };
     return (i, o) => {
       const b = (F[i] - 0.5) * 0.7 + (G[i] - 0.5) * 0.5, s = smooth(0.42, 0.74, A[i]), l = 0.66 + b * 0.06 - s * 0.08 + scr[i] * 0.10;
       o.r = l; o.g = l * 0.992; o.b = l * 0.968; o.h = b * 0.16 - scr[i] * 0.7; o.q = 0.38 + b * 0.16 + s * 0.24 - scr[i] * 0.10; o.m = 0.82;
@@ -229,18 +234,19 @@ const ART = {   // u0, v0 (from the top), u1, v1
   floors: [0, 0.3125, 0.1875, 0.5625], fuse: [0.1875, 0.3125, 0.375, 0.5], screen: [0.375, 0.3125, 0.6875, 0.5], code: [0.6875, 0.3125, 1, 0.5],
   label: [0, 0.5625, 0.25, 0.6875], box: [0.25, 0.5, 0.5, 0.6875], plate: [0.5, 0.5, 0.75, 0.625], slice: [0.75, 0.5, 1, 0.6875],
 };
-function placeArt() {
+const NEW_PAPER = { "#d8d3c4": "#f6f5f0", "#cfccc0": "#f7f6f2", "#cfd2ca": "#f4f7f4", "#c8c4b4": "#f4f2ea", "#a9a598": "#e6e7e6", "#8f8c84": "#dfe1e2", "#c6b878": "#ffe08a", "#c9cdc6": "#cfe8de", "#7d6547": "#c8a274", "#8a6f4e": "#c79f6c", "#7a4038": "#c8695a", "#5d6468": "#4f86a6", "#3f5a4a": "#4a9a7c", "#2f5f4a": "#2f8f68", "#8d8f8c": "#eceeed", "#6f726f": "#cfd4d4", "#1d6a48": "#1f9a63", "#c9a02c": "#ffd23c", "#2c3133": "#f4f3ef", "#c4c1b4": "#2f4a5c", "#8b887e": "#9aa0a4" };
+function placeArt(c) {
   const fa = document.documentElement.lang === "fa";
   return painted("art", 1024, 1024, (g, S) => {
     const r = rng(77), R = (a, b) => a + r() * (b - a);
-    const fill = (col, x, y, w, h) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+    const fill = (col, x, y, w, h) => { if (c) col = NEW_PAPER[col] || (c && col === "rgba(196,193,180,.62)" ? "rgba(47,74,92,.62)" : c && col === "rgba(196,193,180,.36)" ? "rgba(47,74,92,.34)" : col); g.fillStyle = col; g.fillRect(x, y, w, h); };
     const disc = (col, x, y, q) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, q, 0, 6.29); g.fill(); };
     const line = (col, lw, pts) => { g.strokeStyle = col; g.lineWidth = lw; g.lineCap = "round"; g.beginPath(); pts.forEach(([x, y], i) => g[i ? "lineTo" : "moveTo"](x, y)); g.stroke(); };
-    const text = (s, x, y, px, col) => { g.fillStyle = col; g.font = `700 ${px}px ${fa ? "Vazirmatn, Tahoma" : "Helvetica, Arial"}, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(s, x, y); };
+    const text = (s, x, y, px, col) => { g.fillStyle = (c && NEW_PAPER[col]) || col; g.font = `700 ${px}px ${fa ? "Vazirmatn, Tahoma" : "Helvetica, Arial"}, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(s, x, y); };
     const num = (n) => (window.fnum ? window.fnum(n) : String(n));
     const lines = (x, y, w, n, gap, col, th = 0.26) => { for (let i = 0; i < n; i++) fill(col, x, y + i * gap, w * (i % 5 === 4 ? R(0.3, 0.6) : R(0.84, 1)), Math.max(1, gap * th)); };
     // Paper yellows, curls and gets handled.
-    const age = (w, h, a = 0.10) => { for (let i = 0; i < 9; i++) { const x = R(0, w), y = R(0, h), q = R(0.2, 0.6) * w, m = g.createRadialGradient(x, y, 0, x, y, q); m.addColorStop(0, `rgba(96,72,34,${a * R(0.3, 1)})`); m.addColorStop(1, "rgba(96,72,34,0)"); g.fillStyle = m; g.fillRect(0, 0, w, h); } for (let i = 0; i < w * 2; i++) fill(`rgba(50,40,24,${r() * 0.10})`, R(0, w), R(0, h), 1.2, 1.2); };
+    const age = (w, h, a = 0.10) => { if (c) return; for (let i = 0; i < 9; i++) { const x = R(0, w), y = R(0, h), q = R(0.2, 0.6) * w, m = g.createRadialGradient(x, y, 0, x, y, q); m.addColorStop(0, `rgba(96,72,34,${a * R(0.3, 1)})`); m.addColorStop(1, "rgba(96,72,34,0)"); g.fillStyle = m; g.fillRect(0, 0, w, h); } for (let i = 0; i < w * 2; i++) fill(`rgba(50,40,24,${r() * 0.10})`, R(0, w), R(0, h), 1.2, 1.2); };
     const cell = (k, paint) => { const [a, b, u, v] = ART[k], w = (u - a) * S, h = (v - b) * S; g.save(); g.beginPath(); g.rect(a * S, b * S, w, h); g.clip(); g.translate(a * S, b * S); paint(w, h); g.restore(); };
     const memo = (w, h, head = "#5d6468") => { fill("#d8d3c4", 0, 0, w, h); fill(head, w * 0.10, h * 0.07, w * 0.46, h * 0.035); lines(w * 0.10, h * 0.16, w * 0.8, 6, h * 0.038, "#8b887e"); lines(w * 0.10, h * 0.45, w * 0.8, 9, h * 0.038, "#8b887e"); fill("#8b887e", w * 0.6, h * 0.88, w * 0.26, h * 0.012); };
     cell("notice", (w, h) => {
@@ -264,8 +270,31 @@ function placeArt() {
     cell("box", (w, h) => { fill("#8a6f4e", 0, 0, w, h); for (let i = 0; i < 500; i++) fill(`rgba(40,24,8,${R(0, 0.12)})`, R(0, w), R(0, h), w * 0.03, 1); fill("rgba(150,132,96,.55)", 0, h * 0.42, w, h * 0.13); fill("#c9c5b6", w * 0.58, h * 0.62, w * 0.30, h * 0.24); lines(w * 0.61, h * 0.67, w * 0.24, 4, h * 0.045, "#4c4a42"); age(w, h, 0.25); });
     cell("plate", (w, h) => { fill("#a9a598", 0, 0, w, h); g.strokeStyle = "#5a574e"; g.lineWidth = 2; g.strokeRect(w * 0.03, h * 0.06, w * 0.94, h * 0.88); lines(w * 0.08, h * 0.2, w * 0.84, 5, h * 0.14, "#4b4942"); });
     cell("slice", (w, h) => { fill("#07090a", 0, 0, w, h); for (let k = 0; k < 6; k++) { const x = w * (0.18 + (k % 3) * 0.32), y = h * (0.27 + ((k / 3) | 0) * 0.46), q = h * 0.17; disc("#5d6468", x, y, q); disc("#15191b", x, y, q * 0.86); disc("#6d757a", x, y, q * 0.78); for (let i = 0; i < 26; i++) line("#3a4144", 1.4, [[x + R(-0.6, 0.6) * q, y + R(-0.6, 0.6) * q], [x + R(-0.6, 0.6) * q, y + R(-0.6, 0.6) * q]]); disc("#1a1f22", x - q * 0.13, y, q * 0.12); disc("#1a1f22", x + q * 0.13, y, q * 0.12); } });
-  }, fa);
+  }, fa + (c ? "-clean" : ""));
 }
+// What the bright office looks out on, and into: trees and sky, and the two
+// colleagues in the meeting room, a little out of focus.
+const viewOut = () => { const q = sceneQuality(), key = "garden" + q; if (!_sheets.has(key)) _sheets.set(key, gardenView({ w: q === "low" ? 512 : 1024, h: q === "low" ? 256 : 512, horizon: 0.66, seed: 11 })); return _sheets.get(key).clone(); };
+const meeting = () => painted("meeting-day", 512, 470, (g, w, h) => {
+  const c0 = document.createElement("canvas"); c0.width = 256; c0.height = 235; const c = c0.getContext("2d"), E = (col, x, y, a, b, t = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, a, b, t, 0, 6.3); c.fill(); }, R = (col, x, y, a, b) => { c.fillStyle = col; c.fillRect(x, y, a, b); };
+  let m = c.createLinearGradient(0, 0, 0, 235); m.addColorStop(0, "#fbfaf6"); m.addColorStop(1, "#e4e0d6"); c.fillStyle = m; c.fillRect(0, 0, 256, 235);
+  R("#c9b99c", 0, 192, 256, 43); R("#d8e9f2", 18, 26, 74, 88); R("#bfe0a8", 18, 84, 74, 30); E("#8fc078", 34, 84, 20, 14); E("#a4cf8a", 70, 82, 26, 16); R("#ffffff", 52, 26, 4, 88); R("#ffffff", 14, 22, 82, 5); R("#ffffff", 14, 112, 82, 5);
+  R("#ffffff", 122, 34, 112, 66); c.strokeStyle = "#c3c8ca"; c.lineWidth = 3; c.strokeRect(122, 34, 112, 66); c.strokeStyle = "#4f86a6"; c.lineWidth = 2.4; c.beginPath(); c.moveTo(134, 86); c.lineTo(152, 72); c.lineTo(168, 78); c.lineTo(190, 52); c.stroke(); for (let i = 0; i < 3; i++) R(["#e08a5a", "#6fae8c", "#9aa0a4"][i], 202, 48 + i * 12, 24 - i * 5, 4);
+  // someone listening, someone with an idea; both turned a little this way
+  const who = (x, y, top, skin, hair, long, dir) => { if (long) E(hair, x, y + 8, 17, 24); E(top, x, y + 66, 32, 40); E(top, x - 24, y + 72, 11, 26, 0.35); E(top, x + 24, y + 72, 11, 26, -0.35); R(skin, x - 6, y + 14, 12, 18); E(skin, x, y, 13.5, 17); E(hair, x - dir * 1.5, y - 9.5, 15, 10.5); E(hair, x - dir * 11, y - 2, 4.5, 10); c.fillStyle = "#3a2c24"; for (const s of [-1, 1]) { c.beginPath(); c.arc(x + dir * 3 + s * 5, y + 1, 1.5, 0, 6.3); c.fill(); } c.strokeStyle = "#a85a4c"; c.lineWidth = 1.8; c.beginPath(); c.arc(x + dir * 3, y + 5.5, 4.6, 0.35, 2.8); c.stroke(); };
+  who(72, 96, "#5f93b8", "#e2b48e", "#5a3a26", true, 1); who(182, 92, "#e0a35a", "#b9845e", "#2c211b", false, -1);
+  E("#e2b48e", 104, 168, 8, 5.5, 0.3); E("#b9845e", 146, 160, 8, 6, -0.5);
+  c.fillStyle = "#e6cba4"; c.beginPath(); c.ellipse(128, 190, 118, 22, 0, 0, 6.3); c.fill(); E("#d3b48a", 128, 206, 118, 14); E("#e6cba4", 128, 188, 118, 21); R("#ffffff", 92, 180, 26, 12); R("#eceae4", 150, 178, 30, 14); E("#ffffff", 60, 182, 7, 5); E("#4f86a6", 206, 184, 7, 5);
+  g.imageSmoothingQuality = "high"; g.filter = `blur(${w / 512}px)`; g.drawImage(c0, 0, 0, w, h); g.filter = "none";
+  g.fillStyle = "rgba(255,255,255,.10)"; g.fillRect(0, 0, w, h); g.fillStyle = "rgba(255,255,255,.42)"; g.fillRect(0, h * 0.60, w, h * 0.05); g.fillRect(0, h * 0.665, w, h * 0.012);
+});
+// A piece of sky for a ceiling: scanner rooms really do hang these over the table.
+const skyPanel = () => painted("sky-panel", 256, 512, (g, w, h) => {
+  const q = rng(14), m = g.createLinearGradient(0, 0, w * 0.4, h); m.addColorStop(0, "#5fa8e6"); m.addColorStop(1, "#a9d6f6"); g.fillStyle = m; g.fillRect(0, 0, w, h);
+  for (const [cx, cy, s] of [[0.30, 0.30, 0.34], [0.78, 0.62, 0.30], [0.18, 0.86, 0.22]]) for (let i = 0; i < 34; i++) { const a = q() * 6.3, R = Math.sqrt(q()) * s * w, x = cx * w + Math.cos(a) * R * 1.3, y = cy * h + Math.sin(a) * R * 0.6, k = (0.07 + q() * 0.11) * w, b = g.createRadialGradient(x, y, 0, x, y, k); b.addColorStop(0, "rgba(255,255,255,.55)"); b.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = b; g.fillRect(x - k, y - k, k * 2, k * 2); }
+  g.strokeStyle = "#7a5f4c"; g.lineCap = "round"; const twig = (x, y, a, l, t) => { const X = x + Math.cos(a) * l, Y = y + Math.sin(a) * l; g.lineWidth = t; g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); g.stroke(); if (t > w * 0.006) { twig(X, Y, a - 0.4 + q() * 0.2, l * 0.76, t * 0.7); twig(X, Y, a + 0.25 + q() * 0.3, l * 0.7, t * 0.62); } else for (let i = 0; i < 5; i++) { g.fillStyle = q() < 0.6 ? "rgba(255,240,244,.95)" : "rgba(248,196,212,.95)"; g.beginPath(); g.arc(X + (q() - 0.5) * w * 0.09, Y + (q() - 0.5) * w * 0.09, w * (0.012 + q() * 0.014), 0, 6.3); g.fill(); } };
+  twig(w * 1.02, h * 0.10, 2.5, w * 0.20, w * 0.030); twig(w * -0.02, h * 0.98, -0.8, w * 0.20, w * 0.030);
+});
 // A person in brushed steel or dark glass: colours and a posture, no features.
 function smearTex(me) {
   const c = document.createElement("canvas"); c.width = 48; c.height = 144;
@@ -320,10 +349,13 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
   const rung = Math.max(0, Math.min(4, levelIdx || 0));
   const V = ctx || sceneContext("enclosed", rung, false);
   const MRI = rung === 4, LIFT = rung === 2;
+  // The same five rooms by day and in good repair: a new office, a new lift, a
+  // tidy store, a sunny scanner room. Sizes, doors and rules are untouched.
+  const BRIGHT = V.place === "brightrooms";
   const add = (o) => { scene.add(o); return o; };
   const r = scene.userData && scene.userData.renderer;
   if (r) r.toneMappingExposure = 1.0;
-  scene.background = new THREE.Color(0x060708);
+  scene.background = new THREE.Color(BRIGHT ? 0xdfe8ec : 0x060708);
   scene.fog = null;
   let calm = false;                                            // reduced motion
   try { calm = localStorage.getItem("fobia.reducedMotion") === "1" || !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch {}
@@ -362,7 +394,22 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
   const pipe = (pts, rad, n = 24) => { const c = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, "catmullrom", 0.1); return uvBy(new THREE.TubeGeometry(c, LOW ? n >> 1 : n, rad, LOW ? 7 : 12), c.getLength(), 6.283 * rad); };
   const pic = (k, w, h) => { const g = new THREE.PlaneGeometry(w, h), u = g.attributes.uv, [a, b, c, d2] = ART[k]; for (let i = 0; i < u.count; i++) u.setXY(i, a + (c - a) * u.getX(i), 1 - d2 + (d2 - b) * u.getY(i)); return g; };
   const vc = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
-  const surf = (k, o, nk = 1) => { const T = SURF[k](), m = vc({ ...T, metalness: 1, roughness: 1, ...o }); if (k !== "steel") m.metalness = 0; m.normalScale.setScalar(nk); return m; };
+  // Bright: old greys and browns come out pale, colours come out clear. What a
+  // thing is painted now can be named outright (NEW), or given as raw(hex).
+  const raw = (h) => h | 0x1000000, BIRCH = 0xe2c69c, _hsl = {};
+  const NEW = BRIGHT ? new Map([[0x57503f, 0x5f9c94], [0x5d6b70, 0x5f9ab4], [0x7f8074, 0xe2c69c], [0x6f654e, 0xe2c69c], [0x4b4f4b, 0xf7f6f3], [0x474b48, 0xf7f6f3], [0x6f726a, 0xe2c69c], [0x6b6f67, 0xe2c69c], [0x8f8b7e, 0xe8cfa8], [0x6a1d16, 0xd23a2c], [0x7a231a, 0xd23a2c], [0x090b0c, 0xcfe6ee], [0x0a0c0d, 0xcfe6ee], [0x2b2a27, 0xd3b286], [0x3a3936, 0xd8dbdc], [0x6b6962, 0xe2c69c], [0x5f635f, 0xf3f1ec], [0x676b66, 0xfaf9f6], [0x74716a, 0xc6cbcd], [0x6b6d68, 0xeceeec], [0x97927f, 0xfdfcf8], [0x9d998b, 0xfdfcf8], [0x8c887a, 0xfdfcf8],
+    ...[[], [[0x3a3c3e, 0xf1eee7], [0x2e3031, 0xe2c69c], [0x1b1c1d, 0x747d82], [0x3d3f41, 0x6f978c], [0x5c5e61, 0x8dbcae], [0x86888a, 0xa9d0c4], [0x7d7f81, 0x9cc7ba], [0x3c3a37, 0xe2c69c], [0x8d8a82, 0xe8cfa8], [0x34383c, 0x5b8fb4], [0x55585b, 0xa5cabb], [0x63676a, 0xf3f1ec], [0x6b6f72, 0xfaf9f6], [0x7d7f7e, 0xf3f1ec], [0x888a88, 0x8fbfb1], [0x4a4844, 0xe8cfa8], [0x3d3f40, 0xf7f6f3], [0x2b2c2d, 0x5a6266], [0x4b4b49, 0xe4e6e6], [0x1f2021, 0x39434a]],
+      [[0x6d6a60, 0xf3f2ee], [0x5a4436, 0xf3f2ee], [0x45433e, 0xd9dbdb], [0x55534c, 0xc9ced1], [0x080807, 0x9aa1a5], [0x5b5953, 0xc9ced1], [0x5c5a53, 0xf6f6f4], [0xb8742c, 0x2f8f9f]],
+      [[0x8d897c, 0xf3f2ee], [0x6a4a34, 0xf3f2ee], [0x5b5a55, 0xf3f2ee], [0x86816f, 0xf3f2ee], [0x55534c, 0xdfe2e2], [0x4b4a45, 0xdfe2e2], [0x3f443f, 0xf7f6f3], [0x5d665e, 0xe2c69c], [0x4f5a60, 0x5f9ab4], [0x4c4f4c, 0xeef0f0], [0xa39478, 0xe8cfa8], [0x57503f, 0xf7f6f3], [0x6d5c44, 0xe2c69c], [0x3f5a6a, 0x4f9ac0], [0x8d8a80, 0xf6f3ea], [0x6a2a20, 0xe2604c], [0x5e2a20, 0xd9483a], [0x7a5a3a, 0xf0b45a], [0x5f665f, 0x86b89a], [0x4d565c, 0x5f93b8], [0x6a5a34, 0xf2cf6a], [0x7d6a4a, 0xe2c69c], [0x5f625e, 0x7fb4d0], [0x74716a, 0xf2f0ea], [0x5d5a53, 0xdfe4e4], [0x6a2a1e, 0xe2604c]],
+      [[0x59646a, 0x5f9ab4], [0x7e8a8c, 0xa9d0dc], [0x9aa09d, 0xf2f3f0], [0x5f6766, 0xf7f8f8], [0x7f8785, 0xe2c69c], [0x8a918f, 0xe2c69c], [0x6f7573, 0xf2f4f4], [0x2f3638, 0x6f8f9c], [0x3b4144, 0x5f8f9c], [0x7e959b, 0x8fc0cc], [0x6b8289, 0x7fb2c0], [0x23292b, 0x4f7f90], [0x3f4645, 0xa9b6ba], [0x4d5452, 0xb9c4c8]]][rung]]) : null;
+  const paint = (h) => {
+    if (!BRIGHT || h >= 0x1000000) return h & 0xffffff;
+    if (NEW.has(h)) return NEW.get(h);
+    _col.setHex(h).getHSL(_hsl, THREE.SRGBColorSpace); const { h: H, s: S, l } = _hsl;
+    if (l < 0.22) return h;
+    return S > 0.28 ? _col.setHSL(H, Math.min(0.75, S * 1.2), Math.min(0.82, l * 1.3), THREE.SRGBColorSpace).getHex() : _col.setHSL(H, S * 0.35, Math.min(0.95, 0.42 + (l - 0.22) * 1.15), THREE.SRGBColorSpace).getHex();
+  };
+  const surf = (k, o, nk = 1) => { if (BRIGHT) k = { block: "paint", rubber: "lino", board: "paint" }[k] || k; const T = SURF[k](BRIGHT), m = vc({ ...T, metalness: 1, roughness: 1, ...o }); if (k !== "steel") m.metalness = 0; m.normalScale.setScalar(nk); return m; };
   // (No reflection map on the two rooms whose light goes off: there, metal is paint.)
   const shiny = rung !== 0 && rung !== 3;
   const MAKE = {
@@ -382,7 +429,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     plain: () => vc({ roughness: 0.62, envMapIntensity: 0.35 }),
     metal: () => vc({ roughness: 0.42, metalness: shiny ? 0.85 : 0.25, envMapIntensity: 0.9 }),
     cloth: () => vc({ roughness: 0.98, envMapIntensity: 0.1 }),
-    art: () => vc({ map: placeArt(), roughness: 0.75, envMapIntensity: 0.2 }),
+    art: () => vc({ map: placeArt(BRIGHT), roughness: 0.75, envMapIntensity: 0.2 }),
     glow: () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
     // Lit, like what it lies on: a stain must go dark with the room.
     grime: () => vc({ map: grimeSheet(), roughness: 1, envMapIntensity: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
@@ -397,7 +444,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     for (const k of Object.keys(g.attributes)) if (!/^(position|normal|uv)$/.test(k)) g.deleteAttribute(k);
     g.applyMatrix4(_m4.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _one));
     if (frame) g.applyMatrix4(frame);
-    _col.set(hex); const n = g.attributes.position.count, w = alpha == null ? 3 : 4, col = new Float32Array(n * w);
+    _col.set(paint(hex)); const n = g.attributes.position.count, w = alpha == null ? 3 : 4, col = new Float32Array(n * w);
     for (let i = 0; i < n; i++) { col[i * w] = _col.r; col[i * w + 1] = _col.g; col[i * w + 2] = _col.b; if (w === 4) col[i * w + 3] = alpha; }
     g.setAttribute("color", new THREE.BufferAttribute(col, w));
     if (!bins.has(key)) bins.set(key, []);
@@ -421,6 +468,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
   // (rx −π/2 lays it on a floor). `hex` is what it is made of, `a` how much.
   const DUST = 0x8d8678, BLACK = 0x0b0a08, SOOT = 0x15120d, BROWN = 0x3b2812, RUST = 0x5a2c12;
   const grime = (k, w, h, x, y, z, hex = SOOT, a = 0.4, rx = 0, rz = 0, ry = 0) => {
+    if (BRIGHT) { if (GRIME[k] > 2 || hex > 0x151515) return; a *= rung === 3 || LIFT ? 0.34 : 0.28; }      // (only the soft shade in the corners stays)
     const g = new THREE.PlaneGeometry(w, h), u = g.attributes.uv, n = GRIME[k];
     for (let i = 0; i < 4; i++) u.setXY(i, ((n % 4) + 0.01 + 0.98 * u.getX(i)) / 4, 1 - (((n / 4) | 0) + 0.99 - 0.98 * u.getY(i)) / 4);
     put("grime", g, hex, x, y, z, rx, ry, rz, a);
@@ -450,8 +498,10 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     for (let i = 0; i < 5; i++) { const x = q() * w, y = q() * h, R = (0.1 + q() * 0.25) * w, m = g.createRadialGradient(x, y, 0, x, y, R); m.addColorStop(0, "rgba(120,84,30,.24)"); m.addColorStop(1, "rgba(120,84,30,0)"); g.fillStyle = m; g.fillRect(0, 0, w, h); }
     g.fillStyle = "rgba(30,20,8,.75)"; for (let i = 0; i < 26; i++) { g.beginPath(); g.ellipse(q() * w, h * (0.72 + q() * 0.26), w * (0.004 + q() * 0.008), w * 0.004, q() * 3, 0, 6.3); g.fill(); }
   }));
-  const lightPanel = (w, d, x, y, z, hex = 0xf4f6ff, e = 1) => {
-    const T = diffuser(), m = add(new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color: 0x9a958a, map: T, emissive: hex, emissiveMap: T, emissiveIntensity: e, roughness: 0.5, envMapIntensity: 0.2 })));
+  const evenT = () => diffT || (diffT = painted("diffuser-clean", 64, 64, (g, w, h) => { g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.strokeStyle = "rgba(190,205,214,.5)"; g.lineWidth = w * 0.05; g.strokeRect(0, 0, w, h); }));
+  const lightPanel = (w, d, x, y, z, hex = 0xf4f6ff, e = 1, T = BRIGHT ? evenT() : diffuser()) => {
+    if (BRIGHT) { hex = T === diffT ? 0xfffaf0 : 0xffffff; e = Math.max(0.9, e); }
+    const m = add(new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color: BRIGHT ? 0x20242a : 0x9a958a, map: T, emissive: hex, emissiveMap: T, emissiveIntensity: e, roughness: 0.5, envMapIntensity: 0.2 })));
     m.rotation.x = Math.PI / 2; m.position.set(x, y - 0.004, z); m.userData.noCollide = true; return m;
   };
   const warm = V.range(0, 1);                                  // lamp temperature drifts per visit
@@ -461,6 +511,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
   // holes (doors, windows), the darker gloss band to hip height, skirting, and
   // the shade that gathers where it meets floor, ceiling and the next wall.
   const wall = (cx, cz, w, ry, top, o) => {
+    if (BRIGHT) o = { ...o, clean: true };
     at(cx, o.y != null ? o.y : -1, cz, ry);
     const T = o.t || 0.1, slab = (x0, x1, y0, y1) => { if (x1 - x0 > 0.004 && y1 - y0 > 0.004) { const g = box(x1 - x0, y1 - y0, T); uvBy(g, 1, 1, x0, y0); put(o.mat || "wall", g, o.up, (x0 + x1) / 2, (y0 + y1) / 2, -T / 2); } };
     let x = -w / 2, from = x; const runs = [];
@@ -499,6 +550,20 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     for (const s of [-1, 1]) { put("metal", pipe([[s * 0.20, 0.0, -0.22], [s * 0.185, 0.43, -0.17], [s * 0.185, 0.435, 0.14], [s * 0.20, 0.0, 0.24]], 0.0095, 18), 0x53524e); put("metal", pipe([[s * 0.17, 0.43, 0.12], [s * 0.17, 0.60, 0.20], [s * 0.17, 0.80, 0.235]], 0.0095, 10), 0x53524e); }
     if (dress) { grime("smear", 0.3, 0.3, 0, 0.463, 0, SOOT, 0.35, FLAT); shade(0.62, 0.62, 0, 0); } solid(0.42, 0.9, 0.46, 0, 0.45, 0.02); room0();
   };
+
+  // A pot plant, and a framed print (bright rooms only).
+  const plant = (x, y, z, k = 1, pot = 0xf6f3ea) => {
+    const f = frame, r0 = frameRy; at(x, y, z); put("plain", cyl(0.062 * k, 0.046 * k, 0.10 * k, 18), raw(pot), 0, 0.05 * k, 0); put("plain", cyl(0.056 * k, 0.056 * k, 0.006, 14), raw(0x5a4636), 0, 0.098 * k, 0);
+    const n = (LOW ? 11 : 18) + (k > 2 ? 14 : 0), wide = k > 2 ? 0.034 : 0.052;
+    for (let i = 0; i < n; i++) {
+      const an = i * 2.4, lean = 0.2 + 0.8 * (i / n), H = (0.13 + 0.06 * ((i * 7) % 5) / 5) * k, g = new THREE.PlaneGeometry(wide * k, H, 2, 4), p = g.attributes.position;
+      for (let j = 0; j < p.count; j++) { const t = Math.max(0, p.getY(j) / H + 0.5), px = p.getX(j) * Math.sin(Math.pow(t, 0.8) * 3.0 + 0.12), out = lean * H * t * (0.5 + t * 0.6); p.setXYZ(j, Math.cos(an) * out - Math.sin(an) * px, 0.095 * k + H * t * (1.25 - 0.55 * lean * t) + Math.abs(px) * 0.25, Math.sin(an) * out + Math.cos(an) * px); }
+      const back = g.clone(), ix = back.index; for (let j = 0; j < ix.count; j += 3) { const t = ix.getX(j); ix.setX(j, ix.getX(j + 1)); ix.setX(j + 1, t); }
+      for (const q of [g, back]) { q.computeVertexNormals(); put("cloth", q, raw([0x6fa866, 0x7fb872, 0x5b955c][i % 3])); }
+    }
+    frame = f; frameRy = r0;
+  };
+  const print = (w, h, x, y, z, cs) => { put("plain", box(w, h, 0.022), raw(BIRCH), x, y, z + 0.011); put("plain", box(w - 0.03, h - 0.03, 0.004), raw(0xfbfaf6), x, y, z + 0.0215); cs.forEach(([k, u, v, a, b, rz = 0], i) => put("plain", cyl(1, 1, 0.001, 28).rotateX(Math.PI / 2).scale(a * w, b * h, 1), raw(k), x + u * w, y + v * h, z + 0.0245 + i * 0.0007, 0, 0, rz)); };
 
   // ---- Per-rung layout: an inside (the space) and an outside (the way out) ----
   // The dividing wall sits at z = 0; the space is at −z, the way out at +z.
@@ -540,6 +605,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
   // shows you at half size, right opposite your own eyes, however far you are.
   let smearT = null;
   const ghost = (ax, pos, dir, lo, hi, base, when = null) => {
+    if (BRIGHT) return;
     const m = add(new THREE.Mesh(new THREE.PlaneGeometry(0.386, 1.095), new THREE.MeshStandardMaterial({ map: smearT || (smearT = smearTex(me)), transparent: true, opacity: 0, depthWrite: false, roughness: 0.8, envMapIntensity: 0.35 })));
     m.rotation.y = ax === "x" ? (dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (dir > 0 ? 0 : Math.PI);
     m.position.set(ax === "x" ? pos : 0, 0.22, ax === "z" ? pos : 0); m.renderOrder = 2; m.userData.noCollide = m.userData.noPick = m.userData.ssaoSkip = true;
@@ -553,10 +619,11 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     const dx0 = D.x0, dx1 = D.x0 + D.w, dcx = (dx0 + dx1) / 2;
     const hole = { x: dcx, w: D.w, y0: 0, y1: D.h };
     // ---------------- Floors and ceilings ----------------
-    put(["lino", "carpet", "lino", "lino"][rung], flat(ow, od), [0x9a958a, 0x9a9ea2, 0x938f86, 0x77736a][rung], 0, -1, ocz);
-    put(["lino", "carpet", "rubber", "lino"][rung], flat(iw, id), [0x8d877a, 0x4a4b4c, 0xb8b4aa, 0x6d675a][rung], 0, -0.997, I.z0 / 2);
-    put(rung === 3 ? "block" : rung === 2 ? "wall" : "ceil", flat(ow, od), [0xb5b1a4, 0x8d8c87, 0xaba79a, 0x8f8a7c][rung], 0, L.outTop, ocz, Math.PI);
-    put(["ceil", "felt", "steel", "wall"][rung], flat(iw, id), [0xb7b2a2, 0x3a3b3c, 0xb4b0a6, 0x8d8674][rung], 0, L.top, I.z0 / 2, Math.PI);
+    const pick = (a, b) => BRIGHT ? raw(b[rung]) : a[rung];
+    put(["lino", "carpet", "lino", "lino"][rung], flat(ow, od), pick([0x9a958a, 0x9a9ea2, 0x938f86, 0x77736a], [0xe6d3b4, 0xa9bcc4, 0xe6dccb, 0xdcd6c8]), 0, -1, ocz);
+    put(["lino", "carpet", "rubber", "lino"][rung], flat(iw, id), pick([0x8d877a, 0x4a4b4c, 0xb8b4aa, 0x6d675a], [0xe6d3b4, 0x9fb6bd, 0xc9cfd1, 0xdcd6c8]), 0, -0.997, I.z0 / 2);
+    put(rung === 3 ? "block" : rung === 2 ? "wall" : "ceil", flat(ow, od), pick([0xb5b1a4, 0x8d8c87, 0xaba79a, 0x8f8a7c], [0xfbfaf6, 0xf6f6f3, 0xfbfaf6, 0xfaf8f2]), 0, L.outTop, ocz, Math.PI);
+    put(["ceil", "felt", "steel", "wall"][rung], flat(iw, id), pick([0xb7b2a2, 0x3a3b3c, 0xb4b0a6, 0x8d8674], [0xfbfaf6, 0xeef1ec, 0xe8eaeb, 0xfaf8f2]), 0, L.top, I.z0 / 2, Math.PI);
     edgesFlat(O.x0, O.x1, oz0 + 0.05, O.z1, -0.9965, 0.6); edgesFlat(O.x0, O.x1, oz0 + 0.05, O.z1, L.outTop - 0.003, 0.5, 0.4, true);
     if (rung !== 1) edgesFlat(I.x0 + 0.05, I.x1 - 0.05, I.z0 + 0.05, -0.05, -0.9945, 0.75, rung === 0 ? 0.35 : 0.22); edgesFlat(I.x0 + 0.05, I.x1 - 0.05, I.z0 + 0.05, -0.05, L.top - 0.003, 0.6, rung === 0 ? 0.4 : 0.25, true);
 
@@ -566,11 +633,14 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     // own can't be let through the walls into a room whose switch is off, so it
     // fades as the door shuts on you (nothing of the hall is in sight then).
     outL = add(new THREE.PointLight([0xe9ecdc, 0xdfe6ee, 0xe4e8da, 0xffdfae][rung], [3.8, 3.2, 3.8, 2.9][rung], 12, 1.7));
+    if (BRIGHT) { outL.color.setHex([0xfff6e8, 0xfff8ee, 0xfff4e4, 0xfff0dc][rung]); outL.intensity = [3.6, 4.2, 3.4, 2.6][rung]; }
     outL.position.set([0.5, 1.9, 0.3, 0][rung], L.outTop - (rung === 3 ? 0.34 : 0.42), [1.1, 1.2, 1.6, 1.4][rung]);
     hemiL = add(new THREE.HemisphereLight([0xe6e6dc, 0xdde2e8, 0xe6e2d4, 0xe8dcc4][rung], [0x5c5446, 0x4a4a4c, 0x4c483e, 0x453b2c][rung], [0.46, 0.46, 0.42, 0.46][rung] + (LOW ? 0.10 : 0)));
-    const lampHex = [_hexMix(0xf6f0d8, 0xeef2e4, warm), _hexMix(0xf4f1e6, 0xfff0d8, warm), _hexMix(0xf8e6bc, 0xeee8ca, warm), _hexMix(0xffcc94, 0xffd8aa, warm)][rung];
+    if (BRIGHT) { hemiL.color.setHex(0xffffff); hemiL.groundColor.setHex([0xd9cdb8, 0xd3d6d2, 0xd8d0c2, 0xd8cdb8][rung]); hemiL.intensity = [1.6, 1.55, 1.5, 1.6][rung] + (LOW ? 0.12 : 0); }
+    const lampHex = BRIGHT ? 0xfff6ea : [_hexMix(0xf6f0d8, 0xeef2e4, warm), _hexMix(0xf4f1e6, 0xfff0d8, warm), _hexMix(0xf8e6bc, 0xeee8ca, warm), _hexMix(0xffcc94, 0xffd8aa, warm)][rung];
     const inL = add(new THREE.PointLight(lampHex, [3.6, 1.45, 2.1, 1.7][rung] * V.range(0.94, 1.06), [9, 4, 4.5, 4][rung], [1.6, 1.5, 1.35, 1.7][rung]));
     inL.position.set([0.1, 0.0, 0, 0.14][rung], L.top - [0.34, 0.22, 0.26, 0.2][rung], [-1.5, -0.48, I.z0 / 2, -0.5][rung]);
+    if (BRIGHT) inL.intensity = [3.2, 1.25, 1.9, 1.5][rung];
     inL.castShadow = !IS_LOW_POWER; inL.shadow.mapSize.set(1024, 1024); inL.shadow.bias = -0.002; inL.shadow.camera.near = 0.04; inL.shadow.radius = 3;
     inLights.push(inL);
 
@@ -581,9 +651,10 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
       { up: 0xb0ab9c, dado: 0xffffff, dadoMat: "lobby", line: 0x2c2f2d, h: 1.15, skirt: 0x34332f },
       { up: 0xa39a84, mat: "block", dado: 0x4d5650, dadoMat: "block", line: 0x2a2f2c, h: 1.0 },
     ][rung];
+    if (BRIGHT) { for (const k of ["dado", "line", "mat", "dadoMat"]) delete OUTW[k]; Object.assign(OUTW, { up: raw([0xf4f1ea, 0xf6f4ef, 0xf6f4ef, 0xf5f2ea][rung]), skirt: raw(0xffffff) }); if (LIFT) Object.assign(OUTW, { dado: raw(0xffffff), dadoMat: "lobby", line: raw(0xffffff), h: 1.15 }); }
     wall(O.x0, ocz, od, Math.PI / 2, oh, rung === 1 ? { ...OUTW, holes: [-2.1, 0.4, 2.9].map((z) => ({ x: 0.4 - z, w: 1.9, y0: 0.85, y1: 2.35 })) } : OUTW);
     wall(O.x1, ocz, od, -Math.PI / 2, oh, OUTW); wall(0, O.z1, ow, Math.PI, oh, OUTW);
-    if (rung === 1) wall(0, O.z0, ow, 0, oh, { ...OUTW, up: 0x8d9093, holes: [{ x: 2.3, w: 2.4, y0: 0.1, y1: 2.3 }] });
+    if (rung === 1) wall(0, O.z0, ow, 0, oh, { ...OUTW, up: BRIGHT ? raw(0xcfe0d8) : 0x8d9093, holes: [{ x: 2.3, w: 2.4, y0: 0.1, y1: 2.3 }] });
     // The dividing wall, with the door opening; its frame is thin and never a
     // collider, so the gap stays walkable.
     if (rung !== 1) {
@@ -596,7 +667,8 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     // The rooms' own linings (faces 5 cm in from the layout's lines).
     if (rung === 0 || rung === 3) {
       const IN = rung === 0 ? { up: 0xb2ac98, dado: 0x7b7a6a, line: 0x4a493f, h: 1.0, skirt: 0x34332f, ao: 0.65 } : { up: 0x9c927a, mat: "block", ao: 0.85 };
-      wall(0, I.z0 + 0.05, iw, 0, ih, IN);
+      if (BRIGHT) { for (const k of ["dado", "line", "mat"]) delete IN[k]; Object.assign(IN, { up: raw(0xf6f3ec), skirt: raw(0xffffff) }); }
+      wall(0, I.z0 + 0.05, iw, 0, ih, BRIGHT ? { ...IN, up: raw(rung === 0 ? 0xb9d6cc : 0xcfe0e4) } : IN);
       wall(I.x0 + 0.05, I.z0 / 2, id, Math.PI / 2, ih, IN); wall(I.x1 - 0.05, I.z0 / 2, id, -Math.PI / 2, ih, IN);
       wall(0, -0.05, iw, Math.PI, ih, { ...IN, t: 0.004, thin: true, clean: true, holes: [{ ...hole, x: -dcx }] });
     }
@@ -606,8 +678,8 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
       // Two leaves of scoured steel, each with a slot of wired glass: shut in,
       // it is the one place you can see that you are moving. At z = 0, inside
       // the landing wall's thickness: open, they vanish into it.
-      const wireT = painted("wire", 128, 512, (g, w, h) => { const q = rng(3); g.clearRect(0, 0, w, h); g.fillStyle = "rgba(150,160,150,.16)"; g.fillRect(0, 0, w, h); for (let i = 0; i < 24; i++) { const x = q() * w, y = q() * h, R = q() * w * 0.7, m = g.createRadialGradient(x, y, 0, x, y, R); m.addColorStop(0, "rgba(190,190,176,.20)"); m.addColorStop(1, "rgba(190,190,176,0)"); g.fillStyle = m; g.fillRect(0, 0, w, h); } g.strokeStyle = "rgba(24,26,24,.85)"; g.lineWidth = w * 0.014; const p = w / 4; for (let i = -2; i < 24; i++) { g.beginPath(); g.moveTo(0, i * p); g.lineTo(w, i * p + w); g.moveTo(w, i * p); g.lineTo(0, i * p + w); g.stroke(); } });
-      const glassM = new THREE.MeshStandardMaterial({ map: wireT, transparent: true, roughness: 0.2, envMapIntensity: 0.5, depthWrite: false });
+      const wireT = BRIGHT ? null : painted("wire", 128, 512, (g, w, h) => { const q = rng(3); g.clearRect(0, 0, w, h); g.fillStyle = "rgba(150,160,150,.16)"; g.fillRect(0, 0, w, h); for (let i = 0; i < 24; i++) { const x = q() * w, y = q() * h, R = q() * w * 0.7, m = g.createRadialGradient(x, y, 0, x, y, R); m.addColorStop(0, "rgba(190,190,176,.20)"); m.addColorStop(1, "rgba(190,190,176,0)"); g.fillStyle = m; g.fillRect(0, 0, w, h); } g.strokeStyle = "rgba(24,26,24,.85)"; g.lineWidth = w * 0.014; const p = w / 4; for (let i = -2; i < 24; i++) { g.beginPath(); g.moveTo(0, i * p); g.lineTo(w, i * p + w); g.moveTo(w, i * p); g.lineTo(0, i * p + w); g.stroke(); } });
+      const glassM = new THREE.MeshStandardMaterial({ ...(BRIGHT ? { color: 0xe8f4f6, opacity: 0.14 } : { map: wireT }), transparent: true, roughness: 0.2, envMapIntensity: 0.5, depthWrite: false });
       for (const side of [-1, 1]) {
         const w = D.w / 2 - 0.003, sx = -side * (w / 2 - 0.085), sw = 0.07, sh = 0.62, sy = 0.60, H = D.h - 0.006;
         const lf = group(() => {
@@ -690,9 +762,10 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
       carton(0.36, 0.27, 0.42, 0.98, -1, -2.70, 0.03); carton(0.36, 0.27, 0.42, 0.97, -0.73, -2.69, -0.05, 0xe6e2da); carton(0.36, 0.25, 0.40, 1.0, -0.46, -2.71, 0.09, 0xd2ccc0); solid(0.42, 0.8, 0.46, 0.98, -0.6, -2.70); shade(0.7, 0.75, 0.96, -2.66, -0.994, 0.8);
       at(-0.92, -1, -0.32, Math.PI / 2); put("gloss", box(0.46, 1.30, 0.55), 0x5f635f, 0, 0.65, 0); for (let i = 0; i < 4; i++) { put("gloss", box(0.44, 0.305, 0.012), 0x676b66, 0, 0.165 + i * 0.318, 0.279); put("metal", box(0.11, 0.022, 0.018), 0x7b7870, 0, 0.23 + i * 0.318, 0.292); put("art", pic("label", 0.07, 0.035), 0xffffff, 0, 0.275 + i * 0.318, 0.2862); } grime("scratch", 0.44, 0.6, 0, 0.7, 0.2868, 0x9a978a, 0.4); grime("specks", 0.44, 0.4, 0, 1.302, 0, DUST, 0.7, FLAT); solid(0.5, 1.3, 0.55, 0, 0.65, 0); shade(0.8, 0.9, 0, 0.05, 0.005, 0.8); room0();
       // the bare wall you came to touch: filled holes, the ghost of a notice, damp
-      at(0, -1, I.z0 + 0.05); grime("ghost", 0.52, 0.70, -0.28, 1.58, 0.003, 0xd9d3c0, 0.40); for (const [x, y] of [[-0.50, 1.90], [-0.05, 1.89], [-0.51, 1.27], [0.42, 1.72], [0.47, 1.30]]) { grime("blob", 0.05, 0.05, x, y, 0.0032, 0xe2ddcc, 0.75); put("plain", cyl(0.0035, 0.0035, 0.002, 7), 0x0d0c0a, x, y, 0.0015, Math.PI / 2); } grime("crack", 0.7, 0.8, 0.55, 2.0, 0.0028, BLACK, 0.55); grime("bloom", 0.9, 0.7, -0.85, 2.12, 0.0026, BROWN, 0.6); grime("drips", 0.6, 1.0, -0.9, 1.92, 0.0027, BROWN, 0.45); grime("smear", 0.7, 0.7, 0.35, 1.35, 0.0031, SOOT, 0.42); room0();
+      at(0, -1, I.z0 + 0.05); grime("ghost", 0.52, 0.70, -0.28, 1.58, 0.003, 0xd9d3c0, 0.40); if (!BRIGHT) for (const [x, y] of [[-0.50, 1.90], [-0.05, 1.89], [-0.51, 1.27], [0.42, 1.72], [0.47, 1.30]]) { grime("blob", 0.05, 0.05, x, y, 0.0032, 0xe2ddcc, 0.75); put("plain", cyl(0.0035, 0.0035, 0.002, 7), 0x0d0c0a, x, y, 0.0015, Math.PI / 2); } grime("crack", 0.7, 0.8, 0.55, 2.0, 0.0028, BLACK, 0.55); grime("bloom", 0.9, 0.7, -0.85, 2.12, 0.0026, BROWN, 0.6); grime("drips", 0.6, 1.0, -0.9, 1.92, 0.0027, BROWN, 0.45); grime("smear", 0.7, 0.7, 0.35, 1.35, 0.0031, SOOT, 0.42); room0();
       at(I.x1 - 0.05, -1, -1.6, -Math.PI / 2); grime("smear", 0.8, 0.7, 0.5, 1.30, 0.003, SOOT, 0.45); grime("scratch", 0.7, 0.8, -0.2, 1.2, 0.0031, 0xd0cab6, 0.4); put("gloss", rbox(1.0, 0.42, 0.09, 0.015, 2), 0x97927f, -0.1, 0.34, 0.05); for (let i = 0; i < 13; i++) put("plain", box(0.055, 0.010, 0.002), 0x14130f, -0.52 + i * 0.07, 0.50, 0.0955); for (const x of [-0.7, 1.1]) put("metal", box(0.02, ih - 1.05, 0.016), 0x97938a, x, 1.04 + (ih - 1.05) / 2, 0.009); solid(1.0, 0.6, 0.1, -0.1, 0.3, 0.05); room0();
       at(I.x0 + 0.05, -1, -1.6, Math.PI / 2); paper("page", 0.21, 0.297, 0.42, 1.52, 0, 0.02); paper("fire", 0.21, 0.297, -0.75, 1.50, 0, -0.014); grime("smear", 0.8, 0.5, 0.1, 0.95, 0.0065, SOOT, 0.5); room0();
+      if (BRIGHT) { plant(-0.92, 0.302, -0.32, 1.7); at(I.x1 - 0.05, -1, -1.6, -Math.PI / 2); print(0.62, 0.46, -0.1, 1.55, 0, [[0xf6c98a, -0.16, 0.06, 0.13, 0.17], [0x7fb8c8, 0.10, -0.08, 0.19, 0.22], [0x5f9c94, 0.22, 0.12, 0.08, 0.11]]); room0(); plant(2.36, -1, 0.28, 2.9, 0x8fbfb1); }
       // a wall clock with a live second hand
       const ck = group(() => { put("plain", cyl(0.155, 0.155, 0.035, 32), 0x1f1f1e, 0, 0, 0, Math.PI / 2); const f = new THREE.CircleGeometry(0.140, 32), u = f.attributes.uv, [a, b, c, d2] = ART.clock; for (let i = 0; i < u.count; i++) u.setXY(i, a + (c - a) * u.getX(i), 1 - d2 + (d2 - b) * u.getY(i)); put("art", f, 0xffffff, 0, 0, 0.0185); });
       const hand = (len, w, hex) => { const g2 = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(w, len, 0.003), std(hex, 0.5)); g2.position.z = 0.022; m.position.y = len / 2 - 0.015; g2.add(m); ck.add(g2); return g2; };
@@ -747,9 +820,9 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
       fog = add(new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshStandardMaterial({ map: fogT, color: 0xb4bcbe, transparent: true, opacity: 0, depthWrite: false, roughness: 1, envMapIntensity: 0.6 }))); fog.rotation.y = Math.PI; fog.position.set(0, 0.5, -0.0085); fog.renderOrder = 4; fog.userData.noCollide = fog.userData.noPick = fog.userData.ssaoSkip = true;
 
       // The office beyond the glass: evening, nearly everyone gone.
-      const nightT = painted("night", 256, 128, (g, w, h) => { const q = rng(19), m = g.createLinearGradient(0, 0, 0, h); m.addColorStop(0, "#0a0f18"); m.addColorStop(0.55, "#1a1f2a"); m.addColorStop(1, "#2a2420"); g.fillStyle = m; g.fillRect(0, 0, w, h); for (let i = 0; i < 9; i++) { g.fillStyle = `rgb(${8 + q() * 10},${11 + q() * 10},${16 + q() * 12})`; const x = q() * w; g.fillRect(x, h * (0.25 + q() * 0.35), w * (0.06 + q() * 0.12), h); } for (let i = 0; i < 120; i++) { const x = q() * w, y = h * (0.40 + q() * 0.55), s = h * (0.008 + q() * 0.018), c = q() < 0.75 ? "255,196,120" : "190,214,255", b = g.createRadialGradient(x, y, 0, x, y, s * 2); b.addColorStop(0, `rgba(${c},${0.25 + q() * 0.55})`); b.addColorStop(1, `rgba(${c},0)`); g.fillStyle = b; g.fillRect(x - s * 2, y - s * 2, s * 4, s * 4); } });
+      const nightT = BRIGHT ? viewOut() : painted("night", 256, 128, (g, w, h) => { const q = rng(19), m = g.createLinearGradient(0, 0, 0, h); m.addColorStop(0, "#0a0f18"); m.addColorStop(0.55, "#1a1f2a"); m.addColorStop(1, "#2a2420"); g.fillStyle = m; g.fillRect(0, 0, w, h); for (let i = 0; i < 9; i++) { g.fillStyle = `rgb(${8 + q() * 10},${11 + q() * 10},${16 + q() * 12})`; const x = q() * w; g.fillRect(x, h * (0.25 + q() * 0.35), w * (0.06 + q() * 0.12), h); } for (let i = 0; i < 120; i++) { const x = q() * w, y = h * (0.40 + q() * 0.55), s = h * (0.008 + q() * 0.018), c = q() < 0.75 ? "255,196,120" : "190,214,255", b = g.createRadialGradient(x, y, 0, x, y, s * 2); b.addColorStop(0, `rgba(${c},${0.25 + q() * 0.55})`); b.addColorStop(1, `rgba(${c},0)`); g.fillStyle = b; g.fillRect(x - s * 2, y - s * 2, s * 4, s * 4); } });
       const nv = add(new THREE.Mesh(new THREE.PlaneGeometry(7.4, 2.0), new THREE.MeshBasicMaterial({ map: nightT }))); nv.rotation.y = Math.PI / 2; nv.position.set(O.x0 - 0.5, 0.6, 0.4); nv.userData.noCollide = nv.userData.noPick = true;
-      for (const z of [-2.1, 0.4, 2.9]) { at(O.x0, -1, z, Math.PI / 2); for (const s of [-1, 1]) put("metal", box(0.05, 1.55, 0.10), 0x3d3f40, s * 0.945, 1.60, -0.04); for (const y of [0.85, 2.34]) put("metal", box(1.94, 0.05, 0.10), 0x3d3f40, 0, y, -0.04); put("metal", box(0.03, 1.5, 0.04), 0x3d3f40, 0, 1.6, -0.06); const drop0 = 0.35 + ((z * 7 + 30) % 5) * 0.13; for (let i = 0, n = Math.round(drop0 * 2.1 / 0.042); i < n; i++) put("plain", box(1.86, 0.002, 0.026), 0x8f918e, 0, 2.29 - i * 0.042, -0.01, 0.75); room0(); }
+      for (const z of [-2.1, 0.4, 2.9]) { at(O.x0, -1, z, Math.PI / 2); for (const s of [-1, 1]) put("metal", box(0.05, 1.55, 0.10), 0x3d3f40, s * 0.945, 1.60, -0.04); for (const y of [0.85, 2.34]) put("metal", box(1.94, 0.05, 0.10), 0x3d3f40, 0, y, -0.04); put("metal", box(0.03, 1.5, 0.04), 0x3d3f40, 0, 1.6, -0.06); const drop0 = BRIGHT ? 0.16 : 0.35 + ((z * 7 + 30) % 5) * 0.13; for (let i = 0, n = Math.round(drop0 * 2.1 / 0.042); i < n; i++) put("plain", box(1.86, 0.002, 0.026), BRIGHT ? raw(0xffffff) : 0x8f918e, 0, 2.29 - i * 0.042, -0.01, 0.75); room0(); }
       // desks: two screens someone forgot, chairs left where they were pushed
       for (const [z, i] of [[-2.2, 0], [-0.4, 1], [1.4, 2], [3.0, 3]]) {
         at(2.8, -1, z); put("plastic", rbox(1.6, 0.028, 0.75, 0.006, 2), 0x8d8a82, 0, 0.7275, 0); for (const x of [-0.74, 0.74]) { put("metal", box(0.05, 0.70, 0.05), 0x4b4b49, x, 0.355, 0); put("metal", box(0.05, 0.03, 0.62), 0x4b4b49, x, 0.018, 0); } put("felt", box(1.56, 0.42, 0.03), 0x55585b, 0, 0.98, -0.36); solid(1.6, 0.75, 0.75, 0, 0.37, 0); shade(2.1, 1.3, 0, 0.05, 0.004, 0.75);
@@ -758,34 +831,42 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
         const a = [0.25, -0.5, 0.1, -0.9][i], cx = 2.72 + (i % 2) * 0.16; at(cx, -1, z + 0.64, a); put("felt", rbox(0.47, 0.07, 0.45, 0.03), 0x34383c, 0, 0.47, 0); put("felt", rbox(0.44, 0.50, 0.05, 0.022), 0x34383c, 0, 0.84, 0.225, 0.10); put("metal", box(0.05, 0.30, 0.02), IRON, 0, 0.60, 0.235, 0.05); put("metal", cyl(0.024, 0.024, 0.34, 10), IRON, 0, 0.27, 0); for (let k = 0; k < 5; k++) { const b = k / 5 * 6.2832; put("plain", box(0.032, 0.026, 0.27), 0x1b1c1d, Math.sin(b) * 0.14, 0.085, Math.cos(b) * 0.14, 0, b); put("plain", ball(0.024), 0x111112, Math.sin(b) * 0.26, 0.026, Math.cos(b) * 0.26); } shade(0.8, 0.8, 0, 0); solid(0.44, 0.9, 0.46, 0, 0.45, 0.03); room0();
       }
       // The one lit room at the far end: people, through frosted glass.
-      const meetT = painted("meeting", 160, 128, (g, w, h) => {
+      const meetT = BRIGHT ? meeting() : painted("meeting", 160, 128, (g, w, h) => {
         const q = document.createElement("canvas"); q.width = 40; q.height = 32; const c = q.getContext("2d");
         const m = c.createLinearGradient(0, 0, 0, 32); m.addColorStop(0, "#c9ccc4"); m.addColorStop(1, "#74746c"); c.fillStyle = m; c.fillRect(0, 0, 40, 32); c.fillStyle = "#e9eae0"; c.fillRect(8, 0, 10, 3); c.fillRect(24, 0, 9, 3);
         for (const [x, y, col] of [[11, 15, "#2d3338"], [29, 17, "#43362f"]]) { c.fillStyle = col; c.beginPath(); c.ellipse(x, y + 10, 5, 8, 0, 0, 6.3); c.fill(); c.fillStyle = "#6d5444"; c.beginPath(); c.ellipse(x, y, 2.3, 3, 0, 0, 6.3); c.fill(); c.fillStyle = "#241c17"; c.beginPath(); c.ellipse(x, y - 1.6, 2.5, 2, 0, 0, 6.3); c.fill(); }
         c.fillStyle = "#4a4640"; c.fillRect(4, 24, 32, 3); g.imageSmoothingQuality = "high"; g.drawImage(q, 0, 0, w, h);
       });
-      const mt = add(new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.2), new THREE.MeshBasicMaterial({ map: meetT, color: 0x8d8d8d }))); mt.position.set(2.3, 0.2, O.z0 - 0.03); mt.userData.noCollide = mt.userData.noPick = true;
+      const mt = add(new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.2), new THREE.MeshBasicMaterial({ map: meetT, color: BRIGHT ? 0xf4f4f4 : 0x8d8d8d }))); mt.position.set(2.3, 0.2, O.z0 - 0.03); mt.userData.noCollide = mt.userData.noPick = true;
       at(2.3, -1, O.z0); for (const x of [-1.2, -0.4, 0.4, 1.2]) put("metal", box(0.045, 2.2, 0.05), 0x2b2c2d, x, 1.2, 0); for (const y of [0.1, 2.3]) put("metal", box(2.44, 0.05, 0.05), 0x2b2c2d, 0, y, 0); room0();
       // steel cupboards, a kitchenette nobody has wiped, a board
       at(-2.45, -1, O.z0 + 0.22); for (const s of [-1, 1]) { put("plain", box(0.90, 1.85, 0.42), 0x63676a, s * 0.455, 0.925, 0); for (const q of [-1, 1]) { put("plain", box(0.438, 1.78, 0.008), 0x6b6f72, s * 0.455 + q * 0.222, 0.925, 0.213); put("metal", box(0.014, 0.12, 0.014), 0x8a8780, s * 0.455 + q * 0.025, 0.98, 0.222); } } carton(0.36, 0.26, 0.36, -0.6, 1.85, 0, 0.1); carton(0.36, 0.22, 0.34, 0.3, 1.85, 0, -0.2); solid(1.86, 1.85, 0.42, 0, 0.92, 0); shade(2.3, 0.9, 0, 0.1, 0.004, 0.8); room0();
       at(O.x1, -1, 0.4, -Math.PI / 2); put("metal", box(1.66, 1.06, 0.02), 0x6b6962, 0, 1.55, 0.01); put("art", pic("notice", 1.6, 1.0), 0xffffff, 0, 1.55, 0.0215); room0();
       at(-0.6, -1, O.z1 - 0.26, Math.PI); put("plain", box(3.0, 0.84, 0.46), 0x7d7f7e, 0, 0.44, 0); put("plastic", box(3.06, 0.035, 0.52), 0x4a4844, 0, 0.88, 0); for (let k = 0; k < 5; k++) put("plain", box(0.585, 0.74, 0.010), 0x888a88, -1.2 + k * 0.6, 0.45, 0.234); solid(3.0, 0.9, 0.46, 0, 0.45, 0); put("plain", rbox(0.30, 0.36, 0.30, 0.03), 0x1f2021, 1.15, 1.08, 0); put("glow", cyl(0.006, 0.006, 0.004, 10), 0xb0522a, 1.23, 1.20, 0.152, Math.PI / 2); for (let i = 0; i < 5; i++) put("plain", cyl(0.036, 0.030, 0.085, 14), [0x6b6a64, 0x8f8b80, 0x4d5358][i % 3], 0.86 - i * 0.13, 0.94, 0.05 * (i % 2)); shade(3.6, 1.0, 0, 0.1, 0.004, 0.7); room0();
+      if (BRIGHT) {
+        plant(-3.72, -1, -2.6, 5.2, 0xf6f3ea); plant(3.72, -1, -1.3, 5.4, 0xe0a37c); plant(-0.45, -0.10, O.z1 - 0.26, 1.9, 0x8fbfb1); plant(2.2, -0.26, 1.3, 1.3); plant(3.36, -0.26, -2.3, 1.3, 0xe0a37c); for (const z of [-2.1, 0.4, 2.9]) plant(O.x0 + 0.02, -0.135, z + 0.5, 1.2, z > 0 ? 0xf6f3ea : 0xe0a37c);
+        // sun through the three windows, lying on the carpet
+        const sunT = painted("sun-patch", 128, 128, (g, w, h) => { g.fillStyle = "#000"; g.fillRect(0, 0, w, h); g.filter = `blur(${w / 40}px)`; g.fillStyle = "#fff"; for (const x of [0.08, 0.52]) g.fillRect(w * x, h * 0.10, w * 0.40, h * 0.80); g.filter = "none"; });
+        const quads = [-2.1, 0.4, 2.9].map((z) => { const g = new THREE.PlaneGeometry(1, 1), p = g.attributes.position; [[0.5, 0.95], [0.5, -0.95], [2.7, 0.95], [2.7, -0.95]].forEach(([a, b], i) => p.setXYZ([0, 1, 2, 3][i], O.x0 + a, -0.990, z + b - a * 0.34)); g.setAttribute("uv", new THREE.Float32BufferAttribute([0, 1, 1, 1, 0, 0, 1, 0], 2)); g.computeVertexNormals(); return g; });
+        const sun = add(new THREE.Mesh(mergeGeometries(quads), new THREE.MeshBasicMaterial({ map: sunT, color: 0x5c4c34, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide }))); sun.userData.noCollide = sun.userData.noPick = sun.userData.ssaoSkip = true; sun.renderOrder = 2;
+      }
       troffer(0.56, 1.16, 1.9, L.outTop, 1.2, 0xe6ecee, 0.85); for (const [x, z] of [[-1.9, 1.2], [1.9, -1.8], [-1.9, -1.8]]) troffer(0.56, 1.16, x, L.outTop, z, 0xe6ecee, 0, false);
     } else if (rung === 2) {
       // A landing in an old block. Only the paint and the number change from
       // floor to floor; nobody has spent a penny on any of them.
-      const F0 = [null, 0x7d8a80, 0x74838a, 0x92806c, 0x8a8468];
+      const F0 = BRIGHT ? [null, 0xb9d9cc, 0xb3d2e4, 0xf3cfaa, 0xf3e2a4] : [null, 0x7d8a80, 0x74838a, 0x92806c, 0x8a8468];
       const signC = document.createElement("canvas"); signC.width = signC.height = 256; const signT = new THREE.CanvasTexture(signC); signT.colorSpace = THREE.SRGBColorSpace;
       const signM = new THREE.MeshStandardMaterial({ map: signT, transparent: true, roughness: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
       { const m = add(new THREE.Mesh(mergeGeometries([new THREE.PlaneGeometry(0.5, 0.5).translate(1.18, 0.66, 0.056), new THREE.PlaneGeometry(0.8, 0.8).rotateY(Math.PI).translate(-0.62, 0.55, O.z1 - 0.008)]), signM)); m.userData.noCollide = m.userData.noPick = true; }
       lobbyPaint = (n) => {
         const g = signC.getContext("2d"), q = rng(n * 91); g.clearRect(0, 0, 256, 256);
-        g.fillStyle = "#23272a"; g.font = "800 214px Vazirmatn, 'Helvetica Neue', Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(window.fnum ? window.fnum(n) : String(n), 128, 138);
+        g.fillStyle = BRIGHT ? "#3a6678" : "#23272a"; g.font = "800 214px Vazirmatn, 'Helvetica Neue', Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(window.fnum ? window.fnum(n) : String(n), 128, 138);
         // stencilled once, scrubbed since
-        g.globalCompositeOperation = "destination-out"; for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(0,0,0,${q() * 0.55})`; const s = 1 + q() * q() * 9; g.fillRect(q() * 256, q() * 256, s, s * (0.4 + q())); } g.globalCompositeOperation = "source-over";
+        g.globalCompositeOperation = "destination-out"; for (let i = 0; i < (BRIGHT ? 0 : 900); i++) { g.fillStyle = `rgba(0,0,0,${q() * 0.55})`; const s = 1 + q() * q() * 9; g.fillRect(q() * 256, q() * 256, s, s * (0.4 + q())); } g.globalCompositeOperation = "source-over";
         signT.needsUpdate = true; mat("lobby").color.setHex(F0[n]);
       };
       at(-1.18, -1, 0.05); put("metal", box(0.36, 0.48, 0.016), 0x5b5953, 0, 1.60, 0.008); put("art", pic("floors", 0.33, 0.44), 0xffffff, 0, 1.60, 0.0172); screws([[-0.165, 1.38], [0.165, 1.38], [-0.165, 1.82], [0.165, 1.82]], 0.0185); grime("prints", 0.3, 0.3, 0, 1.55, 0.0178, SOOT, 0.4); room0();
+      if (BRIGHT) { plant(1.76, -1, 0.26, 3.7, 0xf6f3ea); at(O.x0, -1, 1.5, Math.PI / 2); print(0.92, 0.66, -0.1, 1.62, 0, [[0xf0c49a, -0.18, 0.14, 0.10, 0.14], [0x9cc7ba, 0.12, -0.10, 0.28, 0.20], [0x5f9ab4, -0.14, -0.18, 0.20, 0.14]]); room0(); }
       // the stair door, a bin, the pipe that runs through every floor
       at(O.x1, -1, 1.7, -Math.PI / 2); put("gloss", box(1.02, 2.12, 0.03), 0x474b48, 0, 1.06, 0.006); put("gloss", box(0.90, 2.04, 0.03), 0x6b6f67, 0, 1.02, 0.020); put("plain", box(0.16, 0.62, 0.006), 0x0a0c0d, 0.22, 1.48, 0.0355); put("metal", box(0.80, 0.05, 0.05), 0x7b7870, 0, 1.02, 0.075); put("art", pic("exit", 0.30, 0.15), 0x9a9a9a, 0, 2.28, 0.012); grime("scuffs", 0.9, 0.5, 0, 0.42, 0.0362, BLACK, 0.7); grime("smear", 0.6, 0.4, 0, 1.12, 0.0363, SOOT, 0.6); room0();
       put("metal", cyl(0.05, 0.05, oh, 18), 0x6d6a60, O.x0 + 0.09, L.outTop - oh / 2, 0.22); put("metal", cyl(0.028, 0.028, oh, 12), 0x5a4436, O.x0 + 0.07, L.outTop - oh / 2, 0.36); for (const y of [-0.4, 0.9]) put("metal", box(0.02, 0.03, 0.30), 0x45433e, O.x0 + 0.03, y, 0.27); solid(0.16, 2, 0.4, O.x0 + 0.08, 0, 0.25);
@@ -800,7 +881,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
       clickables.push({ obj: callPlate, act: "open", reach: 1.6 });
 
       // The car: scoured steel on every side, a hand's breadth past the elbows.
-      const X = I.x1 - 0.04, Z = I.z0 + 0.04, PANEL = 0xb1ada3;
+      const X = I.x1 - 0.04, Z = I.z0 + 0.04, PANEL = BRIGHT ? raw(0xe4e7e9) : 0xb1ada3;
       const panel = (w, h, x, y, hex, dent) => {
         if (!dent) { put("steel", uvBy(rbox(w, h, 0.016, 0.004, 2), 1, 1, x * 1.7 + 3, y), hex, x, y, 0); return; }
         // somebody's trolley, once: a shallow dish with a crease along its rim
@@ -812,7 +893,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
         at(x, -1, z, ry); put("plain", box(w, ih, 0.03), 0x080807, 0, ih / 2, -0.024); solid(w, ih, 0.06, 0, ih / 2, -0.04);
         for (let i = 0; i < n; i++) {
           const pw = w / n - 0.006, px = (i + 0.5 - n / 2) * w / n, y0 = 0.17, y1 = ih - 0.09;
-          panel(pw, y1 - y0, px, (y0 + y1) / 2, _hexMix(PANEL, 0x9c988c, ((i + k) * 0.37) % 1), k === 0 && i === 1);
+          panel(pw, y1 - y0, px, (y0 + y1) / 2, BRIGHT ? PANEL : _hexMix(PANEL, 0x9c988c, ((i + k) * 0.37) % 1), !BRIGHT && k === 0 && i === 1);
           screws([[px - pw / 2 + 0.022, y0 + 0.022], [px + pw / 2 - 0.022, y0 + 0.022], [px - pw / 2 + 0.022, y1 - 0.022], [px + pw / 2 - 0.022, y1 - 0.022], [px - pw / 2 + 0.022, 1.12], [px + pw / 2 - 0.022, 1.12]], 0.0095, 0x6b6860);
           grime("scratch", pw * 0.8, 0.5, px, 1.20 + 0.2 * i, 0.0087, 0xcfcabb, 0.16, 0, i * 3 + k); grime("scuffs", pw, 0.55, px, 0.46, 0.0089, BLACK, 0.75); grime("smear", 0.42, 0.42, px + 0.03, 1.36, 0.0091, SOOT, 0.42, 0, k);
           grime("edge", y1 - y0, 0.07, px - pw / 2 + 0.035, (y0 + y1) / 2, 0.0092, BLACK, 0.55, 0, Math.PI / 2); grime("edge", y1 - y0, 0.07, px + pw / 2 - 0.035, (y0 + y1) / 2, 0.0092, BLACK, 0.55, 0, -Math.PI / 2);
@@ -837,7 +918,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
       // a bracket for the lantern
       put("metal", box(0.05, 0.05, 0.010), 0x6d6a60, LANTERN.x, 1.10, Z + 0.013); put("metal", cyl(0.007, 0.007, 0.17, 8), 0x6d6a60, LANTERN.x, 1.09, Z + 0.09, Math.PI / 2); put("metal", cyl(0.005, 0.005, 0.10, 6), 0x6d6a60, LANTERN.x, 1.035, LANTERN.z);
       // Car operating panel on the right side wall, near the front.
-      const btnFace = (label) => painted("btn" + label, 64, 64, (g, w) => { const k = w / 64, q = rng(label.charCodeAt(0)); g.fillStyle = "#8f8c82"; g.fillRect(0, 0, w, w); for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${q() < 0.5 ? "20,18,14" : "230,226,214"},${q() * 0.13})`; g.fillRect(0, q() * w, w, k); } g.fillStyle = "#1a1917"; g.font = `bold ${(label.length > 1 ? 22 : 36) * k}px Vazirmatn, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(label, 32 * k, 35 * k); g.globalAlpha = 0.5; g.fillStyle = "#8f8c82"; for (let i = 0; i < 60; i++) g.fillRect((14 + q() * 36) * k, (14 + q() * 36) * k, (1 + q() * 3) * k, k); });
+      const btnFace = (label) => painted("btn" + label, 64, 64, (g, w) => { const k = w / 64, q = rng(label.charCodeAt(0)); if (BRIGHT) { g.fillStyle = "#f3f4f4"; g.fillRect(0, 0, w, w); g.fillStyle = "#2c3a42"; g.font = `bold ${(label.length > 1 ? 22 : 36) * k}px Vazirmatn, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(label, 32 * k, 35 * k); return; } g.fillStyle = "#8f8c82"; g.fillRect(0, 0, w, w); for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${q() < 0.5 ? "20,18,14" : "230,226,214"},${q() * 0.13})`; g.fillRect(0, q() * w, w, k); } g.fillStyle = "#1a1917"; g.font = `bold ${(label.length > 1 ? 22 : 36) * k}px Vazirmatn, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(label, 32 * k, 35 * k); g.globalAlpha = 0.5; g.fillStyle = "#8f8c82"; for (let i = 0; i < 60; i++) g.fillRect((14 + q() * 36) * k, (14 + q() * 36) * k, (1 + q() * 3) * k, k); }, BRIGHT ? "-clean" : "");
       const spots = [[1, -0.045, 0.12], [2, 0.045, 0.12], [3, -0.045, 0.20], [4, 0.045, 0.20]], ctl = [["◀▶", -0.045, 0.01, "open"], ["▶◀", 0.045, 0.01, "close"]];
       cop = group(() => {
         put("steel", rbox(0.22, 0.66, 0.012, 0.004, 2), 0x8f8b80, 0, 0, 0); put("plain", box(0.17, 0.095, 0.004), 0x060606, 0, 0.27, 0.0065);
@@ -857,10 +938,10 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
       for (const [z, ry, s] of [[-0.0775, Math.PI, 0.95], [0.0655, 0, 1.1]]) { const y = -1 + D.h + (ry ? 0.066 : 0.20), m = add(new THREE.Mesh(new THREE.PlaneGeometry(0.17 * s, 0.085 * s), dispM)); m.position.set(0, y, z); m.rotation.y = ry; m.userData.noCollide = true; put("plain", box(0.20 * s, 0.105 * s, 0.006), 0x050505, 0, y, z + (ry ? 0.0035 : -0.0035)); }
       digitPaint = (n, dir) => {
         // Segments on a dirty window: the unlit ones still show.
-        const g = dC.getContext("2d"); g.fillStyle = "#0a0504"; g.fillRect(0, 0, 128, 64);
+        const g = dC.getContext("2d"); g.fillStyle = BRIGHT ? "#0e2630" : "#0a0504"; g.fillRect(0, 0, 128, 64);
         g.textAlign = "center"; g.textBaseline = "middle"; const s = window.fnum ? window.fnum(n) : String(n), a = dir > 0 ? "▲" : dir < 0 ? "▼" : "";
-        g.shadowColor = "#ff2a10"; g.shadowBlur = 9; g.fillStyle = "#e8391a"; g.font = "bold 46px Vazirmatn, monospace"; g.fillText(s, a ? 82 : 64, 35); if (a) { g.font = "bold 26px sans-serif"; g.fillText(a, 38, 33); } g.shadowBlur = 0;
-        g.fillStyle = "rgba(0,0,0,.45)"; for (let y = 0; y < 64; y += 4) g.fillRect(0, y, 128, 1); dT.needsUpdate = true;
+        g.shadowColor = BRIGHT ? "#7fd8ea" : "#ff2a10"; g.shadowBlur = BRIGHT ? 3 : 9; g.fillStyle = BRIGHT ? "#e6fbff" : "#e8391a"; g.font = "bold 46px Vazirmatn, monospace"; g.fillText(s, a ? 82 : 64, 35); if (a) { g.font = "bold 26px sans-serif"; g.fillText(a, 38, 33); } g.shadowBlur = 0;
+        if (!BRIGHT) { g.fillStyle = "rgba(0,0,0,.45)"; for (let y = 0; y < 64; y += 4) g.fillRect(0, y, 128, 1); } dT.needsUpdate = true;
       };
       noCol(cop); add(cop);
       // overhead: the hatch, and the diffuser nobody has cleaned
@@ -869,8 +950,10 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
       // The shaft beyond the slots in the doors: the back of a landing door,
       // a beam, brick, a sliver of someone else's light, then the next one.
       const FLOOR_H = 3.2;
-      const shaftT = painted("shaft", 256, 768, (g, w, h) => {
+      const shaftT = painted(BRIGHT ? "shaft-clean" : "shaft", 256, 768, (g, w, h) => {
         const q = rng(431), y = (m) => h - m / FLOOR_H * h, R = (a, b) => a + q() * (b - a);
+        // (A new shaft: pale concrete, and each landing's lit lobby through its own glass.)
+        if (BRIGHT) { g.fillStyle = "#a9adad"; g.fillRect(0, 0, w, h); g.fillStyle = "#c3c7c7"; g.fillRect(0, y(2.45), w, h * 0.22 / FLOOR_H); g.fillStyle = "#8d9294"; g.fillRect(0, y(2.24), w, 3); g.fillStyle = "#cfd4d6"; g.fillRect(w * 0.12, y(2.06), w * 0.76, h * 2.06 / FLOOR_H); g.fillStyle = "#8d9294"; g.fillRect(w * 0.499, y(2.05), w * 0.006, h * 2.05 / FLOOR_H); g.fillStyle = "#fff2d6"; g.fillRect(w * 0.1, y(0.012), w * 0.8, Math.max(1, h * 0.010 / FLOOR_H)); for (const s of [-1, 1]) { g.fillStyle = "#fff6e2"; g.fillRect(w * (0.5 + s * 0.071) - w * 0.027, y(1.91), w * 0.054, h * 0.62 / FLOOR_H); } return; }
         g.fillStyle = "#1c1916"; g.fillRect(0, 0, w, h);
         const bh = h * 0.075 / FLOOR_H, bw = w * 0.215 / 1.2; for (let j = 0; j * bh < h; j++) for (let i = -1; i < 7; i++) { const l = R(20, 46); g.fillStyle = `rgb(${l * 1.12},${l * 0.94},${l * 0.80})`; g.fillRect(i * bw + (j % 2) * bw / 2, j * bh, bw * 0.95, bh * 0.86); }
         g.fillStyle = "#35322c"; g.fillRect(0, y(2.45), w, h * 0.22 / FLOOR_H); g.fillStyle = "#0a0908"; g.fillRect(0, y(2.24), w, h * 0.03 / FLOOR_H); g.fillRect(0, y(2.45) - 2, w, 3);
@@ -885,11 +968,11 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
       envRT = boxEnvironment(r, { x: iw, y: ih, z: id }, { x: iw / 2, y: 1.45, z: id / 2 }, (c, ax, u, v, w) => {
         let l; if (ax === 1) l = Math.abs(u - 0.64) < 0.2 && w > 0.28 && w < 0.76 ? 4.2 : 0.10; else if (ax === -2) l = 0.035;
         else { const e = Math.min(ax === 0 || ax === -1 ? Math.min(w, 1 - w) : Math.min(u, 1 - u), 0.25) * 4; l = (0.13 + 0.42 * Math.pow(v, 1.5)) * (0.55 + 0.45 * e); if (ax === 2) l *= 0.8; }
-        c[0] = l * 1.02; c[1] = l; c[2] = l * 0.92;
+        if (BRIGHT) { l = l > 3 ? 3.4 : ax === 1 ? 0.75 : ax === -2 ? 0.5 : 0.55 + l * 0.7; c[0] = l; c[1] = l; c[2] = l * 0.99; return; } c[0] = l * 1.02; c[1] = l; c[2] = l * 0.92;
       });
     } else {
       // The basement hall outside: pipes, a caged lamp, things left to be moved.
-      at(0, L.outTop, 1.35); put("metal", cyl(0.10, 0.10, 0.03, 20), 0x4b4a45, 0, -0.015, 0); put("glow", ball(0.062, 1, 0.75, 1), 0xffdfae, 0, -0.075, 0); for (let i = 0; i < 6; i++) put("metal", new THREE.TorusGeometry(0.086, 0.0032, 5, 14, Math.PI).rotateZ(Math.PI), 0x3a3935, 0, -0.03, 0, 0, i * Math.PI / 6); put("metal", ring(0.080, 0.0032), 0x3a3935, 0, -0.075, 0, Math.PI / 2); room0();
+      at(0, L.outTop, 1.35); put("metal", cyl(0.10, 0.10, 0.03, 20), 0x4b4a45, 0, -0.015, 0); put("glow", ball(0.062, 1, 0.75, 1), BRIGHT ? 0xfff6e4 : 0xffdfae, 0, -0.075, 0); for (let i = 0; i < 6; i++) put("metal", new THREE.TorusGeometry(0.086, 0.0032, 5, 14, Math.PI).rotateZ(Math.PI), 0x3a3935, 0, -0.03, 0, 0, i * Math.PI / 6); put("metal", ring(0.080, 0.0032), 0x3a3935, 0, -0.075, 0, Math.PI / 2); room0();
       put("cloth", cyl(0.075, 0.075, O.z1, 16).rotateX(Math.PI / 2), 0x8d897c, -1.22, 1.12, O.z1 / 2); for (const z of [0.5, 1.4, 2.2]) { put("metal", cyl(0.078, 0.078, 0.03, 16).rotateX(Math.PI / 2), 0x55534c, -1.22, 1.12, z); put("metal", box(0.012, 0.16, 0.02), 0x45433e, -1.22, 1.25, z); } put("metal", cyl(0.022, 0.022, O.z1, 10).rotateX(Math.PI / 2), 0x6a4a34, -1.04, 1.16, O.z1 / 2); put("metal", box(0.14, 0.06, O.z1), 0x5b5a55, 1.30, 1.22, O.z1 / 2);
       at(0.62, -1, O.z1, Math.PI); put("gloss", box(0.96, 2.10, 0.03), 0x3f443f, 0, 1.05, 0.006); put("gloss", box(0.86, 2.02, 0.03), 0x5d665e, 0, 1.01, 0.020); put("metal", box(0.12, 0.016, 0.016), 0x7b7870, -0.33, 1.03, 0.075); put("art", pic("fire", 0.19, 0.258), 0xffffff, 0.05, 1.52, 0.0362); put("metal", box(0.80, 0.18, 0.002), 0x6b6962, 0, 0.12, 0.036); grime("scuffs", 0.86, 0.5, 0, 0.40, 0.0374, BLACK, 0.8); room0();
       carton(0.42, 0.30, 0.38, -1.18, -1, 1.95, 0.08); carton(0.36, 0.26, 0.34, -1.20, -0.70, 1.96, -0.12, 0xdcd6ca); solid(0.44, 0.6, 0.4, -1.2, -0.7, 1.95); shade(0.75, 0.7, -1.18, 1.95);
@@ -897,6 +980,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
       at(-0.98, -1, 0.05); put("plain", cyl(0.012, 0.012, 1.25, 10), 0x7d6a4a, 0.18, 0.72, 0.06, 0.05); put("cloth", rbox(0.30, 0.05, 0.06, 0.02), 0x6d6a62, 0.18, 0.06, 0.10); put("metal", box(0.26, 0.34, 0.10), 0x6b6d68, -0.18, 1.62, 0.05); put("art", pic("fuse", 0.24, 0.24), 0xffffff, -0.18, 1.62, 0.101); put("metal", cyl(0.012, 0.012, 0.52, 8), 0x55534c, -0.18, 2.05, 0.05); room0();
       grime("ring", 0.9, 0.8, 0.5, -0.9958, 1.1, BLACK, 0.45, FLAT); grime("bloom", 1.1, 1.0, 0.7, L.outTop - 0.004, 1.9, BROWN, 0.5, Math.PI / 2); at(O.x1, -1, 1.9, -Math.PI / 2); grime("drips", 0.9, 1.3, 0, 1.6, 0.007, BROWN, 0.55); room0();
 
+      if (BRIGHT) { at(O.x1, -1, 1.9, -Math.PI / 2); print(0.60, 0.80, 0.1, 1.55, 0, [[0x9cc7ba, 0, -0.16, 0.24, 0.16], [0xf0c49a, 0.08, 0.16, 0.13, 0.10]]); room0(); plant(1.30, -1, 0.26, 3.2, 0x8fbfb1); }
       // The closet: a cleaner's store under a flight of pipes. Shelves at both
       // shoulders, loaded to the edge; the way your arms can go is forward.
       const ANGLE = 0x4c4f4c, sh = [-0.62, -0.10, 0.36, 0.78];
@@ -922,7 +1006,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
       put("plain", cyl(0.0115, 0.0115, 1.30, 10), 0x7d6a4a, 0.215, -0.27, I.z0 + 0.13, 0.05, 0, -0.03); { const n = LOW ? 14 : 34, q = rng(12); for (let i = 0; i < n; i++) { const a = i / n * 6.283; put("cloth", cyl(0.0055, 0.004, 0.20, 5), i % 3 ? 0x74716a : 0x5d5a53, 0.235 + Math.cos(a) * (0.02 + q() * 0.05), -0.905, I.z0 + 0.17 + Math.sin(a) * (0.02 + q() * 0.045), Math.sin(a) * 0.32, 0, -Math.cos(a) * 0.32); } }
       put("metal", cyl(0.125, 0.095, 0.25, 22, true), 0x5f625e, -0.10, -0.870, I.z0 + 0.20); put("plain", cyl(0.118, 0.118, 0.002, 20), 0x0d0f0f, -0.10, -0.775, I.z0 + 0.20); put("metal", new THREE.TorusGeometry(0.125, 0.0035, 6, 22, Math.PI), 0x77756c, -0.10, -0.75, I.z0 + 0.20, 2.0); put("metal", ring(0.125, 0.004), 0x77756c, -0.10, -0.745, I.z0 + 0.20, Math.PI / 2); shade(0.5, 0.4, -0.1, I.z0 + 0.20, -0.994, 0.8);
       // A bare bulb on its lampholder, and the cord that works it.
-      const bulb = add(mesh(new THREE.SphereGeometry(0.030, 16, 12), new THREE.MeshStandardMaterial({ color: 0xcfc6b0, emissive: 0xffc684, emissiveIntensity: 2.4 }), 0.14, L.top - 0.115, -0.5, false));
+      const bulb = add(mesh(new THREE.SphereGeometry(0.030, 16, 12), new THREE.MeshStandardMaterial({ color: 0xcfc6b0, emissive: BRIGHT ? 0xffe6bc : 0xffc684, emissiveIntensity: BRIGHT ? 1.6 : 2.4 }), 0.14, L.top - 0.115, -0.5, false));
       bulb.scale.y = 1.25; bulb.userData.noCollide = true; inGlow.push(bulb);
       put("plain", cyl(0.045, 0.050, 0.022), 0x6d6a60, 0.14, L.top - 0.011, -0.5); put("plain", cyl(0.018, 0.020, 0.055, 12), 0x26231f, 0.14, L.top - 0.050, -0.5); put("plain", cyl(0.0014, 0.0014, 0.66, 5), 0xa09a86, 0.235, L.top - 0.35, -0.36); put("plain", cyl(0.016, 0.018, 0.020, 12), 0x6d6a60, 0.235, L.top - 0.010, -0.36);
       cordBead = add(mesh(new THREE.SphereGeometry(0.012, 10, 8), std(0x9a917c, 0.6), 0.235, L.top - 0.69, -0.36, false)); cordBead.scale.y = 1.5; cordBead.userData.noCollide = true;
@@ -956,23 +1040,34 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
   const EYE = 0.34, BORE_R = 0.31, BORE_Y = 0.215, SLIDE = 1.75, TILT = 0.52;
   let slideK = 0, slideTarget = 0, boreLight = null;
   if (MRI) {
-    if (r) r.toneMappingExposure = 0.95;
+    if (r) r.toneMappingExposure = BRIGHT ? 1.0 : 0.95;
     P.rotation.x = -Math.PI / 2 + TILT;
     // camera eye (groundY −1 + 1.62) lands on local (0, EYE, 0)
     P.position.set(0, 0.62 - EYE * Math.sin(TILT), EYE * Math.cos(TILT));
     add(P); P.add(room);
     const FLOOR = -0.78, TOP = 1.95, H = TOP - FLOOR, FRONT = -4.6, BACK = 3.4, W = 2.6;
     // ---- The room: hard, pale, wiped down; one panel lit over the table ----
-    put("lino", flat(2 * W, BACK - FRONT), 0x7f8482, 0, FLOOR, (FRONT + BACK) / 2);
-    put("ceil", flat(2 * W, BACK - FRONT), 0xa9aca8, 0, TOP, (FRONT + BACK) / 2, Math.PI);
+    put("lino", flat(2 * W, BACK - FRONT), BRIGHT ? raw(0xd6dcdb) : 0x7f8482, 0, FLOOR, (FRONT + BACK) / 2);
+    put("ceil", flat(2 * W, BACK - FRONT), BRIGHT ? raw(0xf8faf9) : 0xa9aca8, 0, TOP, (FRONT + BACK) / 2, Math.PI);
     edgesFlat(-W, W, FRONT, BACK, FLOOR + 0.004, 0.6, 0.6); edgesFlat(-W, W, FRONT, BACK, TOP - 0.004, 0.5, 0.6, true);
     const RW = { y: FLOOR, thin: true, up: 0xa9afad, dado: 0x8d9696, line: 0x5d6666, h: 1.0, skirt: 0x4b5252 };
+    if (BRIGHT) Object.assign(RW, { up: raw(0xf6f6f2), dado: raw(0xb9dbe0), line: raw(0xffffff), skirt: raw(0xffffff) });
     wall(-W, -0.6, 8, Math.PI / 2, H, RW); wall(W, -0.6, 8, -Math.PI / 2, H, RW); wall(0, BACK, 2 * W, Math.PI, H, RW);
     const winX = -0.42, doorX = 1.60;
     wall(0, FRONT, 2 * W, 0, H, { ...RW, holes: [{ x: winX, w: 1.9, y0: 0.98, y1: 1.98 }] });
     // The control room, through two thicknesses of glass and a copper mesh:
     // dark but for the screens, and someone there the whole time.
-    const ctrlT = painted("control", 256, 136, (g, w, h) => {
+    const ctrlT = BRIGHT ? painted("control-day", 512, 272, (g, w, h) => {
+      // The same room by day: lights on, screens lit, and she looks up and smiles.
+      const c0 = document.createElement("canvas"); c0.width = 256; c0.height = 136; const c = c0.getContext("2d"), q = rng(21), E = (col, x, y, a, b, t = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, a, b, t, 0, 6.3); c.fill(); }, R = (col, x, y, a, b) => { c.fillStyle = col; c.fillRect(x, y, a, b); };
+      R("#eef0ea", 0, 0, 256, 136); R("#ffffff", 20, 0, 60, 7); R("#ffffff", 150, 0, 60, 7); R("#e2c69c", 10, 26, 44, 5); R("#e2c69c", 10, 54, 44, 5); for (let i = 0; i < 7; i++) { R(["#5f9ab4", "#f0b45a", "#8fbfb1", "#e2604c"][i % 4], 13 + i * 5.4, 12 + (i % 3), 4.4, 14 - (i % 3)); R(["#8fbfb1", "#5f9ab4", "#f6f3ea"][i % 3], 13 + i * 5.4, 41, 4.4, 13); }
+      R("#cfe6f2", 206, 16, 40, 52); R("#a9cf92", 206, 48, 40, 20); R("#ffffff", 225, 16, 2.4, 52); c.strokeStyle = "#fff"; c.lineWidth = 3; c.strokeRect(206, 16, 40, 52);
+      E("#6b4630", 128, 60, 16, 21); E("#5fa8b4", 128, 122, 34, 38); E("#4f98a6", 103, 128, 11, 26, 0.3); E("#4f98a6", 153, 128, 11, 26, -0.3); R("#dcab86", 122, 72, 12, 16); c.fillStyle = "#f4f6f6"; c.beginPath(); c.moveTo(118, 88); c.lineTo(128, 101); c.lineTo(138, 88); c.lineTo(134, 85); c.lineTo(128, 94); c.lineTo(122, 85); c.fill();
+      E("#e6b892", 128, 61, 12.6, 15.6); E("#6b4630", 128, 49.5, 14.5, 8.8); E("#6b4630", 115.6, 56, 3.6, 9); E("#6b4630", 140.4, 56, 3.6, 9); for (const s of [-1, 1]) { E("#3a2820", 128 + s * 4.8, 60.5, 1.4, 1.6); c.strokeStyle = "#7a5238"; c.lineWidth = 1.1; c.beginPath(); c.arc(128 + s * 4.8, 58.4, 3, 3.6, 5.8); c.stroke(); E("rgba(224,130,110,.35)", 128 + s * 7.4, 66, 2.6, 1.8); } c.strokeStyle = "#b05a4c"; c.lineWidth = 1.7; c.beginPath(); c.arc(128, 65.4, 4.8, 0.3, 2.84); c.stroke();
+      for (const x of [52, 164]) { R("#39434a", x, 82, 46, 33); R("#dcebf2", x + 2, 84, 42, 29); for (let i = 0; i < 4; i++) E(["#7fa9bd", "#9cc0d0"][i % 2], x + 11 + (i % 2) * 20, 92 + (i >> 1) * 13, 7, 5.4); R("#39434a", x + 20, 114, 6, 8); }
+      R("#e8cfa8", 0, 118, 256, 18); E("#f6f3ea", 224, 112, 5.5, 7); for (let i = 0; i < 9; i++) E("#6fa866", 224 + Math.cos(i * 2.4) * 7, 98 + Math.sin(i * 2.4) * 6, 2.6, 6, i);
+      g.imageSmoothingQuality = "high"; g.drawImage(c0, 0, 0, w, h); g.fillStyle = "rgba(255,255,255,.08)"; g.fillRect(0, 0, w, h);
+    }) : painted("control", 256, 136, (g, w, h) => {
       const c0 = document.createElement("canvas"); c0.width = 96; c0.height = 51; const c = c0.getContext("2d"), q = rng(21);
       c.fillStyle = "#11181c"; c.fillRect(0, 0, 96, 51); const m = c.createRadialGradient(52, 30, 0, 52, 30, 50); m.addColorStop(0, "#3a4b52"); m.addColorStop(1, "rgba(17,24,28,0)"); c.fillStyle = m; c.fillRect(0, 0, 96, 51);
       c.fillStyle = "#1a2023"; c.fillRect(4, 6, 18, 34); c.fillStyle = "#8d7a4c"; c.fillRect(84, 9, 5, 3); c.fillStyle = "#3a5c46"; c.fillRect(7, 9, 2, 1); c.fillRect(11, 9, 2, 1);
@@ -998,14 +1093,15 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     // behind the scanner: a plain wall, a clock, a plant-room door
     at(0.55, FLOOR, BACK, Math.PI); put("gloss", box(0.98, 2.12, 0.03), 0x5f6766, 0, 1.06, 0.006); put("gloss", box(0.88, 2.04, 0.03), 0x7f8785, 0, 1.02, 0.020); put("metal", box(0.12, 0.016, 0.016), 0xa3a7a4, 0.33, 1.03, 0.075); room0();
     at(-0.55, FLOOR, BACK, Math.PI); put("plain", cyl(0.16, 0.16, 0.03, 28).rotateX(Math.PI / 2), 0x1f2221, -0.36, 1.58, 0.015); put("art", pic("clock", 0.27, 0.27), 0xffffff, -0.36, 1.58, 0.031); put("metal", box(0.62, 1.42, 0.30), 0x7f8583, 0, 0.71, 0.15); for (let i = 0; i < 9; i++) put("plain", box(0.46, 0.010, 0.002), 0x0b0c0c, 0, 0.30 + i * 0.035, 0.301); put("glow", box(0.012, 0.012, 0.003), 0x4d9a5c, -0.22, 1.36, 0.301); put("glow", box(0.012, 0.012, 0.003), 0xb0742c, -0.18, 1.36, 0.301); room0();
-    const lit = (w, d, x, z, e) => { put("plain", box(w + 0.05, 0.02, d + 0.05), 0x8f9491, x, TOP - 0.006, z); const p = lightPanel(w, d, x, TOP - 0.0145, z, 0xe9f1f4, e); scene.remove(p); room.add(p); return p; };
-    lit(0.56, 1.16, 0, -1.2, 0.95);
+    const lit = (w, d, x, z, e, T) => { put("plain", box(w + 0.05, 0.02, d + 0.05), 0x8f9491, x, TOP - 0.006, z); const p = lightPanel(w, d, x, TOP - 0.0145, z, 0xe9f1f4, e, T); scene.remove(p); room.add(p); return p; };
+    lit(0.56, 1.16, 0, -1.2, 0.95, BRIGHT ? skyPanel() : undefined);
     // (the three that stay off are one draw)
     const off = lit(0.56, 1.16, 0, -3.4, 0.07); for (const s of [-1, 1]) room.remove(lit(0.56, 1.16, s * 1.8, -1.2, 0.07));
     { const g = off.geometry, side = (s) => g.clone().translate(s * 1.8, 2.2, 0); off.geometry = mergeGeometries([g, side(-1), side(1)]); }
-    const rl1 = new THREE.PointLight(0xe4eef2, 3.0, 12, 1.8); rl1.position.set(0, TOP - 0.3, -1.3); rl1.castShadow = !IS_LOW_POWER; rl1.shadow.mapSize.set(1024, 1024); rl1.shadow.bias = -0.002; rl1.shadow.radius = 3; rl1._lowKept = true; room.add(rl1);
+    const rl1 = new THREE.PointLight(BRIGHT ? 0xfff8f0 : 0xe4eef2, BRIGHT ? 3.2 : 3.0, 12, 1.8); rl1.position.set(0, TOP - 0.3, -1.3); rl1.castShadow = !IS_LOW_POWER; rl1.shadow.mapSize.set(1024, 1024); rl1.shadow.bias = -0.002; rl1.shadow.radius = 3; rl1._lowKept = true; room.add(rl1);
     // Hemisphere "up" is the room's up — which, in this turned frame, is (0, sin, −cos) of the tilt.
     hemiL = add(new THREE.HemisphereLight(0xdfe8ea, 0x5a605e, LOW ? 0.42 : 0.32)); hemiL.position.set(0, Math.sin(TILT), -Math.cos(TILT));
+    if (BRIGHT) { hemiL.color.setHex(0xffffff); hemiL.groundColor.setHex(0xcfd6d6); hemiL.intensity = LOW ? 1.3 : 1.25; }
 
     // ---- The scanner: a housing as thick as you are tall, with a hole in it ----
     const GZ = 0.5, GD = 1.9, MR = BORE_R + 0.17, MD = 0.20;   // mouth at z = 0.5 before sliding in
@@ -1028,7 +1124,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     // moulded plastic with a seam up the middle, rubbed grey where the coils
     // have touched it, a bruise of old wipes right above the face.
     const LEN = GD - 2 * MD + 0.02;
-    const linerT = painted("liner", 1024, 1024, (g, w, h) => {
+    const linerT = BRIGHT ? painted("liner-clean", 512, 512, (g, w, h) => { g.fillStyle = "#f6f7f5"; g.fillRect(0, 0, w, h); g.fillStyle = "rgba(120,140,146,.30)"; for (const x of [0.36, 0.64]) g.fillRect(w * x, 0, w * 0.003, h); for (const y of [0.24, 0.52, 0.80]) g.fillRect(0, h * y, w, h * 0.003); const m = g.createLinearGradient(0, 0, w, 0); m.addColorStop(0, "rgba(40,60,70,.34)"); m.addColorStop(0.42, "rgba(40,60,70,0)"); m.addColorStop(0.58, "rgba(40,60,70,0)"); m.addColorStop(1, "rgba(40,60,70,.34)"); g.fillStyle = m; g.fillRect(0, 0, w, h); }) : painted("liner", 1024, 1024, (g, w, h) => {
       const k = w / 1024, q = rng(887), R = (a, b) => a + q() * (b - a); g.fillStyle = "#e4e5df"; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 60; i++) { const x = R(0, w), y = R(0, h), s = R(60, 260) * k, m = g.createRadialGradient(x, y, 0, x, y, s), d = q() < 0.6; m.addColorStop(0, d ? `rgba(120,114,88,${R(0.015, 0.055)})` : `rgba(236,240,238,${R(0.04, 0.12)})`); m.addColorStop(1, "rgba(120,120,110,0)"); g.fillStyle = m; g.fillRect(x - s, y - s, s * 2, s * 2); }
       for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${q() < 0.6 ? "60,60,52" : "250,250,246"},${q() * 0.06})`; const s = R(0.8, 2.4) * k; g.fillRect(R(0, w), R(0, h), s, s); }
@@ -1049,7 +1145,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     for (const s of [-1, 1]) { const a = s * 0.72; put("glow", box(0.011, 0.004, LEN - 0.04), 0xb9c6cb, Math.sin(a) * (BORE_R - 0.003), BORE_Y + Math.cos(a) * (BORE_R - 0.003), GZ + GD / 2, 0, 0, -a); put("plain", box(0.028, 0.004, LEN - 0.02), 0x6d7472, Math.sin(a) * (BORE_R - 0.0012), BORE_Y + Math.cos(a) * (BORE_R - 0.0012), GZ + GD / 2, 0, 0, -a); }
     put("glow", ring(BORE_R + 0.012, 0.0085, 6.2832, SEG), 0xe9f3f6, 0, BORE_Y, GZ + GD - MD * 0.72); put("glow", ring(BORE_R + 0.012, 0.004, 6.2832, SEG), 0x7f9298, 0, BORE_Y, GZ + MD * 0.72);
     // (Hung low, over the blanket: a lamp near the roof burns a hole in it.)
-    boreLight = new THREE.PointLight(0xe6f0f2, LOW ? 0.50 : 0.52, 2.8, 1.5); boreLight.position.set(-0.10, BORE_Y - 0.08, GZ + (LOW ? 1.05 : 0.98)); boreLight._lowKept = true; room.add(boreLight);
+    boreLight = new THREE.PointLight(BRIGHT ? 0xfff8ee : 0xe6f0f2, LOW ? 0.50 : 0.52, 2.8, 1.5); boreLight.position.set(-0.10, BORE_Y - 0.08, GZ + (LOW ? 1.05 : 0.98)); boreLight._lowKept = true; room.add(boreLight);
     if (!LOW) { const l = new THREE.PointLight(0xeef6f8, 0.55, 4, 1.6); l.position.set(0, BORE_Y + 0.08, GZ + GD + 0.10); room.add(l); }
     for (const x of [-0.07, 0.07]) put("metal", box(0.03, 0.02, LEN), 0x7f8583, x, BORE_Y - BORE_R + 0.02, GZ + GD / 2);   // the rails the table rides on
     // a small status screen above the mouth
@@ -1107,7 +1203,8 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     // A mirror clipped to the coil, tilted: straight up is the room behind you.
     const mg = new THREE.PlaneGeometry(0.104, 0.056), mu = mg.attributes.uv; for (let i = 0; i < 4; i++) mu.setX(i, 1 - mu.getX(i));
     let mt;
-    if (LOW || !r) mt = painted("behind", 128, 68, (g, w, h) => { const m = g.createLinearGradient(0, 0, 0, h); m.addColorStop(0, "#5f6665"); m.addColorStop(1, "#3d4342"); g.fillStyle = m; g.fillRect(0, 0, w, h); g.fillStyle = "#4a5251"; g.fillRect(w * 0.60, h * 0.22, w * 0.20, h * 0.8); g.fillStyle = "#2b3030"; g.fillRect(w * 0.24, h * 0.42, w * 0.13, h * 0.6); g.fillStyle = "#a9a99e"; g.beginPath(); g.arc(w * 0.30, h * 0.26, h * 0.10, 0, 6.3); g.fill(); const q = g.createRadialGradient(w / 2, h * 0.5, h * 0.62, w / 2, h * 0.5, h * 0.98); q.addColorStop(0, "rgba(233,243,246,0)"); q.addColorStop(0.10, "rgba(233,243,246,.95)"); q.addColorStop(0.24, "rgba(150,160,160,1)"); q.addColorStop(1, "rgba(40,44,44,1)"); g.fillStyle = q; g.fillRect(0, 0, w, h); });
+    if ((LOW || !r) && BRIGHT) mt = painted("behind-day", 128, 68, (g, w, h) => { g.fillStyle = "#eef0ec"; g.fillRect(0, 0, w, h); g.fillStyle = "#cfe3e6"; g.fillRect(0, h * 0.62, w, h); g.fillStyle = "#e2c69c"; g.fillRect(w * 0.60, h * 0.22, w * 0.20, h * 0.8); g.fillStyle = "#fff"; g.beginPath(); g.arc(w * 0.30, h * 0.26, h * 0.10, 0, 6.3); g.fill(); const q = g.createRadialGradient(w / 2, h * 0.5, h * 0.62, w / 2, h * 0.5, h * 0.98); q.addColorStop(0, "rgba(255,255,255,0)"); q.addColorStop(0.10, "rgba(255,255,255,.95)"); q.addColorStop(1, "rgba(214,222,224,1)"); g.fillStyle = q; g.fillRect(0, 0, w, h); });
+    else if (LOW || !r) mt = painted("behind", 128, 68, (g, w, h) => { const m = g.createLinearGradient(0, 0, 0, h); m.addColorStop(0, "#5f6665"); m.addColorStop(1, "#3d4342"); g.fillStyle = m; g.fillRect(0, 0, w, h); g.fillStyle = "#4a5251"; g.fillRect(w * 0.60, h * 0.22, w * 0.20, h * 0.8); g.fillStyle = "#2b3030"; g.fillRect(w * 0.24, h * 0.42, w * 0.13, h * 0.6); g.fillStyle = "#a9a99e"; g.beginPath(); g.arc(w * 0.30, h * 0.26, h * 0.10, 0, 6.3); g.fill(); const q = g.createRadialGradient(w / 2, h * 0.5, h * 0.62, w / 2, h * 0.5, h * 0.98); q.addColorStop(0, "rgba(233,243,246,0)"); q.addColorStop(0.10, "rgba(233,243,246,.95)"); q.addColorStop(0.24, "rgba(150,160,160,1)"); q.addColorStop(1, "rgba(40,44,44,1)"); g.fillStyle = q; g.fillRect(0, 0, w, h); });
     else { mirror = { rt: new THREE.WebGLRenderTarget(512, 276, { type: THREE.HalfFloatType, samples: 4 }), cam: new THREE.PerspectiveCamera(31, 512 / 276, 0.05, 12), next: 0, first: true }; mirror.cam.position.set(0, EYE + 0.095, -0.13); mirror.cam.rotation.y = Math.PI; P.add(mirror.cam); mt = mirror.rt.texture; }
     const glass = new THREE.Mesh(mg, new THREE.MeshBasicMaterial({ map: mt, color: 0xc9d2d0 })); glass.rotation.x = Math.PI / 4; glass.position.set(0, EYE + 0.1055 - 0.0018, -0.0345 + 0.0018); P.add(glass);
     if (mirror) { mirror.glass = glass; mirror.hide = [glass, cage]; }
@@ -1401,7 +1498,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     if (LIFT) {
       // One slow dip of the lamp, and a sway that dies away, when it stops short.
       swayT += d;
-      dip = swayT < 1.9 ? 0.62 * smooth(0.10, 0.45, swayT) * (1 - smooth(0.9, 1.9, swayT)) : 0;
+      dip = swayT < 1.9 ? (BRIGHT ? 0.12 : 0.62) * smooth(0.10, 0.45, swayT) * (1 - smooth(0.9, 1.9, swayT)) : 0;
       if (inside && !calm && swayT < 4) camera.rotation.z += 0.0085 * Math.exp(-swayT * 1.1) * Math.sin(swayT * 5.2);
       if (shaft) { shaft.visible = inside && doorAmt < 0.05; if (shaft.visible) shaft.material.map.offset.y = ((carAt - 1) % 1 + 1) % 1; }
     }
@@ -1480,7 +1577,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
     still: MRI,
     body: MRI ? false : undefined,
     hands: MRI ? undefined : { skinColor: 0xd4a07a, sleeveColor: 0x3d3d45 },
-    bloom: { strength: 0.22, threshold: 0.95 },
+    ...(BRIGHT ? { bloom: { strength: 0.08, threshold: 0.98 }, corners: 0.10, travelerTone: 1, travelerEnv: 0.6, conditions: { hour: "morning", weather: "clear" } } : { bloom: { strength: 0.22, threshold: 0.95 } }),
     // Matte rooms get no reflection map: it lit a switched-off closet like day.
     environment: rung === 0 || rung === 3 ? false : envRT ? envRT.texture : undefined,
     surface: ["soft", "soft", "hard", "wood", "hard"][rung],
@@ -1554,7 +1651,7 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
       if (spill) { const want = inside && doorAmt < 0.06 ? (lightOn ? 0.25 : 1) : 0; spill.material.opacity += (want - spill.material.opacity) * Math.min(1, d * 6); spill.visible = spill.material.opacity > 0.01; if (gapL) gapL.intensity = spill.material.opacity * (0.075 + 0.45 * adaptK); }
       // Lights off: the fill goes too, then a little of it comes back as your
       // eyes get used to it (the booth keeps the office's light through its glass).
-      if (hemiL) { const hb = hemiL.userData.base != null ? hemiL.userData.base : (hemiL.userData.base = hemiL.intensity); const dark = !lightOn && inside && !MRI; adaptK = dark ? Math.min(1, adaptK + d / 9) : 0; hemiL.intensity += ((dark ? hb * (rung === 1 ? 0.7 : 0.12 + (rung === 3 ? 1.7 : 0.72) * adaptK) : hb) - hemiL.intensity) * Math.min(1, d * 10); }
+      if (hemiL) { const hb = hemiL.userData.base != null ? hemiL.userData.base : (hemiL.userData.base = hemiL.intensity); const dark = !lightOn && inside && !MRI; adaptK = dark ? Math.min(1, adaptK + d / 9) : 0; hemiL.intensity += ((dark ? hb * (BRIGHT && rung !== 1 ? 0.42 : 1) * (rung === 1 ? 0.7 : 0.12 + (rung === 3 ? 1.7 : 0.72) * adaptK) : hb) - hemiL.intensity) * Math.min(1, d * 10); }
       if (outL && rung !== 1) { const base = outL.userData.base || (outL.userData.base = outL.intensity); outL.intensity = base * (inside ? Math.min(1, doorAmt * 1.4) : 1); }
       for (const l of inLights) { const base = l.userData.base != null ? l.userData.base : (l.userData.base = l.intensity); l.intensity += ((lightOn ? base * (1 - dip) : 0) - l.intensity) * Math.min(1, d * 14); }
       for (const g of inGlow) { const base = g.userData.base != null ? g.userData.base : (g.userData.base = g.material.emissiveIntensity); g.material.emissiveIntensity = lightOn ? base * (1 - dip * 0.8) : 0.02; }
@@ -1755,9 +1852,12 @@ function setupEnclosed(scene, camera, level, levelIdx, ctx) {
 }
 
 // The one-time work of a first visit, in pieces (main.js does it ahead).
-setupEnclosed.warm = (rung) => [
-  grimeSheet, placeArt, SURF.paint,
-  ...[["lino", "ceil", "grain"], ["carpet", "ceil", "felt", "grain"], ["steel", "lino", "rubber"], ["block", "lino", "board", "grain"], ["ceil", "lino", "grain", "waffle"]][rung].map((k) => SURF[k]),
+setupEnclosed.warm = (rung, room, me, place) => place === "brightrooms" ? [
+  grimeSheet, () => placeArt(true), ...[[], [viewOut, meeting], [], [], [skyPanel]][rung],
+  ...["paint", ...[["lino", "ceil", "grain"], ["carpet", "ceil", "felt", "grain"], ["steel", "lino"], ["lino", "grain"], ["ceil", "lino", "grain", "waffle"]][rung]].map((k) => () => SURF[k](true)),
+] : [
+  grimeSheet, () => placeArt(), () => SURF.paint(),
+  ...[["lino", "ceil", "grain"], ["carpet", "ceil", "felt", "grain"], ["steel", "lino", "rubber"], ["block", "lino", "board", "grain"], ["ceil", "lino", "grain", "waffle"]][rung].map((k) => () => SURF[k]()),
 ];
 
 export { setupEnclosed };

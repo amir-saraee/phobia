@@ -203,13 +203,17 @@ function wireActions(scope, params) {
 }
 
 // ---------- Ambient pad (background music on non-exposure views) ----------
+// The pages that show the places change with the switch; a trial under way
+// keeps the room it opened in.
+function redrawForHorror() { const r = parseRoute(location.hash); if (r.view === "welcome" || r.view === "ladder") render(r.view, r.params); }
+document.addEventListener("change", (e) => { if (e.target && e.target.matches && e.target.matches("[data-horror]")) { setHorror(e.target.checked); const y = scrollY; redrawForHorror(); scrollTo(0, y); document.querySelector("[data-horror]")?.focus({ preventScroll: true }); } });
 function ensureAmbient(view) {
   let wantMusic = prefGet("fobia.music") === "1";
   // …but never inside a trial. A scene should sound like the place it is: your
   // feet, the room, and whatever the animal or the objects are doing. A pad
   // underneath it — however quiet — is the one voice in the mix that isn't
   // coming from anywhere in the world. Menus and the camp keep their music.
-  if (view === "exposure") wantMusic = false;
+  if (view === "exposure" || view === "valley") wantMusic = false;
   if (!wantMusic) {
     if (ambientPad) { try { ambientPad.stop(); } catch {} ambientPad = null; }
     return;
@@ -369,6 +373,7 @@ function openSettings() {
     ${row(t("set.music", "Calm music"), t("set.musicSub2", "Quiet music on the pages between trials."), sw("toggleMusic", musicOn))}
     ${row(t("set.bigText", "Larger text"), "", sw("toggleBigText", bigTextOn))}
     ${row(t("set.light", "Light mode"), "", sw("toggleTheme", lightMode))}
+    ${row(t("horror.name", "Horror mode"), t("horror.sub", "Dark, grim places instead of everyday ones. Same trials, same rules."), sw("toggleHorror", horrorOn()))}
     ${row(t("set.motion", "Reduce motion"), t("set.motionSub2", "Less camera shake, steady lights, calmer transitions."), sw("toggleMotion", reducedMotion))}
     ${row(t("set.nudge2", "Daily reminder"), canNotify ? t("set.nudgeSub2", "A short notification, once a day at most, while the game is open.") : t("set.nudgeNo", "Notifications aren't supported in this browser."), sw("toggleReminders", remindersOn, canNotify ? "" : "disabled"))}
     ${row(t("care.title", "Safety check"), `<span class="care-state">${careStateText()}</span>`, btn("careBtn", t("care.open", "Open")))}
@@ -460,6 +465,11 @@ function openSettings() {
     const next = !(prefGet("fobia.heart") !== "0");
     prefSet("fobia.heart", next ? "1" : "0");
     e.currentTarget.classList.toggle("on", next);
+  };
+  drawer.querySelector("#toggleHorror").onclick = (e) => {
+    setHorror(!horrorOn());
+    e.currentTarget.classList.toggle("on", horrorOn());
+    redrawForHorror();
   };
   drawer.querySelector("#toggleMotion").onclick = (e) => {
     const next = !(prefGet("fobia.reducedMotion") === "1");
@@ -723,6 +733,22 @@ function handleAction(d, params) {
     // One tap from the title screen into the fear they chose: a traveler is
     // made for them (the creator is offered after the first trial) and they
     // land at the gate of that realm's first trial.
+    case "walk-valley": {
+      // A visitor with nobody yet walks as the default traveler, as with a fear.
+      const C = window.Character;
+      if (C && !C.loadCharacter()) {
+        try { C.saveCharacter(Object.assign({}, C.defaultCharacter(), { name: "", autoMade: true })); } catch {}
+        try { activateCharacterState(); } catch {}
+      }
+      location.hash = "#/valley";
+      break;
+    }
+    case "pick-trial": {
+      const k = d.phobia, i = parseInt(d.level, 10);
+      if (!isPhobiaKey(k) || !(i >= 0)) break;
+      goReplace("exposure", { phobia: k, level: i });
+      break;
+    }
     case "quick-start": {
       const k = d.phobia;
       if (!isPhobiaKey(k) || !realmOpen(k)) { go("select"); break; }

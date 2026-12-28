@@ -6,7 +6,7 @@
 // it (main.js). smoke.cjs checks the lists.
 export const PARTS = {
   heights: ["coach", "city"], water: ["coach", "lake"], dogs: ["coach", "dog-controller", "yard"], spiders: ["coach", "cellar"],
-  enclosed: ["coach"], flying: ["coach", "cabin"], needles: ["coach", "clinic"], snakes: ["coach"], dark: ["coach"],
+  valley: ["park", "valley-land", "room-kit", "yard"], enclosed: ["coach", "room-kit"], flying: ["coach", "cabin"], needles: ["coach", "clinic"], snakes: ["coach"], dark: ["coach"],
 };
 export const REALMS = {
   heights:  () => import("./heights.js").then((m) => m.setupHeights),
@@ -19,6 +19,7 @@ export const REALMS = {
   snakes:   () => import("./snakes.js").then((m) => m.setupSnakes),
   speaking: () => import("./speaking.js").then((m) => m.setupSpeaking),
   driving:  () => import("./driving.js").then((m) => m.setupDriving),
+  valley:   () => import("./valley.js").then((m) => m.setupValley),
   storms:   () => import("./storms.js").then((m) => m.setupStorms),
   dark:     () => import("./dark.js").then((m) => m.setupDark),
 };

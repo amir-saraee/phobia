@@ -40,6 +40,11 @@ const SHOTS = {
   "dogs-park": { rung: 1, at: [0.10, 0.30, 1.75], look: [0.35, 0.10, -4.0], fov: 56, wait: 2500 },
   "water-pool": { rung: 0, at: [-2.2, 1.25, 2.2], look: [1.4, 0.55, -9], fov: 60, wait: 2500 },
   "needles-dayclinic": { rung: 0, at: [1.0, 0.62, 1.35], look: [-0.62, -0.18, -1.7], fov: 62, wait: 2500 },
+  "snakes-reserve": { rung: 1, at: [-0.10, 0.62, 1.5], look: [0.10, -0.10, -4.0], fov: 56, wait: 2500 },
+  "heights-daycity": { rung: 2, eye: true, at: [0.35, 0.10, 0.75], look: [-0.10, -0.62, -3.0], fov: 58, wait: 2500 },
+  "dark-bedroom": { rung: 0, at: [0.9, 0.7, 1.7], look: [-1.0, -0.5, -2.8], fov: 60, wait: 2500 },
+  "enclosed-brightrooms": { rung: 1, at: [0.4, 0.6, 1.8], look: [0, 0.1, -2.6], fov: 60, wait: 2500 },
+  "flying-dayflight": { rung: 0, at: [-4.6, 0.75, 2.6], look: [2.6, -0.1, -9], fov: 60, wait: 2500 },
   "spiders-kitchen": { rung: 1, at: [0.95, 0.42, 2.35], look: [-0.62, -0.22, -2.4], fov: 56, wait: 2500 },
 };
 // Try a framing without editing the table: --shot='{"at":[…]}' (one realm).
@@ -71,7 +76,7 @@ async function shoot(browser, base, name, tmp) {
     const c = { id: "c-art", name: "Art", bodyType: "woman", skinTone: "fair", hairColor: "brown", hairStyle: "long", topColor: "teal", topStyle: "tee", eyeColor: "hazel", glasses: "none", facialHair: "none", headwear: "none", primaryPhobia: key, additionalPhobias: [], createdAt: Date.now() };
     localStorage.setItem("fobia.characters.v2", JSON.stringify([c]));
     localStorage.setItem("fobia.activeCharacter.v1", c.id);
-    for (const [k, v] of [["fobia.consent.v1", "1"], ["fobia.tutorialSeen", "1"], ["fobia.quality", "high"]]) localStorage.setItem(k, v);
+    for (const [k, v] of [["fobia.consent.v1", "1"], ["fobia.tutorialSeen", "1"], ["fobia.quality", "high"], ["fobia.horror", "1"]]) localStorage.setItem(k, v);
   }, realm);
   if (place) {
     await page.goto(`${base}/#/`, { waitUntil: "load" });

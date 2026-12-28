@@ -621,6 +621,13 @@ function _cleanSlice(s) {
   if (s.checks != null) s.checks = _cleanArrMap(s.checks, _cleanCheck);
   if (s.story != null && !_isObj(s.story)) delete s.story;
   if (s.primer != null && !_isObj(s.primer)) delete s.primer;
+  // The valley (valley.js): counts, today's lists and how far the story is.
+  if (s.valley != null) {
+    const v = _isObj(s.valley) ? s.valley : {}, int = (x, m) => Math.max(0, Math.min(m, Math.floor(_num(x) || 0))), r = {};
+    for (const id of ["water", "post", "lamps", "bells", "tins", "tea", "sheep", "photos"]) if (_isObj(v.runs) && int(v.runs[id], 1e6)) r[id] = int(v.runs[id], 1e6);
+    s.valley = { runs: r, day: int(v.day, 1e8), did: Array.isArray(v.did) ? v.did.filter((x) => typeof x === "string").slice(0, 8) : [], got: Array.isArray(v.got) ? v.got.filter((x) => typeof x === "number").slice(0, 3) : [],
+      step: int(v.step, 12), at: int(v.at, 1e7), on: int(v.on, 1e8), ask: v.ask ? 1 : 0, marbles: int(v.marbles, 1e6) };
+  }
   if (s.care != null && !(s.care = _cleanCare(s.care))) delete s.care;
   if (s.places != null) { if (!_isObj(s.places)) delete s.places; else for (const k of Object.keys(s.places)) if (!_wordId(s.places[k])) delete s.places[k]; }
   return s;
@@ -757,6 +764,16 @@ function bestStarGoals(phobiaKey, levelIdx) {
   }
   return best;
 }
+// Whether this very trial has been finished (highestCompleted only says how
+// far up somebody has been).
+function hasFinished(phobiaKey, levelIdx) { return state.log.some((l) => l.phobia === phobiaKey && l.level === levelIdx && l.finished !== false); }
+// Which trials were really done, and how many: somebody may start at the last
+// one, and the easier ones then stay open. (A save with progress but no log
+// at all is taken at its word.)
+function trialDone(phobiaKey, i) {
+  return hasFinished(phobiaKey, i) || (i <= getProgress(phobiaKey).highestCompleted && !state.log.some((l) => l.phobia === phobiaKey));
+}
+function trialsDone(phobiaKey) { return PHOBIAS[phobiaKey].levels.filter((_, i) => trialDone(phobiaKey, i)).length; }
 function realmStars(phobiaKey) {
   const n = (PHOBIAS[phobiaKey] && PHOBIAS[phobiaKey].levels.length) || 5;
   let s = 0;
@@ -969,7 +986,10 @@ function recordCompletion(phobiaKey, levelIdx, peak, outcome, extra) {
   if (wasNew) {
     const phobia = PHOBIAS[phobiaKey];
     const isLast = levelIdx === phobia.levels.length - 1;
-    if (isLast) {
+    if (isLast && !phobia.levels.every((_, i) => hasFinished(phobiaKey, i))) {
+      // (Somebody who went straight to it did one trial, not five.)
+      showAchievement(t("ach.straight", "The full simulation"), tf("ach.straightP", "You went straight to the hardest trial of {fear}, and stayed.", { fear: phLabel(phobiaKey) }), "🪜", "trial");
+    } else if (isLast) {
       showAchievement(t("ach.ladder", "All five trials"), tf("ach.ladderP", "You walked all 5 trials of {fear}.", { fear: phLabel(phobiaKey) }), "🪜", "trial");
     } else if (levelIdx === 0) {
       showAchievement(t("ach.first", "First trial done"), tf("ach.firstP", "You started {fear}.", { fear: phLabel(phobiaKey) }), "🌱", "trial");

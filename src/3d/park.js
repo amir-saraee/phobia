@@ -542,4 +542,5 @@ const warm = () => [
   () => warmHead({ bodyType: "man", hairStyle: "short", facialHair: "beard" }),   // (the owner's)
 ];
 
-export { build, SET, warm };
+// (The rest is what the valley, ./valley-land.js, is made with too.)
+export { build, SET, warm, Leaves, limb, bench, bakeLawn, makeGravel, bakeLeaves, bakeBlades, bakeFarTrees, IRON, SLAT, SLAT2 };

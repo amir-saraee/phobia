@@ -34,6 +34,46 @@ function showDemoEnd() {
   stage.appendChild(d);
 }
 
+// The traveler as a room draws them (Scene3D.mount's opts).
+function travelerOpts() {
+  const character = window.Character && window.Character.loadCharacter();
+  const opts = {};
+  // Demo visitors have no character yet — give them the same warm default
+  // traveler the landing shows (woman, long brown hair, teal), not the
+  // Body class's bare fallbacks. The bald default read as a mannequin.
+  if (!character && window.__demoMode && window.Character) {
+    const C = window.Character;
+    const demoChar = { skinTone: "fair", hairColor: "brown", hairStyle: "long", topColor: "teal", eyeColor: "hazel", bodyType: "woman" };
+    opts.skinColor  = C.hexToInt(C.skinHex(demoChar));
+    opts.shirtColor = C.hexToInt(C.topHex(demoChar));
+    opts.hairColor  = C.hexToInt(C.hairHex(demoChar));
+    opts.eyeColor   = C.hexToInt(C.eyeHex(demoChar));
+    opts.bodyType = "woman"; opts.hairStyle = "long";
+    opts.glasses = "none"; opts.facialHair = "none"; opts.headwear = "none"; opts.topStyle = "tee";
+  }
+  if (character) {
+    // Only forward colours that actually resolved. A legacy character
+    // saved before a palette existed yields undefined here, and an
+    // `undefined` value still OVERRIDES Body's defaults through
+    // Object.assign — which is how every material went grey + THREE
+    // warned "parameter 'color' has value of undefined" 14× per mount.
+    const C = window.Character;
+    const setIf = (key, v) => {
+      if (v !== undefined && v !== null && !Number.isNaN(v)) opts[key] = v;
+    };
+    setIf("skinColor",  C.hexToInt(C.skinHex(character)));
+    setIf("shirtColor", C.hexToInt(C.topHex(character)));
+    setIf("hairColor",  C.hexToInt(C.hairHex(character)));
+    setIf("eyeColor",   C.hexToInt(C.eyeHex(character)));
+    opts.bodyType  = character.bodyType || "man";
+    opts.hairStyle = character.hairStyle || "short";
+    opts.glasses   = character.glasses || "none";
+    opts.facialHair = character.facialHair || "none";
+    opts.headwear  = character.headwear || "none";
+    opts.topStyle  = character.topStyle || "tee";
+  }
+  return opts;
+}
 function mountExposure(phobiaKey, levelIdx) {
   const p = PHOBIAS[phobiaKey];
   const lv = p.levels[levelIdx];
@@ -262,42 +302,7 @@ function mountExposure(phobiaKey, levelIdx) {
       // hands and visible body so the user really sees themselves — both in
       // first-person (their own hands and chest) and third-person (full head
       // with hair, eyes that match, optional glasses + beard).
-      const character = window.Character && window.Character.loadCharacter();
-      const opts = {};
-      // Demo visitors have no character yet — give them the same warm default
-      // traveler the landing shows (woman, long brown hair, teal), not the
-      // Body class's bare fallbacks. The bald default read as a mannequin.
-      if (!character && window.__demoMode && window.Character) {
-        const C = window.Character;
-        const demoChar = { skinTone: "fair", hairColor: "brown", hairStyle: "long", topColor: "teal", eyeColor: "hazel", bodyType: "woman" };
-        opts.skinColor  = C.hexToInt(C.skinHex(demoChar));
-        opts.shirtColor = C.hexToInt(C.topHex(demoChar));
-        opts.hairColor  = C.hexToInt(C.hairHex(demoChar));
-        opts.eyeColor   = C.hexToInt(C.eyeHex(demoChar));
-        opts.bodyType = "woman"; opts.hairStyle = "long";
-        opts.glasses = "none"; opts.facialHair = "none"; opts.headwear = "none"; opts.topStyle = "tee";
-      }
-      if (character) {
-        // Only forward colours that actually resolved. A legacy character
-        // saved before a palette existed yields undefined here, and an
-        // `undefined` value still OVERRIDES Body's defaults through
-        // Object.assign — which is how every material went grey + THREE
-        // warned "parameter 'color' has value of undefined" 14× per mount.
-        const C = window.Character;
-        const setIf = (key, v) => {
-          if (v !== undefined && v !== null && !Number.isNaN(v)) opts[key] = v;
-        };
-        setIf("skinColor",  C.hexToInt(C.skinHex(character)));
-        setIf("shirtColor", C.hexToInt(C.topHex(character)));
-        setIf("hairColor",  C.hexToInt(C.hairHex(character)));
-        setIf("eyeColor",   C.hexToInt(C.eyeHex(character)));
-        opts.bodyType  = character.bodyType || "man";
-        opts.hairStyle = character.hairStyle || "short";
-        opts.glasses   = character.glasses || "none";
-        opts.facialHair = character.facialHair || "none";
-        opts.headwear  = character.headwear || "none";
-        opts.topStyle  = character.topStyle || "tee";
-      }
+      const opts = travelerOpts();
       opts.place = everydayPlace(phobiaKey);
       const pending = window.Scene3D.mount(phobiaKey, stage, lv, levelIdx, opts);
       // A realm's first trial mounts once its scene code has loaded; a failed

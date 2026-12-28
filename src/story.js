@@ -71,6 +71,8 @@
       look: { bodyType: "man", skinTone: "tan", hairColor: "black", hairStyle: "buzz", topColor: "char", topStyle: "tee", eyeColor: "brown", glasses: "none", facialHair: "beard", headwear: "none" } },
     mahin:  { name: { en: "Mahin", fa: "مهین" }, role: { en: "runs the post office", fa: "رئیسِ پستخانه" },
       look: { bodyType: "woman", skinTone: "fair", hairColor: "grey", hairStyle: "bun", topColor: "indigo", topStyle: "jacket", eyeColor: "hazel", glasses: "square", facialHair: "none", headwear: "scarf" } },
+    nana:   { name: { en: "Nana", fa: "مامان‌جون" }, role: { en: "your grandmother, Parvaneh", fa: "مادربزرگت، پروانه" },
+      look: { bodyType: "woman", skinTone: "tan", hairColor: "grey", hairStyle: "bun", topColor: "rose", topStyle: "jacket", eyeColor: "brown", glasses: "none", facialHair: "none", headwear: "none" } },
   };
 
   // ---------------------------------------------------------------------------
@@ -647,8 +649,8 @@
           recap: { en: "You met Bahman, who learned his fear from his grandmother's stories.", fa: "با بهمن آشنا شدی که ترسش را از قصه‌های مادربزرگش گرفت." },
           next: { en: "Trial 1: a snake basking on a rock, a good way down the trail.", fa: "آزمون ۱: ماری که روی سنگی آفتاب می‌گیرد، کمی پایین‌ترِ راه." },
           panels: [
-            P("narrator", "The trail through the dry grass is the short way down to the lake. Bahman the shepherd takes his flock round by the road. It adds two hours. He says the sheep like the view.",
-              "راهی که از میانِ علفزارِ خشک می‌گذرد نزدیک‌ترین راه به دریاچه است. بهمنِ چوپان گله‌اش را از جاده می‌برد. دو ساعت دورتر است. می‌گوید گوسفندها منظره‌اش را دوست دارند."),
+            P("narrator", "The trail through the long grass is the short way down to the lake. Bahman the shepherd takes his flock round by the road. It adds two hours. He says the sheep like the view.",
+              "راهی که از میانِ علف‌های بلند می‌گذرد نزدیک‌ترین راه به دریاچه است. بهمنِ چوپان گله‌اش را از جاده می‌برد. دو ساعت دورتر است. می‌گوید گوسفندها منظره‌اش را دوست دارند."),
             P("bahman", "My grandmother told the snake stories, on the Long Night. Snakes that wait in your boots. Snakes that chase a man uphill. I've never met one up close. I never had to. She did all the voices.",
               "شبِ یلدا قصهٔ مارها را مادربزرگم می‌گفت. ماری که توی چکمه‌ات منتظر است. ماری که مرد را تا سرِ کوه دنبال می‌کند. من هیچ‌وقت از نزدیک یکی ندیده‌ام. لازم نبود. صدای همه‌شان را درمی‌آورد."),
             P("mira", "Words are enough. And people learn to fear snakes quicker than almost anything, as if the brain had kept a place ready. A place kept ready can still be cleared.",
@@ -671,7 +673,7 @@
           recap: { en: "It moved, you stayed, and Bahman recognised the trick.", fa: "تکان خورد، ماندی، و بهمن این ترفند را می‌شناخت." },
           next: { en: "Next: it crosses the path in front of you, tasting the air.", fa: "بعدی: از جلوی تو از راه رد می‌شود و هوا را می‌چشد." },
           panels: [
-            P("bahman", "It moved, and my legs set off without me. And I was on the wall!", "تکان خورد، و پاهایم بدونِ من راه افتادند. تازه من روی دیوار نشسته بودم!"),
+            P("bahman", "It moved, and my legs set off without me. And I was sitting down!", "تکان خورد، و پاهایم بدونِ من راه افتادند. تازه من نشسته بودم!"),
             P("mira", "Next time let the breath out slowly, longer than it came in, and stay put. That's what the breath is for, the staying. If you're doing it to make the fear go away, it's only another door.",
               "دفعهٔ بعد نفست را آهسته بیرون بده، طولانی‌تر از وقتی که تو آمد، و سرِ جایت بمان. نفس برای همین است، برای ماندن. اگر برای این باشد که ترس برود، فقط یک درِ دیگر است."),
             P("bahman", "I do that with sheep. Breathe slow, stand still. They stop looking at me as if I'm a wolf.", "من با گوسفندها همین کار را می‌کنم. آرام نفس بکش، بی‌حرکت بایست. دیگر طوری نگاهم نمی‌کنند انگار گرگم."),
@@ -1175,6 +1177,147 @@
       ],
     },
 
+    // ---- The tenth lantern: the traveler's own thread. These pages are found
+    // by walking about in the valley by day (src/app/valley.js, STEPS), not by
+    // finishing trials, and need nothing from them.
+    {
+      id: "road", kind: "road",
+      title: { en: "The tenth lantern", fa: "فانوسِ دهم" },
+      beats: [
+        { id: "road.1", scene: "road",
+          title: { en: "Behind the good plates", fa: "پشتِ بشقاب‌های مهمانی" },
+          recap: { en: "You brought a lantern with a moth on it, and a map with ten dots.", fa: "فانوسی آوردی که شب‌پره‌ای رویش بود، و نقشه‌ای با ده نقطه." },
+          panels: [
+            P("narrator", "You found the lantern at the back of your grandmother's cupboard, behind the good plates. It had never been lit. Pressed into the tin underneath, no bigger than a thumbnail, was a moth.",
+              "فانوس را تهِ کابینتِ مادربزرگت پیدا کردی، پشتِ بشقاب‌های مهمانی. هیچ‌وقت روشن نشده بود. زیرش، روی حلبی، به اندازهٔ یک ناخن، نقشِ شب‌پره‌ای زده بودند."),
+            P("narrator", "Folded inside it was a map of a valley nobody in your family had ever mentioned. Ten dots along the paths. Nine of them had names.",
+              "داخلش نقشهٔ تاشده‌ای بود از دره‌ای که هیچ‌کس در خانواده حرفش را نزده بود. ده نقطه کنارِ راه‌ها. نُه تایشان اسم داشت."),
+            P("nana", "Put it back.", "بگذارش سرِ جایش."),
+            P("narrator", "That was all she said, and she went to see to a pan that didn't need seeing to. You had your own reasons for coming down this road. But this is what was in your bag.",
+              "همین را گفت، و رفت سراغِ قابلمه‌ای که کاری نداشت. برای آمدن از این جاده دلیل‌های خودت را داشتی. ولی توی کیفت این بود."),
+          ] },
+        { id: "road.2", scene: "road",
+          title: { en: "A moth in the tin", fa: "شب‌پره‌ای روی حلبی" },
+          recap: { en: "Your grandmother made every lantern in the valley. Yours is number ten.", fa: "همهٔ فانوس‌های دره را مادربزرگت ساخته. مالِ تو شمارهٔ ده است." },
+          panels: [
+            P("narrator", "In the tin is a steel punch, black with age. Davud tries it on a scrap of brass, one tap. A moth.", "توی قوطی یک سنبهٔ فولادیِ سیاه‌شده است. داوود روی تکه‌ای برنج امتحانش می‌کند، یک ضربه. شب‌پره."),
+            P("davud", "That's Parvaneh's! She had the bench next to my father's. She made every lantern in this valley, all nine, and she was twenty-four. Look at that solder. I couldn't do that solder.",
+              "این مالِ پروانه است! میزِ کارش کنارِ میزِ پدرم بود. همهٔ فانوس‌های این دره را او ساخت، هر نُه تا را، و بیست‌وچهار سالش بود. لحیمش را ببین. من از این لحیم‌ها بلد نیستم."),
+            P("narrator", "Parvaneh. You've only ever seen it on envelopes. To you she's Nana.", "پروانه. این اسم را فقط روی پاکت‌ها دیده بودی. برای تو او فقط مامان‌جون است."),
+            P("davud", "One night she walked up that road, and that was that. Forty-six years. My father kept her bench clear for one of them. … Can I see yours? There's a number under the moth. Ten. We never had a ten.",
+              "یک شب از آن جاده بالا رفت، و تمام. چهل‌وشش سال. پدرم یک سالش را میزِ او را خالی نگه داشت. … می‌شود مالِ تو را ببینم؟ زیرِ شب‌پره عدد دارد. ده. ما هیچ‌وقت دهمی نداشتیم."),
+          ] },
+        { id: "road.3", scene: "road",
+          title: { en: "Back for the jam", fa: "برای مربا برمی‌گردد" },
+          recap: { en: "She planted a quince tree here and meant to come back. You wrote to her.", fa: "این‌جا درختِ بهی کاشته بود و می‌خواست برگردد. برایش نامه نوشتی." },
+          panels: [
+            P("narrator", "The tin between the roots holds a zinc label, scratched with a nail. “Quince. Planted by P. Will be back for the jam.” You know those P's. They're on every birthday card you've ever had.",
+              "توی قوطیِ لای ریشه‌ها یک برچسبِ فلزی است که با میخ رویش نوشته‌اند: «بِه. کاشتِ پ. برای مربا برمی‌گردم.» این خط را می‌شناسی. روی تمامِ کارت‌های تولدت بوده."),
+            P("aram", "It's the best tree I've got, and I didn't plant it. Every autumn I think somebody ought to be told. … Is she well? Your grandmother?", "بهترین درختم است، و من نکاشته‌امش. هر پاییز با خودم می‌گویم باید به یکی خبر داد. … حالش خوب است؟ مادربزرگت؟"),
+            Q("aram", "There's paper in the shed. What would you say to her?", "توی انباری کاغذ هست. برایش چه می‌نویسی؟", "letter", [
+              ["tree", "“Your quince tree is enormous.”", "«درختِ بِهت خیلی بزرگ شده.»", "That's a good letter. I'd come back for that letter.", "نامهٔ خوبی است. من بودم با همین نامه برمی‌گشتم."],
+              ["why", "“Why did you tell me to put it back?”", "«چرا گفتی بگذارمش سرِ جایش؟»", "Straight to it. … Put something about the tree, too. For the manners.", "یک‌راست سرِ اصلِ مطلب. … یک چیزی هم از درخت بنویس. محضِ ادب."],
+              ["here", "“I'm in the valley. I'm all right.”", "«من توی دره‌ام. حالم خوب است.»", "Yes. That's the one she'll want first.", "آره. اول از همه همین را می‌خواهد بشنود."],
+            ]),
+          ] },
+        { id: "road.4", scene: "road",
+          title: { en: "Gone away", fa: "از این‌جا رفته" },
+          recap: { en: "Mira's father wrote to her every spring. Every letter came back.", fa: "پدرِ میرا هر بهار برایش نامه می‌نوشت. همهٔ نامه‌ها برگشت خورد." },
+          panels: [
+            P("narrator", "Her answer is written on the back of your own letter, to save paper. “That tree will want pruning. — P.” Nothing else. You read it four times.", "جوابش را پشتِ نامهٔ خودت نوشته، که کاغذ حرام نشود. «آن درخت هَرَس می‌خواهد. پ.» دیگر هیچ. چهار بار می‌خوانی‌اش."),
+            P("narrator", "From the box at the top of the road comes a bundle tied with ribbon. All to Parvaneh, all in one hand, one for every spring. All stamped GONE AWAY.", "از صندوقِ بالای جاده یک بسته نامه بیرون می‌آید، با روبان بسته. همه برای پروانه، همه به یک خط، برای هر بهار یکی. روی همه مُهر خورده: از این‌جا رفته."),
+            P("mahin", "That's Mira's father's writing. He'd stand at my counter in his good coat. Every spring, until he died. My mother stamped the first ones, and I stamped the rest. I've never liked that stamp.",
+              "این خطِ پدرِ میراست. با کتِ مهمانی‌اش جلوی پیشخوانم می‌ایستاد. هر بهار، تا وقتی مُرد. اولی‌ها را مادرم مُهر زد و بقیه را من. هیچ‌وقت از این مُهر خوشم نیامد."),
+            P("mahin", "No, we don't open them. We've got an address now. I'll send them on. … Oh, I'll put a cover note. I'm the post office, I'm allowed a cover note.", "نه، بازشان نمی‌کنیم. حالا دیگر نشانی داریم. می‌فرستمشان. … یک یادداشت هم می‌گذارم رویش. من پستخانه‌ام، یادداشت گذاشتن حقم است."),
+          ] },
+        { id: "road.5", scene: "road",
+          title: { en: "The third bell", fa: "زنگِ سوم" },
+          recap: { en: "The tune she hums at the sink is the ringers' tune.", fa: "آهنگی که پای ظرفشویی زمزمه می‌کند، آهنگِ ناقوس‌زن‌هاست." },
+          panels: [
+            P("narrator", "In the box, a card with five names and a tune in dots. The third name is Parvaneh. You hum it through without looking. She hums it washing up.", "توی جعبه کارتی است با پنج اسم و آهنگی که با نقطه نوشته‌اند. اسمِ سوم پروانه است. بی‌آن‌که نگاه کنی تا آخر زمزمه‌اش می‌کنی. او موقعِ ظرف شستن همین را می‌خواند."),
+            P("sahar", "Do that again. … You left a gap. After the second note, you left a gap.", "یک بار دیگر بخوان. … یک جای خالی گذاشتی. بعد از نتِ دوم، یک جای خالی گذاشتی."),
+            P("narrator", "That's just how it goes, you say. That's how she sings it.", "می‌گویی خب همین‌جوری است. او همین‌جوری می‌خواندش."),
+            P("sahar", "It's how it goes if you're the third bell. You wait, and the others come round you. She's been standing at that sink for forty-six years, leaving room for four other people.", "اگر زنگِ سوم باشی همین‌جوری است. تو صبر می‌کنی و بقیه دورت را می‌گیرند. چهل‌وشش سال پای آن ظرفشویی ایستاده و برای چهار نفرِ دیگر جا گذاشته."),
+          ] },
+        { id: "road.6", scene: "road",
+          title: { en: "The blue pane", fa: "شیشهٔ آبی" },
+          recap: { en: "Nima found a bracket for a lantern nobody hung.", fa: "نیما پایهٔ فانوسی را پیدا کرده بود که هیچ‌کس آویزانش نکرد." },
+          panels: [
+            P("nima", "That's my best box. You can look. There's a frog's jaw. No, the other thing. The iron thing.", "این بهترین جعبه‌ام است. می‌توانی نگاه کنی. فکِ قورباغه هم دارد. نه، آن یکی. آن آهنیه."),
+            P("narrator", "A bracket, rusted through, made to hold a lantern. One pane of blue glass is still wired into it. All the lanterns in the valley have yellow glass.", "یک پایهٔ زنگ‌زده، ساخته‌شده برای نگه داشتنِ فانوس. هنوز یک شیشهٔ آبی با سیم به آن وصل است. شیشهٔ همهٔ فانوس‌های دره زرد است."),
+            P("nima", "It came in with the reeds one summer. From the jetty. Somebody was going to put a light on the end, Mr Bahman says, only they didn't. Why's yours got a blue side?", "یک تابستان با نی‌ها آمد. مالِ اسکله است. آقا بهمن می‌گوید یکی می‌خواسته تهش چراغ بگذارد، ولی نگذاشته. چرا یک طرفِ مالِ تو آبی است؟"),
+            P("narrator", "You'd taken it for dirt. You rub it with your sleeve. He holds his pane up beside it, and they're the same blue.", "فکر کرده بودی کثیف است. با آستین پاکش می‌کنی. نیما شیشه‌اش را کنارش می‌گیرد. یک آبی‌اند."),
+          ] },
+        { id: "road.7", scene: "road",
+          title: { en: "P. is late", fa: "پ. دیر کرده" },
+          recap: { en: "A photograph of the Long Night, with a dark place at the end of the jetty.", fa: "عکسی از شبِ یلدا، با جایی تاریک تهِ اسکله." },
+          panels: [
+            P("narrator", "The photograph is of the lake at night. Everybody is in it. Hats, lamps, somebody's uncle with a trumpet. In front, a girl of about nine has turned round to pull a face at the camera.", "عکس از دریاچه است، شب. همه تویش هستند. کلاه، چراغ، داییِ یک نفر با شیپور. جلوتر از همه، دختربچه‌ای حدوداً نُه‌ساله برگشته و برای دوربین شکلک درآورده."),
+            P("leyla", "I found it behind the wallpaper. I've counted the lights: nine. And then look, there. The jetty goes on, and the light doesn't.", "پشتِ کاغذدیواری پیدایش کردم. چراغ‌ها را شمرده‌ام: نُه تا. بعد این‌جا را ببین. اسکله ادامه دارد، نور ندارد."),
+            P("narrator", "On the back, in pencil: “Long Night. Nine up. The tenth to come. P. is late.”", "پشتش با مداد نوشته: «شبِ یلدا. نُه تا زده شد. دهمی مانده. پ. دیر کرده.»"),
+            P("leyla", "Well, I'm late for everything. It's a photograph, not a crime. … What night was it she left, did anybody say?", "خب من هم همیشه دیر می‌کنم. عکس است، جرم که نیست. … راستی کسی گفت کدام شب رفت؟"),
+          ] },
+        { id: "road.8", scene: "road",
+          title: { en: "A woman with no light", fa: "زنی بی‌چراغ" },
+          recap: { en: "Bahman's father met her on the road that night, walking up in the dark.", fa: "پدرِ بهمن آن شب در جاده دیدش که در تاریکی بالا می‌رفت." },
+          panels: [
+            P("bahman", "I'll tell it the way my father told it. He was late down with the flock, the longest night of the year, and a woman came up the road toward him with no light. She had a lantern in her arms, mind. She was carrying it like a loaf. It wasn't lit.",
+              "همان‌جور که پدرم می‌گفت می‌گویم. بلندترین شبِ سال بود و با گله دیر پایین می‌آمد، که زنی از جاده بالا آمد، بی‌چراغ. حواست باشد، فانوس بغلش بود. مثلِ نان بغلش کرده بود. ولی روشن نبود."),
+            P("bahman", "He says, “You'll want that lit, sister.” And she says, “It's too late for that.” And she went on by. He said he never got the sound of that out of his head. She wasn't crying. She was just telling him.",
+              "می‌گوید: «خواهر، روشنش کن.» او می‌گوید: «برای این دیگر دیر شده.» و رد می‌شود. پدرم می‌گفت آن صدا هیچ‌وقت از گوشش نرفت. گریه نمی‌کرد. فقط داشت خبر می‌داد."),
+            P("narrator", "Behind the milestone, pushed deep into the crack, is a scrap of tracing paper gone brown. Five words. “I could hear them shouting.”", "پشتِ سنگِ کنارِ جاده، تهِ شکاف، تکه‌ای کاغذِ کالکِ قهوه‌ای‌شده است. یک جمله: «صدای فریادشان را می‌شنیدم.»"),
+          ] },
+        { id: "road.9", scene: "road",
+          title: { en: "Ten hooks", fa: "ده قلاب" },
+          recap: { en: "Her plan had a tenth hook, just where the jetty steps down.", fa: "نقشهٔ او قلابِ دهمی داشت، درست جایی که اسکله پله می‌خورد." },
+          panels: [
+            P("shirin", "Oh, this is lovely. This is a proper drawing. Paths, slopes, how far a flame carries. She's worked out every one of them so you're never out of sight of the next.", "وای، چه قشنگ است. این یک نقشهٔ درست‌وحسابی است. راه‌ها، شیب‌ها، این‌که نورِ هر شعله تا کجا می‌رسد. همه را طوری حساب کرده که همیشه چراغِ بعدی را ببینی."),
+            P("shirin", "Nine along the paths. And the tenth here, where the jetty steps down. There's a note. “Dark here. Someone will miss the edge.”", "نُه تا کنارِ راه‌ها. و دهمی این‌جا، جایی که اسکله یک پله پایین می‌رود. یادداشت دارد: «این‌جا تاریک است. یکی لبه را نمی‌بیند.»"),
+            P("narrator", "Neither of you says anything for a while. The fountain goes on.", "مدتی هیچ‌کدام چیزی نمی‌گویید. فواره کارِ خودش را می‌کند."),
+            P("shirin", "She knew. She knew exactly, and she drew it, and then she ran late. I've run late. … I'd write to her again, if I were you. Send her this.", "می‌دانست. دقیق می‌دانست، کشیدش، و بعد به موقع نرسید. من هم شده که به موقع نرسم. … من جای تو بودم باز برایش می‌نوشتم. این را برایش بفرست."),
+          ] },
+        { id: "road.10", scene: "hut",
+          title: { en: "What she's lived on", fa: "آن‌چه با آن سر کرده" },
+          recap: { en: "Your grandmother has never dared to ask what happened to the child.", fa: "مادربزرگت هیچ‌وقت جرئت نکرده بپرسد سرِ آن بچه چه آمد." },
+          panels: [
+            P("nana", "You've been asking, so. The tenth was for the jetty, by dusk. The blue pane wouldn't sit. I said to myself, one more hour, I'll do it properly.", "خودت خواستی، پس بشنو. دهمی مالِ اسکله بود، تا غروب. شیشهٔ آبی جا نمی‌افتاد. با خودم گفتم یک ساعتِ دیگر، درستش می‌کنم."),
+            P("nana", "I had it finished in my hands when I heard them shouting. A child, somebody said. A child's gone in, off the end. And I couldn't go down there and look. I went the other way. I've been going the other way ever since.",
+              "تمام‌شده توی دستم بود که صدای فریادشان را شنیدم. یکی گفت بچه. یک بچه از تهِ اسکله افتاده توی آب. و من نتوانستم بروم پایین و ببینم. از آن طرف رفتم. از آن شب تا حالا دارم از آن طرف می‌روم."),
+            P("nana", "I've never asked. As long as I don't ask, it might be all right. You'll say that's no way to live. It's how I've lived. — P.", "هیچ‌وقت نپرسیدم. تا وقتی نپرسم، شاید به خیر گذشته باشد. می‌گویی این که نشد زندگی. من همین‌طور زندگی کرده‌ام. پ."),
+            P("narrator", "Mira reads it standing at the stove. Then she sits down, which she doesn't often do, and reads it again.", "میرا ایستاده کنارِ بخاری می‌خواندش. بعد می‌نشیند، که کم پیش می‌آید، و یک بار دیگر می‌خواند."),
+            P("mira", "She thinks I drowned.", "فکر می‌کند من غرق شدم."),
+            P("mira", "I was nine. I've never told anybody here, and I'll tell you properly another day, down by the water. But I never knew there was meant to be a light.", "نُه سالم بود. این‌جا به هیچ‌کس نگفته‌ام، و یک روزِ دیگر، کنارِ آب، درست برایت تعریف می‌کنم. ولی هیچ‌وقت نمی‌دانستم قرار بوده آن‌جا چراغی باشد.", (S) => !S.read("water.open")),
+            P("mira", "You know about me and that water. What I never knew was that there was meant to be a light. My father did. He knew all along, and he never said a word.", "ماجرای من و آن آب را که می‌دانی. چیزی که نمی‌دانستم این بود که قرار بوده آن‌جا چراغی باشد. پدرم می‌دانست. تمامِ این سال‌ها می‌دانست، و یک کلمه هم نگفت.", (S) => S.read("water.open")),
+          ] },
+        { id: "road.11", scene: "hut",
+          title: { en: "Dear Parvaneh", fa: "پروانهٔ عزیز" },
+          recap: { en: "Mira wrote back.", fa: "میرا جوابش را نوشت." },
+          panels: [
+            P("mira", "“Dear Parvaneh. It was very cold and I had my red hat on. My father had me out before I'd finished shouting. I'm fifty-five. I have a bad knee, a good stove, and your nine lanterns.", "«پروانهٔ عزیز. آب خیلی سرد بود و کلاهِ قرمزم سرم بود. هنوز فریادم تمام نشده بود که پدرم کشیدم بیرون. پنجاه‌وپنج‌ساله‌ام. یک زانوی خراب دارم، یک بخاریِ خوب، و نُه فانوسِ تو را."),
+            P("mira", "“I won't say it was nothing, because it wasn't. But you've been carrying a drowned girl about for forty-six years, and she's me, and I'd like you to put her down.", "«نمی‌گویم چیزی نبود، چون بود. ولی چهل‌وشش سال است که دخترِ غرق‌شده‌ای را با خودت این‌طرف و آن‌طرف می‌بری، و آن دختر منم، و دلم می‌خواهد دیگر بگذاری‌اش زمین."),
+            P("mira", "“Come and look. It's the only thing that's ever helped me with anything. — Mira.” … There. Is that too much?", "«بیا و ببین. تنها چیزی که همیشه به دردِ من خورده همین بوده. میرا.» … خب. زیاده‌روی نکردم؟"),
+            Q("mira", "There's room in the envelope. Shall we put something in with it?", "توی پاکت هنوز جا هست. چیزی همراهش بگذاریم؟", "enclose", [
+              ["photo", "The photograph. You're pulling a face in it.", "عکس را. تویش داری شکلک درمی‌آوری.", "So I am. Good. Let her see the hat.", "راست می‌گویی. خوب است. بگذار کلاه را ببیند."],
+              ["leaf", "A leaf from the quince tree.", "برگی از درختِ بِه.", "She'll say it wants pruning. … She'll keep it, though.", "می‌گوید هَرَس می‌خواهد. … ولی نگهش می‌دارد."],
+              ["key", "The key to your hut.", "کلیدِ کلبه‌ات را.", "It doesn't lock. It never has. … Yes. Put it in.", "قفل نمی‌شود. هیچ‌وقت نشده. … آره. بگذارش."],
+            ]),
+          ] },
+        { id: "road.12", scene: "dawn",
+          title: { en: "The top of the road", fa: "سرِ جاده" },
+          recap: { en: "Your grandmother came down the valley road, forty-six years late.", fa: "مادربزرگت، با چهل‌وشش سال تأخیر، از جادهٔ دره پایین آمد." },
+          next: { en: "She lives in the valley now. Her bench is by Mira's door.", fa: "حالا توی دره زندگی می‌کند. نیمکتش کنارِ درِ خانهٔ میراست." },
+          panels: [
+            P("narrator", "She's got as far as the milestone. She has her good coat on, and one bag, and she's holding the straps with both hands. You've never seen her frightened before. You hadn't known that's what it was.", "تا سنگِ کنارِ جاده آمده. کتِ مهمانی‌اش تنش است، با یک کیف، و بندش را دودستی گرفته. هیچ‌وقت ترسیده ندیده بودی‌اش. نمی‌دانستی اسمش این است."),
+            P("nana", "I got off the bus twice. The second time the driver came with me as far as the shop.", "دو بار از اتوبوس پیاده شدم. بارِ دوم راننده تا دمِ مغازه همراهم آمد."),
+            P("narrator", "You don't pull. You've learned that much here. You stand beside her and look at the valley until she's finished looking at it. Then she takes a step, and it's down.", "نمی‌کشی‌اش. این‌قدر را این‌جا یاد گرفته‌ای. کنارش می‌ایستی و دره را نگاه می‌کنی تا نگاه کردنش تمام شود. بعد یک قدم برمی‌دارد، رو به پایین."),
+            P("narrator", "Mira is waiting in the square. She's found the hat. It doesn't fit, and she's wearing it.", "میرا توی میدان منتظر است. کلاه را پیدا کرده. اندازه‌اش نیست، ولی سرش گذاشته."),
+            P("mira", "You're late.", "دیر کردی."),
+            P("nana", "The glass wouldn't sit.", "شیشه جا نمی‌افتاد."),
+            P("narrator", "Later, when they've both stopped, she takes your lantern and turns it over, and runs her thumb across the moth. Then she gives it back.", "بعدتر، وقتی هر دو آرام شده‌اند، فانوست را می‌گیرد، برش می‌گرداند و شستش را روی شب‌پره می‌کشد. بعد پسش می‌دهد."),
+            P("nana", "There was never anything wrong with it. It only wanted carrying down. Go on, it's yours. I'll have a word with that boy at the forge about a hook.", "هیچ عیبی نداشت. فقط باید یکی می‌آوردش پایین. بگیر، مالِ توست. من هم با آن پسرِ آهنگر دربارهٔ یک قلاب حرف می‌زنم."),
+          ] },
+      ],
+    },
     {
       id: "finale", kind: "finale",
       title: { en: "The Long Night", fa: "شبِ یلدا" },
@@ -1191,6 +1334,7 @@
             P("davud", "Golnar says it kicked when the bell went. It kicked! I've had both my injections, by the way. Ask me about them. Somebody ask me about them.", "گلنار می‌گوید ناقوس که زد، لگد زد. لگد! راستی هر دو تا آمپولم را هم زده‌ام. بپرسید ازم. یکی بپرسد."),
             P("nima", "I've got the flame! I walked the whole way in the dark, and I didn't run, even at the bend. That was number forty. It was a hedge.", "شعله دستِ من است! تمامِ راه را توی تاریکی آمدم، و ندویدم، حتی سرِ پیچ. آن شد شمارهٔ چهل. پرچین بود."),
             P("narrator", "He carries it out along the jetty to the last lantern. Mira's hand is round his. They're both standing over the deep water, and neither of them has noticed.", "تا سرِ اسکله می‌بردش، تا آخرین فانوس. دستِ میرا دورِ دستِ اوست. هر دو بالای آبِ عمیق ایستاده‌اند، و هیچ‌کدام حواسش نیست."),
+            P("nana", "Mind the step. … It's all right. I only wanted to have said it.", "مواظبِ پله باش. … چیزی نیست. فقط می‌خواستم گفته باشمش.", (S) => S.read("road.12")),
             P("bahman", "“… At last,” says the King of the Snakes. “You dropped your hat.”", "«… بالاخره!» شاهِ ماران می‌گوید. «کلاهت افتاده بود.»"),
           ] },
         { id: "finale.morning", lesson: "t.journey", scene: "dawn",
@@ -1295,6 +1439,8 @@
     if (ch.kind === "prologue") return true;
     const k = ch.realm, b = e.beat;
     if (ch.kind === "hut") return totalFlames() >= b.at;
+    // (turned by what's found in the valley: src/app/valley.js)
+    if (ch.kind === "road") { try { return window.Valley.pagesFound() > e.idx; } catch { return false; } }
     if (ch.kind === "finale") return allLit() && (e.idx === 0 || isSeen(ch.beats[e.idx - 1].id));
     if (!isOpenRealm(k)) return false;
     if (b.id.endsWith(".open")) return true;
@@ -1377,6 +1523,7 @@
   // ---------------------------------------------------------------------------
   const PALETTE = {
     prologue: { sky: ["#060914", "#1b2550"], orb: "moon", far: "#141b33", near: "#0c1124", stars: 46 },
+    road:     { sky: ["#4f8fc4", "#f3dcb4"], orb: "sun",  far: "#7f9d74", near: "#4d6f48", stars: 0 },
     dawn:     { sky: ["#2b3a78", "#ffb27a"], orb: "sun",  far: "#4a5a7a", near: "#2e3a55", stars: 8 },
     finale:   { sky: ["#050817", "#1c2a5e"], orb: "moon", far: "#131c3c", near: "#0a1026", stars: 60 },
     hut:      { sky: ["#1a120d", "#4a2f1c"], orb: "none", far: "#2a1c12", near: "#1c120b", stars: 0, indoor: true },
@@ -1485,9 +1632,9 @@
     let body;
     if (sceneKey === "hut") {
       body = hutSVG(opts.litRealms || []);
-    } else if (sceneKey === "prologue" || sceneKey === "finale" || sceneKey === "dawn") {
+    } else if (sceneKey === "prologue" || sceneKey === "finale" || sceneKey === "dawn" || sceneKey === "road") {
       // Nine lanterns along a winding path — the whole valley at once.
-      const all = sceneKey !== "prologue";
+      const all = sceneKey === "finale" || sceneKey === "dawn";
       body = `<path d="M0 140 C60 118, 90 132, 140 116 S240 108, 360 100" stroke="rgba(255,236,200,.16)" stroke-width="4" fill="none" stroke-dasharray="2 8" stroke-linecap="round"/>` +
         VALLEY_PTS.map(([x, y], i) => {
           const on = all || (opts.litRealms || []).includes(VALLEY[i]);
@@ -1884,6 +2031,7 @@
     };
     const lockOf = (ch, b) => {
       if (ch.kind === "finale") return T("st.lockFin", "Opens when every lantern is lit");
+      if (ch.kind === "road") return b === ch.beats[0] ? T("st.lockRoad0", "Opens when you walk down into the valley") : T("st.lockRoad", "The next page is somewhere in the valley");
       if (ch.kind === "hut") return TF("st.lockHut2", "The next page opens after {n} finished trials", { n: b.at });
       if (b.id.endsWith(".open")) return T("st.lockOpen", "Opens when you begin this realm");
       const m = /\.a(\d)$/.exec(b.id);
@@ -1892,7 +2040,7 @@
     const chapterBlock = (ch, isNow) => {
       const k = ch.realm;
       if (k && !isOpenRealm(k)) return "";
-      const face = ch.resident || (ch.kind === "hut" ? "mira" : null);
+      const face = ch.resident || (ch.kind === "hut" ? "mira" : ch.kind === "road" ? "nana" : null);
       const open = ch.beats.filter((b) => isUnlocked(b.id)), shut = ch.beats.filter((b) => !isUnlocked(b.id));
       const read = open.filter((b) => seen[b.id]).length, lit = k ? realmLit(k) : false;
       // Every realm's first page can be read from the start; "New" is kept for
@@ -2126,6 +2274,7 @@
     "st.lockFin": "وقتی همهٔ فانوس‌ها روشن شوند باز می‌شود",
     "st.cardHut": "چراغِ کلبهٔ میرا روشن است", "st.cardPro": "همه‌چیز از کجا شروع شد", "st.cardFin": "هر نُه فانوس روشن است. گوش کن.",
     "st.answerAria": "جوابِ تو",
+    "st.lockRoad0": "وقتی به دره قدم بگذاری باز می‌شود", "st.lockRoad": "صفحهٔ بعدی جایی در دره است",
     "st.lockOpen": "با شروعِ این قلمرو باز می‌شود", 
     "st.haveOf": "{a} از {b}", 
     "st.bookH": "فانوس‌های دره",

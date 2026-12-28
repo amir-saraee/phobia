@@ -105,6 +105,8 @@ async function newPage(browser, { mobile = false } = {}) {
     ? { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
     : { width: 1280, height: 800 });
   if (QUALITY) await page.evaluateOnNewDocument((q) => { try { localStorage.setItem("fobia.quality", q); } catch {} }, QUALITY);
+  // SMOKE_HORROR=1 plays the nine grim places instead of the everyday ones.
+  if (process.env.SMOKE_HORROR) await page.evaluateOnNewDocument(() => { try { localStorage.setItem("fobia.horror", "1"); } catch {} });
   // A player at the questions: opens and answers the reads right, and rates
   // the fear when asked, from __fears (the last one again and again; [] never).
   await page.evaluateOnNewDocument(() => {
@@ -635,6 +637,8 @@ async function story(browser, base) {
 // trial is handed to logTrial() as the room leaves it, the way "Step out" does.
 async function rounds(browser, base) {
   const { ctx, page } = await newPage(browser);
+  // (Its saved history is from the yard, which is horror mode's place now.)
+  await page.evaluateOnNewDocument(() => { try { localStorage.setItem("fobia.horror", "1"); } catch {} });
   let n = 0;
   // log rows: [level, peak, days ago, minutes ago, finished]; `raw` goes in as is.
   // `slice` adds to the traveler's saved slice. `rate` is a trial that has just
@@ -1233,6 +1237,7 @@ async function safetyTrials(browser, base) {
   {
     const { ctx, page } = await newPage(browser);
     await page.evaluateOnNewDocument(careTraveler, { care: { a: [], said: "none" } });
+    await page.evaluateOnNewDocument(() => localStorage.setItem("fobia.horror", "1"));   // (only the night flight has a strobe)
     await page.goto(base + "/#/flying/exposure/4", { waitUntil: "load" });
     await waitFor(page, () => !!document.querySelector("#trialIntro .ti-go"), 15000);
     await stepIn(page); await waitFor(page, inTrial, 15000);
@@ -1298,7 +1303,7 @@ async function heads(browser, base) {
 // ---- 0. static checks: the hand-kept lists in sw.js and index.html ----
 // The everyday places (src/app/places.js): a kitchen, a park, a day clinic and
 // a pool, beside the four realms' own.
-const EVERYDAY = { spiders: "kitchen", dogs: "park", needles: "dayclinic", water: "pool" };
+const EVERYDAY = { spiders: "kitchen", dogs: "park", needles: "dayclinic", water: "pool", snakes: "reserve", heights: "daycity", dark: "bedroom", enclosed: "brightrooms", flying: "dayflight" };
 const placeTraveler = (log = [], places = {}, lang = "en") => {
   if (localStorage.getItem("fobia.consent.v1")) return;
   const c = { id: "c-pl", name: "Smoke", bodyType: "woman", skinTone: "fair", hairColor: "brown", hairStyle: "long", topColor: "teal", topStyle: "tee", eyeColor: "hazel", glasses: "none", facialHair: "none", headwear: "none", primaryPhobia: "spiders", additionalPhobias: [], createdAt: Date.now() };
@@ -1306,6 +1311,57 @@ const placeTraveler = (log = [], places = {}, lang = "en") => {
   const rows = log.map(([phobia, level, peak, ago, place]) => ({ phobia, level, peak, suds: 3, predicted: 6, ts: Date.now() - ago * 6e4, finished: true, ...(place ? { place } : {}) }));
   localStorage.setItem("fobia.state.v1", JSON.stringify({ _charScoped: true, byCharacter: { "c-pl": { progress: { spiders: { highestCompleted: 1 } }, courage: 0, goals: {}, log: rows, places, story: { seen: { prologue: 1 } } } } }));
 };
+// The valley by day: a new visitor's first tap leads there, an errand and the
+// first piece of the traveler's own story can be done, it is remembered, and
+// none of it counts as a trial. Then the horror switch and the trial picker.
+async function valleyWalk(browser, base) {
+  for (const lang of ["en", "fa"]) {
+    const { ctx, page } = await newPage(browser, { mobile: lang === "fa" });
+    await page.evaluateOnNewDocument((l) => { if (localStorage.getItem("fobia.consent.v1")) return; localStorage.setItem("fobia.consent.v1", "1"); localStorage.setItem("fobia.quality", "low"); localStorage.setItem("fobia.lang", l); }, lang);
+    await page.goto(base + "/#/", { waitUntil: "load" });
+    await waitFor(page, () => !!document.querySelector("[data-action=walk-valley]"), 15000);
+    await page.evaluate(() => document.querySelector("[data-action=walk-valley]").click());
+    const open = await waitFor(page, () => !!(window.Valley.scene && window.Story.isOpen), 60000);
+    const turn = () => page.evaluate(async () => { const T = Date.now(); while (Story.isOpen && Date.now() - T < 8000) { document.querySelector(".story-ov .st-skip, .story-ov .btn-primary, .story-ov .st-opt")?.click(); await new Promise((r) => setTimeout(r, 80)); } return !Story.isOpen; });
+    const read = await turn();
+    check(`valley (${lang}): Home's first button opens it, and the story starts there`, open && read, JSON.stringify({ open, read }));
+    const got = await page.evaluate(async () => {
+      const Z = (ms) => new Promise((r) => setTimeout(r, ms)), Q = () => Valley.scene.qa, until = async (f, ms) => { const t = Date.now(); while (!f() && Date.now() - t < ms) await Z(50); return !!f(); };
+      const by = async (x, z, ok) => { for (const [a, b] of [[0, 1.3], [1.3, 0], [-1.3, 0], [0, -1.3]]) { Q().goto(x + a, z + b, x, z); await Z(150); if (await until(() => Q().cur && ok(Q().cur), 1500)) return true; } return false; };
+      const press = async () => { const b = document.querySelector(".vly-do"), r = b.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (!b.contains(hit)) return "covered"; for (const type of ["pointerdown", "pointerup"]) b.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0 })); await Z(150); return "ok"; };
+      const out = {};
+      // Mahin's four letters, by the door each is for
+      Valley.scene.start("post", 5);
+      for (let i = 0; i < 4 && Valley.scene.busy; i++) { const s0 = Q().errand().goal(), id = ["mira", "leyla", "red", "yellow", "white", "orange"].find((d) => Valley.text("post.to." + d) === s0), at = Q().errand().spots()[["mira", "leyla", "red", "yellow", "white", "orange"].indexOf(id)]; if (!(await by(at.x, at.z, (c) => c.label === at.label))) { out.stuck = id; break; } out.tap = await press(); await Z(150); }
+      out.post = Valley.state().runs.post | 0; document.querySelector(".vly-sheet .vs-x")?.click();
+      // Davud, then what is behind the forge
+      Valley.talk("davud"); await Z(100); document.querySelector(".vly-sheet .vs-opt").click(); await Z(100);
+      const f = Q().find; out.near = !!f && await by(f.x, f.z, (c) => c.main); if (out.near) await press(); out.page = Story.isOpen;
+      return out;
+    });
+    await turn();
+    check(`valley (${lang}): an errand can be finished and the next piece of the story found`, got.post === 1 && got.tap === "ok" && got.near && got.page, JSON.stringify(got));
+    const wide = await page.evaluate(() => { document.querySelector(".vly-more").click(); const s = document.querySelector(".vly-sheet"), r = s.getBoundingClientRect(); return { n: s.querySelectorAll(".vs-row").length, inside: r.left >= -1 && r.right <= innerWidth + 1 && r.top >= 0, latin: document.documentElement.lang === "fa" && /[A-Za-z]{3,}/.test(s.innerText), page: document.documentElement.scrollWidth <= innerWidth + 1 }; });
+    await shot(page, `22-valley-${lang}`);
+    check(`valley (${lang}): the list of things to do fits the screen`, wide.n === 8 && wide.inside && !wide.latin && wide.page, JSON.stringify(wide));
+    await page.goto(base + "/?again=1#/", { waitUntil: "load" });
+    await waitFor(page, () => !!document.querySelector("[data-horror]"), 15000);
+    const kept = await page.evaluate(() => {
+      const v = Valley.state(), out = { step: v.step, post: v.runs.post, log: state.log.length, day: VALLEY_KEYS.every((k) => !!everydayPlace(k)) };
+      document.querySelector("[data-horror]").click(); out.grim = VALLEY_KEYS.every((k) => !everydayPlace(k)) && document.querySelector("[data-horror]").checked;
+      document.querySelector("[data-horror]").click(); out.back = VALLEY_KEYS.every((k) => !!everydayPlace(k)); return out;
+    });
+    check(`valley (${lang}): it is remembered, is not a trial, and horror mode is a switch that starts off`, kept.step === 2 && kept.post === 1 && kept.log === 0 && kept.day && kept.grim && kept.back, JSON.stringify(kept));
+    if (lang === "en") {
+      await page.evaluate(() => { location.hash = "#/dogs/exposure/0"; });
+      await waitFor(page, () => document.querySelectorAll("#trialIntro .tr-b").length === 5, 15000);
+      await page.evaluate(() => document.querySelectorAll("#trialIntro .tr-b")[4].click());
+      const last = await waitFor(page, () => location.hash === "#/dogs/exposure/4" && document.querySelector("#trialIntro .tr-b.on b")?.textContent === "5" && !!document.querySelector("#trialIntro .tr-note"), 15000);
+      check("the opening card: the full trial is one tap away, for anybody", last);
+    }
+    await ctx.close();
+  }
+}
 // The fear scale: in reach and over nothing you need, whichever way the phone
 // is held; a slide answers with the number it was let go on, sliding off it says
 // nothing, ✕ is fine; and the results let you put the number right.
@@ -1385,20 +1441,22 @@ async function everyday(browser, base) {
   const words = await page.evaluate(() => PLACE_TEXT), pack = fs.readFileSync(path.join(SERVED, "src/i18n.js"), "utf8");
   const keys = Object.entries(words).flatMap(([id, m]) => Object.keys(m).map((k) => `${id}|${k}`)), noFa = keys.filter((k) => !pack.includes(`"${k}":`));
   check("places: every word said for a place has its Persian", keys.length > 100 && !noFa.length, noFa.length ? noFa.join(", ") : `${keys.length} strings`);
-  const old = Object.entries(words).flatMap(([id, m]) => Object.entries(m).filter(([, v]) => ({ kitchen: /cellar|lamplight/i, park: /yard|fence/i, dayclinic: /late clinic|flicker/i, pool: /\blake|jetty|\bboat|shore|plank|weed/i })[id].test(v)).map(([k]) => `${id}|${k}`));
+  const old = Object.entries(words).flatMap(([id, m]) => Object.entries(m).filter(([, v]) => ({ kitchen: /cellar|lamplight/i, park: /yard|fence/i, dayclinic: /late clinic|flicker/i, pool: /\blake|jetty|\bboat|shore|plank|weed/i, reserve: /\bdry\b|\bdead\b/i, daycity: /smog|rust|\brain/i, bedroom: /old house|\bcoat\b|broken/i, brightrooms: /\bdim\b|grimy|\bbare\b/i, dayflight: /evening|\bnight|\brain|dusk/i })[id].test(v)).map(([k]) => `${id}|${k}`));
   check("places: none of them names the old place", !old.length, old.join(", "));
 
   // A first-ever trial has no choice to make; the realm's page offers one.
   await click(page, ".fear-tile[data-phobia='spiders']"); await click(page, "I understand");
   check("places: nothing to choose on a first-ever card, and the usual place", await waitFor(page, () => location.hash === "#/spiders/exposure/0" && !!document.getElementById("trialIntro"), 5000)
-    && await page.evaluate(() => !document.querySelector("#trialIntro .pl-row") && placeNow("spiders") === "cellar"));
+    && await page.evaluate(() => !document.querySelector("#trialIntro .pl-row") && placeNow("spiders") === "kitchen"));
   await page.evaluate(() => { location.hash = "#/spiders"; });
   await waitFor(page, () => !!document.querySelector(".place-pick"), 5000);
   const before = await page.evaluate(() => document.querySelector(".realm-view h1, .realm-view h2, .realm-name")?.textContent);
+  await click(page, ".place-pick [data-place='cellar']"); await sleep(400);
+  const grim = await page.evaluate(() => placeNow("spiders") === "cellar" && document.querySelector(".pl-b.on")?.dataset.place === "cellar" && !document.getElementById("app").textContent.includes("The Kitchen"));
   await click(page, ".place-pick [data-place='kitchen']"); await sleep(400);
   const pick = await page.evaluate(() => ({ title: document.getElementById("app").textContent.includes("The Kitchen"), on: document.querySelector(".pl-b.on")?.dataset.place, art: [...document.querySelectorAll("[style*='spiders-kitchen']")].length }));
   await page.reload({ waitUntil: "load" }); await waitFor(page, () => !!document.querySelector(".place-pick"), 5000);
-  check("places: one tap changes the realm's name and picture, and it's remembered", pick.title && pick.on === "kitchen" && pick.art >= 1 && !/Kitchen/.test(before || "") && await page.evaluate(() => placeNow("spiders") === "kitchen" && document.querySelector(".pl-b.on").dataset.place === "kitchen"), JSON.stringify({ ...pick, before }));
+  check("places: one tap changes the realm's name and picture, and it's remembered", grim && /Kitchen/.test(before || "") && pick.title && pick.on === "kitchen" && pick.art >= 1 && await page.evaluate(() => placeNow("spiders") === "kitchen" && document.querySelector(".pl-b.on").dataset.place === "kitchen"), JSON.stringify({ ...pick, before }));
   check("places: choosing: no page errors", page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
   await ctx.close();
 
@@ -1420,12 +1478,15 @@ async function everyday(browser, base) {
   check("places: records: no page errors", page.errors.length === 0, page.errors.slice(0, 5).join(" | "));
   await ctx.close();
 
-  // Every trial's room, on the low tier.
-  for (const lang of ["en", "fa"]) {
-    ({ ctx, page } = await newPage(browser, { mobile: lang === "fa" }));
+}
+// Every trial's room, on the low tier (flows of their own, to run side by side).
+const everydayRooms1 = (browser, base) => roomsOpen(browser, base, "en", [0, 3]), everydayRooms2 = (browser, base) => roomsOpen(browser, base, "fa", [3, 6]), everydayRooms3 = (browser, base) => roomsOpen(browser, base, "en", [6, 9]);
+async function roomsOpen(browser, base, lang, part) {
+  {
+    const { ctx, page } = await newPage(browser, { mobile: lang === "fa" });
     await page.evaluateOnNewDocument(placeTraveler, [["spiders", 1, 7, 30]], EVERYDAY, lang);
     await page.goto(base + "/", { waitUntil: "load" });
-    for (const [realm, place] of Object.entries(EVERYDAY).slice(...(lang === "en" ? [0, 2] : [2, 4]))) {
+    for (const [realm, place] of Object.entries(EVERYDAY).slice(...part)) {
       const bad = [], cost = [];
       for (let i = 0; i < 5; i++) {
         await page.evaluate((r, i) => { location.hash = `#/${r}/exposure/${i}`; }, realm, i);
@@ -1562,7 +1623,7 @@ function staticChecks() {
     // SMOKE_ONLY=creatures,story runs just those flows, so the suite can be
     // split across processes (each flow has its own browser context).
     const only = (process.env.SMOKE_ONLY || "").split(",").filter(Boolean);
-    const flows = [firstRunAndTrial, browserKeys, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, fearScale, stickAndHeadset, story, rounds, safety, safetyTrials, heads, everyday, everydayTrials, everydayAnimals];
+    const flows = [firstRunAndTrial, browserKeys, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, fearScale, stickAndHeadset, valleyWalk, story, rounds, safety, safetyTrials, heads, everyday, everydayRooms1, everydayRooms2, everydayRooms3, everydayTrials, everydayAnimals];
     const unknown = only.filter((n) => !flows.some((f) => f.name === n));
     if (unknown.length) check("SMOKE_ONLY names real flows", false, unknown.join(", "));
     for (const flow of only.length ? flows.filter((f) => only.includes(f.name)) : flows) {

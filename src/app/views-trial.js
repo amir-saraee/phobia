@@ -81,8 +81,8 @@ function viewLadder(phobiaKey) {
   const previous = state.log.filter(l => l.phobia === phobiaKey);
   const info = infoOf(phobiaKey);
   const total = p.levels.length;
-  const done = Math.min(total, prog.highestCompleted + 1);
-  const cleared = done >= total;
+  const done = trialsDone(phobiaKey);
+  const cleared = prog.highestCompleted + 1 >= total;
 
   // ---- Your ground ----
   // This used to be a shadow with a strength meter you drained. That framing
@@ -158,9 +158,10 @@ function viewLadder(phobiaKey) {
 
   // Every trial is ALWAYS playable — done / current / future are indicators
   // of your progress, not gates. Your adventure, your pace.
+  const nextT = prog.highestCompleted + 1 < total ? prog.highestCompleted + 1 : p.levels.findIndex((_, i) => !trialDone(phobiaKey, i));
   const items = p.levels.map((lv, i) => {
-    const doneT = i <= prog.highestCompleted;
-    const current = i === prog.highestCompleted + 1;
+    const doneT = trialDone(phobiaKey, i);
+    const current = i === nextT;
     const future = !doneT && !current;
     // The last visit's rounds, in the player's own numbers.
     const lastIn = lastRounds(phobiaKey, i), lastVisit = fearSeqHTML(lastIn);
@@ -670,7 +671,7 @@ function viewInsights() {
   }
   const realms = keys.map((key) => {
     const own = state.log.filter((l) => l.phobia === key), total = PHOBIAS[key].levels.length;
-    const highest = Math.min(total, (getProgress(key).highestCompleted ?? -1) + 1);
+    const highest = trialsDone(key);
     return `
         <a class="pr-realm" href="#${serializeRoute("phobia-progress", { phobia: key })}">
           <span class="pr-top"><strong>${escapeHtml(phLabel(key))}</strong>
@@ -723,6 +724,17 @@ function debriefSceneHTML(phobiaKey, { kicker, title, stars = 0, gold = false })
 // the realm and the room: the story's beat (when a page belongs here), the
 // trial, and a way in. From the second trial on it also asks, optionally, what
 // the player fears will happen; the results say whether it did (expectVerdict).
+// "Straight to it": the five trials as one row on the card, any of them open.
+// The last is the full simulation. The usual way is one step at a time, and
+// the line under the row says so when somebody goes further.
+function trialRowHTML(phobiaKey, levelIdx) {
+  const n = PHOBIAS[phobiaKey].levels.length, done = (getProgress(phobiaKey).highestCompleted ?? -1);
+  if (n < 2 || PHOBIAS[phobiaKey].isCustom) return "";
+  const b = (i) => `<button type="button" class="tr-b${i === levelIdx ? " on" : ""}${hasFinished(phobiaKey, i) ? " did" : ""}" ${i === levelIdx ? 'aria-current="true"' : ""} data-action="pick-trial" data-phobia="${phobiaKey}" data-level="${i}" aria-label="${escapeHtml(tf("ti.pickAria", "Trial {n}: {title}", { n: i + 1, title: lvTitle(phobiaKey, i) }))}"><b>${i + 1}</b><span>${i === 0 ? t("ti.easy", "Easiest") : i === n - 1 ? t("ti.full", "Full") : ""}</span></button>`;
+  const ahead = levelIdx > done + 1;
+  return `<div class="ti-trials"><div class="tr-row" role="group" aria-label="${t("ti.pickQ", "Which trial?")}">${Array.from({ length: n }, (_, i) => b(i)).join("")}</div>
+    ${ahead ? `<p class="tr-note">${t("ti.ahead", "This skips the easier ones. That's fine, and it will feel stronger. You can step out, or pick an easier one, at any moment.")}</p>` : ""}</div>`;
+}
 function trialIntroHTML(phobiaKey, levelIdx) {
   const p = PHOBIAS[phobiaKey];
   if (!p) return "";
@@ -757,6 +769,7 @@ function trialIntroHTML(phobiaKey, levelIdx) {
         <div class="ti-main">
         <h2 class="ti-title" id="tiTitle" tabindex="-1">${escapeHtml(lvTitle(phobiaKey, levelIdx))}</h2>
         ${p.levels[levelIdx] && p.levels[levelIdx].desc ? `<p class="ti-desc">${escapeHtml(lvDesc(phobiaKey, levelIdx))}</p>` : ""}
+        ${trialRowHTML(phobiaKey, levelIdx)}
         ${novice ? "" : placePickerHTML(phobiaKey, true)}
         <div class="ti-care" role="note" data-phobia="${phobiaKey}" data-level="${levelIdx}">${careCardHTML(phobiaKey, levelIdx)}</div>
         </div>

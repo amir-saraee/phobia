@@ -5,6 +5,8 @@
 // and a black window with the ground going away in it.
 //   0 the gate, planes leaving in the rain · 1 down the aisle to row 14
 //   2 doors shut, taxiing · 3 the take-off · 4 inside a cloud, at night
+// Its everyday twin (ctx.place "dayflight") is the same flight on a sunny
+// morning: a clean white cabin, blue sky, white clouds, and the same bumps.
 import * as THREE from "three";
 import { IS_COARSE_POINTER, sceneQuality } from "../renderer.js";
 import { sceneContext } from "../scene-context.js";
@@ -22,10 +24,10 @@ const wob = (t, f, s) => 0.5 * Math.sin(t * f * 6.283 + s) + 0.32 * Math.sin(t *
 
 function setupFlying(scene, camera, level, levelIdx, ctx) {
   const rung = Math.max(0, Math.min(4, levelIdx || 0)), V = ctx || sceneContext("flying", rung, false);
-  const LOW = sceneQuality() === "low", SEAT = rung >= 2, add = (o) => { scene.add(o); return o; };
+  const DAY = V.place === "dayflight", LOW = sceneQuality() === "low", SEAT = rung >= 2, add = (o) => { scene.add(o); return o; };
   const r = scene.userData && scene.userData.renderer;
   if (r) r.toneMappingExposure = 1.0;
-  scene.background = new THREE.Color(0x040506); scene.fog = null;
+  scene.background = new THREE.Color(DAY ? 0xbcd8ec : 0x040506); scene.fog = null;
   let calm = false;                                            // reduced motion: a third of the movement
   try { calm = localStorage.getItem("fobia.reducedMotion") === "1" || !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch {}
   const EASE = calm ? 0.33 : 1;
@@ -103,7 +105,7 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
   // ---- You, sitting in it ----
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
   function sitter(plane, x, z) {
-    const you = seated(me, { hip: 0.535, z: 0.055, own: true }), g = you.group; g.position.set(x, 0, z); plane.add(g); g.updateWorldMatrix(true, true);
+    const you = seated(me, { hip: 0.535, z: 0.055, own: true }), g = you.group; if (DAY && you.lens) you.lens.uniforms.uPrivTone.value = 1; g.position.set(x, 0, z); plane.add(g); g.updateWorldMatrix(true, true);
     const c = g.getWorldPosition(V3(0, 0, 0)).x, arms = you.rig.arms.map((a) => { const s = Math.sign(a.root.getWorldPosition(V3(0, 0, 0)).x - c) || a.side; return { a, s, grip: V3(s * 0.2325, 0.728, -0.135), lap: V3(s * 0.085, 0.665, -0.155), w: V3(0, 0, 0), f: V3(0, 0, 0), p: V3(0, 0, 0), pole: s < 0 ? V3(-0.05, -0.75, 0.65) : V3(0.45, -0.65, 0.5) }; });
     // Buckled in: a flat strap low over the hips, and the buckle lying in the middle of it.
     const SK = makeKit(LOW, inside.M, 4), strapGeo = (() => { const n = 26, P = [], I = [], uv = []; for (let i = 0; i <= n; i++) { const t = i / n * 2 - 1, k = Math.cos(t * 1.45), xx = t * 0.205, yy = 0.505 + 0.118 * Math.pow(k, 0.55), zz = 0.075 - 0.150 * Math.pow(k, 0.8); P.push(xx, yy + 0.012, zz + 0.021, xx, yy - 0.012, zz - 0.021); uv.push(i * 0.1, 0, i * 0.1, 0.3); if (i < n) { const j = i * 2; I.push(j, j + 1, j + 2, j + 1, j + 3, j + 2, j, j + 2, j + 1, j + 1, j + 2, j + 3); } } const q = new THREE.BufferGeometry(); q.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); q.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); q.setIndex(I); q.computeVertexNormals(); q.setAttribute("normal", new THREE.Float32BufferAttribute(P.map((v, i) => [0, 0.87, -0.5][i % 3]), 3)); return q; })();
@@ -122,7 +124,13 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
   }
   // ---- The airport, turned round whatever stands still ----
   const M = new THREE.Matrix4(), inv = new THREE.Matrix4(), v0 = V3(0, 0, 0), v1 = V3(0, 0, 0), buf = new THREE.Vector2();
-  const air = makeAir(LOW), U = air.U, inside = makeInside(LOW), HX = LOW ? 1 : 1.4, SKYX = rung === 4 ? (LOW ? 1.35 : 2.4) : rung === 3 ? (LOW ? 1.2 : 1.7) : 1, sky = (u, a, b, c) => U[u].value.setRGB(a, b, c).multiplyScalar(u === "uAmb" || u === "uGnd" ? HX : /^uSky|uFog/.test(u) ? SKYX : 1); own.push(air, inside); add(air.dome);
+  const air = makeAir(LOW, DAY), U = air.U, inside = makeInside(LOW, DAY), HX = LOW ? 1 : 1.4, SKYX = rung === 4 ? (LOW ? 1.35 : 2.4) : rung === 3 ? (LOW ? 1.2 : 1.7) : 1, sky = (u, a, b, c) => DAY || U[u].value.setRGB(a, b, c).multiplyScalar(u === "uAmb" || u === "uGnd" ? HX : /^uSky|uFog/.test(u) ? SKYX : 1); own.push(air, inside); add(air.dome);
+  // The morning outside, the same for every trial but for where the sun stands.
+  const SUN = V3(...[[0.665, 0.485, -0.579], [0.55, 0.62, -0.56], [-0.42, 0.60, -0.68], [-0.50, 0.62, -0.60], [-0.55, 0.60, -0.58]][rung]).normalize();
+  if (DAY) {
+    const put = (u, a, b, c) => U[u].value.setRGB(a, b, c);
+    put("uSkyTop", 0.022, 0.120, 0.43); put("uSkyHor", 0.24, 0.47, 0.74); put("uSkyLow", 0.20, 0.34, 0.50); put("uFog", 0.86, 0.89, 0.93); put("uAmb", 0.34, 0.43, 0.56); put("uGnd", 0.36, 0.37, 0.35); put("uSunCol", 1.45, 1.32, 1.08); U.uSunDir.value.copy(SUN); if (rung === 4) { U.uSea.value = 1; put("uSkyTop", 0.012, 0.085, 0.36); put("uFog", 0.80, 0.83, 0.88); }
+  }
   // M: where on the map the frame `at` stands.
   function syncMap(at, field) {
     U.uMap.value.copy(at.matrixWorld).invert().premultiply(M);
@@ -132,7 +140,9 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
   }
   // The mast that shines hardest in through the windows on the −x side.
   function mastBeam(field, at, k) {
-    const uo = inside.U.uOrg.value.setFromMatrixPosition(at.matrixWorld), B = inside.U.uBeam.value[0]; let bs = 0; B.w = 0; if (!field || k <= 0) return;
+    const uo = inside.U.uOrg.value.setFromMatrixPosition(at.matrixWorld), B = inside.U.uBeam.value[0]; let bs = 0; B.w = 0;
+    if (DAY) { v1.copy(SUN).transformDirection(inv.copy(U.uMap.value).invert()).multiplyScalar(400); B.set(v1.x, v1.y, v1.z, 5.5); inside.U.uBeamCol.value[0].setRGB(1.0, 0.93, 0.80); return; }
+    if (!field || k <= 0) return;
     for (let i = 0; i < air.LAMPS; i++) { v1.copy(U.uLampP.value[i]).applyMatrix4(field.group.matrixWorld).sub(uo); if (v1.x > -8) continue; const a = 1 / (1 + v1.lengthSq() * 0.0011); if (a > bs) { bs = a; B.set(v1.x, v1.y, v1.z, a * 9 * k); } }
     inside.U.uBeamCol.value[0].setRGB(1.0, 0.72, 0.42);
   }
@@ -152,28 +162,30 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
     return st;
   }
 
+  const DRY = { film: 0.012, big: 1, beads: 0 };              // clean glass
+
   // ------------------------------------------------------------ The seat
   const tall = () => camera.aspect < 0.9;
   function seatPlace() {
     const EYE = [-1.46, 1.185, -0.035], pivot = add(new THREE.Group()), plane = new THREE.Group();
     pivot.position.set(0, 0.62, 0); plane.position.set(-EYE[0], -EYE[1], -EYE[2]); pivot.add(plane);
     const night = rung === 4, dark = rung === 3;
-    buildCabin(plane, inside, LOW, { from: LOW ? 9 : 7, to: LOW ? 16 : 18, light: rung === 2 ? 0x2b2f38 : 0, winPhase: -0.12, mine: { tray: night }, blinds: true, back: true,
+    buildCabin(plane, inside, LOW, { from: LOW ? 9 : 7, to: LOW ? 16 : 18, light: DAY ? 0xffffff : rung === 2 ? 0x2b2f38 : 0, winPhase: -0.12, mine: { tray: night }, blinds: true, back: true,
       people: [[13, -2, { style: "short", busy: "fold", turn: 0.05 }], [14, 1, { style: "long", busy: "phone" }], [13, 1, { style: "phones", busy: "rest" }], [12, -3, { style: "cap" }], [12, -1, {}], [12, 2, {}], [11, 1, { style: "bun" }], [11, -2, { style: "hood", busy: "rest" }], [10, 2, {}], [10, -1, { style: "long" }], [9, 1, {}], [9, -3, {}], [15, 1, {}], [15, -2, {}], [16, 2, {}]].filter((q) => !LOW || q[0] < 15) });
     // ---- Your window: the pane, its rain, and the blind up in its slot ----
-    const px = -(wallX(1.05) + 0.079), pane = rainPane(air, LOW, { film: 0.035, beads: 1 }), W2 = WIN.hw * 2.15, H2 = WIN.hh * 2.12;
+    const px = -(wallX(1.05) + 0.079), pane = rainPane(air, LOW, DAY ? DRY : { film: 0.035, beads: 1 }), W2 = WIN.hw * 2.15, H2 = WIN.hh * 2.12;
     const pg = new THREE.PlaneGeometry(W2, H2).rotateY(1.5708), uv = pg.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) * W2, uv.getY(i) * H2);
     const glass = new THREE.Mesh(pg, pane.m); glass.position.set(px, WIN.y, -0.12); glass.renderOrder = 6; pane.u.uLit.value.setRGB(...(rung === 2 ? [1, 0.55, 0.22] : dark ? [0.30, 0.17, 0.07] : [0.10, 0.11, 0.13])); glass.userData.noCollide = glass.userData.ssaoSkip = true; plane.add(glass);
     const BK = makeKit(LOW, inside.M, 5), blind = new THREE.Group(); BK.put("plastic", BK.rbox(0.005, H2, W2 * 1.02, 0.002, 2), 0x8f8b80); BK.put("plastic", BK.rbox(0.016, 0.022, W2 * 0.98, 0.006, 3), 0x7a766b, 0.004, -H2 / 2 + 0.012, 0); BK.put("plain", BK.rbox(0.014, 0.010, 0.07, 0.004, 2), 0x55534c, 0.012, -H2 / 2 + 0.014, 0); BK.build(blind);
     blind.position.set(px + 0.022, WIN.y, -0.12); plane.add(blind); let shut = 0, shutTo = 0.06, openTo = 0;
     // ---- Lamps ----
-    const hemi = add(new THREE.HemisphereLight(0x9aa6b8, 0x2a2622, (rung === 2 ? 2.4 : dark ? 2.3 : 2.2) * (LOW ? 1.1 : rung === 2 ? 1.5 : 2.7)));
+    const hemi = add(DAY ? new THREE.HemisphereLight(0xfffcf6, 0xc4c6ca, LOW ? 1.8 : 2.1) : new THREE.HemisphereLight(0x9aa6b8, 0x2a2622, (rung === 2 ? 2.4 : dark ? 2.3 : 2.2) * (LOW ? 1.1 : rung === 2 ? 1.5 : 2.7)));
     const lamp = (hex, I, x, y, z, D = 5, p = 1.7) => { const l = new THREE.PointLight(hex, I, D, p); l.position.set(x, y, z); l._lowKept = true; plane.add(l); return l; };
-    const aisle = lamp(rung === 2 ? 0xffe2bc : 0x8fa8d8, (rung === 2 ? 7 : 3.2) * (LOW ? 1 : rung === 2 ? 1.4 : 1.9), 0.15, 2.0, -2.1, 6.5);
-    const read = new THREE.SpotLight(0xffd8a4, rung === 2 ? 6 : 8, 2.6, 0.42, 0.75, 1.5); if (night) { read.position.set(-1.20, 1.56, -0.14); read.target.position.set(-1.50, 0.70, -0.33); read.angle = 0.36; read.penumbra = 0.6; read.intensity = LOW ? 5 : 8; } else { read.position.set(-0.98, 1.56, rowZ(13) - 0.02); read.target.position.set(-0.98, 0.5, rowZ(13) - 0.20); } plane.add(read, read.target);
+    const aisle = DAY ? lamp(0xffffff, 3.0, 0.15, 2.0, -2.1, 6.5) : lamp(rung === 2 ? 0xffe2bc : 0x8fa8d8, (rung === 2 ? 7 : 3.2) * (LOW ? 1 : rung === 2 ? 1.4 : 1.9), 0.15, 2.0, -2.1, 6.5);
+    const read = new THREE.SpotLight(0xffd8a4, rung === 2 ? 6 : 8, 2.6, 0.42, 0.75, 1.5); if (night) { read.position.set(-1.20, 1.56, -0.14); read.target.position.set(-1.50, 0.70, -0.33); read.angle = 0.36; read.penumbra = 0.6; read.intensity = LOW ? 5 : 8; } else { read.position.set(-0.98, 1.56, rowZ(13) - 0.02); read.target.position.set(-0.98, 0.5, rowZ(13) - 0.20); } if (DAY) { read.color.set(0xfff4e4); read.intensity *= 0.4; } plane.add(read, read.target);
     read.castShadow = true; read.shadow.mapSize.set(LOW ? 512 : 1024, LOW ? 512 : 1024); read.shadow.camera.near = 0.1; read.shadow.camera.far = 2.6; read.shadow.bias = -0.0015;
-    let front = null; if (!LOW) front = lamp(0xffc98a, 0.8, 0.1, 1.9, rowZ(7) - 1.6, 5);
-    const env = dimEnvironment(r, (c, x, y, z) => { const v = y > 0.55 ? 0.05 : y < -0.2 ? 0.008 : 0.022, s = Math.exp(-Math.pow((Math.abs(x - 0.35) - 0.3) / 0.1, 2)) * (y > 0.6 ? (rung === 2 ? 0.8 : 0.12) : 0), w = x < -0.8 && Math.abs(y) < 0.35 ? 0.05 : 0; c[0] = v + s + w * 0.8; c[1] = v * 0.98 + s * 0.92 + w * 0.9; c[2] = v * 0.94 + s * 0.8 + w * 1.1; });
+    let front = null; if (!LOW) front = lamp(DAY ? 0xffffff : 0xffc98a, 0.8, 0.1, 1.9, rowZ(7) - 1.6, 5);
+    const env = DAY ? dimEnvironment(r, (c, x, y) => { const v = y > 0.5 ? 0.5 : y < -0.2 ? 0.2 : 0.34, w = x < -0.8 && Math.abs(y) < 0.35 ? 0.6 : 0; c[0] = v + w * 0.8; c[1] = v + w * 0.95; c[2] = v * 1.02 + w * 1.1; }) : dimEnvironment(r, (c, x, y, z) => { const v = y > 0.55 ? 0.05 : y < -0.2 ? 0.008 : 0.022, s = Math.exp(-Math.pow((Math.abs(x - 0.35) - 0.3) / 0.1, 2)) * (y > 0.6 ? (rung === 2 ? 0.8 : 0.12) : 0), w = x < -0.8 && Math.abs(y) < 0.35 ? 0.05 : 0; c[0] = v + s + w * 0.8; c[1] = v * 0.98 + s * 0.92 + w * 0.9; c[2] = v * 0.94 + s * 0.8 + w * 1.1; });
     if (env) own.push({ dispose() { env.dispose(); env.src.dispose(); } });
     // ---- You ----
     const you = sitter(plane, -1.46, 0);
@@ -199,7 +211,7 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
     };
     // ---- Outside ----
     const wingObj = buildOwnWing(air, LOW); plane.add(wingObj.group);
-    const field = night ? null : buildAirport(air, LOW, rung === 2 ? { wet: 1, planes: [-210, -140, 0, 70, 210], mover: true } : { wet: 0.8, planes: LOW ? [-70, 70] : [-210, -70, 70, 140], city: true });
+    const field = night ? null : buildAirport(air, LOW, rung === 2 ? { wet: DAY ? 0 : 1, planes: [-210, -140, 0, 70, 210], mover: true } : { wet: DAY ? 0 : 0.8, planes: LOW ? [-70, 70] : [-210, -70, 70, 140], city: true });
     if (field) { field.group.matrixAutoUpdate = false; add(field.group); own.push(field); }
     const set = sky;
     if (rung === 2) { set("uSkyTop", 0.006, 0.008, 0.013); set("uSkyHor", 0.030, 0.028, 0.030); set("uSkyLow", 0.010, 0.010, 0.012); set("uGlow", 0.085, 0.044, 0.018); U.uGlowDir.value.set(1, 0, -0.2).normalize(); U.uFogD.value = 0.00075; set("uAmb", 0.052, 0.058, 0.074); set("uGnd", 0.060, 0.046, 0.030); }
@@ -228,15 +240,17 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
       // on the runway her own side lamps sweep the ground past the wing
       if (dark) { const i = air.LAMPS - 1; U.uLampP.value[i].set(fly.x - 14, fly.y + 9, fly.z - 16); U.uLampC.value[i].setRGB(0.95, 0.97, 1.0).multiplyScalar(0.34 * HX * (1 - smooth(25, 170, fly.y))); }
       // the strobe out on the tip, twice, every second and a bit
-      const f = (clock * 0.78) % 1, fl = steadyLight() ? 0.12 : Math.max(0, 1 - Math.abs(f - 0.05) * 30, 1 - Math.abs(f - 0.16) * 30); U.uFlash.value = fl * (night ? 0.55 : 0.30);   // (or one faint, even glow)
+      const f = (clock * 0.78) % 1, fl = steadyLight() ? 0.12 : Math.max(0, 1 - Math.abs(f - 0.05) * 30, 1 - Math.abs(f - 0.16) * 30); U.uFlash.value = DAY ? 0 : fl * (night ? 0.55 : 0.30);   // (or one faint, even glow)
       v1.copy(wingObj.tip); v1.y += fly.flex; plane.localToWorld(v1); U.uTipAt.value.copy(v1).applyMatrix4(U.uMap.value); U.uTip.value.copy(U.uTipAt.value).sub(U.uEye.value).normalize();
       // the wing: it carries you, so it bends the way the load goes
       const want = fly.wing0 + load.y * 0.075 + wob(clock, 0.9, 3) * shake.sway * 0.05; fly.flexV += ((want - fly.flex) * 130 - fly.flexV * 5) * Math.min(d, 0.03); fly.flex += fly.flexV * Math.min(d, 0.03); wingObj.set(fly.flap, fly.flex);
-      pane.u.uWind.value = fly.wind * 1.25; pane.u.uRun.value = 1 + fly.wind * 9; pane.u.uBeads.value = fly.wet * (1 - 0.75 * fly.wind); pane.u.uSmear.value = 1;
-      if (rung >= 3) { v1.set(-2.05, 0.75, -5.6); plane.localToWorld(v1).applyMatrix4(U.uMap.value); U.uNear.value.set(v1.x, v1.y, v1.z, (night ? 3.0 : 11) * HX); }   // the lamp in the fuselage that looks along the wing
+      pane.u.uWind.value = fly.wind * 1.25; pane.u.uRun.value = 1 + fly.wind * 9; pane.u.uBeads.value = DAY ? 0 : fly.wet * (1 - 0.75 * fly.wind); pane.u.uSmear.value = DAY ? 0 : 1; if (DAY) pane.u.uRun.value = 0;
+      // by day the last trial slips in and out of white cloud, with blue between
+      if (DAY && night) { const k = smooth(0.50, 0.80, 0.5 + 0.5 * wob(clock, 0.028, 1.2)) * 0.96; U.uIn.value = k; U.uFogD.value = mix(0.0002, 0.030, k * k * k); }
+      if (rung >= 3 && !DAY) { v1.set(-2.05, 0.75, -5.6); plane.localToWorld(v1).applyMatrix4(U.uMap.value); U.uNear.value.set(v1.x, v1.y, v1.z, (night ? 3.0 : 11) * HX); }   // the lamp in the fuselage that looks along the wing
       // light coming in: the nearest mast, and the strobe
       mastBeam(field, plane, fly.y < 200 ? 1 : 0); const B = inside.U.uBeam.value, BC = inside.U.uBeamCol.value, uo = inside.U.uOrg.value;
-      v1.copy(wingObj.tip).applyMatrix4(plane.matrixWorld).sub(uo); B[1].set(v1.x, v1.y, v1.z, fl * (night ? 0.75 : 0.35)); BC[1].setRGB(0.75, 0.86, 1.0);
+      v1.copy(wingObj.tip).applyMatrix4(plane.matrixWorld).sub(uo); B[1].set(v1.x, v1.y, v1.z, DAY ? 0 : fl * (night ? 0.75 : 0.35)); BC[1].setRGB(0.75, 0.86, 1.0);
       // hands, blind, cup
       you.hands(d, openTo, coach.alarm > 45 ? 1 : 0.35); stepCup(d);
       shut += (shutTo - shut) * Math.min(1, d * 7); blind.position.y = WIN.y + H2 * (1 - shut) * 0.97;
@@ -251,7 +265,7 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
   // vinyl, half the tubes out, and one wall of it glass with the rain on it.
   function gatePlace() {
     const X0 = -9, X1 = 9, Z0 = -6, Z1 = 5.6, H = 3.9, OX = 20, UPSTAIRS = 4.6, hall = add(new THREE.Group()); hall.position.y = -1;
-    const mats = { ...inside.M, floor: null }, tz = terrazzoMaps(); own.push({ dispose() { tz.map.dispose(); tz.roughnessMap.dispose(); } });
+    const mats = { ...inside.M, floor: null }, tz = terrazzoMaps(DAY); own.push({ dispose() { tz.map.dispose(); tz.roughnessMap.dispose(); } });
     const K = makeKit(LOW, inside.M, 61), { put, box, rbox, cyl, tube, shade, at, room0, rnd, tint, bend } = K, solids = [];
     const block = (x0, z0, x1, z1, h = 1.2, y = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, h, z1 - z0)); m.position.set((x0 + x1) / 2, y + h / 2, (z0 + z1) / 2); m.visible = false; m.userData.noPick = true; hall.add(m); solids.push(m); return m; };
     const wallBox = (x0, y0, z0, x1, y1, z1) => { const m = block(x0, z0, x1, z1, y1 - y0, y0); m.userData.noCollide = true; };
@@ -288,7 +302,7 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
     const nx = LOW ? 40 : 76, nz = LOW ? 28 : 52, fg = new THREE.PlaneGeometry(18.4, 12, nx, nz).rotateX(-1.5708).translate(0, 0, -0.2), fu = fg.attributes.uv; for (let i = 0; i < fu.count; i++) fu.setXY(i, fg.attributes.position.getX(i) / 1.5, fg.attributes.position.getZ(i) / 1.5);
     fg.userData.mapped = true; put("floor", fg, 0x9c978e);
     { const y = H; put("plastic", new THREE.PlaneGeometry(18.4, 12, 12, 8).rotateX(1.5708).translate(0, y, -0.2), 0x34332f); for (let z = Z0 + 0.35; z < Z1; z += 0.35) put("plain", box(18.2, 0.10, 0.03), 0x23231f, 0, y - 0.10, z); put("plain", box(18.4, 0.04, 12), 0x1a1a18, 0, y + 0.05, -0.2); }
-    const tubes = []; for (const [i, z] of [-3.4, -0.6, 2.2, 4.6].entries()) for (const [j, x] of [-6.6, -2.2, 2.2, 6.6].entries()) { const dead = (i * 5 + j * 3) % 7 < 3; put("plain", box(1.62, 0.07, 0.16), 0x1a1a19, x, H - 0.17, z); put("glow", box(1.50, 0.018, 0.07), dead ? 0x1c1b18 : 0xffe2b4, x, H - 0.212, z); if (!dead) tubes.push([x, z]); }
+    const tubes = []; for (const [i, z] of [-3.4, -0.6, 2.2, 4.6].entries()) for (const [j, x] of [-6.6, -2.2, 2.2, 6.6].entries()) { const dead = !DAY && (i * 5 + j * 3) % 7 < 3; put("plain", box(1.62, 0.07, 0.16), 0x1a1a19, x, H - 0.17, z); put("glow", box(1.50, 0.018, 0.07), dead ? 0x1c1b18 : 0xffe2b4, x, H - 0.212, z); if (!dead) tubes.push([x, z]); }
     put("plastic", box(18.4, H, 0.1), 0x6d695f, 0, H / 2, Z1); put("plain", box(18.4, 0.14, 0.12), 0x232322, 0, 0.07, Z1 - 0.02); wallBox(-9.2, 0, Z1 - 0.05, 9.2, H, Z1 + 0.2);
     put("plain", box(4.3, 2.06, 0.10), 0x111213, -3.2, 2.45, Z1 - 0.10); put("lit", pic("board", 4.16, 1.94), 0xffffff, -3.2, 2.45, Z1 - 0.155, 0, Math.PI);
     for (const s of [-1, 1]) { put("plastic", box(0.1, H, 12), 0x5d5a52, s * 9.15, H / 2, -0.2); wallBox(s > 0 ? 9.1 : -9.3, 0, Z0, s > 0 ? 9.3 : -9.1, H, Z1); put("plain", box(0.10, 2.12, 1.46), 0x141516, s * 9.09, 1.75, 0.2); put("lit", pic("ad", 1.34, 2.0), 0xb9b4a8, s * 9.03, 1.75, 0.2, 0, -s * 1.5708); put("plain", box(0.14, 0.14, 12), 0x232322, s * 9.1, 0.07, -0.2); }
@@ -298,23 +312,28 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
     put("plain", box(1.7, 2.3, 0.06), 0x1b1d1f, 3.6, 1.15, Z1 - 0.07); put("metal", box(0.78, 2.16, 0.03), 0x53585a, 3.18, 1.10, Z1 - 0.11); put("metal", box(0.78, 2.16, 0.03), 0x53585a, 4.02, 1.10, Z1 - 0.11); put("lit", pic("exit", 0.5, 0.24), 0xffffff, 3.6, 2.52, Z1 - 0.10, 0, Math.PI);
     // left where it was put down: a cup, a wet-floor board, the clock
     at(-1.05, 0.494, Z0 + 0.26, 0.4); put("plain", K.loft([[0, 0, 0, 0.026, 0.026], [0, 0.092, 0, 0.038, 0.038], [0, 0.095, 0, 0.040, 0.040], [0, 0.100, 0, 0.039, 0.039], [0, 0.102, 0, 0.030, 0.030]], 18), 0xb9b2a2); put("plain", cyl(0.0335, 0.030, 0.045, 18), 0x5a3a24, 0, 0.050, 0); room0();
-    for (const s of [-1, 1]) put("art", pic("wet", 0.30, 0.56), 0xb9b3a4, 1.95, 0.28, -4.1 + s * 0.09, s * -0.30, s > 0 ? 0 : Math.PI);
+    if (DAY) for (const [x, z, h] of [[-8.3, -5.0, 1.0], [8.3, -5.0, 1.1], [-8.4, 4.9, 1.25], [1.7, 5.05, 1.15]]) {   // plants, where the wet-floor board was not
+      put("plain", K.loft([[x, 0, z, 0.17, 0.17], [x, 0.02, z, 0.19, 0.19], [x, 0.46, z, 0.25, 0.25], [x, 0.47, z, 0.22, 0.22], [x, 0.42, z, 0.02, 0.02]], 22), 0xf4f4f2);
+      for (let i = 0; i < (LOW ? 14 : 24); i++) { const a = i * 2.4, w = 0.18 + 0.5 * (i % 5) / 5, L = h * (0.7 + 0.4 * rnd()); put("cloth", bend(new THREE.PlaneGeometry(0.11, L, 2, 7).translate(0, L / 2, 0), (v) => { const t = v.y / L; v.x *= 0.15 + 1.5 * Math.sin(Math.min(1, t * 0.95 + 0.05) * 3.0); v.z += t * t * w + Math.abs(v.x) * 0.25; v.y -= t * t * w * 0.45; }), [0x4f8a4a, 0x3f7a44, 0x67a058][i % 3], x, 0.42, z, 0, a, 0); }
+      block(x - 0.25, z - 0.25, x + 0.25, z + 0.25, 1.0);
+    }
+    else for (const s of [-1, 1]) put("art", pic("wet", 0.30, 0.56), 0xb9b3a4, 1.95, 0.28, -4.1 + s * 0.09, s * -0.30, s > 0 ? 0 : Math.PI);
     put("plain", cyl(0.19, 0.19, 0.05, 28).rotateX(1.5708), 0x1d1e1f, 0.5, 3.0, Z1 - 0.08); put("art", pic("clock", 0.33, 0.33), 0xd6d0c0, 0.5, 3.0, Z1 - 0.112, 0, Math.PI);
     const floorMat = new THREE.MeshStandardMaterial({ map: tz.map, roughnessMap: tz.roughnessMap, roughness: 1, vertexColors: true, envMapIntensity: 1.5 }); inside.M.floor = floorMat; own.push(floorMat);
     K.build(hall, 0.95, true); delete inside.M.floor; void mats;
     // ---- Rain on it ----
-    const pane = rainPane(air, LOW, { film: 0.05, big: 2.4, beads: 0.9 }), pg = new THREE.PlaneGeometry(18, H - 0.5), uv = pg.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) * 18, uv.getY(i) * (H - 0.5));
-    const glass = new THREE.Mesh(pg, pane.m); glass.position.set(0, 0.47 + (H - 0.5) / 2, Z0 - 0.02); glass.renderOrder = 6; glass.userData.noCollide = glass.userData.ssaoSkip = glass.userData.noPick = true; hall.add(glass); pane.u.uLit.value.setRGB(1.0, 0.62, 0.30); pane.u.uSmear.value = 0.6;
+    const pane = rainPane(air, LOW, DAY ? DRY : { film: 0.05, big: 2.4, beads: 0.9 }), pg = new THREE.PlaneGeometry(18, H - 0.5), uv = pg.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) * 18, uv.getY(i) * (H - 0.5));
+    const glass = new THREE.Mesh(pg, pane.m); glass.position.set(0, 0.47 + (H - 0.5) / 2, Z0 - 0.02); glass.renderOrder = 6; glass.userData.noCollide = glass.userData.ssaoSkip = glass.userData.noPick = true; hall.add(glass); pane.u.uLit.value.setRGB(1.0, 0.62, 0.30); pane.u.uSmear.value = DAY ? 0 : 0.6;
     // The room, faintly, in the glass: its tubes and the board, as far behind it as they stand in front.
-    const gk = []; for (const [x, z] of tubes) gk.push(new THREE.BoxGeometry(1.50, 0.02, 0.09).translate(x, H - 0.21, 2 * Z0 - z)); const GH = makeKit(LOW, { glow: new THREE.MeshBasicMaterial({ color: 0xffd9a8, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }) }, 3); gk.forEach((g, i) => GH.put("glow", g, 0xffffff)); GH.build(hall).glow.renderOrder = 5;
+    const gk = []; if (!DAY) for (const [x, z] of tubes) gk.push(new THREE.BoxGeometry(1.50, 0.02, 0.09).translate(x, H - 0.21, 2 * Z0 - z)); const GH = makeKit(LOW, { glow: new THREE.MeshBasicMaterial({ color: 0xffd9a8, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }) }, 3); gk.forEach((g, i) => GH.put("glow", g, 0xffffff)); if (gk.length) GH.build(hall).glow.renderOrder = 5;
     // ---- Light: what's left of the tubes, and a mast outside throwing the window's bars across the floor ----
-    add(new THREE.HemisphereLight(0xaab4c4, 0x4a3e32, LOW ? 1.6 : 2.3));
-    const bulb = (x, z, I) => { const l = new THREE.PointLight(0xffd6a0, I, 9, 1.7); l.position.set(x, H - 1.45, z); l._lowKept = true; hall.add(l); return l; }, T0 = LOW ? 13 : 20, tubeA = bulb(-2.2, 1.6, T0), tubeB = bulb(4.4, 1.0, T0);
-    const mast = new THREE.SpotLight(0xffbf80, 2100, 60, 0.50, 0.4, 2); mast.position.set(-13, 12.5, -20); mast.target.position.set(0.5, 1.2, -4.5); hall.add(mast, mast.target); mast.castShadow = true; mast.shadow.mapSize.set(LOW ? 512 : 2048, LOW ? 512 : 2048); mast.shadow.camera.near = 12; mast.shadow.camera.far = 44; mast.shadow.bias = -0.0008;
-    const env = dimEnvironment(r, (c, x, y, z) => { const win = z < -0.35 && Math.abs(x) < 0.93 && y > -0.18 && y < 0.62 ? 1 : 0, t = y > 0.5 && z > -0.3 ? 0.35 * Math.exp(-Math.pow(Math.sin(z * 9) / 0.25, 2)) : 0, g = win * (0.10 + 0.22 * Math.exp(-Math.abs(y - 0.05) * 9)); c[0] = 0.018 + g * 1.15 + t; c[1] = 0.017 + g + t * 0.84; c[2] = 0.017 + g * 1.05 + t * 0.6; });
+    add(DAY ? new THREE.HemisphereLight(0xf2f7ff, 0xc9c6c0, LOW ? 1.05 : 1.1) : new THREE.HemisphereLight(0xaab4c4, 0x4a3e32, LOW ? 1.6 : 2.3));
+    const bulb = (x, z, I) => { const l = new THREE.PointLight(DAY ? 0xffffff : 0xffd6a0, I, 9, 1.7); l.position.set(x, H - 1.45, z); l._lowKept = true; hall.add(l); return l; }, T0 = DAY ? 2 : LOW ? 13 : 20, tubeA = bulb(-2.2, 1.6, T0), tubeB = bulb(4.4, 1.0, T0);
+    const mast = new THREE.SpotLight(DAY ? 0xfff0d8 : 0xffbf80, DAY ? 3000 : 2100, 60, 0.50, 0.4, 2); mast.position.set(-13, 12.5, -20); mast.target.position.set(0.5, 1.2, -4.5); hall.add(mast, mast.target); mast.castShadow = true; mast.shadow.mapSize.set(LOW ? 512 : 2048, LOW ? 512 : 2048); mast.shadow.camera.near = 12; mast.shadow.camera.far = 44; mast.shadow.bias = -0.0008;
+    const env = DAY ? dimEnvironment(r, (c, x, y, z) => { const win = z < -0.35 && Math.abs(x) < 0.93 && y > -0.18 && y < 0.62 ? 1 : 0, v = y > 0.5 ? 0.42 : y < -0.2 ? 0.26 : 0.32; c[0] = v + win * 0.35; c[1] = v + win * 0.6; c[2] = v + win * 0.85; }) : dimEnvironment(r, (c, x, y, z) => { const win = z < -0.35 && Math.abs(x) < 0.93 && y > -0.18 && y < 0.62 ? 1 : 0, t = y > 0.5 && z > -0.3 ? 0.35 * Math.exp(-Math.pow(Math.sin(z * 9) / 0.25, 2)) : 0, g = win * (0.10 + 0.22 * Math.exp(-Math.abs(y - 0.05) * 9)); c[0] = 0.018 + g * 1.15 + t; c[1] = 0.017 + g + t * 0.84; c[2] = 0.017 + g * 1.05 + t * 0.6; });
     if (env) own.push({ dispose() { env.dispose(); env.src.dispose(); } });
     // ---- The field ----
-    const field = buildAirport(air, LOW, { wet: 1, terminal: false, runX: -62, taxiX: -112, planes: LOW ? [0, 70, -140] : [0, 70, 140, -140, -210], mover: true }); field.group.matrixAutoUpdate = false; add(field.group); own.push(field);
+    const field = buildAirport(air, LOW, { wet: DAY ? 0 : 1, terminal: false, runX: -62, taxiX: -112, planes: LOW ? [0, 70, -140] : [0, 70, 140, -140, -210], mover: true }); field.group.matrixAutoUpdate = false; add(field.group); own.push(field);
     sky("uSkyTop", 0.034, 0.042, 0.058); sky("uSkyHor", 0.115, 0.112, 0.118); sky("uSkyLow", 0.030, 0.030, 0.033); sky("uGlow", 0.120, 0.060, 0.026); U.uGlowDir.value.set(0.9, 0, -0.45).normalize(); U.uFogD.value = 0.00080; U.uBase.value = 88; sky("uAmb", 0.090, 0.098, 0.118); sky("uGnd", 0.050, 0.044, 0.036); sky("uFog", 0.10, 0.10, 0.11);
     const frame = add(new THREE.Object3D()); frame.updateMatrixWorld(true); M.copy(new THREE.Matrix4().makeRotationY(1.5708).setPosition(OX, -1 - UPSTAIRS, Z0 - 215)).invert();
     field.setLamps(-205, -OX, 1.0);
@@ -349,7 +368,7 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
         if (near && (parkedAt -= d) < 0) { parkedAt = 19 + Math.random() * 9; if (coach.goalOpen("read") || !window.__rungHoldComplete) { snd("flaps", { x: 6, y: 0.4, z: Z0 - 1 }, 1.1); coach.note("noises"); coach.pulse(0.10, "noise", lastDist); later(0.7, () => sig("whine", 5)); } }
         // a tube that can't make up its mind: two soft dips in most of a second,
         // never the ten hard flashes a second it once gave; none if lights are held
-        if (flick > 0) { flick -= d; tubeA.intensity = T0 * (flick <= 0 || steadyLight() ? 1 : 1 - 0.45 * Math.pow(Math.sin(flick / 0.9 * 6.2832), 2)); } else if (!steadyLight() && Math.random() < d * 0.06) flick = 0.9;
+        if (DAY) { /* every tube works */ } else if (flick > 0) { flick -= d; tubeA.intensity = T0 * (flick <= 0 || steadyLight() ? 1 : 1 - 0.45 * Math.pow(Math.sin(flick / 0.9 * 6.2832), 2)); } else if (!steadyLight() && Math.random() < d * 0.06) flick = 0.9;
       },
       hands(c, hands) {
         const yw = c.yaw - Math.round(c.yaw / 6.2832) * 6.2832, both = Math.abs(yw) < 0.95;
@@ -367,7 +386,7 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
     const from = LOW ? 8 : 4, DZ = 13.35, HW = 0.46, solids = [], K0 = 11.68, ZB = 14.95;
     const block = (x0, z0, x1, z1, h = 1.2, y = 0, col = true) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, h, z1 - z0)); m.position.set((x0 + x1) / 2, y + h / 2, (z0 + z1) / 2); m.visible = false; m.userData.noPick = m.userData.noCollide = true; plane.add(m); solids.push(m); if (col) colliders.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 }); return m; }, colliders = [];
     const rnd = (() => { let s = 5; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })(), people = []; for (let row = from; row <= 28; row++) for (const seat of [-3, -2, -1, 1, 2, 3]) { if (row === 14 && seat < 0) continue; if (row === 13 && seat === -3) continue; if (rnd() < (LOW ? 0.22 : 0.36)) people.push([row, seat, {}]); }
-    buildCabin(plane, inside, LOW, { from, to: 28, light: 0xffe0b0, winPhase: -0.12, mine: { tray: false }, back: false, open: [[1, 9], [-1, 13], [1, 17]], people, skipBay: [DZ - 0.62, DZ + 0.62], extra(K) {
+    buildCabin(plane, inside, LOW, { from, to: 28, light: DAY ? 0xffffff : 0xffe0b0, winPhase: -0.12, mine: { tray: false }, back: false, open: [[1, 9], [-1, 13], [1, 17]], people, skipBay: [DZ - 0.62, DZ + 0.62], extra(K) {
       const { put, box, rbox, cyl, bend, shade, at, room0, tube } = K;
       // ---- the back of the cabin: two closets, the galley, the open door ----
       for (const s of [-1, 1]) { put("plastic", rbox(1.34, 2.16, 0.05, 0.01, 2), 0x716d63, s * 1.075, 1.08, K0); put("metal", box(0.035, 2.10, 0.07), 0x7f8281, s * 0.405, 1.05, K0); put("art", pic("placard", 0.10, 0.13), 0xb9b5a8, s * 0.58, 1.52, K0 + 0.03); }
@@ -390,7 +409,7 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
       const A0 = -8.6, A1 = -1.985, W0 = DZ - 0.98, W1 = DZ + 0.98; put("vinyl", box(A1 - A0, 0.05, W1 - W0), 0x3c3c3e, (A0 + A1) / 2, -0.028, DZ); put("metal", box(0.09, 0.02, W1 - W0), 0x8c8e8d, A1 - 0.045, 0.002, DZ); put("plain", box(0.05, 0.004, W1 - W0), 0xb98f22, A1 - 0.13, 0.013, DZ);
       for (const [z, s] of [[W0, 1], [W1, -1]]) { for (let x = A0; x < A1 - 0.9; x += 0.30) { put("plastic", box(0.29, 2.3, 0.03), 0x868c88, x + 0.15, 1.15, z); put("plastic", box(0.05, 2.3, 0.05), 0x6d726f, x, 1.15, z + s * 0.02); } put("metal", cyl(0.018, 0.018, A1 - A0 - 1.1, 10).rotateZ(1.5708), 0x9b9d9c, (A0 + A1) / 2 - 0.45, 0.98, z + s * 0.08); put("plain", box(A1 - A0, 0.16, 0.05), 0x232425, (A0 + A1) / 2, 0.08, z + s * 0.02); }
       put("art", pic("ad", 1.0, 1.5), 0x9a958a, -5.2, 1.28, W0 + 0.05); put("plain", box(1.08, 1.58, 0.02), 0x1b1c1d, -5.2, 1.28, W0 + 0.035);
-      put("plastic", box(A1 - A0, 0.05, W1 - W0), 0x5b5954, (A0 + A1) / 2, 2.32, DZ); for (let x = A0 + 0.9; x < A1 - 0.6; x += 2.0) { const dead = x > -6.2 && x < -5; put("plain", box(1.30, 0.05, 0.16), 0x1c1d1d, x, 2.285, DZ + 0.3); put("glow", box(1.16, 0.014, 0.07), dead ? 0x1a1b1a : 0xe6f0ea, x, 2.256, DZ + 0.3); }
+      put("plastic", box(A1 - A0, 0.05, W1 - W0), 0x5b5954, (A0 + A1) / 2, 2.32, DZ); for (let x = A0 + 0.9; x < A1 - 0.6; x += 2.0) { const dead = !DAY && x > -6.2 && x < -5; put("plain", box(1.30, 0.05, 0.16), 0x1c1d1d, x, 2.285, DZ + 0.3); put("glow", box(1.16, 0.014, 0.07), dead ? 0x1a1b1a : 0xe6f0ea, x, 2.256, DZ + 0.3); }
       for (let i = 0; i < 6; i++) { const x = A1 - 0.80 + i * 0.145, q = i % 2 ? 0.07 : 0; for (const s of [-1, 1]) put("plain", box(0.10, 2.36, 0.08), 0x1a1b1c, x, 1.15, DZ + s * (0.95 - q)); put("plain", box(0.10, 0.10, 1.9), 0x1a1b1c, x, 2.24 - q, DZ); }
       put("metal", box(0.05, 2.3, 2.0), 0x4d4f4f, A0, 1.15, DZ); put("plain", box(0.02, 2.1, 1.3), 0x141516, A0 + 0.03, 1.05, DZ); put("lit", pic("exit", 0.4, 0.2), 0xffffff, A0 + 0.05, 2.0, DZ, 0, 1.5708);
       shade(-1.0, 0, ZB - 0.5, 1.3, 0.9, ZB); room0(); void cyl; void bend; void at;
@@ -402,15 +421,15 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
     block(1.45, K0, 1.8, ZB, 2.2); block(-1.95, K0, -1.60, DZ - HW, 2.2); block(-1.95, DZ + HW, -1.60, ZB, 2.2); block(-1.80, ZB - 0.1, -0.9, ZB + 0.1, 2.2);
     block(-8.7, DZ - 1.2, -1.9, DZ - 0.90, 2.3); block(-8.7, DZ + 0.90, -1.9, DZ + 1.2, 2.3); block(-8.9, DZ - 1.2, -8.5, DZ + 1.2, 2.3); block(-8.7, DZ - 1.2, 1.8, DZ + 1.2, 0.2, 2.2, false); block(-0.6, zf, 0.6, K0, 0.2, 2.18, false);
     // ---- Your window, a pane like the others but with weather on it ----
-    const px = -(wallX(1.05) + 0.079), pane = rainPane(air, LOW, { film: 0.035, beads: 1 }), W2 = WIN.hw * 2.15, H2 = WIN.hh * 2.12, pg = new THREE.PlaneGeometry(W2, H2).rotateY(1.5708), uv = pg.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) * W2, uv.getY(i) * H2);
-    const glass = new THREE.Mesh(pg, pane.m); glass.position.set(px, WIN.y, -0.12); glass.renderOrder = 6; glass.userData.noCollide = glass.userData.ssaoSkip = true; plane.add(glass); pane.u.uLit.value.setRGB(1, 0.55, 0.22); pane.u.uSmear.value = 1;
+    const px = -(wallX(1.05) + 0.079), pane = rainPane(air, LOW, DAY ? DRY : { film: 0.035, beads: 1 }), W2 = WIN.hw * 2.15, H2 = WIN.hh * 2.12, pg = new THREE.PlaneGeometry(W2, H2).rotateY(1.5708), uv = pg.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) * W2, uv.getY(i) * H2);
+    const glass = new THREE.Mesh(pg, pane.m); glass.position.set(px, WIN.y, -0.12); glass.renderOrder = 6; glass.userData.noCollide = glass.userData.ssaoSkip = true; plane.add(glass); pane.u.uLit.value.setRGB(1, 0.55, 0.22); pane.u.uSmear.value = DAY ? 0 : 1;
     // ---- Light ----
-    const HI = LOW ? 1 : 1.35; add(new THREE.HemisphereLight(0xb9bcc2, 0x4a4138, 1.6 * HI)); const lamp = (hex, I, x, y, z, D, keep = true) => { const l = new THREE.PointLight(hex, I * HI, D, 1.6); l.position.set(x, y, z); l._lowKept = keep; plane.add(l); return l; };
+    const HI = LOW ? 1 : 1.35; add(DAY ? new THREE.HemisphereLight(0xf4f8ff, 0xc0c4ca, LOW ? 1.2 : 1.25) : new THREE.HemisphereLight(0xb9bcc2, 0x4a4138, 1.6 * HI)); const lamp = (hex, I, x, y, z, D, keep = true) => { const l = new THREE.PointLight(DAY ? 0xffffff : hex, I * HI * (DAY ? 0.3 : 1), D, 1.6); l.position.set(x, y, z); l._lowKept = keep; plane.add(l); return l; };
     lamp(0xffe0b4, 5.5, 0, 1.98, 8.6, 7); lamp(0xffe0b4, 5.5, 0, 1.98, 1.4, 7); const front = lamp(0xffe0b4, 5, 0, 1.98, -3.9, 7, false), cold = lamp(0xdfeee8, 5.5, -4.4, 1.9, DZ, 6), entry = lamp(0xffeccf, 3.6, -0.7, 1.75, 13.2, 4.2); void front; void cold; void entry;
-    const env = dimEnvironment(r, (c, x, y) => { const s = y > 0.55 ? 0.9 * Math.exp(-Math.pow((Math.abs(x) - 0.42) / 0.10, 2)) : 0, v = y > 0.4 ? 0.10 : y < -0.3 ? 0.02 : 0.05; c[0] = v + s; c[1] = v * 0.96 + s * 0.88; c[2] = v * 0.88 + s * 0.70; }); if (env) own.push({ dispose() { env.dispose(); env.src.dispose(); } });
+    const env = DAY ? dimEnvironment(r, (c, x, y) => { const v = y > 0.5 ? 0.55 : y < -0.3 ? 0.20 : 0.34; c[0] = v; c[1] = v; c[2] = v * 1.03; }) : dimEnvironment(r, (c, x, y) => { const s = y > 0.55 ? 0.9 * Math.exp(-Math.pow((Math.abs(x) - 0.42) / 0.10, 2)) : 0, v = y > 0.4 ? 0.10 : y < -0.3 ? 0.02 : 0.05; c[0] = v + s; c[1] = v * 0.96 + s * 0.88; c[2] = v * 0.88 + s * 0.70; }); if (env) own.push({ dispose() { env.dispose(); env.src.dispose(); } });
     // ---- Outside: the apron she is parked on ----
     const wingObj = buildOwnWing(air, LOW); plane.add(wingObj.group); wingObj.set(0, -0.2);
-    const field = buildAirport(air, LOW, { wet: 1, planes: LOW ? [70] : [70, 140, -70] }); field.group.matrixAutoUpdate = false; add(field.group); own.push(field); field.setLamps(-190, 40, 1.1);
+    const field = buildAirport(air, LOW, { wet: DAY ? 0 : 1, planes: LOW ? [70] : [70, 140, -70] }); field.group.matrixAutoUpdate = false; add(field.group); own.push(field); field.setLamps(-190, 40, 1.1);
     sky("uSkyTop", 0.014, 0.018, 0.026); sky("uSkyHor", 0.055, 0.052, 0.056); sky("uSkyLow", 0.016, 0.016, 0.018); sky("uGlow", 0.095, 0.048, 0.020); U.uGlowDir.value.set(1, 0, -0.2).normalize(); U.uFogD.value = 0.0008; sky("uAmb", 0.050, 0.055, 0.068); sky("uGnd", 0.040, 0.034, 0.026); sky("uFlashCol", 0.6, 0.7, 0.9);
     M.makeRotationY(1.5708).setPosition(-187, 2.10, 0);
     // ---- One of the crew, up the front, shutting a locker ----
@@ -625,11 +644,11 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
     controls: SEAT ? { mode: "walkable", initialPos: [0, 0, 0], initialYaw: tall() ? 1.42 : 1.06, initialPitch: -0.10, bounds: { minX: 0, maxX: 0, minZ: 0, maxZ: 0 }, speed: 0, lookSpeed: 0.003, pitchMin: -1.15, pitchMax: 0.9, yawMin: -1.9, yawMax: 1.9, cameraModeLocked: "fp", neck: false }
       : { mode: "walkable", ...place.controls, bounds: { ...place.bounds }, runSpeed: 1.9, speed: 1.1, lookSpeed: 0.0035 },
     still: SEAT, body: SEAT ? false : undefined, hands: SEAT ? undefined : { skinColor: 0xd4a07a, sleeveColor: 0x3d3d45 },
-    travelerTone: rung === 0 ? 0.74 : 0.80, travelerEnv: 0.4,
-    bloom: { strength: rung <= 1 ? 0.24 : 0.32, threshold: 0.92 },
+    travelerTone: DAY ? 1 : rung === 0 ? 0.74 : 0.80, travelerEnv: DAY ? 0.6 : 0.4, ...(DAY ? { corners: 0.10 } : {}),
+    bloom: DAY ? { strength: 0.08, threshold: 0.98 } : { strength: rung <= 1 ? 0.24 : 0.32, threshold: 0.92 },
     environment: place.env ? place.env.texture : false, surface: rung === 0 ? "hard" : "soft", groundY: -1, cameraFar: rung === 3 ? 14000 : 6000,
     lantern: SEAT ? { x: 0.465, y: 0.62 - 1.185 + 0.485, z: 0.0, mount: "ground", ry: 0.6, scale: 0.62, maxI: rung === 2 ? 0.55 : 0.40, kindleAt: "end" } : place.lantern,
-    conditions: { hour: rung === 0 ? "dusk" : "night", weather: rung === 4 ? "cloud" : "rain" },
+    conditions: DAY ? { hour: "morning", weather: "clear" } : { hour: rung === 0 ? "dusk" : "night", weather: rung === 4 ? "cloud" : "rain" },
     collisionObjects: place.solids,
     onStaticColliders(boxes) { if (place.colliders) { boxes.length = 0; boxes.push(...place.colliders); } },
     interact(controls, hands) { controlsRef = controls; if (hands && place.hands) place.hands(controls, hands); return null; },
@@ -663,6 +682,6 @@ function setupFlying(scene, camera, level, levelIdx, ctx) {
 }
 
 // The one-time work of a first visit, in pieces (main.js does it ahead).
-setupFlying.warm = (rung) => [...warmCabin(rung), ...(rung === 1 && sceneQuality() !== "low" ? [() => warmHead({ bodyType: "woman", hairStyle: "bun" })] : [])];
+setupFlying.warm = (rung, room, traveler, place) => [...warmCabin(rung, place === "dayflight"), ...(rung === 1 && sceneQuality() !== "low" ? [() => warmHead({ bodyType: "woman", hairStyle: "bun" })] : [])];
 
 export { setupFlying };
