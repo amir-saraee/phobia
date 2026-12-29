@@ -4,8 +4,8 @@
 import * as THREE from "three";
 import { QUALITY, IS_LOW_POWER, disposeObject } from "./renderer.js";
 import { active } from "./live.js";
-import { _hsat, _sstep, _wob, _GAIT, _curve, _solePitch, _toePitch, _soleLow, _rockZ, _armSwing, _legReach, WRIST_REST_FOLD, BODY_TYPES_3D } from "./human-base.js";
-import { aimHand, newAim, holdAt } from "./grip.js";
+import { _hsat, _sstep, _wob, _GAIT, _curve, _solePitch, _toePitch, _soleLow, _rockZ, _armSwing, _swingWay, _legReach, WRIST_REST_FOLD, BODY_TYPES_3D } from "./human-base.js";
+import { aimHand, newAim, holdAt, ease } from "./grip.js";
 import { ANKLE_Y, KNEE_Y, HIP_Y, WAIST_Y, NECK_Y, CHEST_TOP_Y, SHOULDER_HALF, buildHumanRig, placeLeg, makePrivateRig, applyPrivateRig, makeContactShadow } from "./human-rig.js";
 
 // ---------- First-person body (world-anchored) ----------
@@ -34,6 +34,17 @@ const [_phQw, _phQ, _phE, _phS, _phT] = Array.from({ length: 5 }, () => new THRE
 
 const _palmZ = new THREE.Vector3(), _wristQ = new THREE.Quaternion();
 const _thE = new THREE.Euler(), _thQ = new THREE.Quaternion();
+// The toss, in fifths of the way to the release and a little past it:
+// [t, shoulder pitch (− = forward), elbow flex, how much of the arm it has,
+//  turn of the shoulders, bend of the back, weight (− back foot, + front)].
+const _TOSS = [
+  [0.00, 0.05, 0.28, 0, 0, 0, 0],
+  [0.26, 0.38, 0.40, 1, 0.55, 0.05, -0.7],
+  [0.60, 0.80, 0.34, 1, 1, 0.13, -1],
+  [1.00, -0.82, 0.16, 1, -0.55, 0.06, 0.9],
+  [1.30, -1.18, 0.42, 1, -0.95, -0.03, 1],
+  [2.25, -0.10, 0.34, 0, 0, 0, 0],
+];
 class Body {
   constructor(scene, camera, opts = {}) {
     this.scene = scene;
@@ -198,6 +209,7 @@ class Body {
     this._spineY0 = this.spine.position.y;
     this._chestY0 = this.chest.position.y;
     this._neckY0  = this.neck.position.y;
+    for (const a of this.arms) { a.at0 = a.root.position.clone(); a.lag = { a: 0, v: 0 }; a.reach = { x: 0, v: 0 }; a.rest = { x: 0, v: 0 }; }
     this._legT = [{}, {}];                   // per-leg gait targets, reused
     this._hips0 = this.hips.position.clone();
     this._reachAssist = { crouch: 0, lean: 0 };
@@ -332,7 +344,7 @@ class Body {
     up.worldToLocal(W); Qw.premultiply(up.getWorldQuaternion(_phQ).invert());
     const A = this._upperLen, B = this._foreLen, S = arm.root.position, v = _phU.subVectors(W, S), far = v.length();
     if (far < 1e-4) return;
-    arm.short = Math.max(0, far - (A + B - 0.010));
+    arm.short = Math.max(0, far - (A + B - 0.010)); arm.far = far / (A + B);
     const d = Math.max(Math.abs(A - B) + 0.06, Math.min(A + B - 0.010, far)); v.multiplyScalar(1 / far);
     const flex = Math.PI - Math.acos(Math.max(-1, Math.min(1, (A * A + B * B - d * d) / (2 * A * B)))), corr = Math.acos(Math.max(-1, Math.min(1, (A * A + d * d - B * B) / (2 * A * d))));
     // Left to itself an elbow hangs down, back and a little out.
@@ -825,7 +837,9 @@ class Body {
     const strideLen = this._strideLen || legLen * 0.795 * strideK;
     const G = _GAIT, ft = this._foot, A = this._thighLen, Bl = this._shinLen;
     run *= _sstep(0.4, 0.9, gaitFwd);
-    const STANCE = G.stance + (0.43 - G.stance) * run;
+    // (At a run a foot is down for as long as it takes the ground to pass under
+    // the reach of a leg, whatever the length of the step: the rest is flight.)
+    const STANCE = G.stance + (Math.min(0.42, 0.50 * legLen / Math.max(0.3, strideLen)) - G.stance) * run;
     const pace = Math.min(1.15, strideLen / (G.step * legLen));
     // Half the fore-aft sweep of a standing foot. NOT half a stride: the body
     // covers two steps per cycle, so during one foot's 62% it travels 1.24 of
@@ -836,13 +850,13 @@ class Body {
     // Sideways nothing rolls: a side-step lands and leaves flat.
     const backw = gaitFwd < -0.05, sagittal = walkAmt * Math.min(1, fwdShare * 1.3);
     const rollK = sagittal * (0.45 + 0.55 * Math.min(1, pace)) * (backw ? 0.8 : 1);
-    const shift = G.shift * half * Math.min(1, fwdShare * 1.3);
+    const shift = (G.shift + 0.10 * run) * half * Math.min(1, fwdShare * 1.3);
     // A phase of the real stride as a phase of the tables.
     const table = (s) => {
       const p = s < STANCE ? s * G.stance / STANCE : G.stance + (s - STANCE) * (1 - G.stance) / (1 - STANCE);
       return !backw ? p : p <= G.stance ? G.stance - p : 1 + G.stance - p;
     };
-    const pitchAt = (s) => _solePitch(table(s)) * rollK;
+    const pitchAt = (s) => { const p = _solePitch(table(s)) * rollK; return p > 0 ? p * (1 - 0.22 * run) : p; };
     const bendAt = (pitch) => (pitch > 0 ? pitch - _toePitch(pitch) : 0);
     // Hips sit ~20 cm apart but the feet of a walk come down ~10 cm apart: hung
     // straight from the hips they make a waddle. Standing they stay wider.
@@ -863,6 +877,38 @@ class Body {
       this._goF = (this._goF || 0) + (this._stepFwd * v - (this._goF || 0)) * k;
       this._goS = (this._goS || 0) + (this._stepSide * v - (this._goS || 0)) * k;
     }
+    // ---- momentum ----
+    // A body does not change its pace all at once. Setting off, it tips into the
+    // first step and the arms are left behind; pulling up, it leans back on its
+    // heels and the arms swing on, and settle. Turning takes the arms round
+    // late. (`_surge`: how fast the pace is changing, as a trunk and two
+    // hanging arms feel it.)
+    {
+      const v = 1 / Math.max(dtB, 0.004), lim = (x, m) => Math.max(-m, Math.min(m, x));
+      const acc = teleported || this._goWas == null ? 0 : lim((this._goF - this._goWas) * v, 9), spin = teleported || this._turnWas == null ? 0 : lim((this._turnRate - this._turnWas) * v, 25);
+      this._goWas = this._goF; this._turnWas = this._turnRate;
+      const S = this._surge || (this._surge = { x: 0, v: 0 }), want = lim(acc * 0.017, 0.12);
+      S.v += ((want - S.x) * 110 - S.v * 13) * dtB; S.x += S.v * dtB;
+      for (const a of this.arms) {
+        const L = a.lag;
+        L.v += (acc * 1.15 - spin * a.side * 0.16 - L.a * 46 - L.v * 4.6) * dtB; L.a = lim(L.a + L.v * dtB, 0.42);
+      }
+    }
+    // ---- the lie of the ground ----
+    // The scene says how high the ground is under the traveler; how that changed
+    // over the last steps is its slope, and a foot out in front stands where the
+    // slope is by then. (Level ground, which is nearly everywhere: nothing.)
+    {
+      const S = this._slope || (this._slope = { x: 0, z: 0 }), d = Math.hypot(this._stepFwd, this._stepSide), rise = this._groundWas == null || teleported ? 0 : ay - this._groundWas;
+      this._groundWas = ay;
+      if (teleported) S.x = S.z = 0;
+      else if (d > 0.002) {
+        const g = Math.max(-0.35, Math.min(0.35, rise / d)), ux = (this._stepFwd * sinY + this._stepSide * cosY) / d, uz = (this._stepFwd * cosY - this._stepSide * sinY) / d, e = (g - (S.x * ux + S.z * uz)) * Math.min(1, d * 7);
+        S.x += ux * e; S.z += uz * e;
+        if (Math.abs(S.x) + Math.abs(S.z) < 1e-4) S.x = S.z = 0;
+      }
+    }
+    const slope = this._slope, riseAt = (x, z) => slope.x * (x - ax) + slope.z * (z - az);
     const turnRate = this._turnRate, going = Math.hypot(this._goF, this._goS);
     // Where a foot stands when nobody is going anywhere: under its hip, one a
     // hand's width of nothing ahead of the other, toes a little out. Kneeling,
@@ -970,7 +1016,7 @@ class Body {
           // may already have the heel up: ease from the one to the other.
           if (leg._mix) { leg._mix.k = Math.max(0, leg._mix.k - dtB / 0.16); pitch += (leg._mix.pitch - pitch) * leg._mix.k; bend = bendAt(pitch); if (!leg._mix.k) leg._mix = null; }
         } else {
-          const u = (s - STANCE) / (1 - STANCE), way = (x) => (backw ? 1 - _curve(G.swing, 1 - x) : _curve(G.swing, x));
+          const u = (s - STANCE) / (1 - STANCE), way = (x) => _swingWay(x, Math.min(1.1, (1 - STANCE) / STANCE), backw, (0.35 + 0.75 * run) * sagittal);
           if (leg.down || !leg.from || leg.step) {
             // It leaves the ground from wherever it really is.
             const f = leg.from || (leg.from = {});
@@ -988,7 +1034,7 @@ class Body {
           bend = f.bend * (1 - _sstep(0, 0.30, v)) + bLand * _sstep(0.7, 1, v);
           const toZ = landF + _rockZ(ft, pLand, bLand);
           const clear = _curve(G.clear, backw ? 1 - u : u) * legLen * walkAmt * (0.55 + 0.45 * Math.min(1, pace)) * leg._liftVar * (f.u > 0.05 ? _sstep(0, 0.3, v) : 1)
-            + run * 0.13 * legLen * Math.sin(Math.PI * u);
+            + run * (0.10 + 0.07 * Math.min(1.4, strideLen / legLen)) * legLen * Math.sin(Math.PI * Math.pow(u, 0.85));
           const fN = f.f + (toZ - f.f) * w, sN = f.s + (landS - f.s) * w, land = yawB + leg.side * 0.02 + Math.max(-0.35, Math.min(0.35, turnRate * 0.16));
           place(T, fN, hipS + sN);
           T.y = ay + _soleLow(ft, pitch, bend) + clear + f.dh * early;
@@ -1013,7 +1059,7 @@ class Body {
         }
         bend = bendAt(pitch);
       }
-      T.pitch = pitch; T.bend = bend;
+      T.pitch = pitch; T.bend = bend; T.stepU = 0;
     }
     // ---- single steps ----
     if (!striding) {
@@ -1050,6 +1096,7 @@ class Body {
         const yaw = yawB + homeYaw(leg) + Math.max(-0.55, Math.min(0.55, turnRate * (left + 0.10)));
         place(T, goF, goS);
         const x1 = T.x, z1 = T.z;
+        T.stepU = u; T.landF = toF(x1, z1); T.landS = toS(x1, z1) - leg.side * hipHalf;
         if (u >= 1) {
           leg.at.x = x1; leg.at.z = z1; leg.at.yaw = yaw; leg.down = true; leg.step = null; leg.pitch = 0;
           T.pitch = 0; T.bend = 0;
@@ -1083,7 +1130,7 @@ class Body {
         T.x = at.x + dx * rock; T.z = at.z + dz * rock; T.y = ay + _soleLow(ft, T.pitch, T.bend); T.yaw = at.yaw;
       }
       T.f = toF(T.x, T.z); T.sd = toS(T.x, T.z) - leg.side * hipHalf;
-      leg.wx = T.x; leg.wy = T.y; leg.wz = T.z; leg.wyaw = T.yaw; leg.pitch = T.pitch; leg.bend = T.bend;
+      leg.wx = T.x; leg.wy = T.y; T.y += riseAt(T.x, T.z); T.tilt = -Math.atan(slope.x * Math.sin(T.yaw) + slope.z * Math.cos(T.yaw)); leg.wz = T.z; leg.wyaw = T.yaw; leg.pitch = T.pitch; leg.bend = T.bend;
       T.ankleH = T.y - ay;
     }
 
@@ -1107,30 +1154,46 @@ class Body {
         if (!T.planted) continue;
         hipH = lower(hipH, capOver(this.legs[i], _legReach(_curve(G.kneeKeys, table(T.s)) + run * 0.20 * Math.sin(Math.PI * Math.min(1, T.s / STANCE)), A, Bl), T.f, T.sd, T.ankleH));
       }
-      if (!Number.isFinite(hipH)) hipH = hipStand;
+      const flying = !Number.isFinite(hipH);
+      if (flying) hipH = this._hipWalk == null ? hipStand : this._hipWalk;
       // Before a foot lands the body is already on its way down to it.
       for (let i = 0; i < 2; i++) {
         const T = legT[i];
         if (T.planted) continue;
-        const next = lower(hipH, capOver(this.legs[i], _legReach(_curve(G.kneeKeys, table(0)), A, Bl), T.landF, T.landS, T.landY));
+        const next = lower(hipH, capOver(this.legs[i], _legReach(_curve(G.kneeKeys, table(0)), A, Bl), T.landF, T.landS, T.landY + (slope.x * sinY + slope.z * cosY) * T.landF));
         hipH += (next - hipH) * _sstep(0.30, 1, T.swingT);
       }
       // Walking never sinks the hips into a squat; a foot that cannot be
       // reached simply lifts early, as it would.
       hipH = Math.max(hipH, hipStand - sinkMax);
       hipH = hipStand + (hipH - hipStand) * walkAmt;
-    } else hipH = hipStand;
+      this._hipWalk = hipH;
+      // A run bounces: lowest over the standing foot, highest between two of
+      // them. The legs give with it; hung from their reach, as in a walk, the
+      // body fell nine centimetres in one frame at every landing.
+      if (run > 0.001) {
+        const q = (legT[0].s % 0.5) * 2, big = Math.min(1.3, strideLen / legLen);
+        hipH += (hipStand - (0.034 + 0.024 * big + (0.012 + 0.016 * big) * Math.cos(Math.PI * 2 * (q - STANCE))) * (legLen / 0.78) - hipH) * _sstep(0, 0.7, run);
+      }
+    } else { hipH = hipStand; this._hipWalk = null; }
     // Whatever the pace, a foot that stands is reached. (Not under a scene's
     // own lean: that moves the hips on purpose.)
     for (let i = 0; i < 2; i++) {
       const T = legT[i];
       if (!T.planted) continue;
       const cap = capOver(this.legs[i], (A + Bl) * 0.9985, T.f, T.sd, T.ankleH);
-      if (cap < hipH) hipH = Math.max(cap, hipStand - sinkMax);
+      if (cap < hipH && run < 0.3) hipH = Math.max(cap, hipStand - sinkMax);
+    }
+    // A step out from standing: the hips come down with the foot, not after it.
+    if (!striding) for (let i = 0; i < 2; i++) {
+      const T = legT[i];
+      if (T.planted || !T.stepU) continue;
+      const cap = Math.max(capOver(this.legs[i], (A + Bl) * 0.9985, T.landF, T.landS, ft.soleDrop), hipStand - sinkMax);
+      if (cap < hipH) hipH += (cap - hipH) * _sstep(0.15, 1, T.stepU);
     }
     // The pelvis rises no faster than a walk ever asks; sinking is free, since
     // a foot is only ever out of reach when the pelvis is too HIGH.
-    if (this._hipHPrev != null && hipH > this._hipHPrev) hipH = Math.min(hipH, this._hipHPrev + 0.95 * dtB);
+    if (this._hipHPrev != null && hipH > this._hipHPrev) hipH = Math.min(hipH, this._hipHPrev + Math.min(0.95 * dtB, striding ? 1 : (hipH - this._hipHPrev) * (1 - Math.exp(-dtB * 11))));
     this._hipHPrev = hipH;
 
     // ---- trunk compliance ----
@@ -1148,15 +1211,33 @@ class Body {
     // Over the standing foot: the pelvis moves across to it and lists a little
     // toward the leg that is in the air. Standing, the weight wanders slowly
     // from one leg to the other, and the eased knee is the other one's.
-    const listing = Math.sin(walkPhase - 0.9) * walkAmt * this.bt.sway;
-    if (!striding) this._idleRockPh = (this._idleRockPh || 0) + dtB * (0.42 + fearK * 0.35);
+    // The upper body has the walk's phase too, but not its jumps: setting off or
+    // turning about puts the feet on another beat at once, and arms cannot.
     {
-      const up = this.legs.find((l) => l.step), H = legLen / 0.78;
-      const want = striding ? -Math.cos(walkPhase) * 0.017 * walkAmt : up ? -up.side * 0.026 : Math.sin(this._idleRockPh || 0) * 0.020 * (1 - Math.min(1, ps.crouch * 2));
-      this._swayX = (this._swayX || 0) + (want * H - (this._swayX || 0)) * Math.min(1, dtB * (striding ? 10 : up ? 9 : 2.5));
+      if (this._upPh == null) this._upPh = this._upWas = walkPhase;
+      const d = walkPhase - this._upWas, off = walkPhase - this._upPh - d; this._upWas = walkPhase;
+      this._upPh += Math.abs(d) < 0.5 ? d : 0;
+      const e = Math.atan2(Math.sin(walkPhase - this._upPh), Math.cos(walkPhase - this._upPh));
+      this._upPh += walkAmt < 0.05 && Math.abs(off) > 1e-6 ? e : e * Math.min(1, dtB * 7);
     }
-    const swayX = this._swayX, rollIdle = swayX / (0.020 * legLen / 0.78) * idleFactor;
-    const weightRoll = Math.sin(walkPhase) * walkAmt * this.bt.sway + rollIdle * 0.5;
+    const upPhase = this._upPh;
+    const listing = Math.sin(upPhase - 0.9) * walkAmt * this.bt.sway;
+    // Nobody stands on both legs alike: the weight is on one hip, and every few
+    // seconds it goes over to the other.
+    if (striding) { this._shiftT = 0.9; this._shiftTo = 0; }
+    else if ((this._shiftT = (this._shiftT == null ? 0.9 : this._shiftT) - dtB * (1 + fearK)) <= 0) {
+      this._shiftSide = -(this._shiftSide || (Math.random() < 0.5 ? 1 : -1));
+      this._shiftTo = this._shiftSide * (0.62 + Math.random() * 0.38);
+      this._shiftT = 5 + Math.random() * 7;
+    }
+    {
+      const up = this.legs.find((l) => l.step), H = legLen / 0.78, busy = Math.min(1, ps.crouch * 2 + (hands && hands._reach ? 0.7 : 0) + (this._throwAct ? 1 : 0));
+      const want = striding ? -Math.cos(walkPhase) * 0.019 * walkAmt * (1 - 0.5 * run) : up ? -up.side * 0.026 : ((this._shiftTo || 0) * 0.052 + _wob(t * 0.8, 3.1) * 0.004) * (1 - busy);
+      const S = this._swayS || (this._swayS = { x: 0, v: 0 }), w = this._swayW = (this._swayW || 3) + ((striding ? 14 : up ? 13 : 3.0) - (this._swayW || 3)) * Math.min(1, dtB * 10);
+      this._swayX = ease(S, want * H, w, dtB);
+    }
+    const swayX = this._swayX, rollIdle = swayX / (0.052 * legLen / 0.78) * idleFactor;
+    const weightRoll = Math.sin(upPhase) * walkAmt * this.bt.sway + rollIdle * 0.5;
 
     // ---------- Posture (smoothed lerp toward the scene's targets) ----------
     const pt = this.posture;
@@ -1173,11 +1254,14 @@ class Body {
     // whole-body act: the arm alone can't reach a dog's back, so the knees and
     // the spine have to take part. Solving it after the crouch (as the old
     // code did) is why a "pet" was an arm waving 25 cm short of the animal.
+    // (A thing let go of is still where the hand comes FROM: the arm and the
+    // back leave it as they came to it, and are not simply at rest again.)
     let contact = null;
-    if (this.cameraMode === "tp" && hands && hands._reach
-        && hands._reachStrength > 0.02 && hands._reachWorld) {
-      const r = hands._reach;
+    if (this.cameraMode === "tp" && hands && (hands._reach || hands._reachWas)
+        && hands._reachStrength > 0.004 && hands._reachWorld) {
+      const r = hands._reach || hands._reachWas;
       contact = {
+        live: !!hands._reach && !hands._reachAway,
         k: hands._reachStrength,
         side: r.hand === "left" ? 1 : (r.hand === "both" ? 0 : -1),
         world: hands._reachWorld,
@@ -1267,11 +1351,30 @@ class Body {
     const hinge = Math.min(1.1, assistLean * 0.62 + sceneHinge * 0.62);
     // Walk-start commitment: rising walkAmt tips the torso into the first
     // step — real walking begins with a fall forward, not an upright glide.
-    const risingWalk = Math.max(0, walkAmt - (this._prevWalkAmtLean || 0));
-    this._prevWalkAmtLean = walkAmt;
-    const startLean = Math.min(0.14, risingWalk * 5.5 + walkAmt * 0.045);
-    this._startLeanSm = (this._startLeanSm || 0)
-      + (startLean - (this._startLeanSm || 0)) * Math.min(1, dtB * 6);
+    // And it ends with the back held up over the heels until the feet are under it.
+    this._startLeanSm = walkAmt * 0.040 + this._surge.x;
+    // ---- the toss, as far as the whole body has a part in it ----
+    // The weight goes back and the shoulders turn away; then it all comes
+    // through. (The arm itself is posed last: see "the toss" below.)
+    let toss = null;
+    if (this._throwAct) {
+      const A = this._throwAct, K = _TOSS, end = K.length - 1;
+      A.t += dtB;
+      const tt = A.t / A.release;
+      if (tt >= K[end][0]) this._throwAct = null;
+      else {
+        let i = 1; while (i < end && tt > K[i][0]) i++;
+        // (a smooth line through the keys: a swing does not stop at each)
+        const a0 = K[i - 1], a1 = K[i], h = a1[0] - a0[0], f = (tt - a0[0]) / h, p = K[i - 2], n = K[i + 1], amp = A.soft ? 0.72 : 1;
+        toss = [tt];
+        for (let j = 1; j < a0.length; j++) {
+          const m0 = p ? (a1[j] - p[j]) / (a1[0] - p[0]) * h : 0, m1 = n ? (n[j] - a0[j]) / (n[0] - a0[0]) * h : 0, d = a1[j] - a0[j];
+          const v = j === 3 ? a0[j] + d * f * f * (3 - 2 * f) : a0[j] + f * (m0 + f * (3 * d - 2 * m0 - m1 + f * (m0 + m1 - 2 * d)));
+          toss.push(j === 1 || j > 3 ? v * amp : v);
+        }
+        toss.side = A.side;
+      }
+    }
     // Hip counter-twist: the pelvis leads each stride while the thorax
     // counter-rotates above it — the hallmark of a real walk cycle. In a bone
     // CHAIN the chest inherits the pelvis, so its local yaw must overshoot to
@@ -1280,14 +1383,18 @@ class Body {
     // Pelvis leads the stride while the thorax counter-rotates — in ANY travel
     // direction. Side-steps and pivots get the same counter-twist (scaled a
     // touch softer), which the old fwd-only gate froze out.
-    const hipTwistTarget = Math.sin(walkPhase) * walkAmt
+    const hipTwistTarget = Math.sin(upPhase) * walkAmt
       * Math.max(fwdShare, sideShare * 0.8);
     this._hipTwist += (hipTwistTarget - this._hipTwist) * Math.min(1, dtB * 15);
     // Pelvic lead trimmed to clinical range: ±0.085 rad ≈ ±4.9° at full
     // stride (gait-lab norm ±4–5°; the old 0.105 measured ±5.6° on the live
     // rig and, combined with the chest overshoot below, read as a swagger
     // from the third-person back view).
-    const pelvisYaw = -this._hipTwist * 0.085;
+    const pelvisYaw = -this._hipTwist * (0.085 + 0.045 * run);
+    // The shoulders go the other way, about as far, and a moment later. (They
+    // used to turn by half of that, and seen from behind the back was a board
+    // carried along by two legs.)
+    const ribYaw = Math.sin(upPhase - 0.22) * walkAmt * Math.max(fwdShare, sideShare * 0.5) * Math.min(1.1, 0.35 + 0.65 * pace) * (0.100 + 0.110 * run);
     const gaitRoll = listing;
     const commitLean = (this._startLeanSm || 0) * (this.cameraMode === "tp" ? 1 : 0.25);
     // ---- bank into the turn ----
@@ -1321,16 +1428,16 @@ class Body {
     const wobSpineZ = _wob(wobT, 4.1) * wobA;
     const wobChestY = _wob(wobT, 7.3) * wobA * 0.9;
     const wobNeckX = _wob(wobT, 11.9) * wobA * 0.7;
-    this.hips.rotation.set(hinge * 0.45 + commitLean * 0.35, pelvisYaw, gaitRoll * 0.070 + rollIdle * 0.040 + bank * 0.30);
-    this.spine.rotation.set(totalLean * 0.35 + hinge * 0.35 + commitLean * 0.40 + wobSpineX, -pelvisYaw * 0.9,
-      -gaitRoll * 0.030 - rollIdle * 0.030 + bank * 0.42 + wobSpineZ);
-    // Chest local −0.6 lands WORLD thorax at −0.5× pelvis (chain: hips +1,
-    // spine −0.9, chest −0.6 → −0.5): anti-phase but half-amplitude, which is
-    // the physiological ratio. The old −1.15 put the shoulders at 105% of
-    // pelvis amplitude — equal-and-opposite shoulder whip, the single
-    // strongest "video-game walk" tell when viewed from behind.
-    this.chest.rotation.set(totalLean * 0.65 + hinge * 0.20 + commitLean * 0.55, -pelvisYaw * 0.6 + wobChestY,
-      -gaitRoll * 0.042 - rollIdle * 0.016 + bank * 0.28);
+    const tw = toss ? toss.side * toss[4] * toss[3] : 0, tb = toss ? toss[5] * toss[3] : 0;
+    this.hips.rotation.set(hinge * 0.45 + commitLean * 0.35 + tb * 0.5, pelvisYaw + tw * 0.08, gaitRoll * 0.070 + rollIdle * 0.078 + bank * 0.30);
+    // (Where the shoulders are to be, less what the pelvis has turned already:
+    // the lower back takes a little over half of it.)
+    const twist = ribYaw - pelvisYaw;
+    this.spine.rotation.set(totalLean * 0.35 + hinge * 0.35 + commitLean * 0.40 + wobSpineX + tb * 0.4, twist * 0.55 + tw * 0.12,
+      -gaitRoll * 0.044 - rollIdle * 0.050 + bank * 0.42 + wobSpineZ);
+    // The shoulder over the standing leg drops as that hip comes up.
+    this.chest.rotation.set(totalLean * 0.65 + hinge * 0.20 + commitLean * 0.55 + tb * 0.4, twist * 0.45 + wobChestY + tw * 0.22,
+      -gaitRoll * 0.056 - rollIdle * 0.048 + bank * 0.28);
 
     // Crouch — bent KNEES, not a shrunken torso: the hips drop by what a leg
     // folded that far has lost (see "the legs"), and the feet stay where they are.
@@ -1378,9 +1485,9 @@ class Body {
       // little, as they must to stay over the feet.
       const c = crouchAmt, kk = this._kneelK || 0, e = kk * kk * (3 - 2 * kk);
       const squat = (A + Bl) - (A * Math.cos(1.10 * c) + Bl * Math.cos(1.05 * c)), soft = 0.0022 * idleFactor * (1 - c);
-      let hipY = hipH - squat - soft * (legLen / 0.78);
+      let hipY = hipH - squat - soft * (legLen / 0.78) - (toss ? Math.abs(toss[6]) * toss[3] * 0.022 * (1 - walkAmt) : 0);
       hipY += (A * Math.cos(this._sit || 0) + 0.050 * (legLen / 0.78) - hipY) * e;      // on one knee: a thigh, and the knee under it
-      this.hips.position.set(this._hips0.x + swayX * (1 - e), this._hips0.y, this._hips0.z - (0.085 * c * (1 - e) + 0.05 * hinge * (1 - c)) * (legLen / 0.78));
+      this.hips.position.set(this._hips0.x + swayX * (1 - e), this._hips0.y, this._hips0.z - (0.085 * c * (1 - e) + 0.05 * hinge * (1 - c) - (toss ? toss[6] * toss[3] * 0.045 : 0)) * (legLen / 0.78));
       this.group.position.y = floorY + hipY - this._hips0.y;
       this.hips.updateWorldMatrix(true, false);
       let over = 0;
@@ -1391,18 +1498,25 @@ class Body {
         const L = (A + Bl) * 0.9992, dx = T.x - _bV1.x, dz = T.z - _bV1.z;
         over = Math.max(over, _bV1.y - T.y - Math.sqrt(Math.max(0, L * L - dx * dx - dz * dz)));
       }
-      if (over > 1e-5) { this.group.position.y -= Math.min(0.2, over); this.hips.updateWorldMatrix(true, false); }
-      // Short flight between one foot leaving and the other landing, at a run.
-      if (striding && STANCE < 0.5) {
-        const air = Math.min(legT[0].s, legT[1].s);
-        if (air > STANCE) { this.group.position.y += Math.sin(Math.PI * (air - STANCE) / (0.5 - STANCE)) * 0.042 * run; this.hips.updateWorldMatrix(true, false); }
-      }
+      over = Math.min(0.2, over);
+      // (Breaking into a run a foot can land a little out of reach. It touches
+      // down a moment late; the body does not fall to meet it.)
+      if (striding && run > 0.02) over = Math.max(Math.min(over, (this._overWas || 0) + dtB), (this._overWas || 0) - dtB * 0.8);
+      this._overWas = over;
+      if (over > 1e-5) { this.group.position.y -= over; this.hips.updateWorldMatrix(true, false); }
       this.hips.matrixWorld.decompose(_bV2, _bQ1, _bV3);
       _bQ1.invert();
       for (let i = 0; i < this.legs.length; i++) {
         const leg = this.legs[i], T = legT[i];
         _bV1.copy(leg.hip.position).applyMatrix4(this.hips.matrixWorld);
-        placeLeg(leg, _bQ1, T.x - _bV1.x, T.y - _bV1.y, T.z - _bV1.z, T.yaw, T.pitch, T.bend, A, Bl, leg.side === this._kneelSide ? e : 0, yawB, this._sit || 0);
+        // A runner's trailing leg leaves the ground a little bent, and never
+        // snaps straight behind them.
+        let give = 1;
+        if (!T.planted && run > 0) {
+          const d = Math.hypot(T.x - _bV1.x, T.y - _bV1.y, T.z - _bV1.z) / (A + Bl);
+          if (d > 0.945) give = 1 + ((0.945 + 0.03 * (1 - Math.exp((0.945 - d) / 0.03))) / d - 1) * run;
+        }
+        placeLeg(leg, _bQ1, (T.x - _bV1.x) * give, (T.y - _bV1.y) * give, (T.z - _bV1.z) * give, T.yaw, T.pitch + T.tilt, T.bend, A, Bl, leg.side === this._kneelSide ? e : 0, yawB, this._sit || 0);
       }
       this.group.updateMatrixWorld(true);
       // (The group's origin sinks as the legs fold: the contact shadow stays.)
@@ -1478,15 +1592,21 @@ class Body {
       // The neck carries part of the turn — a head that swivels alone on a
       // rigid neck is the classic owl tell.
       const yawTotal = this._headTurnAmount * wanderK + aimY + (this._tipYawSm || 0) * 0.55;
-      this.neck.rotation.y = yawTotal * 0.35;
+      // …and past a glance the shoulders come round with it.
+      const share = 0.24 * _sstep(0.10, 0.60, Math.abs(yawTotal)) * (this.cameraMode === "tp" ? 1 : 0);
+      this.chest.rotation.y += yawTotal * share * 0.65; this.spine.rotation.y += yawTotal * share * 0.35;
+      // What the trunk turns and tips with each step, the neck gives back.
+      const back = -(ribYaw + tw * 0.42) * 0.92, level = -(this.hips.rotation.z + this.spine.rotation.z + this.chest.rotation.z - bank) * 0.85;
+      this.neck.rotation.y = yawTotal * (0.35 - share * 0.35) + back * 0.4;
+      this.neck.rotation.z = level * 0.4;
       this.neck.rotation.x = totalLean * -0.25 - hinge * 0.30 + (this._tipPitchSm || 0) * 0.35 + wobNeckX;
-      this.head.rotation.y = yawTotal * 0.65;
+      this.head.rotation.y = yawTotal * (0.65 - share * 0.65) + back * 0.6;
       this.head.rotation.x = totalLean * 0.30 - hinge * 0.55 + (this._headAimPitch || 0)
         + (this._tipPitchSm || 0) * 0.65
         + Math.sin(t * 0.7) * 0.02
-        + (Math.abs(Math.sin(walkPhase)) - 0.6) * 0.035 * walkAmt;
+        + (Math.abs(Math.sin(upPhase)) - 0.6) * 0.035 * walkAmt;
       // Eyes stay level through a turn: the head gives back most of the bank.
-      this.head.rotation.z = Math.sin(t * 0.53) * 0.012 - weightRoll * 0.02 - bank * 0.62;
+      this.head.rotation.z = Math.sin(t * 0.53) * 0.012 + level * 0.6 - bank * 0.62;
       // Fine tremor at high arousal — small enough to feel rather than see.
       if (fearK > 0.25) {
         const tr = (fearK - 0.25) * 0.0075;
@@ -1699,6 +1819,9 @@ class Body {
       this.spine.rotation.y += twist * 0.5 * contact.k;
     }
 
+    // Breaking into a run the arms fold up over a step, and come down over one.
+    const runArms = ease(this._runArms || (this._runArms = { x: 0, v: 0 }), run * walkAmt, 9, dtB);
+    const armWalk = this._armWalk = (this._armWalk || 0) + (walkAmt * Math.pow(Math.min(1.1, pace), 1.5) - (this._armWalk || 0)) * Math.min(1, dtB * 12);
     // An arm with nothing to do hangs plumb, however far its shoulder leans.
     const plumb = Math.max(0, this.hips.rotation.x + this.spine.rotation.x + this.chest.rotation.x - 0.10) * 0.88;
     for (let i = 0; i < this.arms.length; i++) {
@@ -1709,12 +1832,12 @@ class Body {
       // shoulder rotation swings the arm BACK, so sharing the leg's phase puts
       // the arm behind while that leg is in front. The old inverted offset gave
       // same-side arm and leg — the unmistakable tin-soldier walk.
-      const armPhase = walkPhase + (side > 0 ? 0 : Math.PI);
+      const armPhase = upPhase + (side > 0 ? 0 : Math.PI);
       // Arms do not swing to a metronome either — a slow drift on amplitude,
       // different per side, keeps the two from mirroring each other exactly.
       // A creep barely moves them; the swing comes with the length of the step.
       const armVar = 1 + _wob(t * 0.6, side > 0 ? 2.9 : 6.2) * 0.13;
-      const sw = _armSwing(armPhase, walkAmt * Math.pow(Math.min(1.1, pace), 1.5) * armVar * (side > 0 ? 0.95 : 1.03), run * walkAmt);
+      const sw = _armSwing(armPhase, armWalk * armVar * (side > 0 ? 0.95 : 1.03), runArms);
       const swing = sw.swing;
       const shoulderTarget = side > 0 ? rS : lS;
       const elbowTarget    = side > 0 ? rE : lE;
@@ -1727,22 +1850,25 @@ class Body {
       const reachWeight   = (1 - gestureWeight) * reachW;
       const swingWeight   = (1 - gestureWeight) * (1 - reachW);
       const idle = 1 - walkAmt;
-      const idleSway = Math.sin(t * 0.9 + side * 1.7) * 0.025 * idle;
+      const idleSway = Math.sin(t * 0.9 + side * 1.7) * 0.020 * idle;
+      // Two arms at rest are not a pair of anything: one hangs a little further
+      // forward, a little more bent. And what the body does, they do late.
+      const hang = idle * (side > 0 ? -0.045 : 0.015), late = arm.lag.a;
       // Off-hand brace on the thigh while crouching to pet: the free hand
       // rests near the knee instead of hovering. Classic "greeting a dog"
       // silhouette in third person.
-      const thighBrace = idleArm && crouchAmt > 0.25
+      const thighBrace = ease(arm.rest, idleArm && crouchAmt > 0.25
         ? Math.min(1, (crouchAmt - 0.25) / 0.35) * contact.k
-        : 0;
+        : 0, 13, dtB);
       const rotX =
           shoulderTarget * gestureWeight
         + reachShoulder  * reachWeight
-        + (swing + idleSway * 0.6 - plumb * (1 - thighBrace)) * swingWeight
+        + (swing + hang + late + idleSway * 0.6 - plumb * (1 - thighBrace)) * swingWeight
         + thighBrace * 0.55;                     // upper arm drops toward thigh
       const spreadZ = side * (0.95 * spreadStrength + (idleArm ? 0.18 * contact.k : 0)
         - thighBrace * 0.35);
       const naturalZ = side * (0.10 + (this.bt.armOut || 0) - sw.inward) + idleSway;
-      const passiveBend = sw.elbow + fearK * 0.22 + idleSway * 0.5;
+      const passiveBend = sw.elbow + fearK * 0.22 + idleSway * 0.5 + idle * (side > 0 ? 0.11 : 0.03) + Math.max(0, -late) * 0.7;
       const elbX =
           elbowTarget   * gestureWeight
         + reachElbow    * reachWeight
@@ -1754,7 +1880,15 @@ class Body {
       // swings; gestures, reaches and the thigh brace own the whole arm.
       const restK = swingWeight * (1 - thighBrace);
       arm.elbow.rotation.z = side * (this.bt.carry || 0) * restK;
-      arm.wrist.rotation.set(thighBrace * 0.35 + sw.wrist * restK, 0, side * (thighBrace * 0.20 - WRIST_REST_FOLD * restK));
+      arm.wrist.rotation.set(thighBrace * 0.35 + (sw.wrist - late * 0.25) * restK, side * sw.roll * restK, side * (thighBrace * 0.20 - WRIST_REST_FOLD * (1 - 0.45 * walkAmt) * restK));
+      // The shoulder is not a hinge screwed to the ribs: it goes forward and back
+      // with the arm, up with a breath, and out after a hand at full stretch.
+      {
+        const p = arm.root.position.copy(arm.at0), H = this.opts.headY / 1.55;
+        p.z -= Math.max(-0.45, Math.min(0.45, rotX)) * 0.040 * H * swingWeight; p.y += (breathPhase * 0.0022 * (1 + fearK) + fearK * 0.008) * H;
+        const far = arm.out = (arm.out || 0) + ((contact && contact.live && (contact.side === 0 || contact.side === side) ? _sstep(0.80, 1.0, arm.far || 0) : 0) - (arm.out || 0)) * Math.min(1, dtB * 5);
+        p.z += 0.030 * far * H; p.y += 0.008 * far * H;
+      }
       // …and then PUT the hand there: flat on the thigh above the knee, whatever
       // the torso does. Down on one knee it is the raised one.
       if (thighBrace > 0.02) {
@@ -1775,8 +1909,13 @@ class Body {
       // Contact overrides the layered pose for the reaching arm(s).
       const hk = this._handK[i];
       let wantCurl = 0, wantSpread = 0, holdK = 0, close = 0;
-      if (contact && (contact.side === 0 || contact.side === side)) {
-        const k = contact.k, r = contact.r, aim = arm.aim || (arm.aim = newAim()), at = _bV7.copy(contact.world);
+      const mine = contact && (contact.side === 0 || contact.side === side), k = ease(arm.reach, mine ? contact.k : 0, 15, dtB);
+      if (mine) arm.r = contact.r;
+      if (contact && !mine && k > 0.01 && arm.aim) {
+        // (It was this hand's a moment ago; now the other one has it.)
+        this._placeHand(arm, arm.aim, k, dtB); holdK = k; wantCurl = 0.05;
+      } else if (mine) {
+        const r = contact.r, aim = arm.aim || (arm.aim = newAim()), at = _bV7.copy(contact.world);
         // Both hands on one bar: each takes its own place along it.
         if (contact.spread) {
           _bV8.setFromMatrixColumn(this.group.matrixWorld, 0).normalize();
@@ -1786,12 +1925,14 @@ class Body {
         aimHand(r, at, -side, arm.root.getWorldPosition(_bV8), aim);
         // Fur and flesh give under a hand, a little more and less as it strokes.
         if (r.soft) aim.at.addScaledVector(aim.n, -r.soft * (contact.landed || 0) * (0.75 + 0.25 * Math.sin(t * 3.1)));
+        // Letting go, it comes up off the thing before it comes home.
+        if (!contact.live) aim.at.addScaledVector(aim.n, 0.09 * _sstep(1, 0.4, k));
         this._placeHand(arm, aim, k, dtB);
         // Measured from the pose itself, reaches at full stretch included.
         const gapNow = this._handGap(arm, aim);
         this._contactGap = this._contactGap == null ? gapNow : this._contactGap + (gapNow - this._contactGap) * Math.min(1, dtB * 8);
         // The hand comes open and closes as it arrives.
-        holdK = _sstep(0.10, 0.75, k) * (r.contact || aim.kind !== "flat" ? 1 : 0.7); close = r.contact ? 1 - _sstep(0.008, 0.070, gapNow) : k;
+        holdK = _sstep(0.10, 0.75, k) * (r.contact || aim.kind !== "flat" ? 1 : 0.7); close = !contact.live ? 0 : r.contact ? 1 - _sstep(0.008, 0.070, gapNow) : k;
         wantCurl = 0.05; wantSpread = aim.kind === "flat" ? 0.4 : 0;
       } else if (gestureWeight > 0.3 && side > 0) {
         wantCurl = gesture === "grab" ? 0.7 : 0.18;
@@ -1806,9 +1947,8 @@ class Body {
         // almost nothing and fear does the tightening it always did. The old
         // 0.26 baseline predates that and would now read as a permanent
         // half-fist. Spread is nearly off at rest too: relaxed fingers touch.
-        const swingTight = Math.max(0, Math.sin(armPhase)) * 0.09 * walkAmt;
-        wantCurl = 0.06 + fearK * 0.34 + swingTight;
-        wantSpread = 0.04 * (1 - fearK);
+        wantCurl = sw.curl + fearK * 0.34 + (side > 0 ? 0.03 : 0);
+        wantSpread = 0;
       }
       if (!contact || holdK === 0) arm.short = 0;
       if (holdK === 0 && thighBrace > 0.02) { holdK = thighBrace; close = 0.85; }
@@ -1864,48 +2004,17 @@ class Body {
     }
 
     // ---- One-shot arm action: the toss ----
-    if (this._throwAct) {
-      const A = this._throwAct;
-      A.t += dtB;
-      // Keys in seconds, scaled so the release key lands on A.release:
-      // [t, shoulder pitch (− = forward), elbow flex, weight, chest twist].
-      const r = A.release / 0.62;
-      const amp = A.soft ? 0.7 : 1;
-      const K = [
-        [0.00, 0.05, 0.25, 0, 0],
-        [0.14 * r, 0.25, 0.32, 1, 0.3],
-        [0.40 * r, 0.72 * amp, 0.40, 1, 1],
-        [0.62 * r, -0.95 * amp, 0.14, 1, -0.6],
-        [0.85 * r, -1.30 * amp, 0.22, 1, -0.8],
-        [0.85 * r + 0.45, -0.30, 0.30, 0, 0],
-      ];
-      const tt = A.t;
-      if (tt >= K[K.length - 1][0]) this._throwAct = null;
-      else {
-        let i = 1;
-        while (i < K.length - 1 && tt > K[i][0]) i++;
-        const a0 = K[i - 1], a1 = K[i];
-        let f = (tt - a0[0]) / Math.max(1e-4, a1[0] - a0[0]);
-        f = f * f * (3 - 2 * f);
-        const L = (j) => a0[j] + (a1[j] - a0[j]) * f;
-        const w = L(3);
-        const arm = this.arms.find((q) => q.side === A.side);
-        if (arm && w > 0.001) {
-          _thE.set(L(1), 0, A.side * 0.10);
-          _thQ.setFromEuler(_thE);
-          arm.root.quaternion.slerp(_thQ, w);
-          arm.elbow.rotation.x += (-L(2) - arm.elbow.rotation.x) * w;
-          arm.elbow.getWorldQuaternion(_wristQ).invert();
-          _palmZ.set(0, 1, 0).applyQuaternion(_wristQ);
-          const roll = Math.atan2(-_palmZ.x, -_palmZ.z) - arm.hand.rotation.y;
-          arm.wrist.rotation.y += Math.atan2(Math.sin(roll), Math.cos(roll)) * w;
-          // The shoulders turn into it: back on the windup, through on the swing.
-          if (this.chest) this.chest.rotation.y += A.side * 0.22 * L(4) * w;
-          if (this.spine) this.spine.rotation.y += A.side * 0.10 * L(4) * w;
-          const u = arm.hand && arm.hand.userData;
-          if (u && u.setCurl) u.setCurl(tt < A.release ? 0.75 : 0.15, 0);
-        }
-      }
+    if (toss && toss[3] > 0.001) {
+      const w = toss[3], arm = this.arms.find((q) => q.side === toss.side), off = this.arms.find((q) => q.side !== toss.side);
+      _thQ.setFromEuler(_thE.set(toss[1], 0, arm.side * 0.09));
+      arm.root.quaternion.slerp(_thQ, w);
+      arm.elbow.rotation.x += (-toss[2] - arm.elbow.rotation.x) * w;
+      // Underhand: the palm looks ahead at the bottom of the swing, up at the end.
+      const u = arm.wrist.rotation; u.set(u.x + (-0.22 * _sstep(0.95, 1.2, toss[0]) - u.x) * w, u.y + (arm.side * 1.75 - u.y) * w, u.z * (1 - w));
+      const hu = arm.hand && arm.hand.userData;
+      if (hu && hu.setCurl) hu.setCurl(0.12 + 0.66 * (1 - _sstep(0.90, 1.02, toss[0])) * w, 0);
+      // The other arm goes against it, for balance.
+      if (off && !(contact && contact.k > 0.3)) { off.root.rotation.x -= 0.26 * toss[4] * w; off.elbow.rotation.x -= 0.22 * w; off.root.rotation.z += off.side * 0.10 * w; }
     }
 
     // ---- One-shot arm gestures: calling the dog over, "easy now" ----
@@ -1924,7 +2033,7 @@ class Body {
       else {
         const u01 = A.t / dur;
         // In over the first fifth, out over the last third.
-        let w = Math.min(_sstep(0, 0.2, u01), 1 - _sstep(0.66, 1, u01));
+        let w = Math.min(_sstep(0, 0.26, u01), 1 - _sstep(0.62, 1, u01));
         // A walking arm keeps most of its swing: the gesture rides on top.
         w *= 1 - 0.45 * Math.min(1, walkAmt || 0);
         const arm = this.arms.find((q) => q.side === A.side);
@@ -1940,11 +2049,7 @@ class Body {
             curl = 0.02; spread = 0.35;
           } else {
             // Call: a bend toward the dog and two pats on the thigh.
-            const pat = Math.sin(u01 * Math.PI * 2 * 2 - Math.PI / 2) * 0.5 + 0.5;
-            pitch = -0.30 - 0.16 * pat;
-            flex = 0.30 + 0.50 * pat;
-            curl = 0.10; spread = 0.2;
-            bend = 0.10;
+            pitch = -0.22; flex = 0.42; curl = 0.08; spread = 0.12; bend = 0.30;
           }
           _thE.set(pitch, 0, A.side * (0.10 - yawIn));
           _thQ.setFromEuler(_thE);
@@ -1955,11 +2060,26 @@ class Body {
             _thE.set(0, -A.side * 1.2, 0);
             _thQ.setFromEuler(_thE);
             arm.wrist.quaternion.slerp(_thQ, w);
+            // (The shoulders settle with the hand.)
+            this.chest.rotation.x += 0.030 * w; this.chest.rotation.y -= A.side * 0.05 * w;
           }
           if (bend && walkAmt < 0.3) {
             const bw = w * (1 - (walkAmt || 0) / 0.3);
             if (this.spine) this.spine.rotation.x += bend * 0.5 * bw;
             if (this.chest) this.chest.rotation.x += bend * 0.5 * bw;
+            for (const q of this.arms) if (q !== arm) q.root.rotation.x -= bend * 0.9 * bw;      // (the other one hangs plumb)
+          }
+          if (A.kind !== "easy") {
+            // The hand goes to the front of the thigh, comes off it and lands again.
+            const leg = this.legs.find((q) => q.side === A.side), aim = arm.brace || (arm.brace = newAim());
+            const off = 0.5 + 0.5 * Math.cos(Math.max(0, u01 - 0.22) / 0.21 * Math.PI * 2), away = u01 > 0.22 && u01 < 0.64 ? 1 - Math.pow(off, 0.7) : 0;
+            this.group.updateMatrixWorld(true);
+            const K = leg.knee.getWorldPosition(_bV5), Hp = leg.hip.getWorldPosition(_bV6), X = _bV8.setFromMatrixColumn(this.group.matrixWorld, 0), Z = _bV7.setFromMatrixColumn(this.group.matrixWorld, 2);
+            const n = Z.multiplyScalar(0.95).addScaledVector(X, A.side * 0.42).normalize(), R = this._patR || (this._patR = { grip: "flat", radius: 0.085, normal: new THREE.Vector3(), fingers: new THREE.Vector3() });
+            R.normal.copy(n); R.fingers.subVectors(K, Hp).normalize().addScaledVector(X, -A.side * 0.7);
+            aim.clear = null;
+            aimHand(R, K.lerp(Hp, 0.50).addScaledVector(n, (0.086 + 0.15 * away) * this.bt.h), -A.side, arm.root.getWorldPosition(_bV8), aim);
+            this._placeHand(arm, aim, w, dtB);
           }
           const hu = arm.hand && arm.hand.userData;
           if (hu && hu.setCurl) hu.setCurl(curl, spread);
