@@ -376,6 +376,8 @@ class Hands {
       spread: opts.spread || 0,
       contact: opts.contact !== false,
     };
+    // (Kept after it is let go, for the body's own arm: see Body.update.)
+    this._reachWas = this._reach;
   }
   clearReachTarget() { this._reach = null; }
 

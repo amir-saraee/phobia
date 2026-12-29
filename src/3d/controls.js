@@ -774,7 +774,7 @@ class FPControls {
       // the hips must drop to meet it — long strides ARE the 8 cm heave.
       const _v = Math.max(0.12, actualSpeed);
       const _vc = (this._walkCap || 1.3) * 0.8;
-      const paceK = Math.sqrt(Math.min(_v, _vc)) + 0.12 * Math.max(0, _v - _vc) + 0.42 * this._runBlend;
+      const paceK = Math.sqrt(Math.min(_v, _vc)) + 0.12 * Math.max(0, _v - _vc);
       const sb = this._strideBase || 0.56;
       // Nobody strides out sideways or backwards the way they do forwards —
       // both are shorter, quicker steps. Keeping one step length for every
@@ -785,7 +785,11 @@ class FPControls {
       const backShare = Math.max(0, -(this._moveFwd || 0));
       const sideDom = _hsat((as - af) / 0.25) * as;
       const dirK = (1 - 0.22 * backShare) * (1 - 0.38 * sideDom);
-      const stride = (this._fearGaitOn ? sb * (1 - 0.25 * this._fearRampSm) : sb) * paceK * dirK;
+      let stride = (this._fearGaitOn ? sb * (1 - 0.25 * this._fearRampSm) : sb) * paceK * dirK;
+      // A run is the other way about: its beat hardly changes with speed (about
+      // 160 steps a minute at a jog, 190 flat out) and the steps grow. With the
+      // walk's law the valley's run was a 260-a-minute scurry and a jog a lope.
+      if (this._runBlend > 0.001) { const leg = Math.sqrt(sb / 0.593); stride += (_v / (2.45 / leg + 0.14 * _v) - stride) * this._runBlend; }
       this._strideLen = stride;
       this._walkPhase += (actualSpeed * dt / stride) * Math.PI;   // distance-driven stride
       const inv = 1 / _movedDist;

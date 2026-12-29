@@ -119,19 +119,33 @@ function _rockZ(ft, pitch, bend) {
 // ---- arms ---------------------------------------------------------------
 // An arm on a walk is a pendulum with a soft elbow: about 30° at the shoulder,
 // further back than forward; the elbow closing as the hand comes through and
-// opening behind, a moment later than the shoulder; the forearm turned in a
-// little, so the hand passes the thigh with its palm toward it and never points
-// ahead. `ph` is the phase of the leg on the same side (they go opposite ways),
+// opening behind, a moment later than the shoulder. The hand goes past the
+// thigh and out ahead of it, thumb first with its palm toward the body (`roll`
+// turns it there: hanging, the palm faces a little back, and carried forward
+// like that it showed its knuckles and crossed the front of the hips).
+// `ph` is the phase of the leg on the same side (they go opposite ways),
 // `k` how much of a full walk this is, `run` 0…1.
-const _armOut = { swing: 0, elbow: 0, turn: 0, wrist: 0, inward: 0 };
+const _armOut = { swing: 0, elbow: 0, turn: 0, wrist: 0, inward: 0, roll: 0, curl: 0 };
 function _armSwing(ph, k, run = 0, out = _armOut) {
   const s = Math.sin(ph), late = Math.sin(ph - 0.45), fore = Math.max(0, -s);
-  out.swing = 0.035 + k * (-0.02 + 0.285 * s) + run * (0.10 + 0.24 * s);
-  out.elbow = 0.17 + k * (0.21 - 0.19 * late) + run * (1.05 - 0.10 * late);
-  out.turn = 0.10 + k * 0.10 + run * 0.12;       // forearm turned in, toward the middle
-  out.wrist = k * 0.09 * Math.sin(ph - 1.0);     // the hand trails the forearm
-  out.inward = k * 0.035 * fore + run * 0.05;    // …and comes in a touch in front
+  out.swing = 0.035 + k * (-0.02 + 0.275 * s) + run * (0.13 + 0.25 * s);
+  out.elbow = 0.17 + k * (0.19 - 0.20 * late) + run * (1.18 - 0.12 * late);
+  out.turn = 0.10 - k * 0.04 + run * 0.20;       // forearm turned in, toward the middle
+  out.wrist = k * 0.12 * Math.sin(ph - 1.0) * (1 - 0.6 * run);   // the hand trails the forearm
+  out.inward = k * 0.012 * fore + run * 0.03;    // …and comes in a touch in front
+  out.roll = 0.10 + k * (0.24 + 0.16 * fore) + run * 0.10;
+  out.curl = 0.07 + k * (0.09 + 0.06 * fore) + run * 0.66;       // a loose fist at a run
   return out;
+}
+// The way of a swinging foot from lift-off to landing, seen from the hip. It
+// goes a little past where it will land and comes back to it at the speed the
+// ground goes by (`back`, in lengths of the swing): that is how a heel is set
+// down. Arriving at its most forward point instead, it stopped dead against the
+// ground, and the knee over it jerked at every step.
+// (`trail`: how much of that speed it still has as it leaves the ground.)
+function _swingWay(u, back, rev = false, trail = 0) {
+  const o = u / 0.24, w = (rev ? 1 - _curve(_GAIT.swing, 1 - u) : _curve(_GAIT.swing, u)) - (o < 1 ? trail * 0.24 * o * (1 - o) * (1 - o) : 0), x = (1 - u) / 0.28;
+  return x < 1 ? w + back * 0.28 * x * (1 - x) * (1 - x) : w;
 }
 // Hip→ankle distance for a two-segment leg at a given knee flexion.
 function _legReach(k, a, b) { return Math.hypot(a + b * Math.cos(k), b * Math.sin(k)); }
@@ -545,4 +559,4 @@ function weldParts(root) {
   return root;
 }
 
-export { surfaceDetail, clothFolds, skinDetail, wornCloth, weldParts, _hsat, _sstep, _falloff, _wob, _GAIT, _curve, _solePitch, _toePitch, _soleLow, _rockZ, _armSwing, _legReach, _legIK, SkinGeom, _sweep, WRIST_REST_FOLD, BODY_TYPES_3D, pbrMat, _NOISE_GLSL };
+export { surfaceDetail, clothFolds, skinDetail, wornCloth, weldParts, _hsat, _sstep, _falloff, _wob, _GAIT, _curve, _solePitch, _toePitch, _soleLow, _rockZ, _armSwing, _swingWay, _legReach, _legIK, SkinGeom, _sweep, WRIST_REST_FOLD, BODY_TYPES_3D, pbrMat, _NOISE_GLSL };

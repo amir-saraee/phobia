@@ -486,13 +486,14 @@ function walkInPlace(rig, phase, k = 1) {
     _wpV.copy(l.hip.position).applyQuaternion(rig.pelvis.quaternion);
     placeLeg(l, _wpQ, T.x - over - _wpV.x, T.y - hipH - _wpV.y, T.z - _wpV.z, l.side * 0.02, T.pitch, T.bend, A, B);
   });
-  rig.spine.rotation.set(0.020, -turn * 0.55, -list * 0.43);
-  rig.chest.rotation.set(0.015, -turn * 1.15, -list * 0.57);
+  const rib = Math.sin(phase - 0.22) * 0.095 * k - turn;
+  rig.spine.rotation.set(0.020, rib * 0.55, -list * 0.62);
+  rig.chest.rotation.set(0.015, rib * 0.45, -list * 0.80);
   rig.arms.forEach((a) => {
     const w = _armSwing(phase + (a.side > 0 ? 0 : Math.PI), Math.pow(pace, 1.5));
     a.root.rotation.set(w.swing, -a.side * w.turn, a.side * (0.10 + (rig.bt.armOut || 0) - w.inward));
     a.elbow.rotation.set(-w.elbow, 0, a.side * (rig.bt.carry || 0));
-    if (a.wrist) a.wrist.rotation.set(w.wrist, 0, -a.side * WRIST_REST_FOLD);
+    if (a.wrist) a.wrist.rotation.set(w.wrist, a.side * w.roll, -a.side * WRIST_REST_FOLD * 0.6);
   });
   return step / Math.PI;
 }
