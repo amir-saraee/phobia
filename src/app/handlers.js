@@ -28,6 +28,7 @@ function travelerCameFrom(view) {
 window.addEventListener("character-changed", () => { try { _travelerDraft = null; } catch {} });
 
 function attachHandlers(view, params) {
+  if (window.Opening) { Opening.stop(); if (view === "welcome") Opening.mount(); }
   if (view === "welcome") gateTitleScreenOnConsent();
   const home = document.getElementById("home");
   if (home) home.onclick = () => { PhobiaAudio.unlock(); go("welcome"); };
@@ -65,7 +66,7 @@ function attachHandlers(view, params) {
     const ch = window.Character && window.Character.loadCharacter();
     const cs = activeCharSlice();
     const payload = {
-      app: "Lanternwalk — exposure practice export",
+      app: "The Tenth Lantern — exposure practice export",
       exportedAt: new Date().toISOString(),
       character: ch ? { name: ch.name || null, primaryPhobia: ch.primaryPhobia || null } : null,
       progress: state.progress,
@@ -213,7 +214,7 @@ function ensureAmbient(view) {
   // feet, the room, and whatever the animal or the objects are doing. A pad
   // underneath it — however quiet — is the one voice in the mix that isn't
   // coming from anywhere in the world. Menus and the camp keep their music.
-  if (view === "exposure" || view === "valley") wantMusic = false;
+  if (view === "exposure" || view === "valley" || view === "walk") wantMusic = false;
   if (!wantMusic) {
     if (ambientPad) { try { ambientPad.stop(); } catch {} ambientPad = null; }
     return;
@@ -375,7 +376,7 @@ function openSettings() {
     ${row(t("set.light", "Light mode"), "", sw("toggleTheme", lightMode))}
     ${row(t("horror.name", "Horror mode"), t("horror.sub", "Dark, grim places instead of everyday ones. Same trials, same rules."), sw("toggleHorror", horrorOn()))}
     ${row(t("set.motion", "Reduce motion"), t("set.motionSub2", "Less camera shake, steady lights, calmer transitions."), sw("toggleMotion", reducedMotion))}
-    ${row(t("set.nudge2", "Daily reminder"), canNotify ? t("set.nudgeSub2", "A short notification, once a day at most, while the game is open.") : t("set.nudgeNo", "Notifications aren't supported in this browser."), sw("toggleReminders", remindersOn, canNotify ? "" : "disabled"))}
+    ${row(t("set.nudge2", "Daily reminder"), canNotify && window.LanternShell ? t("set.nudgeSubApp", "A short notification the day after you last played. After three with no visit, it stops.") : canNotify ? t("set.nudgeSub2", "A short notification, once a day at most, while the game is open.") : t("set.nudgeNo", "Notifications aren't supported in this browser."), sw("toggleReminders", remindersOn, canNotify ? "" : "disabled"))}
     ${row(t("care.title", "Safety check"), `<span class="care-state">${careStateText()}</span>`, btn("careBtn", t("care.open", "Open")))}
     ${row(t("pr.h", "Your travelers"), tf(nTravelers === 1 ? "set.switchSub1" : "set.switchSub", `{n} traveler${nTravelers === 1 ? "" : "s"} on this device.`, { n: nTravelers }), btn("profilesBtn", t("care.open", "Open")))}
     <div class="folds">
@@ -525,6 +526,7 @@ function openSettings() {
     if (isOn) {
       prefSet("fobia.reminders", "0");
       remindersBtn.classList.remove("on");
+      if (window.LanternShell) scheduleReminders();
       return;
     }
     let perm = Notification.permission;
@@ -539,7 +541,7 @@ function openSettings() {
       // Permission denied — show a tiny inline note
       const note = document.createElement("div");
       note.className = "settings-note";
-      note.textContent = t("set.nudgeBlocked", "Browser blocked notifications. Enable in your browser settings.");
+      note.textContent = window.LanternShell ? t("set.nudgeBlockedApp", "Notifications are off for this app. You can allow them in the phone's settings.") : t("set.nudgeBlocked", "Browser blocked notifications. Enable in your browser settings.");
       remindersBtn.parentElement.firstElementChild.appendChild(note);
       setTimeout(() => note.remove(), 3000);
     }
@@ -856,6 +858,7 @@ function handleAction(d, params) {
       // the room can start (armTrialIntro).
       else { const card = document.getElementById("trialIntro"); if (card) { card.dataset.go = "1"; card.querySelector(".ti-go")?.classList.add("busy"); } }
       break;
+    case "see-opening": Opening.replay(); break;
     case "toggle-lang": {
       window.I18n.setLang(window.I18n.currentLanguage() === "fa" ? "en" : "fa");
       const route = parseRoute(location.hash);
@@ -1177,7 +1180,7 @@ async function openFeedback(context = "", rating = 0) {
   overlay.innerHTML = `
     <div class="goal-modal fb-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(t("fb.title2", "How is it so far?"))}">
       <h3 style="margin:0 0 4px">${t("fb.title2", "How is it so far?")}</h3>
-      <p class="small">${t("fb.p2", "Lanternwalk is new, and what you tell us shapes it: a bug, a moment you got stuck, a moment it helped.")}</p>
+      <p class="small">${t("fb.p2", "The Tenth Lantern is new, and what you tell us shapes it: a bug, a moment you got stuck, a moment it helped.")}</p>
       ${fbFacesHTML(picked)}
       <textarea id="fbText" rows="4" maxlength="4000" aria-label="${escapeHtml(t("fb.ph2", "What worked, and what didn't?"))}" placeholder="${escapeHtml(t("fb.ph2", "What worked, and what didn't?"))}"></textarea>
       <label class="fb-diag"><input type="checkbox" id="fbDiag" checked> <span>${t("fb.diag", "Include technical details (browser, device, recent errors — nothing personal)")}</span></label>
@@ -1216,7 +1219,7 @@ async function openFeedback(context = "", rating = 0) {
     const text = compose();
     const body = text.length > 1800 ? text.slice(0, 1800) + "\n…" : text;
     if (text.length > 1800) await copy(null);
-    const subject = `${t("brand.name", "Lanternwalk")} — ${t("fb.subject", "feedback")} (${APP_VERSION})`;
+    const subject = `${t("brand.name", "The Tenth Lantern")} — ${t("fb.subject", "feedback")} (${APP_VERSION})`;
     location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   };
   const byHand = (failed) => {

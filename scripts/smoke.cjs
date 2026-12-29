@@ -98,12 +98,14 @@ function check(name, ok, detail = "") {
   if (!ok) failed = true;
 }
 
-async function newPage(browser, { mobile = false } = {}) {
+async function newPage(browser, { mobile = false, opening = false } = {}) {
   const ctx = await browser.createBrowserContext();   // fresh storage per flow
   const page = await ctx.newPage();
   await page.setViewport(mobile
     ? { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
     : { width: 1280, height: 800 });
+  // Every flow but its own starts past the first-visit opening (src/app/opening.js).
+  if (!opening) await page.evaluateOnNewDocument(() => { try { localStorage.setItem("fobia.opening.v1", "1"); } catch {} });
   if (QUALITY) await page.evaluateOnNewDocument((q) => { try { localStorage.setItem("fobia.quality", q); } catch {} }, QUALITY);
   // SMOKE_HORROR=1 plays the nine grim places instead of the everyday ones.
   if (process.env.SMOKE_HORROR) await page.evaluateOnNewDocument(() => { try { localStorage.setItem("fobia.horror", "1"); } catch {} });
@@ -177,11 +179,45 @@ async function stepOut(page) {
   return waitFor(page, () => /\/done\//.test(location.hash) && !!document.querySelector(".victory-panel .vc-cta .btn-primary"), 6000);
 }
 
+// A newcomer's first minute: walk up to the shape in the hall, find the
+// lantern, watch the nine go out, and arrive at Home. Shown once.
+async function opening(browser, base) {
+  const { ctx, page } = await newPage(browser, { mobile: true, opening: true });
+  const at = () => page.evaluate(() => { const o = document.querySelector(".op"); return o ? +o.dataset.step : -1; });
+  const go = (what) => click(page, `.op [data-op="${what}"]`);
+  await page.goto(base + "/", { waitUntil: "load" });
+  check("opening: a first visit starts in the hall, named, with no notice over it", await waitFor(page, () =>
+    document.querySelector(".op-name h1")?.textContent === "The Tenth Lantern" && document.querySelector(".op").dataset.step === "0" && !document.querySelector(".consent-overlay, .fear-tile"), 8000));
+  await go("go"); await go("go");
+  check("opening: each tap is a step closer", await at() === 2);
+  await go("back");
+  check("opening: and you can step back", await at() === 1);
+  await click(page, '[data-action="toggle-lang"]');
+  check("opening: changing the language keeps your place", await waitFor(page, () => document.documentElement.dir === "rtl" && document.querySelector(".op")?.dataset.step === "1" && document.querySelector(".op h1").textContent === "فانوس دهم", 3000));
+  await click(page, '[data-action="toggle-lang"]');
+  await go("go"); await go("go");
+  check("opening: the shape is a coat", await page.evaluate(() => /coat/.test(document.querySelector(".op-say").textContent)));
+  await go("go"); await go("go");
+  check("opening: the nine lanterns go out, each with its fear", await waitFor(page, () => document.querySelectorAll(".op-words li.on").length === 9 && !document.querySelector(".op .vh-lantern.on"), 8000));
+  const fits = await page.evaluate(() => { const r = document.querySelector(".op-go").getBoundingClientRect(); return r.bottom <= innerHeight && r.height >= 44 && document.documentElement.scrollWidth <= innerWidth + 1; });
+  check("opening: its button is in reach on a phone", fits);
+  await go("go");
+  check("opening: ends at Home", await waitFor(page, () => !document.querySelector(".op") && document.querySelectorAll(".fear-tile").length === 9, 3000));
+  await page.goto(base + "/?r=1", { waitUntil: "load" });
+  check("opening: shown once", await waitFor(page, () => document.querySelectorAll(".fear-tile").length === 9 && !document.querySelector(".op"), 8000));
+  await click(page, '[data-action="see-opening"]');
+  check("opening: Home can show it again", await waitFor(page, () => !!document.querySelector('.op[data-step="0"]') && !document.querySelector(".consent-overlay"), 3000));
+  await go("skip");
+  check("opening: Skip goes Home", await waitFor(page, () => !document.querySelector(".op") && !!document.querySelector(".home-title"), 3000));
+  check("opening: no errors", !page.errors.length, page.errors.slice(0, 3).join(" | "));
+  await ctx.close();
+}
+
 async function firstRunAndTrial(browser, base) {
   const { ctx, page } = await newPage(browser);
   await page.goto(base + "/", { waitUntil: "load" });
   check("landing: home asks which fear, nothing over it", await waitFor(page, () =>
-    /Lanternwalk/.test((document.querySelector(".home-mark") || {}).textContent || "") && !!document.querySelector(".valley-hero")
+    /The Tenth Lantern/.test((document.querySelector(".home-mark") || {}).textContent || "") && !!document.querySelector(".valley-hero")
     && document.querySelectorAll(".fear-tile[data-action='quick-start']").length === 9 && !document.querySelector(".consent-overlay"), 8000));
   await click(page, ".fear-tile[data-phobia='dogs']");
   check("landing: the first tap asks for consent", await waitFor(page, () => !!document.querySelector(".consent-overlay"), 3000));
@@ -1400,6 +1436,98 @@ async function valleyWalk(browser, base) {
     await ctx.close();
   }
 }
+// Walk with someone: not offered until the dark path is done; then Nima asks in
+// the valley, his landing can be walked to the window (in Persian on a phone,
+// with the answers that don't help tried first), and it is remembered without
+// being a trial.
+async function walkWith(browser, base) {
+  for (const lang of ["en", "fa"]) {
+    const { ctx, page } = await newPage(browser, { mobile: lang === "fa" });
+    await page.evaluateOnNewDocument(placeTraveler, [], {}, lang);
+    await page.goto(base + "/#/walk", { waitUntil: "load" });
+    const shut = await waitFor(page, () => location.hash === "#/valley" && !!(window.Valley.scene && window.Valley.scene.qa.ctl()), 60000) && await page.evaluate(() => { Valley.talk("nima"); const t = [...document.querySelectorAll(".vly-sheet .vs-opt")].length; document.querySelector(".vly-sheet .vs-x").click(); return t; });
+    const asked = await page.evaluate(async () => {
+      if (window.Story && Story.isOpen) { const T = Date.now(); while (Story.isOpen && Date.now() - T < 8000) { document.querySelector(".story-ov .st-skip, .story-ov .btn-primary, .story-ov .st-opt")?.click(); await new Promise((r) => setTimeout(r, 80)); } }
+      state.progress.dark = { highestCompleted: 4 }; saveState(); Valley.talk("nima");
+      const line = document.querySelector(".vly-sheet .vs-line").textContent; document.querySelector(".vly-sheet .vs-opt").click(); return { right: line === Walk.word("nima", "invite"), hash: location.hash };
+    });
+    const open = await waitFor(page, () => window.Walk.now === "start" && !!document.querySelector("#walk .vly-sheet"), 60000);
+    check(`walk with Nima (${lang}): he asks once the dark path is done, not before`, shut >= 2 && asked.right && asked.hash === "#/walk" && open, JSON.stringify({ shut, asked, open }));
+    if (lang === "en") { await ctx.close(); continue; }
+    const got = await page.evaluate(async () => {
+      const Z = (ms) => new Promise((r) => setTimeout(r, ms)), T = Date.now(), seen = [], bad = [], courage = activeCharSlice().courage || 0;
+      while (Date.now() - T < 85000) {
+        const sh = document.querySelector("#walk .vly-sheet"), scn = Walk.scene, q = scn && scn.qa;
+        if (sh) {
+          const id = Walk.now, r = sh.getBoundingClientRect(), o = [...sh.querySelectorAll(".vs-opt")]; if (sh.querySelector("h2")) return { seen, bad, end: true, courage: (activeCharSlice().courage || 0) - courage, walks: activeCharSlice().walks };
+          if (/[A-Za-z]/.test(sh.textContent) || /[A-Za-z]/.test(document.querySelector(".vly-goal").textContent)) bad.push(id + ": Latin");
+          if (r.left < -1 || r.right > innerWidth + 1 || r.top < 0 || document.documentElement.scrollWidth > innerWidth + 1) bad.push(id + ": off the screen");
+          if (seen.includes(id)) bad.push(id + " twice"); seen.push(id); o[o.length - 1].click();
+        } else if (Walk.asking) { const a = Walk.asking; Walk.press(true); await Z((a.secs || 0) * 1000 + 200); Walk.press(false); }
+        else if (q.mode() === "with") { const n = q.nima; const p = q.ctl().position; q.goto(p.x + Math.max(-0.05, Math.min(0.05, (n.x > 0 ? -0.4 : 0.4) - p.x)), Math.max(-8.2, n.z + 0.8, p.z - 0.15), 0); }
+        else if (q.mode() === "there") q.goto(-0.3, -7.3, 0);
+        await Z(120);
+      }
+      return { seen, bad, stuck: Walk.scene && Walk.scene.qa.mode() };
+    });
+    await shot(page, "23-walk-" + lang);
+    const all = ["gownNo", "gownStill", "gownIs", "run", "back", "heard", "eyesYou", "lit", "dim", "towels", "last", "window", "write"].filter((p) => !(got.seen || []).includes(p));
+    check(`walk with Nima (${lang}): every answer leads on, to the window, and the words fit`, got.end && !got.bad.length && !all.length, JSON.stringify({ ...got, missing: all }));
+    if (!got.end) { await ctx.close(); continue; }
+    await page.evaluate(() => document.querySelector("#walk .vly-sheet [data-w=leave]").click());
+    await waitFor(page, () => location.hash === "#/valley" && !!(window.Valley.scene && window.Valley.scene.qa.ctl()), 60000);
+    const kept = await page.evaluate(() => { const raw = JSON.parse(localStorage.getItem("fobia.state.v1")), s = sanitizeState(raw).byCharacter["c-pl"]; Valley.talk("nima"); return { n: s.walks && s.walks.nima.n, note: s.walks && s.walks.nima.note, log: state.log.length, again: [...document.querySelectorAll(".vly-sheet .vs-opt")].length, since: document.querySelector(".vly-sheet .vs-line").textContent === Walk.since("nima") }; });
+    check(`walk with Nima (${lang}): remembered, spoken of, and not a trial`, kept.n === 1 && kept.note === 3 && kept.log === 0 && kept.again === 4 && kept.since && got.courage === 15, JSON.stringify({ ...kept, courage: got.courage }));
+    await ctx.close();
+  }
+}
+// ... and with Leyla, whose spider is on the worktop: closed until the spider
+// path is done, the answers that don't help first, your eyes on the spider, the
+// card, the door, and out into the flowers.
+async function walkLeyla(browser, base) {
+  const { ctx, page } = await newPage(browser, { mobile: true });
+  await page.evaluateOnNewDocument(placeTraveler, [], {}, "fa");
+  await page.goto(base + "/#/walk/leyla", { waitUntil: "load" });
+  const shut = await waitFor(page, () => location.hash === "#/valley" && !!(window.Valley && Valley.scene && Valley.scene.qa.ctl()), 60000);
+  await page.evaluate(async () => {
+    const T = Date.now(); while (window.Story && Story.isOpen && Date.now() - T < 8000) { document.querySelector(".story-ov .st-skip, .story-ov .btn-primary, .story-ov .st-opt")?.click(); await new Promise((r) => setTimeout(r, 80)); }
+    state.progress.spiders = { highestCompleted: 4 }; saveState();
+  });
+  const asked = await page.evaluate(() => { Valley.talk("leyla"); const line = document.querySelector(".vly-sheet .vs-line").textContent; document.querySelector(".vly-sheet .vs-opt").click(); return { right: line === Walk.word("leyla", "invite"), hash: location.hash }; });
+  const open = await waitFor(page, () => window.Walk.now === "start" && !!document.querySelector("#walk .vly-sheet"), 60000);
+  check("walk with Leyla: she asks once the spider path is done, not before", shut && asked.right && asked.hash === "#/walk/leyla" && open, JSON.stringify({ shut, asked, open }));
+  if (!open) { await ctx.close(); return; }
+  const got = await page.evaluate(async () => {
+    const Z = (ms) => new Promise((r) => setTimeout(r, ms)), T = Date.now(), seen = [], bad = [], courage = activeCharSlice().courage || 0; let out = 0;
+    const toward = (q, x, z) => { const p = q.ctl().position, d = Math.hypot(x - p.x, z - p.z), k = Math.min(1, 0.15 / Math.max(d, 1e-3)); q.goto(p.x + (x - p.x) * k, p.z + (z - p.z) * k); };
+    while (Date.now() - T < 110000) {
+      const sh = document.querySelector("#walk .vly-sheet"), scn = Walk.scene, q = scn && scn.qa;
+      if (sh) {
+        const id = Walk.now, r = sh.getBoundingClientRect(), o = [...sh.querySelectorAll(".vs-opt")]; if (sh.querySelector("h2")) return { seen, bad, out, end: true, courage: (activeCharSlice().courage || 0) - courage };
+        if (/[A-Za-z]/.test(sh.textContent) || /[A-Za-z]/.test(document.querySelector(".vly-goal").textContent)) bad.push(id + ": Latin");
+        if (r.left < -1 || r.right > innerWidth + 1 || r.top < 0 || document.documentElement.scrollWidth > innerWidth + 1) bad.push(id + ": off the screen");
+        if (seen.includes(id)) bad.push(id + " twice"); seen.push(id); o[o.length - 1].click();
+      } else if (Walk.asking) {
+        const a = Walk.asking; Walk.press(true); if (a.gaze) { const t = Date.now(); while (Walk.asking === a && Date.now() - t < 20000) await Z(120); } else await Z((a.secs || 0) * 1000 + 200); Walk.press(false);
+      } else if (q) {
+        const h = q.her, m = q.mode();
+        if (m === "with") toward(q, h.x > 0 ? h.x - 0.5 : h.x + 0.5, h.z + 0.8); else if (m === "card") toward(q, -0.35, -2.4); else if (m === "carry") toward(q, h.x - 0.1, h.z + 0.9); else if (m === "door") toward(q, 1.95, -2.35); else if (m === "free") { toward(q, 1.3, -2.2); out = Math.min(out, q.spider.position.z); }
+      }
+      await Z(120);
+    }
+    return { seen, bad, stuck: Walk.scene && Walk.scene.qa.mode(), now: Walk.now };
+  });
+  await shot(page, "23-walk-leyla");
+  const all = ["forYou", "want", "chair", "promise", "honest", "doing", "saw", "moved", "back", "away", "glass", "both", "share", "under", "lifted", "step", "gone", "tell"].filter((p) => !(got.seen || []).includes(p));
+  check("walk with Leyla: every answer leads on, and the spider ends up in the garden", got.end && !got.bad.length && !all.length && got.out < -4.2, JSON.stringify({ ...got, missing: all }));
+  if (got.end) {
+    await page.evaluate(() => document.querySelector("#walk .vly-sheet [data-w=leave]").click());
+    await waitFor(page, () => location.hash === "#/valley" && !!(window.Valley.scene && window.Valley.scene.qa.ctl()), 60000);
+    const kept = await page.evaluate(() => { const s = sanitizeState(JSON.parse(localStorage.getItem("fobia.state.v1"))).byCharacter["c-pl"]; Valley.talk("leyla"); return { n: s.walks && s.walks.leyla && s.walks.leyla.n, note: s.walks && s.walks.leyla && s.walks.leyla.note, log: state.log.length, since: document.querySelector(".vly-sheet .vs-line").textContent === Walk.since("leyla") }; });
+    check("walk with Leyla: remembered, spoken of, and not a trial", kept.n === 1 && kept.note === 3 && kept.log === 0 && kept.since && got.courage === 15, JSON.stringify({ ...kept, courage: got.courage }));
+  }
+  await ctx.close();
+}
 // The fear scale: in reach and over nothing you need, whichever way the phone
 // is held; a slide answers with the number it was let go on, sliding off it says
 // nothing, ✕ is fine; and the results let you put the number right.
@@ -1661,7 +1789,7 @@ function staticChecks() {
     // SMOKE_ONLY=creatures,story runs just those flows, so the suite can be
     // split across processes (each flow has its own browser context).
     const only = (process.env.SMOKE_ONLY || "").split(",").filter(Boolean);
-    const flows = [firstRunAndTrial, browserKeys, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, fearScale, stickAndHeadset, valleyWalk, spiderKitchen, story, rounds, safety, safetyTrials, heads, everyday, everydayRooms1, everydayRooms2, everydayRooms3, everydayTrials, everydayAnimals];
+    const flows = [opening, firstRunAndTrial, browserKeys, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, fearScale, stickAndHeadset, walkWith, walkLeyla, valleyWalk, spiderKitchen, story, rounds, safety, safetyTrials, heads, everyday, everydayRooms1, everydayRooms2, everydayRooms3, everydayTrials, everydayAnimals];
     const unknown = only.filter((n) => !flows.some((f) => f.name === n));
     if (unknown.length) check("SMOKE_ONLY names real flows", false, unknown.join(", "));
     for (const flow of only.length ? flows.filter((f) => only.includes(f.name)) : flows) {

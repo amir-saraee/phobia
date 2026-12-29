@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- The same on every phone: Bazaar wants the listing's name under the icon. -->
+  <string name="app_name">فانوس دهم</string>
+  <string name="channel">یادآور روزانه · Daily reminder</string>
+  <string name="saved">ذخیره شد · Saved</string>
+  <string name="not_saved">ذخیره نشد · Could not save</string>
+  <string name="no_app">برنامه‌ای برای باز کردن این نیست · No app can open this</string>
+  <string name="old_title">یک به‌روزرسانی لازم است</string>
+  <string name="old_text">این بازی با «Android System WebView» گوشی نمایش داده می‌شود و نسخهٔ این گوشی قدیمی است. آن را (یا کروم را) به‌روز کن و دوباره بیا.\n\nThis phone\'s Android System WebView is too old for the game. Please update it, or Chrome, and come back.</string>
+  <string name="old_try">با این حال امتحان کن · Try anyway</string>
+  <string name="old_close">بستن · Close</string>
+  <color name="night">#0f1724</color>
+  <color name="deep">#050816</color>
+  <style name="App" parent="android:Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@color/deep</item>
+    <item name="android:statusBarColor">@color/night</item>
+    <item name="android:navigationBarColor">@color/night</item>
+    <item name="android:colorAccent">#ffc56b</item>
+  </style>
+</resources>

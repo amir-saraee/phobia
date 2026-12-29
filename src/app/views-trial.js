@@ -866,7 +866,7 @@ function viewExposure(phobiaKey, levelIdx) {
 // "How is it so far?", asked on a few early results pages until it's answered.
 function feedbackAskHTML(where) {
   if (prefGet("fobia.fbSent") || ![3, 10].includes((state.log || []).length)) return "";
-  return `<div class="fb-ask"><p>${t("fb.ask", "Lanternwalk is new. How is it so far?")}</p>${fbFacesHTML(0, where)}</div>`;
+  return `<div class="fb-ask"><p>${t("fb.ask", "The Tenth Lantern is new. How is it so far?")}</p>${fbFacesHTML(0, where)}</div>`;
 }
 
 // While the room is being built: the realm's own picture, out of focus, with a

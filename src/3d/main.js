@@ -47,7 +47,7 @@ const codeInFlight = new Set();
 // first, then whoever else is in the room with them.
 const NURSE = ["woman", "tee"];
 const COMPANY = { needles: [NURSE], flying: [NURSE], water: [["woman", "jacket"]],
-  valley: [["woman", "jacket"], ["man", "jacket"], ["woman", "tee"], ["man", "tee"], ["boy", "hoodie"]] };
+  valley: [["woman", "jacket"], ["man", "jacket"], ["woman", "tee"], ["man", "tee"], ["boy", "hoodie"]], walk: [["boy", "hoodie"]], kitchenwalk: [["woman", "tee"]] };
 const PLACE_COMPANY = { park: [["man", "jacket"]], pool: [["woman", "tee"], ["woman", "tee", "shorts"]], dayclinic: [NURSE] };
 // The everyday place the player has chosen for a realm, if any (src/app/places.js).
 const placeOf = (phobiaKey) => { try { return (window.everydayPlace && window.everydayPlace(phobiaKey)) || null; } catch { return null; } };

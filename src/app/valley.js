@@ -206,11 +206,13 @@ window.Valley = (() => {
 
   // ---------- On the screen ----------
   function say(line) { const el = $(".vly-say"); if (!el) return; el.textContent = line; el.hidden = false; clearTimeout(S.sayT); S.sayT = setTimeout(() => { el.hidden = true; }, 3200 + line.length * 28); }
+  const asked = () => (window.Walk ? Walk.all.find((w) => Walk.waiting(w) && !(S && S.later && S.later[w])) : null);
   function idleLine() {
     const s = step(), v = state();
     if (S.toward) return L(`Go and see ${nameOf(S.toward)}`, `برو پیشِ ${nameOf(S.toward)}`);
     if (s && v.ask && s.find) return s.find === "road" ? L("Go up to the top of the road", "برو بالای جاده") : L("Look for the moths", "دنبالِ شب‌پره‌ها بگرد");
     if (due()) return L(...s.goal);
+    const who = asked(); if (who) return Walk.word(who, "asks");
     const left = todays().filter((id) => !v.did.includes(id));
     if (left.length) return L(`${nameOf(giver(left[0]))} could use a hand`, `${nameOf(giver(left[0]))} کمک لازم دارد`);
     return L("Wander where you like", "هر جا دوست داری بگرد");
@@ -264,12 +266,16 @@ window.Valley = (() => {
       if (!s.find) return talkSheet(who, pt, [[L("Read it", "خواندن"), () => turn(), true], [L("In a minute", "کمی بعد"), null]]);
       return talkSheet(who, pt, [[L("I'll go and look", "می‌روم ببینم"), () => { v.ask = 1; saveState(); if (S.scn) { if (S.scn.busy) S.scn.stop(); S.scn.find(s.find); } S.goalK = ""; }, true], [L("In a minute", "کمی بعد"), null]]);
     }
+    // Some of them ask whoever has been down their path to come along with them (walk.js).
+    const W = window.Walk && Walk.all.includes(who) && Walk.open(who) ? Walk : null, along = () => { location.hash = who === "nima" ? "#/walk" : "#/walk/" + who; };
+    if (W && W.waiting(who) && !busy) return talkSheet(who, W.word(who, "invite"), [[L("I'll come with you", "با تو می‌آیم"), along, true], [W.word(who, "no"), () => { (S.later = S.later || {})[who] = 1; S.goalK = ""; }], ...(id ? [[nm(id), () => offer(id)]] : [])]);
     if (id && busy === id) return talkSheet(who, L(...ERRANDS[id].ask), [[L("On it", "دارم انجامش می‌دهم"), null, true], [L("Leave it for now", "فعلاً ولش کن"), () => S.scn.stop()]]);
     if (id) opts.push([nm(id), () => offer(id), true]);
     const r = REALM_OF[who];
     if (who === "mira") opts.push([L("Show me the nine paths", "نُه راه را نشانم بده"), sign, true]);
     else if (r && realmOpen(r)) opts.push([L("Tell me about the path you don't walk", "از راهی بگو که دیگر نمی‌روی"), () => path(r, who)]);
-    opts.push(bye()); talkSheet(who, line, opts);
+    if (W && W.walked(who)) opts.splice(1, 0, [W.word(who, "again"), along]);
+    opts.push(bye()); talkSheet(who, W && W.walked(who) && S.run % 2 ? W.since(who) : line, opts);
   }
   function offer(id) { talkSheet(giver(id), L(...ERRANDS[id].ask), [[L("I'll do it", "انجامش می‌دهم"), () => { S.toward = null; S.goalK = ""; S.scn && S.scn.start(id, hash(today() + (state().runs[id] | 0) * 131 + IDS.indexOf(id))); }, true], [L("Maybe later", "شاید بعداً"), null]]); }
   function path(r, who) {
@@ -329,7 +335,7 @@ window.Valley = (() => {
     view, mount, leave, state, text, say, goal, aim, button, meter, bells, photo, warmth, flash, talk, sign, hooks, done, look, whoIsHere, nameOf, lanterns, todays, errandName: nm,
     ready(scn) { if (S) S.scn = scn; },
     pagesFound: () => { const v = activeCharSlice().valley; return v && v.step | 0; },
-    nextLine: () => { const s = step(); return s && (s.auto ? null : due() ? L(...s.goal) : null); },
+    nextLine: () => { const s = step(); return s && s.auto ? null : s && due() ? L(...s.goal) : asked() ? Walk.word(asked(), "asks") : null; },
     daySeed: () => hash(today()), dress: () => Math.min(8, Math.floor(total() / 3)),
     tenthHung: () => choice("lantern") === "hang", tenthLit: () => read("finale.morning"),
     marblesToday(n) { const s = hash(today() + 77), out = [], got = state().got; for (let i = 0; out.length < 3; i++) { const k = hash(s + i * 6007) % n; if (!out.some((o) => o.i === k)) out.push({ i: k, got: got.includes(k) }); } return out; },
@@ -337,7 +343,7 @@ window.Valley = (() => {
     sat() { say(L("Nothing needs doing. Walk when you want to get up.", "هیچ کاری واجب نیست. هر وقت خواستی بلند شوی راه برو.")); },
     found() { turn(); },
     speak() {}, blocked: () => !S || !!S.sheet || !!(window.Story && Story.isOpen),
-    lead(people) { if (!S) return null; const s = step(), who = S.toward || (s && !s.auto && !state().ask && due() ? s.who : todays().filter((id) => !state().did.includes(id)).map(giver)[0]); return (who && people[who]) || null; },
+    lead(people) { if (!S) return null; const s = step(), who = S.toward || (s && !s.auto && !state().ask && due() ? s.who : asked() || todays().filter((id) => !state().did.includes(id)).map(giver)[0]); return (who && people[who]) || null; },
     get scene() { return S && S.scn; },
   };
 })();

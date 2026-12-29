@@ -1,9 +1,11 @@
 {
   "name": "lanternwalk",
   "private": true,
-  "description": "Lanternwalk: the published copy (scripts/build.cjs) and the feedback function (api/). The game itself runs from the source files as they are.",
+  "description": "The Tenth Lantern: the published copy (scripts/build.cjs) and the feedback function (api/). The game itself runs from the source files as they are.",
   "scripts": {
-    "build": "node scripts/build.cjs"
+    "build": "node scripts/build.cjs",
+    "android": "node scripts/android.cjs",
+    "android:check": "node scripts/android-check.cjs"
   },
   "engines": { "node": ">=22" },
   "dependencies": {

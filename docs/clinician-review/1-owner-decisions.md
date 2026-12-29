@@ -1,6 +1,6 @@
 # What only you can decide or do, in order
 
-*For the owner of Lanternwalk. This is not legal advice. Where a rule matters, there is a link to the official source and a question for someone who can answer it for your country.*
+*For the owner of The Tenth Lantern. This is not legal advice. Where a rule matters, there is a link to the official source and a question for someone who can answer it for your country.*
 
 ## Before the clinician sees it
 

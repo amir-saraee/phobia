@@ -2072,4 +2072,4 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
 // The one-time work of a first visit, in pieces (main.js does it ahead).
 setupSpiders.warm = (rung, room) => [() => spiderSkin(SPIDER_KIND_AT[rung], coatFor("spider", SPIDER_COATS)), ...(room ? room.warm(rung) : warmCellar(rung))];
 
-export { setupSpiders };
+export { setupSpiders, Spider };

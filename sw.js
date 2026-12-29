@@ -1,4 +1,4 @@
-// Lanternwalk — service worker
+// The Tenth Lantern — service worker ("lanternwalk", the game's first name, stays in the cache names)
 //
 // Strategy:
 //   - The page and the code (HTML / JS / CSS): NETWORK-FIRST. Try the server,
@@ -10,7 +10,7 @@
 //     round trip for each before a trial.
 //   - Cross-origin (CDN) requests: network-first with cache fallback.
 
-const VERSION = "lanternwalk-v51";
+const VERSION = "lanternwalk-v52";
 // Installed on the first visit, in the background — so it holds only what the
 // nine open realms need to boot and play offline: their code, plus the models
 // and textures of the creature realms (dogs, spiders, snakes; the place realms
@@ -46,10 +46,14 @@ const SHELL = [
   "./src/app/handlers.js",
   "./src/app/hud.js",
   "./src/app/views-journey.js",
+  "./src/app/opening.js",
   "./src/app/views-trial.js",
   "./src/app/experiments.js",
   "./src/app/exposure.js",
   "./src/app/valley.js",
+  "./src/app/walk.js",
+  "./src/app/walk-nima.js",
+  "./src/app/walk-leyla.js",
   "./src/app/spider-notes.js",
   "./src/app/data-tools.js",
   "./src/app/boot.js",
@@ -108,6 +112,9 @@ const SHELL = [
   "./src/3d/realms/snakes.js",
   "./src/3d/realms/spiders.js",
   "./src/3d/realms/valley.js",
+  "./src/3d/realms/walk.js",
+  "./src/3d/realms/kitchenwalk.js",
+  "./src/3d/companion.js",
   "./src/3d/realms/water.js",
   // The realms' pictures on Home, small size: Home is the first thing an
   // offline start shows.

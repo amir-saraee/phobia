@@ -29,7 +29,7 @@ function applyTheme() {
 // keep the constructor for desktop browsers without one. PNG icon: Android
 // can't draw an SVG in the shade.
 function showLocalNotification(body) {
-  const title = t("brand.name", "Lanternwalk");
+  const title = t("brand.name", "The Tenth Lantern");
   const opts = {
     body, icon: "assets/icons/icon-192.png", badge: "assets/icons/icon-192.png",
     tag: "lanternwalk-nudge", lang: isRtl() ? "fa" : "en", dir: isRtl() ? "rtl" : "ltr",
@@ -50,6 +50,14 @@ function showLocalNotification(body) {
 let reminderInterval = null;
 function scheduleReminders(hello) {
   if (reminderInterval) clearInterval(reminderInterval);
+  // The Android app keeps its own alarm, which works with the game closed: a
+  // day after this visit (android/src/app/lanternwalk/Reminder.java).
+  if (window.LanternShell) {
+    const on = prefGet("fobia.reminders") === "1", ch = on && window.Character && window.Character.loadCharacter();
+    const body = !on ? "" : ch && ch.name ? tf("remind.bodyName", "A small step today, {name}? It doesn't have to be far.", { name: ch.name }) : t("remind.body", "A small step today? It doesn't have to be far.");
+    try { window.LanternShell.remind(on, on ? t("brand.name", "The Tenth Lantern") : "", body); } catch {}
+    return;
+  }
   // Storage can be blocked outright (cookies off, some in-app browsers):
   // getItem then throws, and at boot that blanked the whole page.
   try { if (localStorage.getItem("fobia.reminders") !== "1") return; } catch { return; }
@@ -76,7 +84,7 @@ function scheduleReminders(hello) {
   reminderInterval = setInterval(tick, 1000 * 60 * 60);   // every hour
 }
 
-// Remove every Lanternwalk key on this device (characters, sessions, dog
+// Remove every saved key on this device (characters, sessions, dog
 // trust, settings, diagnostics). Used by the recovery screen and Settings.
 function eraseAllLocalData() {
   try {
@@ -91,7 +99,7 @@ function eraseAllLocalData() {
     ks.forEach(k => sessionStorage.removeItem(k));
   } catch {}
 }
-// Every Lanternwalk key as it stands — what an import puts back if it can't
+// Every saved key as it stands — what an import puts back if it can't
 // finish.
 function snapshotLocalData() {
   const snap = Object.create(null);
@@ -139,7 +147,7 @@ function importData() {
       const text = await file.text();
       const data = JSON.parse(text);
       if (!data || typeof data !== "object" || data.version == null) {
-        alert(t("imp.bad", "This doesn't look like a Lanternwalk export. Nothing was changed."));
+        alert(t("imp.bad", "This doesn't look like an export from The Tenth Lantern. Nothing was changed."));
         return;
       }
       // Check every section's shape BEFORE writing anything: a file that is
@@ -155,7 +163,7 @@ function importData() {
           (data.state != null && !isObj(data.state)) ||
           (data.settings != null && !isObj(data.settings)) ||
           (data.customPhobias != null && !isObj(data.customPhobias))) {
-        alert(t("imp.bad", "This doesn't look like a Lanternwalk export. Nothing was changed."));
+        alert(t("imp.bad", "This doesn't look like an export from The Tenth Lantern. Nothing was changed."));
         return;
       }
       if (!confirm(t("imp.confirm", "Import this file? It will replace every traveler, session, note and setting on this device."))) return;
@@ -170,7 +178,7 @@ function importData() {
       }
       // All or nothing: a full (or blocked) store failing halfway used to
       // leave the file's travelers next to this device's sessions. Every
-      // Lanternwalk key is copied first and put back if any write fails.
+      // saved key is copied first and put back if any write fails.
       let snap = null;
       try {
         snap = snapshotLocalData();
@@ -206,7 +214,7 @@ function importData() {
       alert(t("imp.done", "Imported. Reloading…"));
       location.reload();
     } catch (err) {
-      alert(t("imp.err", "Couldn't read that file. Make sure it's a Lanternwalk export.") + "\n\n" + err.message);
+      alert(t("imp.err", "Couldn't read that file. Make sure it's an export from The Tenth Lantern.") + "\n\n" + err.message);
     }
   };
   input.click();
@@ -391,10 +399,10 @@ function generateProgressCard() {
   // Brand
   ctx.fillStyle = "#7cd1c5";
   ctx.font = `600 30px ${FONT}`;
-  ctx.fillText(t("card.brand", "● LANTERNWALK"), X(80), 90);
+  ctx.fillText(t("card.brand", "● THE TENTH LANTERN"), X(80), 90);
   ctx.fillStyle = "#94a3b8";
   ctx.font = `20px ${FONT}`;
-  ctx.fillText(t("card.tag", "Lanternwalk · small steps, brave paths"), X(80), 122);
+  ctx.fillText(t("card.tag", "The Tenth Lantern · small steps, brave paths"), X(80), 122);
 
   // Character name + avatar (rendered through SVG → image)
   const ch = window.Character && window.Character.loadCharacter();
@@ -475,7 +483,7 @@ function generateProgressCard() {
   // Footer
   ctx.fillStyle = "#5a6478";
   ctx.font = `500 20px ${FONT}`;
-  ctx.fillText(t("card.footer", "Lanternwalk · a practice game, not therapy"), X(80), H - 44);
+  ctx.fillText(t("card.footer", "The Tenth Lantern · a practice game, not therapy"), X(80), H - 44);
 
   // Output
   canvas.toBlob((blob) => {
@@ -484,7 +492,7 @@ function generateProgressCard() {
     if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
       navigator.share({
         files: [file],
-        title: t("card.shareTitle", "My Lanternwalk progress"),
+        title: t("card.shareTitle", "My progress in The Tenth Lantern"),
         text: tf("card.shareText", "{s} sessions, {r} trials faced.", { s: totalSessions, r: completedRungs }),
       }).catch(() => {/* user cancelled */});
     } else {

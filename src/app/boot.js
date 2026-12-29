@@ -84,7 +84,7 @@ function gateTitleScreenOnConsent() {
   const onTap = (e) => {
     if (hasConsented()) { v.removeEventListener("click", onTap, true); return; }
     const btn = e.target && e.target.closest && e.target.closest("button[data-action]");
-    if (!btn || ["open-settings", "open-menu", "toggle-lang"].includes(btn.dataset.action)) return;
+    if (!btn || ["open-settings", "open-menu", "toggle-lang", "see-opening"].includes(btn.dataset.action)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     // Whoever taps a fear is on the way to it: its room starts loading while

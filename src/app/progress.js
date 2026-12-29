@@ -628,6 +628,12 @@ function _cleanSlice(s) {
     s.valley = { runs: r, day: int(v.day, 1e8), did: Array.isArray(v.did) ? v.did.filter((x) => typeof x === "string").slice(0, 8) : [], got: Array.isArray(v.got) ? v.got.filter((x) => typeof x === "number").slice(0, 3) : [],
       step: int(v.step, 12), at: int(v.at, 1e7), on: int(v.on, 1e8), ask: v.ask ? 1 : 0, marbles: int(v.marbles, 1e6) };
   }
+  // Walks with somebody from the valley (walk.js).
+  if (s.walks != null) {
+    const int = (x, m) => Math.max(0, Math.min(m, Math.floor(_num(x) || 0))), w = {};
+    for (const who of ["nima", "leyla"]) { const v = _isObj(s.walks) && _isObj(s.walks[who]) ? s.walks[who] : null; if (v && int(v.n, 1e6)) w[who] = { n: int(v.n, 1e6), day: int(v.day, 1e8), note: int(v.note, 3) }; }
+    if (Object.keys(w).length) s.walks = w; else delete s.walks;
+  }
   // The spider notebook (spider-notes.js).
   if (s.spiders != null) {
     const v = _isObj(s.spiders) ? s.spiders : {}, uniq = (a) => [...new Set(a)];

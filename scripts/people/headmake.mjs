@@ -345,7 +345,7 @@ export function build(type, lod) {
     });
   }
   {
-    const T = (x, y, z) => smax(smin(ell(x, y - Y + .0088, z - .063, .0135, .005, .019), ell(x, y - Y + .0085, z - .05, .015, .007, .012), .006), -(hypot(x, (y - Y + .001) * .8) - .0032), .003), fi = L.surfaceNets(T, [ -.018, Y - .02, .03, .018, Y + .004, .086 ], .0013);
+    const T = (x, y, z) => smin(ell(x, y - Y + .0092, z - .063, .0135, .005, .019), ell(x, y - Y + .0089, z - .05, .015, .007, .012), .006) + .0007 * exp(-((x / .0028) ** 2)) * smooth(-.012, -.006, y - Y), fi = L.surfaceNets(T, [ -.018, Y - .02, .03, .018, Y + .004, .086 ], .0013);
     L.settle(fi, T);
     const sm = L.simplify(fi, B.tongue, {
       size: .4

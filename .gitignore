@@ -23,3 +23,9 @@ node_modules/
 
 # The published copy (scripts/build.cjs)
 dist/
+
+# Android app (scripts/android.cjs)
+android/build/
+android/out/
+*.keystore
+*.jks

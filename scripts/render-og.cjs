@@ -35,10 +35,10 @@ const { brandLamp } = vm.runInNewContext(`${lift("src/app/router.js", "function 
 const data = (f, type) => `data:${type};base64,${fs.readFileSync(f).toString("base64")}`;
 
 const CARDS = {
-  "og-lanternwalk.jpg": { lang: "en", dir: "ltr", name: "Lanternwalk",
+  "og-lanternwalk.jpg": { lang: "en", dir: "ltr", name: "The Tenth Lantern",
     line: "The places are frightening.<br>You decide how close you get.",
     foot: "A free 3D game about nine fears. Plays in your browser." },
-  "og-lanternwalk-fa.jpg": { lang: "fa", dir: "rtl", name: "فانوس‌به‌دست",
+  "og-lanternwalk-fa.jpg": { lang: "fa", dir: "rtl", name: "فانوس دهم",
     line: "این‌جاها ترسناک‌اند.<br>چقدر نزدیک شوی، با خودت.",
     foot: "بازیِ سه‌بعدیِ رایگان دربارهٔ نُه ترس، در مرورگر" },
 };

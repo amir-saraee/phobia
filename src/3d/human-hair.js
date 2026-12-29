@@ -114,7 +114,8 @@ function roots(n, q, R) {
 function short(L, q) {
   const R = rng(11), top = (p) => _sstep(0.034, 0.074, p[1]) * _sstep(-0.090, -0.030, p[2]);
   const vol = (p) => mix(mix(0.0060, 0.0036, _sstep(0, -0.05, p[1])), mix(0.0105, 0.0175, _sstep(0.00, 0.07, p[2])) * mix(1, 0.55, _sstep(0.024, 0.044, p[0])), top(p));
-  L.cap((th, ph) => vol(L.on(dir(th, ph))) * 0.88, 0.58);
+  // (thin along the parting, where every lock is still rising: a thick cap would bury their first two centimetres and show bare)
+  L.cap((th, ph) => { const p = L.on(dir(th, ph)); return vol(p) * 0.88 * (1 - (q.hat ? 0 : 0.92 * top(p) * Math.exp(-(((p[0] - 0.036) / 0.026) ** 2)))); }, 0.58);
   const from = roots(q.low ? 170 : 470, q, R), N = q.low ? 14 : 34;
   for (const e of from) { e[0] += (R() - 0.5) * 0.10 / max(0.25, sin(e[1])); e[1] = min(e[1] + (R() - 0.5) * 0.07, hairReach(e[0]) - 0.02); }
   if (!q.hat) for (let i = 0; i < N; i++) { const th = mix(-1.02, 1.02, (i + 0.5) / N); from.push([th, hairReach(th) - 0.012 - 0.030 * R()]); }

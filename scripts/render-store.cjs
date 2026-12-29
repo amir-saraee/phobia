@@ -26,6 +26,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // before the picture. tap: selectors tapped first.
 const PLAY = {
   title:    { route: "#/", wait: 1.5 },
+  // The first minute: two steps from the shape in the hall.
+  opening:  { route: "#/", opening: true, tap: ['.op [data-op="go"]', '.op [data-op="go"]'], wait: 2 },
+  // goto: stand at x, z in the valley, looking at x, z.
+  valley:   { route: "#/valley", valley: true, goto: [4, 3, -2, -6], end: { pitch: -0.02 }, wait: 11 },
   dog:      { realm: "dogs", rung: 4, visit: 8, near: 3.4, aim: 0.06, up: 0.4, wait: 4 },   // --burst=4: it bounds over
   spider: { realm: "spiders", rung: 3, visit: 2, near: 1.25, aim: 0.14, wait: 4 },
   snake: { realm: "snakes", rung: 3, visit: 2, near: 1.7, aim: 0.10, up: 0.15, wait: 4 },
@@ -69,11 +73,11 @@ function serve() {
 const seed = (page, realm, lang, s = {}) => page.evaluateOnNewDocument((realm, lang, s) => {
   if (s.visit) localStorage.setItem("fobia.sceneVisits.v1", JSON.stringify({ [`${s.realm}:${s.rung}`]: s.visit - 1 }));
   const c = { id: "c-shot", name: lang === "fa" ? "سارا" : "Sara", bodyType: "woman", skinTone: "fair", hairColor: "brown", hairStyle: "long", topColor: "teal", topStyle: "tee", eyeColor: "hazel", glasses: "none", facialHair: "none", headwear: "none", primaryPhobia: realm || "dogs", additionalPhobias: [], createdAt: Date.now() };
-  if (realm) {   // the title screen is shown as a newcomer meets it
+  if (realm || s.valley) {   // the title screen is shown as a newcomer meets it
     localStorage.setItem("fobia.characters.v2", JSON.stringify([c]));
     localStorage.setItem("fobia.activeCharacter.v1", c.id);
   }
-  for (const [k, v] of [["fobia.consent.v1", "1"], ["fobia.tutorialSeen", "1"], ["fobia.quality", s.quality || "high"], ["fobia.stickUsed", "1"], ["fobia.swipeUsed", "1"], ["fobia.lang", lang]]) localStorage.setItem(k, v);
+  for (const [k, v] of [["fobia.consent.v1", "1"], ["fobia.tutorialSeen", "1"], ["fobia.quality", s.quality || "high"], ["fobia.stickUsed", "1"], ["fobia.swipeUsed", "1"], ["fobia.lang", lang], ...(s.opening ? [] : [["fobia.opening.v1", "1"]])]) localStorage.setItem(k, v);
 }, realm || null, lang, s);
 const ready = (page) => page.waitForFunction(() => !!(window.__active && document.getElementById("stage") && document.getElementById("stage").dataset.sceneReady === "1"), { timeout: 20000 });
 const stepIn = (page) => page.evaluate(() => {
@@ -105,6 +109,16 @@ async function play(page, base, s, out, lang) {
         if (s.dz) p.z += s.dz; if (s.dx) p.x += s.dx;
         face(s.yaw, s.pitch);
       }
+    }, s);
+  }
+  if (s.valley) {
+    await page.waitForFunction(() => !!(window.Valley && Valley.scene && Valley.scene.qa && Valley.scene.qa.ctl() && !document.querySelector(".vly-hud").hidden), { timeout: 30000 });
+    await page.evaluate(async (s) => {
+      const T = Date.now(), nap = (ms) => new Promise((r) => setTimeout(r, ms));
+      await nap(1200);
+      while (window.Story && Story.isOpen && Date.now() - T < 9000) { document.querySelector(".story-ov .st-skip, .story-ov .btn-primary, .story-ov .st-opt")?.click(); await nap(80); }
+      Valley.scene.qa.goto(...s.goto);
+      const c = Valley.scene.qa.ctl(); if (s.end && s.end.pitch != null) c.pitch = c._pitchT = s.end.pitch;
     }, s);
   }
   for (const q of s.tap || []) { await sleep(700); await page.evaluate((q) => { const e = document.querySelector(q); if (e) e.click(); }, q); }

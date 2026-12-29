@@ -1,4 +1,4 @@
-# Lanternwalk: plan for a small feasibility study
+# The Tenth Lantern: plan for a small feasibility study
 
 > [!IMPORTANT]
 > **DRAFT for the clinician and an ethics board to check.** Nobody should be invited until a clinician has agreed to be responsible for safety, the unsafe lines in the review pack are dealt with, and an ethics board has approved the study or confirmed in writing that it doesn't need approval.

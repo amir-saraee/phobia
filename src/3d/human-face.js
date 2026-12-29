@@ -15,14 +15,14 @@ const near = (x, y, z, rx, ry, rz) => exp(-((x / rx) ** 2 + (y / ry) ** 2 + (z /
 // A globe of 12 mm in a lid of 1.6.
 export const EYE = { x: 0.0315, y: 0.0050, z: 0.0716, r: 0.0122, lid: 0.0016 };
 // The corners of the eye, and how high each sits.
-export const LIDS = { in: 0.0165, out: 0.0468, yi: 0.0030, yo: 0.0064 };
+export const LIDS = { in: 0.0165, out: 0.0468, yi: 0.0028, yo: 0.0062 };
 
 // What makes one build's face different from another's.
 export const FACES = {
-  woman: { jaw: .0405, jawY: -.0650, jawZ: .0120, jawR: .0085, chinW: .0165, chinY: -.0905, chinZ: .0735, chinR: .0138, cheek: 1.00, zyg: .0460, brow: .35, nose: 1.00, noseW: 1.00, noseL: 0, tip: .0084, lipU: 1.00, lipL: 1.00, mouth: .0238, mouthY: -.0610, lash: 1.00, browT: 0.90, fat: 1.08, slim: .935, neckK: .022 },
-  man:   { jaw: .0480, jawY: -.0690, jawZ: .0100, jawR: .0105, chinW: .0205, chinY: -.0950, chinZ: .0735, chinR: .0150, cheek: 0.78, zyg: .0478, brow: 1.0, nose: 1.10, noseW: 1.10, noseL: .0025, tip: .0092, lipU: .80, lipL: .88, mouth: .0252, mouthY: -.0635, lash: 0.60, browT: 1.25, fat: 0.88, slim: .975, neckK: .020 },
-  boy:   { jaw: .0410, jawY: -.0590, jawZ: .0120, jawR: .0085, chinW: .0155, chinY: -.0835, chinZ: .0715, chinR: .0135, cheek: 1.18, zyg: .0450, brow: .10, nose: 0.84, noseW: 0.94, noseL: -.0035, tip: .0084, lipU: .90, lipL: .95, mouth: .0222, mouthY: -.0570, lash: 0.75, browT: 0.85, fat: 1.24, slim: .965, neckK: .022 },
-  girl:  { jaw: .0402, jawY: -.0585, jawZ: .0125, jawR: .0082, chinW: .0150, chinY: -.0830, chinZ: .0715, chinR: .0132, cheek: 1.18, zyg: .0448, brow: .05, nose: 0.80, noseW: 0.90, noseL: -.0040, tip: .0082, lipU: 1.0, lipL: 1.0, mouth: .0218, mouthY: -.0565, lash: 1.00, browT: 0.75, fat: 1.26, slim: .955, neckK: .022 },
+  woman: { jaw: .0368, jawY: -.0600, jawZ: .0110, jawR: .0080, chinW: .0125, chinY: -.0905, chinZ: .0765, chinR: .0125, cheek: 1.02, zyg: .0474, brow: .22, nose: 1.00, noseW: 0.88, noseL: -.0012, tip: .0072, lipU: 1.00, lipL: 1.00, mouth: .0236, mouthY: -.0605, lash: 1.00, browT: 0.95, fat: 0.78, slim: .960, neckK: .012, neckW: .86 },
+  man:   { jaw: .0465, jawY: -.0660, jawZ: .0090, jawR: .0100, chinW: .0180, chinY: -.0938, chinZ: .0770, chinR: .0140, cheek: 0.78, zyg: .0485, brow: .85, nose: 1.10, noseW: 0.99, noseL: .0020, tip: .0078, lipU: .80, lipL: .86, mouth: .0252, mouthY: -.0635, lash: 0.60, browT: 1.30, fat: 0.78, slim: .985, neckK: .013, neckW: .95 },
+  boy:   { jaw: .0375, jawY: -.0540, jawZ: .0110, jawR: .0080, chinW: .0120, chinY: -.0800, chinZ: .0745, chinR: .0125, cheek: 1.22, zyg: .0452, brow: .08, nose: 0.82, noseW: 0.82, noseL: -.0045, tip: .0070, lipU: .84, lipL: .90, mouth: .0208, mouthY: -.0545, lash: 0.75, browT: 0.95, fat: 1.16, slim: .970, neckK: .013, neckW: .84 },
+  girl:  { jaw: .0365, jawY: -.0535, jawZ: .0115, jawR: .0078, chinW: .0112, chinY: -.0795, chinZ: .0745, chinR: .0120, cheek: 1.22, zyg: .0450, brow: .03, nose: 0.78, noseW: 0.79, noseL: -.0050, tip: .0067, lipU: .94, lipL: .96, mouth: .0204, mouthY: -.0540, lash: 1.00, browT: 0.82, fat: 1.18, slim: .960, neckK: .013, neckW: .82 },
 };
 
 // What a point belongs to, where its place alone does not say: the two lips
@@ -32,18 +32,18 @@ export const PART = { skin: 0, lower: 1, mouth: 2, mouthLow: 3, white: 4, lash: 
 // ---- the eye ----
 const lidT = (x) => clamp((x - LIDS.in) / (LIDS.out - LIDS.in));
 export const lidBase = (x) => mix(LIDS.yi, LIDS.yo, lidT(x));
-export const lidUp = (x) => { const t = lidT(x); return lidBase(x) + 0.0053 * pow(max(0, sin(PI * pow(t, 0.86))), 0.72); };
-export const lidLow = (x) => { const t = lidT(x); return lidBase(x) - 0.0050 * pow(max(0, sin(PI * pow(t, 1.12))), 0.86); };
-export const lidFold = (x) => { const t = lidT(x); return lidBase(x) + 0.0104 * pow(max(0.02, sin(PI * pow(t * 0.94 + 0.03, 0.80))), 0.55); };
+export const lidUp = (x) => { const t = lidT(x); return lidBase(x) + 0.0066 * pow(max(0, sin(PI * pow(t, 0.84))), 0.74); };
+export const lidLow = (x) => { const t = lidT(x); return lidBase(x) - 0.0050 * pow(max(0, sin(PI * pow(t, 1.16))), 0.92); };
+export const lidFold = (x) => { const t = lidT(x); return lidBase(x) + 0.0106 * pow(max(0.02, sin(PI * pow(t * 0.94 + 0.03, 0.80))), 0.55); };
 
 // ---- the mouth ----  (the line between the lips, and how far each lip reaches from it)
 export function mouthOf(S) {
   const W = S.mouth, Y = S.mouthY, G = (x, s) => exp(-(x * x) / (s * s));
   return {
     W, Y,
-    seam: (x) => { const u = min(1, abs(x) / W), g = u * sqrt(u), k = g * g * (3 - 2 * g); return Y + 0.0004 * k - 0.0006 * G(x, 0.0050) + 0.0005 * G(abs(x) - 0.0095, 0.0050); },
-    up: (x) => { const u = min(1, abs(x) / W), e = max(0, 1 - u * u); return S.lipU * (0.0092 * pow(e, 0.58) * (1 - 0.22 * G(x, 0.0036)) + 0.0005 * G(abs(x) - 0.0050, 0.0030)); },
-    low: (x) => { const u = min(1, abs(x) / W); return S.lipL * 0.0117 * pow(max(0, 1 - pow(u, 2.7)), 0.80); },
+    seam: (x) => { const u = min(1, abs(x) / W), g = u * sqrt(u), k = g * g * (3 - 2 * g); return Y + 0.0011 * k - 0.0006 * G(x, 0.0050) + 0.0005 * G(abs(x) - 0.0095, 0.0050); },
+    up: (x) => { const u = min(1, abs(x) / W), e = max(0, 1 - u * u); return S.lipU * (0.0080 * pow(e, 0.82) * (1 - 0.20 * G(x, 0.0036)) + 0.0005 * G(abs(x) - 0.0052, 0.0034)); },
+    low: (x) => { const u = min(1, abs(x) / W); return S.lipL * 0.0100 * pow(max(0, 1 - pow(u, 2.3)), 0.98); },
     // how far the lips can part at x: all the way in the middle, not at all in the corners
     part: (x) => { const u = x / W; return u * u >= 1 ? 0 : pow(1 - u * u, 0.75); },
   };
@@ -56,11 +56,6 @@ export function lipAt(M, x, y, z) {
 }
 
 // ---- hair on the face ----
-const track = (T) => (x) => { if (x <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (x <= T[i][0]) { const a = T[i - 1], b = T[i], t = (x - a[0]) / (b[0] - a[0]); return mix(a[1], b[1], t * t * (3 - 2 * t)); } return T[T.length - 1][1]; };
-const browY = track([[.008, .0184], [.012, .0200], [.020, .0222], [.030, .0243], [.038, .0247], [.046, .0222], [.0555, .0162], [.062, .0118]]);
-const browH = track([[.008, .0024], [.012, .0033], [.020, .0036], [.032, .0031], [.042, .0021], [.0555, .0008], [.062, .0006]]);
-// Along the eyebrow (0 at the nose, 1 at the tail) and across it (-1 its lower edge, 1 its upper).
-export const browAt = (S, x, y) => { const X = clamp(abs(x), 0.004, 0.066); return [(abs(x) - 0.0092) / 0.0480, (y - browY(X)) / (browH(X) * S.browT)]; };
 // Where a beard grows, and where a moustache does.
 export function beardAt(S, M, x, y, z) {
   const ax = abs(x), line = mix(M.Y + 0.0040, -0.0140, pow(step(0.084, 0.008, z), 1.5));
@@ -79,21 +74,28 @@ export function beardAt(S, M, x, y, z) {
 export function flush(S, M, x, y, z, out) {
   const ax = abs(x); let r = 1, g = 1, b = 1;
   const add = (k, R, G, B) => { r *= 1 + R * k; g *= 1 + G * k; b *= 1 + B * k; };
-  add(near(ax - 0.0385, y + 0.0265, z - 0.070, 0.0190, 0.0150, 0.040), 0.04, -0.085, -0.085);
-  add(near(x, y + 0.0290 + S.noseL, z - 0.102, 0.0105, 0.0090, 0.018), 0.03, -0.085, -0.090);
+  add(near(ax - 0.0400, y + 0.0240, z - 0.070, 0.0190, 0.0140, 0.040), 0.05, -0.120, -0.105);
+  add(near(x, y + 0.0290 + S.noseL, z - 0.102, 0.0105, 0.0090, 0.018), 0.04, -0.110, -0.105);
   add(near(ax - 0.0720, y + 0.0110, z + 0.016, 0.0140, 0.0300, 0.026), 0.04, -0.100, -0.100);
   add(near(x, y - S.chinY - 0.004, z - 0.085, 0.0150, 0.0110, 0.025), 0.02, -0.045, -0.045);
-  add(near(ax - 0.0285, y + 0.0085, z - 0.080, 0.0130, 0.0052, 0.024), -0.03, -0.055, -0.035);
+  add(near(ax - 0.0285, y + 0.0085, z - 0.080, 0.0130, 0.0050, 0.024), 0.00, -0.035, -0.020);
   add(near(ax - 0.0180, y - 0.0050, z - 0.082, 0.0042, 0.0060, 0.020), -0.04, -0.085, -0.075);
+  // the inside of the nostrils
+  add(near(ax - 0.0068 * S.noseW, y + 0.0372 + S.noseL, z - 0.0945, 0.0026, 0.0024, 0.0060), -0.62, -0.74, -0.76);
+  // the shade under the jaw: it is what draws the line of it against the neck
+  const along = clamp((z - S.jawZ) / (S.chinZ - S.jawZ)), edge = mix(S.jawY - S.jawR, S.chinY - 0.0110, pow(along, 0.7));
+  add(step(edge + 0.0010, edge - 0.0090, y) * step(-0.158, -0.118, y) * step(S.jawZ - 0.030, S.jawZ, z), -0.17, -0.23, -0.24);
+  // a man's jaw is a shade cooler where the beard would be
+  if (S.brow > 0.5) add(beardAt(S, M, x, y, z)[0], -0.07, -0.045, -0.015);
   // the rims of the lids
   if (z > 0.06 && ax > LIDS.in - 0.002 && ax < LIDS.out + 0.002) {
     const u = lidUp(ax), l = lidLow(ax);
-    add(exp(-(((y - u) / 0.0016) ** 2)) * (y > (u + l) / 2 ? 1 : 0), -0.16, -0.30, -0.28);
+    add(exp(-(((y - u) / 0.0016) ** 2)) * (y > (u + l) / 2 ? 1 : 0), -0.10, -0.26, -0.24);
     add(exp(-(((y - l) / 0.0016) ** 2)) * (y <= (u + l) / 2 ? 1 : 0), 0.00, -0.17, -0.15);
     add(step(u - 0.001, u + 0.002, y) * step(lidFold(ax) + 0.0025, lidFold(ax) - 0.001, y), -0.04, -0.085, -0.070);
   }
   // beside the nose, down to the corner of the mouth
-  add(near(ax - 0.0165 * S.noseW, y + 0.0350 + S.noseL, z - 0.083, 0.0040, 0.0075, 0.016), -0.03, -0.085, -0.080);
+  add(near(ax - 0.0165 * S.noseW, y + 0.0350 + S.noseL, z - 0.083, 0.0045, 0.0075, 0.016), -0.02, -0.060, -0.050);
   out[0] = r; out[1] = g; out[2] = b;
   return out;
 }
@@ -122,11 +124,15 @@ function lidTurn(x, y, z, part, o, up, root = abs(x)) {
 export function movesOf(S, M = mouthOf(S)) {
   const Y = M.Y, W = M.W, corner = W * 0.98, nl = S.noseL;
   const smile = (x, y, z, o, k) => {
-    const ax = abs(x), sg = sign(x || 1), c = near(ax - corner, y - Y, z - 0.082, 0.0175, 0.0135, 0.045) * k;
-    o.x += sg * 0.0075 * c; o.y += 0.0100 * c; o.z -= 0.0040 * c;
-    const ch = near(ax - 0.0390, y + 0.0240, z - 0.0760, 0.0215, 0.0180, 0.050) * k;
-    o.y += 0.0052 * ch; o.z += 0.0036 * ch;
-    o.z -= 0.0030 * near(ax - 0.0275, y - Y - 0.0155, z - 0.0860, 0.0075, 0.0170, 0.038) * k;
+    const ax = abs(x), sg = sign(x || 1), u = min(1, ax / corner), v = y - Y;
+    const band = exp(-((v / 0.0150) ** 2)) * exp(-(((z - 0.082) / 0.045) ** 2)) * k, c = band * (ax < corner ? u * u * (1.35 - 0.35 * u) : exp(-(((ax - corner) / 0.0135) ** 2)));
+    o.x += sg * 0.0068 * band * (ax < corner ? u : exp(-(((ax - corner) / 0.0135) ** 2)));
+    o.y += 0.0074 * c - 0.0009 * band * (1 - u * u); o.z -= 0.0052 * c + 0.0012 * band * (1 - u);
+    // the lips draw out thin
+    if (ax < corner) o.y -= 0.12 * v * band * (1 - u * u);
+    const ch = near(ax - 0.0390, y + 0.0240, z - 0.0760, 0.0200, 0.0165, 0.050) * k;
+    o.y += 0.0050 * ch; o.z += 0.0042 * ch;
+    o.z -= 0.0022 * near(ax - 0.0285, y - Y - 0.0140, z - 0.0860, 0.0075, 0.0170, 0.038) * k;
   };
   const raise = (x, y, z, o, k) => {
     const ax = abs(x);

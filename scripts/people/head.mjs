@@ -25,7 +25,8 @@ export function head(type) {
   }[type], M = mouthMap(S), dy = S.noseL, {seam: seam, up: up, low: lo, W: W} = M;
   // the neck, down into the shoulders: the body's own shape, with the two cords from behind the ear to the breastbone and the collar bones
     const neck = (X, Y, Z) => {
-    const x = abs(X) * hs, y = 1.49 + hs * (Y + .0555), z = Z * hs;
+    // (slimmer under the jaw than where it leaves the shirt, so that the jaw has an edge)
+    const x = abs(X) * hs / mix(1, S.neckW, smooth(-.125, -.082, Y)), y = 1.49 + hs * (Y + .0555), z = Z * hs;
     let d = smin(smin(A.neck(x, y, z), A.trunk(x, y, z), .03), A.girdle(x, y, z), .035);
     if (y > 1.52) return A.neck(x, y, z) / hs;
     const t = clamp((y - 1.385) / .095), cx = mix(.01, .043, t), cz = mix(.026, -.01, t);
@@ -39,7 +40,7 @@ export function head(type) {
     return min(...holes.map(q => ell(x, y - q[1], z - q[2], q[3] + .013, q[4] + .013, q[5] + .013))) / hs;
   };
   // ---- the ear, in its own flat frame: u back, v up, w away from the head ----
-    const eo = [ .0672, -.013, -.0065 ], lean = .2, flare = .46, cl = cos(lean), sl = sin(lean), cf = cos(flare), sf = sin(flare);
+    const eo = [ .0672, -.013, -.0065 ], lean = .2, flare = .38, cl = cos(lean), sl = sin(lean), cf = cos(flare), sf = sin(flare);
   // the rim: out of the bowl, over the top, down the back, into the lobe
     const HX = [ [ .006, -.001, 6e-4 ], [ .001, .003, .0022 ], [ -.002, .0115, .004 ], [ -5e-4, .0205, .005 ], [ .0055, .0275, .0055 ], [ .014, .03, .0056 ], [ .0215, .0265, .0052 ], [ .0258, .018, .0046 ], [ .0262, .008, .004 ], [ .0232, -.003, .0034 ], [ .018, -.013, .0028 ], [ .0128, -.0205, .0022 ] ];
   // the inner ridge, forked at the top
@@ -76,7 +77,7 @@ export function head(type) {
     d = smin(d, chain(HXc, u, v, w, .0017, .002), .0014);
     d = smin(d, chain(AHc, u, v, w, .0019, .0019), .0026);
     d = smin(d, chain(AF, u, v, w, .0016, .001), .0024);
-    d = smin(d, ell(u - .0082, v + .0235, w - .0012, .0066, .0072, .003), .0036);
+    d = smin(d, ell(u - .0085, v + .0215, w - .0012, .0062, .0066, .003), .0036);
  // lobe
         d = smin(d, ell(u - .014, v + .013, w - .003, .0036, .0034, .0026), .0024);
  // the bump over the lobe
@@ -97,7 +98,7 @@ export function head(type) {
     d = smin(d, ell(x, y - .045, z + .02, .0762, .056, .072), .012);
     d = smin(d, ell(x, y - .005, z + .043, .06, .052, .057), .02);
     {
-      const a = x / .0605, b = abs(y - .036) / .054, c = z > .016 ? (z - .016) / .069 : (.016 - z) / .055, q = Math.pow(Math.pow(a, 2.5) + Math.pow(b, 2.5) + Math.pow(c, 2.5), .4), r = hypot(x, y - .036, z - .016);
+      const a = x / .0600, b = abs(y - .040) / .058, c = z > .016 ? (z - .016) / .0695 : (.016 - z) / .055, q = Math.pow(Math.pow(a, 2.5) + Math.pow(b, 2.5) + Math.pow(c, 2.5), .4), r = hypot(x, y - .040, z - .016);
       d = smin(d, q > 1e-6 ? (q - 1) * r / q : -.05, .016);
     }
     if (y < .06 && z > -.06) {
@@ -105,9 +106,12 @@ export function head(type) {
       const x0 = abs(X), x = x0 / mix(1, S.slim, smooth(.03, -.02, y) * smooth(-.055, -.01, z));
  // how narrow it is from the cheekbones down
             let m = ell(x, y + .018, z - .028, .056, .048, .052);
-      m = smin(m, ell(x, y + .062, z - .033, .037 + .004 * (S.jaw - .0425) / .006, .038, .049), .03);
+      m = smin(m, ell(x, y + .062, z - .034, .037 + .004 * (S.jaw - .0425) / .006, max(.038, -.049 - S.chinY), .050), .03);
       const J = [ S.jaw, S.jawY, S.jawZ ];
-      m = smin(m, cone(x, y, z, [ S.chinW * .62, S.chinY + .001, S.chinZ - .004 ], J, .0105, S.jawR), .02);
+      // (its edge runs low from the chin and turns up only near the angle, so it stands clear of the neck)
+      const Q = [ mix(S.chinW * .7, S.jaw, .62), mix(S.chinY, S.jawY, .30) + .001, mix(S.chinZ - .004, S.jawZ, .47) ];
+      m = smin(m, cone(x, y, z, [ S.chinW * .62, S.chinY, S.chinZ - .003 ], Q, .0128, .0106), .02);
+      m = smin(m, cone(x, y, z, Q, J, .0106, S.jawR), .018);
       m = smin(m, cone(x, y, z, J, [ .056, -.022, -.004 ], S.jawR, .0095), .022);
       m = smin(m, ell(x - S.zyg, y + .0125, z - .044, .0182, .013, .0275), .022);
       m = smin(m, cone(x, y, z, [ .054, -.0115, .044 ], [ .066, -.011, .002 ], .01, .007), .016);
@@ -117,7 +121,7 @@ export function head(type) {
  // and the soft of it, down to the jaw
             m = smin(m, ell(x - .047, y + .037, z - .014, .0135 * S.fat, .028, .027), .024);
       m = smin(m, ell(x, y - S.chinY, z - S.chinZ, S.chinW, .0135, S.chinR + .001), .02);
-      m = smin(m, ell(x, y + .06, z - .075, .027, .023, .0185), .022);
+      m = smin(m, ell(x, y - S.mouthY, z - .0745, .025, .021, .0175), .022);
  // the teeth under the lips
             d = smin(d, m, .028);
     }
@@ -128,27 +132,28 @@ export function head(type) {
       const ex = x - EYE.x, ey = y - EYE.y, ez = z - EYE.z;
       d = smax(d, -ell(ex + .001, ey - .0042, ez - .0205, .0195, .0092, .0098), .013);
       d = smax(d, -ell(x - .0148, y - .0065, z - .09, .0056, .0095, .0082), .01);
+      d = smin(d, ell(x - .0320, y + .0125, z - .0700, .0170, .0085, .0098), .012);
       // the lids lie on the globe
             const g = hypot(ex, ey, ez);
-      d = smin(d, g - zLid, mix(.012, .006, smooth(-.006, .004, ey)));
+      d = smin(d, g - zLid, mix(.015, .006, smooth(-.006, .004, ey)));
       // ---- nose ----
             const Y = y - 0;
-      let n = cone(x, Y, z, [ 0, .0135, .0808 ], [ 0, -.0215 - dy, .0972 + .0045 * (S.nose - 1) ], .006 * S.noseW, .0066 * S.noseW);
-      n = smin(n, cone(x, Y, z, [ .0056, .006, .0745 ], [ .0084 * S.noseW, -.0225 - dy, .0835 ], .0056, .007), .012);
+      let n = cone(x, Y, z, [ 0, .0135, .0808 ], [ 0, -.0215 - dy, .0980 + .0045 * (S.nose - 1) ], .0056 * S.noseW, .0060 * S.noseW);
+      n = smin(n, cone(x, Y, z, [ .0050, .006, .0735 ], [ .0080 * S.noseW, -.0225 - dy, .0825 ], .0052, .0066), .010);
       const pz = .0992 + .0045 * (S.nose - 1) * 2;
-      n = smin(n, ell(x, Y + .0272 + dy, z - pz, S.tip, .008, .0088), .009);
+      n = smin(n, ell(x, Y + .0264 + dy, z - pz, S.tip, .0078, .0084), .008);
       n = smin(n, cone(x, Y, z, [ 0, -.0325 - dy, pz + .0015 ], [ 0, -.0382 - dy, .0915 ], .0036, .004), .004);
       const al = cone(x, Y, z, [ .0068 * S.noseW, -.0314 - dy, .0975 ], [ .0106 * S.noseW, -.0328 - dy, .0872 ], .004, .005);
       const na = smin(n, al, .006);
       d = smin(d, n, .0085);
       d = smin(d, na, .0028);
-      d = smax(d, -ell(x - .0066 * S.noseW, Y + .0374 + dy, z - .094, .0028, .0038, .0052), .0014);
-      d += 7e-4 * G(hypot(x - .0162 * S.noseW, (Y + .033 + dy) * .8), .0036) * smooth(.07, .08, z);
+      d = smax(d, -ell(x - .0066 * S.noseW, Y + .0374 + dy, z - .0945, .0031, .0040, .0056), .0012);
+      d += 4e-4 * G(hypot(x - .0162 * S.noseW, (Y + .033 + dy) * .8), .0036) * smooth(.07, .08, z);
       d += 4e-4 * G(x - .0098 * S.noseW - .1 * max(0, Y + .0275 + dy), .0022) * G(Y + .0262 + dy, .003) * smooth(.082, .09, z);
       // ---- crease of the upper lid, bag of the lower ----
             if (g < .026) {
-        const t = lidT(x), cy = lidBase(x) + .0104 * Math.pow(max(.02, sin(PI * Math.pow(t * .94 + .03, .8))), .55);
-        d += .0011 * G(y - cy, .0013) * smooth(-.02, .12, t) * smooth(1, .8, t) * smooth(.066, .074, z);
+        const t = lidT(x), cy = lidBase(x) + .0106 * Math.pow(max(.02, sin(PI * Math.pow(t * .94 + .03, .8))), .55);
+        d += .0008 * G(y - cy, .0021) * smooth(-.02, .12, t) * smooth(1, .8, t) * smooth(.066, .074, z);
         d -= 25e-5 * G(y - (lidLo(x) - .0052), .003) * smooth(0, .25, t) * smooth(1, .75, t);
       }
     }
@@ -179,7 +184,7 @@ export function head(type) {
     }
     if (z > .04 && y < -.022 && y > -.075) {
       const t = clamp((-.03 - y) / .034), lx = mix(.0195, .0325, Math.pow(t, 1.1));
-      d += (3e-4 + 6e-4 * S.brow) * G(x - lx, .0045) * smooth(0, .12, t) * smooth(1, .72, t) * smooth(.045, .06, z);
+      d += (1e-4 + 3e-4 * S.brow) * G(x - lx, .0060) * smooth(0, .12, t) * smooth(1, .72, t) * smooth(.045, .06, z);
     }
  // from the wing of the nose
         if (y < -.02) d = smin(d, neck(x, y, z), S.neckK);

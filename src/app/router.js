@@ -26,6 +26,7 @@ function serializeRoute(view, params = {}) {
     case "journal":   return "/journal";
     case "story":     return "/story";
     case "valley":    return "/valley";
+    case "walk":      return "/walk" + (params.who && params.who !== "nima" ? "/" + params.who : "");
     case "report":    return "/report";
     case "insights":  return "/insights";
     case "profiles":  return "/profiles";
@@ -51,6 +52,7 @@ function parseRoute(hash) {
     case "journal":  return { view: "journal",   params: {} };
     case "story":    return { view: "story",     params: {} };
     case "valley":   return { view: "valley",    params: {} };
+    case "walk":     return { view: "walk",      params: { who: parts[1] === "leyla" ? "leyla" : "nima" } };
     case "report":   return { view: "report",    params: {} };
     case "insights": return { view: "insights",  params: {} };
     case "profiles": return { view: "profiles",  params: {} };
@@ -267,7 +269,7 @@ function render(view, params) {
   _lastRenderedHash = location.hash;
   try { renderView(view, params); if (isRtl()) faDigitsIn(document.getElementById("app")); pageTitle(); }
   catch (err) {
-    try { console.warn("[Lanternwalk] render failed:", err); } catch {}
+    try { console.warn("[The Tenth Lantern] render failed:", err); } catch {}
     try { pushErrLog({ ts: Date.now(), msg: ("render " + view + ": " + String((err && err.message) || err)).slice(0, 300), route: safeRoute() }); } catch {}
     showRenderRecovery(view);
   }
@@ -331,6 +333,7 @@ function renderView(view, params) {
     window.Scene3D.unmount();
   }
   if (window.Valley) window.Valley.leave();
+  if (window.Walk) window.Walk.leave();
   if (live) dropTrialInFlight();   // (after the unmount, which still reads it)
   // Shell vignettes (camp fire, realm heroes) are per-view; drop them too.
   if (window.ShellScenes && typeof window.ShellScenes.unmountAll === "function") {
@@ -359,7 +362,7 @@ function renderView(view, params) {
   // is the room, full screen, with nothing of the site around it; every
   // other page wears the slim bar (the lantern goes home, ☰ holds the rest).
   const isHome = view === "welcome";
-  const isTrial = view === "exposure" || view === "demo" || view === "valley";
+  const isTrial = view === "exposure" || view === "demo" || view === "valley" || view === "walk";
   document.body.classList.toggle("home-mode", isHome);
   document.body.classList.toggle("trial-mode", isTrial);
   document.body.classList.remove("landing-mode");
@@ -379,7 +382,7 @@ function renderView(view, params) {
   const html = `
     <a class="skip-link" href="#view">${t("a11y.skip", "Skip to main content")}</a>
     <header class="brand topbar" role="banner">
-      <button type="button" class="tb-home" id="home" aria-label="${t("a11y.toHome", "Lanternwalk — home")}">${brandLamp()}<span class="lw-name">${t("brand.name", "Lanternwalk")}</span></button>
+      <button type="button" class="tb-home" id="home" aria-label="${t("a11y.toHome", "The Tenth Lantern — home")}">${brandLamp()}<span class="lw-name">${t("brand.name", "The Tenth Lantern")}</span></button>
       <nav class="nav-actions" aria-label="${t("a11y.nav", "App navigation")}">
         <button class="tb-icon" id="menuBtn" title="${t("nav.menu", "Menu")}" aria-label="${t("a11y.openMenu", "Open menu")}">${menuGlyph()}</button>
       </nav>
@@ -393,7 +396,7 @@ function renderView(view, params) {
   root.querySelector(".skip-link").addEventListener("click", (e) => { e.preventDefault(); v.focus(); v.scrollIntoView(); });
   // Set focus to main content for screen readers when navigating
   if (v && v.setAttribute) { v.setAttribute("tabindex", "-1"); }
-  if (view === "welcome")     v.innerHTML = viewArrival();
+  if (view === "welcome")     v.innerHTML = window.Opening && Opening.due() ? Opening.view() : viewArrival();
   if (view === "traveler")    v.innerHTML = viewTraveler(params.fresh);
   if (view === "ladder")      v.innerHTML = viewLadder(params.phobia);
   if (view === "soon")        v.innerHTML = viewRealmSoon(params.phobia);
@@ -425,6 +428,7 @@ function renderView(view, params) {
   }
   if (view === "about")       v.innerHTML = viewAbout();
   if (view === "valley")      v.innerHTML = window.Valley.view();
+  if (view === "walk")        v.innerHTML = window.Walk.view(params && params.who);
   if (view === "report")      v.innerHTML = viewReport();
   if (view === "profiles")    v.innerHTML = viewProfiles();
   if (view === "custom")      v.innerHTML = viewCustom(params.editing);
@@ -465,6 +469,7 @@ function renderView(view, params) {
   }
   if (view === "ladder") mountShell3D(view, params);
   if (view === "valley") window.Valley.mount();
+  if (view === "walk") window.Walk.mount();
   // The trial these two pages lead to is made ready while they are read.
   if ((view === "ladder" || view === "complete") && isPhobiaKey(params.phobia) && realmOpen(params.phobia)) {
     const n = PHOBIAS[params.phobia].levels.length, ct = continueTarget();
@@ -508,7 +513,7 @@ function renderView(view, params) {
 // The tab (and a screen reader's page announcement) names the page: its own
 // heading, then the game. It used to say the same thing on every page.
 function pageTitle() {
-  const brand = t("brand.name", "Lanternwalk");
+  const brand = t("brand.name", "The Tenth Lantern");
   const app = document.getElementById("app");
   const h = app && app.querySelector("h1, h2");
   // A <br> in the heading is a space in the title («خوش برگشتی، سارا», not
@@ -516,7 +521,7 @@ function pageTitle() {
   let txt = "";
   if (h) { const c = h.cloneNode(true); c.querySelectorAll("br").forEach((b) => b.replaceWith(" ")); txt = c.textContent.replace(/\s+/g, " ").trim(); }
   if (!pageTitle.base || pageTitle.lang !== isRtl()) { pageTitle.base = document.title; pageTitle.lang = isRtl(); }
-  // A heading that already names the game ("About Lanternwalk") isn't
+  // A heading that already names the game ("About The Tenth Lantern") isn't
   // followed by the name again.
   document.title = !txt || txt === brand ? pageTitle.base
     : txt.includes(brand) ? txt.slice(0, 80) : `${txt.slice(0, 60)} — ${brand}`;

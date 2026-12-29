@@ -6,7 +6,7 @@
 // it (main.js). smoke.cjs checks the lists.
 export const PARTS = {
   heights: ["coach", "city"], water: ["coach", "lake"], dogs: ["coach", "dog-controller", "yard"], spiders: ["coach", "cellar"],
-  valley: ["park", "valley-land", "room-kit", "yard"], enclosed: ["coach", "room-kit"], flying: ["coach", "cabin"], needles: ["coach", "clinic"], snakes: ["coach"], dark: ["coach"],
+  valley: ["park", "valley-land", "room-kit", "yard"], walk: ["room-kit", "companion"], kitchenwalk: ["room-kit", "companion", "kitchen", "kitchen-life", "coach", "cellar", "realms/spiders"], enclosed: ["coach", "room-kit"], flying: ["coach", "cabin"], needles: ["coach", "clinic"], snakes: ["coach"], dark: ["coach"],
 };
 export const REALMS = {
   heights:  () => import("./heights.js").then((m) => m.setupHeights),
@@ -20,6 +20,8 @@ export const REALMS = {
   speaking: () => import("./speaking.js").then((m) => m.setupSpeaking),
   driving:  () => import("./driving.js").then((m) => m.setupDriving),
   valley:   () => import("./valley.js").then((m) => m.setupValley),
+  walk:     () => import("./walk.js").then((m) => m.setupWalk),
+  kitchenwalk: () => import("./kitchenwalk.js").then((m) => m.setupKitchenWalk),
   storms:   () => import("./storms.js").then((m) => m.setupStorms),
   dark:     () => import("./dark.js").then((m) => m.setupDark),
 };

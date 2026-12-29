@@ -1,6 +1,6 @@
 # Clinician review and pilot plan
 
-Everything needed to ask a clinician to review Lanternwalk, and to plan a small feasibility study. Prepared 24 December 2026. **Nobody has been contacted and nothing has been approved.**
+Everything needed to ask a clinician to review The Tenth Lantern, and to plan a small feasibility study. Prepared 24 December 2026. **Nobody has been contacted and nothing has been approved.**
 
 ## Start here
 
@@ -18,7 +18,7 @@ Drafts for the pilot, **for the clinician and an ethics board to check before an
 
 ## To send
 
-The [`word/`](word/) folder has the same documents as Word files, to email, fill in or adapt. Send the clinician **`Lanternwalk review pack.docx`** and nothing else at first. If you change a Word file, it no longer matches the one here. That's fine, but say which version you sent.
+The [`word/`](word/) folder has the same documents as Word files, to email, fill in or adapt. Send the clinician **`The Tenth Lantern review pack.docx`** and nothing else at first. If you change a Word file, it no longer matches the one here. That's fine, but say which version you sent.
 
 ## Rules for this folder
 

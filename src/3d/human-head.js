@@ -12,7 +12,7 @@
 import * as THREE from "three";
 import { weldParts, skinDetail, clothFolds, surfaceDetail, _sstep, pbrMat, BODY_TYPES_3D, _NOISE_GLSL } from "./human-base.js";
 import { buildOf, piecesOf, fieldOf, bodyHere, softSkin, BONE_AT } from "./human-body.js";
-import { EYE, LIDS, FACES, PART, mouthOf, lipAt, browAt, beardAt, flush, movesOf, lidUp, lidLow } from "./human-face.js";
+import { EYE, LIDS, FACES, PART, mouthOf, lipAt, beardAt, flush, movesOf, lidUp, lidLow } from "./human-face.js";
 import { buildHair, hangWeights, hairReach, hatRim, hatRoom, hairTone, hairMaterial, furMaterial } from "./human-hair.js";
 import { loadGLTF } from "./assets.js";
 import { IS_LOW_POWER, shareGeometry } from "./renderer.js";
@@ -43,7 +43,10 @@ const headHere = (bodyType, low) => _heads.get(headKey(bodyType, low)) || null;
 
 const byte = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
 // Colours that are not skin: linear, before the light.
-const PAINT = { white: [0.60, 0.47, 0.43], corner: [0.56, 0.27, 0.23], lash: [0.012, 0.008, 0.007], tooth: [0.70, 0.64, 0.54], gum: [0.38, 0.13, 0.12], tongue: [0.40, 0.14, 0.13], mouth: [0.15, 0.032, 0.028] };
+const PAINT = { white: [0.53, 0.465, 0.42], corner: [0.46, 0.23, 0.19], lash: [0.012, 0.008, 0.007], tooth: [0.70, 0.64, 0.54], gum: [0.38, 0.13, 0.12], tongue: [0.40, 0.14, 0.13], mouth: [0.15, 0.032, 0.028] };
+// The white of the eye darkens toward its corners and under the upper lid; the
+// globe (EYE_SKIN) and the corners beyond it are shaded by the same numbers.
+const whiteAt = (ex, y) => (1 - 0.42 * _sstep(0.0050, 0.0150, Math.abs(ex))) * (0.34 + 0.66 * _sstep(0.0002, 0.0034, lidUp(EYE.x + ex) - y)) * (0.80 + 0.20 * _sstep(-0.52, -0.34, (y - EYE.y) / EYE.r));
 function prepare(p, build) {
   const S = FACES[build], M = mouthOf(S), n = p.n, bt = BODY_TYPES_3D[build], k = bt.head * bt.h;
   const P = new Float32Array(n * 3), part = new Uint8Array(n), face = new Float32Array(n * 4);
@@ -54,8 +57,7 @@ function prepare(p, build) {
     const x = p.position[i * 3] / k, y = (p.position[i * 3 + 1] / bt.h - 1.49) / bt.head - HEAD_LIFT, z = p.position[i * 3 + 2] / k;
     P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z;
     const q = part[i] = Math.round(p.shade[i * 4 + 1] / 20), open = 1 - p.shade[i * 4] / 255, ax = Math.abs(x), skin = q === PART.skin || q === PART.lower || q === PART.ear;
-    const [u, v] = browAt(S, x, y);   // (past the front of the face it only gets further from the brow, so that nothing in between lands on it)
-    face[i * 4] = z > 0.03 ? Math.max(-2, Math.min(3, u)) : 3; face[i * 4 + 1] = y > 0 ? Math.max(-4, Math.min(4, v)) : -4; face[i * 4 + 2] = skin && q !== PART.ear ? lipAt(M, x, y, z) : 4; face[i * 4 + 3] = open;
+    face[i * 4 + 2] = skin && q !== PART.ear ? lipAt(M, x, y, z) : 4; face[i * 4 + 3] = open;
     flush(S, M, x, y, z, c);
     for (let j = 0; j < 3; j++) tint[i * 4 + j] = byte(c[j] / 1.275);
     if (skin) {
@@ -67,7 +69,10 @@ function prepare(p, build) {
       hair[i * 4 + 1] = byte(b); hair[i * 4 + 2] = byte(t);
       // forehead, nose and chin are a little oilier than the rest
       tint[i * 4 + 3] = byte(z < 0.05 ? 0 : Math.max(Math.exp(-((ax / 0.030) ** 2 + ((y - 0.045) / 0.030) ** 2)), Math.exp(-((ax / 0.010) ** 2 + ((y + 0.012) / 0.028) ** 2)), 0.6 * Math.exp(-((ax / 0.013) ** 2 + ((y - S.chinY - 0.004) / 0.012) ** 2))));
-    } else if (q === PART.white) { face[i * 4 + 3] = Math.max(open, 0.6); const e = _sstep(LIDS.in + 0.0050, LIDS.in + 0.0008, ax); put(i, PAINT.white.map((w, j) => w + (PAINT.corner[j] - w) * e), 1, 0); }
+    } else if (q === PART.white) {
+      // (they face the way the globe beside them does, so that no edge shows where it ends)
+      const nx = x - Math.sign(x) * EYE.x, ny = y - EYE.y, nz = Math.max(0.003, z - EYE.z), l = Math.hypot(nx, ny, nz); p.normal[i * 3] = nx / l; p.normal[i * 3 + 1] = ny / l; p.normal[i * 3 + 2] = nz / l;
+      face[i * 4 + 3] = 1; const e = _sstep(LIDS.in + 0.0050, LIDS.in + 0.0008, ax), s = whiteAt(ax - EYE.x, y); put(i, PAINT.white.map((w, j) => (w + (PAINT.corner[j] - w) * e) * s), 1, 0); }
     else if (q === PART.lash || q === PART.lashLow) put(i, PAINT.lash, 0, 0);
     else if (q === PART.tooth || q === PART.toothLow) { put(i, PAINT.tooth, 1, 1); face[i * 4 + 3] = 0.62 - 7 * Math.max(0, ax - 0.010); face[i * 4 + 1] = 20 + (q === PART.tooth ? y - M.Y - 0.0064 : M.Y - 0.0082 - y) / 0.0009; }   // (above 10: a tooth, and how far into the gum)
     else if (q === PART.tongue) { put(i, PAINT.tongue, 0.8, 1); face[i * 4 + 3] = 0.55; }
@@ -113,10 +118,10 @@ function addMoves(geo, moves, P, part, I) {
   for (let i = 0; i < n; i++) if (isLash(i)) { const k = whose(i), ax = Math.abs(P[i * 3]), d = Math.hypot(ax - EYE.x, P[i * 3 + 1] - EYE.y, P[i * 3 + 2] - EYE.z), r = root.get(k); if (!r || d < r.d) root.set(k, { d, ax }); }
   for (let t = 0; t < I.length; t += 3) { face3(P, I[t] * 3, I[t + 1] * 3, I[t + 2] * 3, f); for (let c = 0; c < 3; c++) { const v = I[t + c] * 3; sum[v] += f[0]; sum[v + 1] += f[1]; sum[v + 2] += f[2]; } }
   for (let v = 0; v < n * 3; v += 3) { const l = Math.hypot(sum[v], sum[v + 1], sum[v + 2]) || 1; base[v] = sum[v] / l; base[v + 1] = sum[v + 1] / l; base[v + 2] = sum[v + 2] / l; }
-  const Q = new Float32Array(n * 3), S = new Float32Array(n * 3), moved = new Uint8Array(n);
+  const Q = new Float32Array(n * 3), S = new Float32Array(n * 3), moved = new Uint8Array(n), N = geo.attributes.normal.array;
   geo.morphAttributes.position = []; geo.morphAttributes.normal = [];
   for (const m of moves) {
-    const d = new Float32Array(n * 3), dn = new Float32Array(n * 3);
+    const d = new Float32Array(n * 3), dn = new Float32Array(n * 3), lid = m.name === "lidUp" || m.name === "lidLow";
     Q.set(P); S.set(sum); moved.fill(0);
     for (let i = 0; i < n; i++) {
       o.x = o.y = o.z = 0; m.at(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], part[i], o, isLash(i) ? root.get(whose(i)).ax : undefined);
@@ -133,6 +138,11 @@ function addMoves(geo, moves, P, part, I) {
       if (!moved[i] || part[i] === PART.lash || part[i] === PART.lashLow) continue;
       const v = i * 3, l = Math.hypot(S[v], S[v + 1], S[v + 2]) || 1;
       dn[v] = S[v] / l - base[v]; dn[v + 1] = S[v + 1] / l - base[v + 1]; dn[v + 2] = S[v + 2] / l - base[v + 2];
+      if (lid) {
+        // a lid lies on the globe: it faces straight out of it, however its few points are strung
+        const k = _sstep(0.0004, 0.0030, Math.hypot(d[v], d[v + 1], d[v + 2])), ex = Q[v] - Math.sign(P[v]) * EYE.x, ey = Q[v + 1] - EYE.y, ez = Q[v + 2] - EYE.z, r = Math.hypot(ex, ey, ez) || 1;
+        dn[v] += (ex / r - N[v] - dn[v]) * k; dn[v + 1] += (ey / r - N[v + 1] - dn[v + 1]) * k; dn[v + 2] += (ez / r - N[v + 2] - dn[v + 2]) * k;
+      }
     }
     const pa = new THREE.BufferAttribute(d, 3); pa.name = m.name;
     geo.morphAttributes.position.push(pa); geo.morphAttributes.normal.push(new THREE.BufferAttribute(dn, 3));
@@ -181,12 +191,13 @@ function surfaceOf(P, I, part) {
 const FACE_SKIN = `#include <map_fragment>
 float fcN = cfNoise(vHeadP * 1150.0);
 diffuseColor.rgb *= vTint.rgb * 1.275;
+float brM = 0.0;
 // the lips: the skin's own colour, redder; fine creases across them, a dark line between
-float fcL = 1.0 - smoothstep(0.88, 1.10, vFace.z);
+float fcL = 1.0 - smoothstep(0.80, 1.14, vFace.z);
 if (fcL > 0.0) {
-  float fcC = cfNoise(vec3(vHeadP.x * 1500.0, vHeadP.y * 170.0, 2.0));
-  diffuseColor.rgb = mix(diffuseColor.rgb, (diffuseColor.rgb * vec3(0.90, 0.62, 0.64) + vec3(0.036, 0.006, 0.009) * smoothstep(0.02, 0.30, diffuseColor.g)) * (0.88 + 0.24 * fcC), fcL);
-  diffuseColor.rgb *= 1.0 - 0.45 * (1.0 - smoothstep(0.03, 0.17, vFace.z));
+  float fcC = cfNoise(vec3(vHeadP.x * 1900.0, vHeadP.y * 260.0, 2.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, (diffuseColor.rgb * vec3(0.86, 0.52, 0.54) + vec3(0.030, 0.004, 0.008) * smoothstep(0.02, 0.30, diffuseColor.g)) * (0.95 + 0.10 * fcC), fcL * 0.92);
+  diffuseColor.rgb *= 1.0 - vec3(0.42, 0.52, 0.50) * (1.0 - smoothstep(0.02, 0.24, vFace.z));
 }
 // hair on the scalp and the jaw, as deep as it shows between the locks
 float fcS = smoothstep(-0.030, 0.055, (vHair.x - 0.5) / 1.5 + (cfNoise(vHeadP * vec3(1500.0, 460.0, 460.0)) - 0.5) * 0.07) * uScalp;
@@ -197,15 +208,35 @@ if (fcB > 0.0) {
   float bdD = mix(smoothstep(0.50, 0.72, cfNoise(bdP)), 0.36, bdW);
   diffuseColor.rgb = mix(diffuseColor.rgb, uHair.rgb * 0.62 + diffuseColor.rgb * vec3(0.16, 0.17, 0.19), fcB * (0.60 + 0.40 * bdD));
 }
-// the eyebrows, hair by hair: up at the nose, lying down toward the tail
-float brE = smoothstep(1.12, 0.45, abs(vFace.y)) * smoothstep(-0.035, 0.10, vFace.x) * smoothstep(1.04, 0.78, vFace.x);
-if (brE > 0.0) {
-  vec2 brQ = vec2(vFace.x * 48.0, vFace.y * 3.6);
-  float brA = mix(1.20, 0.14, smoothstep(0.0, 0.48, vFace.x)) - 0.40 * vFace.y * smoothstep(0.08, 0.45, vFace.x);
-  float brS = brQ.x * sin(brA) - brQ.y * cos(brA), brT = brQ.x * cos(brA) + brQ.y * sin(brA);
-  float brW = clamp(fwidth(brQ.x) * 2.4 - 0.5, 0.0, 1.0);
-  float brH = mix(smoothstep(0.36, 0.62, cfNoise(vec3(brS * 2.1, brT * 0.34, 7.0))), 0.62, brW);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uBrow.rgb, clamp(brE * 1.25, 0.0, 1.0) * (0.34 + 0.66 * brH) * uBrow.a);
+// the eyebrows, hair by hair: up at the nose, lying down toward the tail. Worked
+// out by the pixel from where the point sits on the skull, so the edge is a
+// clean curve however coarse the face is (uBrowT: how full it is).
+float brX = abs(vHeadP.x), brU = (brX - 0.0122) / 0.0455;
+if (brU > -0.12 && brU < 1.12 && vHeadP.z > 0.03 && vHeadP.y > 0.008 && vHeadP.y < 0.036) {
+  float brC = clamp(brU, 0.0, 1.0);
+  float brY = 0.0212 + 0.0092 * brC - 0.0024 * brC * brC - 0.0118 * brC * brC * brC * brC;
+  float brT = uBrowT * mix(mix(0.0030, 0.0036, smoothstep(0.0, 0.30, brC)), 0.0007, smoothstep(0.34, 1.0, brC));
+  float brV = (vHeadP.y - brY) / brT, brPx = fwidth(vHeadP.y) / brT;
+  float brLie = mix(1.25, 0.10, smoothstep(0.0, 0.42, brC)) - 0.35 * brV * smoothstep(0.10, 0.5, brC);
+  vec2 brQ = vec2(brX - 0.0122, vHeadP.y - brY) * 1000.0;            // (millimetres)
+  float brS = brQ.x * sin(brLie) - brQ.y * cos(brLie), brL = brQ.x * cos(brLie) + brQ.y * sin(brLie);
+  float brW = clamp(length(fwidth(brQ)) * 2.6 - 0.55, 0.0, 1.0);        // (finer than a pixel: an even tone)
+  float brA = cfNoise(vec3(brS * 4.6, brL * 0.42, 7.0)), brB = cfNoise(vec3(brS * 7.3 + 3.0, brL * 0.55, 19.0));
+  float brH = mix(smoothstep(0.38, 0.62, max(brA, brB * 0.94)), 0.80, brW);
+  // thin at the head and the edges, thickest in the body of it
+  float brE = smoothstep(1.18 + brPx, 0.30, abs(brV + (brA - 0.5) * 0.5)) * smoothstep(-0.07, 0.20, brU + (brB - 0.5) * 0.10) * smoothstep(1.06, 0.70, brU);
+  brM = clamp(brE * 1.25, 0.0, 1.0) * uBrow.a * (0.26 + 0.74 * brH);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uBrow.rgb, brM);
+}
+// the fold of the upper lid, and the line the lashes stand in
+if (brX > 0.0150 && brX < 0.0500 && vHeadP.z > 0.060 && vPaint.a < 0.5) {
+  float ldT = clamp((brX - 0.0165) / 0.0303, 0.0, 1.0), ldB = mix(0.0028, 0.0062, ldT);
+  float ldU = ldB + 0.0066 * pow(max(0.0, sin(3.14159 * pow(ldT, 0.84))), 0.74), ldF = ldB + 0.0106 * pow(max(0.02, sin(3.14159 * pow(ldT * 0.94 + 0.03, 0.80))), 0.55);
+  float ldP = fwidth(vHeadP.y), ldW = 0.00055 + ldP * 0.5, ldE = smoothstep(0.02, 0.16, ldT);
+  float ldC = exp(-pow((vHeadP.y - ldF) / (0.00065 + ldP * 0.5), 2.0)) * smoothstep(0.03, 0.22, ldT) * smoothstep(1.0, 0.82, ldT);
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.66, 0.52, 0.48), 0.62 * ldC);
+  float ldL = smoothstep(ldW * 2.2, ldW * 0.4, vHeadP.y - ldU) * smoothstep(-0.0011, -0.0003, vHeadP.y - ldU) * ldE * smoothstep(1.0, 0.95, ldT);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.022, 0.013, 0.011), ldL * uLash);
 }
 // what is not skin: lashes, teeth, the wet corners of the eye
 diffuseColor.rgb = mix(diffuseColor.rgb, vPaint.rgb * vPaint.rgb * mix(1.0, uMouth, vHair.w), vPaint.a);
@@ -220,11 +251,11 @@ function faceShade(material, u) {
       .replace("#include <common>", `#include <common>\nattribute vec4 aFace, aTint, aPaint, aHair;\n${V}`)
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFace = aFace; vTint = aTint; vPaint = aPaint; vHair = aHair; vHeadP = position;");
     shader.fragmentShader = softSkin(shader.fragmentShader)
-      .replace("#include <common>", `#include <common>\n${V}\nuniform vec4 uHair, uBrow;\nuniform vec2 uBeard;\nuniform float uScalp, uMouth;${shader.fragmentShader.includes("float cfNoise") ? "" : _NOISE_GLSL}`)
+      .replace("#include <common>", `#include <common>\n${V}\nuniform vec4 uHair, uBrow;\nuniform float uBrowT, uLash;\nuniform vec2 uBeard;\nuniform float uScalp, uMouth;${shader.fragmentShader.includes("float cfNoise") ? "" : _NOISE_GLSL}`)
       .replace("#include <map_fragment>", FACE_SKIN)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-roughnessFactor = mix(mix(roughnessFactor, 0.47, vTint.w * 0.8), 0.40, fcL * 0.75);
-roughnessFactor = mix(mix(roughnessFactor, 0.9, max(fcS, brE * 0.7)), mix(0.95, 0.20, vTint.w), vPaint.a);`)
+roughnessFactor = mix(mix(roughnessFactor, 0.45, vTint.w * 0.85), 0.36, fcL * 0.8);
+roughnessFactor = mix(mix(roughnessFactor, 0.9, max(fcS, brM * 0.7)), mix(0.95, 0.20, vTint.w), vPaint.a);`)
       .replace("#include <aomap_fragment>", `#include <aomap_fragment>
 { float open = vFace.w;
   reflectedLight.indirectDiffuse *= mix(0.16, 1.0, open);
@@ -233,7 +264,7 @@ roughnessFactor = mix(mix(roughnessFactor, 0.9, max(fcS, brE * 0.7)), mix(0.95, 
   reflectedLight.directSpecular *= smoothstep(0.0, 0.6, open); }`);
   };
   const prevKey = material.customProgramCacheKey;
-  material.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : "") + "|face2"; };
+  material.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : "") + "|face3"; };
 }
 
 // ---- the eyes ----
@@ -265,25 +296,28 @@ vec2 eyA = eyI / max(eyR, 0.001);
 float eyF = cfNoise(vec3(eyA * 9.0, eyR * 1.4)) * 0.55 + cfNoise(vec3(eyA * 24.0, eyR * 2.2 + 5.0)) * 0.45;
 vec3 eyC = uIris * (0.50 + 1.05 * eyF);
 eyC = mix(eyC, uIris * vec3(1.45, 1.15, 0.80) + vec3(0.040, 0.022, 0.006), 0.6 * exp(-pow((eyR - 0.47) / 0.11, 2.0)) * (0.5 + eyF));
-eyC *= (1.0 - 0.78 * smoothstep(0.72, 1.0, eyR)) * smoothstep(eyP - 0.03 - eyW, eyP + 0.04 + eyW, eyR);
-vec3 eyS = mix(vec3(0.70, 0.645, 0.60), vec3(0.62, 0.36, 0.30), 0.45 * smoothstep(0.52, 0.98, abs(vEyeP.x)));
-eyS *= 0.95 + 0.10 * cfNoise(vEyeP * 9.0);
-diffuseColor.rgb = mix(eyC, eyS, smoothstep(0.93 - eyW, 1.07 + eyW, eyR));
-// the shade of the upper lid, and of the corners
-diffuseColor.rgb *= mix(0.30, 1.0, smoothstep(0.50, 0.12, vEyeP.y)) * mix(0.72, 1.0, smoothstep(-0.52, -0.30, vEyeP.y)) * mix(0.62, 1.0, smoothstep(1.0, 0.62, abs(vEyeP.x)));`;
+eyC *= (1.0 - 0.86 * smoothstep(0.62, 0.98, eyR)) * smoothstep(eyP - 0.03 - eyW, eyP + 0.04 + eyW, eyR);
+vec3 eyS = mix(vec3(0.58, 0.535, 0.495), vec3(0.53, 0.465, 0.42), smoothstep(0.30, 0.62, abs(vEyeP.x)));
+eyS *= 0.96 + 0.08 * cfNoise(vEyeP * 9.0);
+diffuseColor.rgb = mix(eyC, eyS, smoothstep(0.88 - eyW, 1.10 + eyW, eyR));
+// the shade of the upper lid, and of the corners (whiteAt)
+{ float ex = vEyeP.x * 0.0122, t = clamp((ex * vEyeS + 0.0150) / 0.0303, 0.0, 1.0);
+  float up = mix(0.0028, 0.0062, t) + 0.0066 * pow(max(0.0, sin(3.14159 * pow(t, 0.84))), 0.74) - (0.0050 + vEyeP.y * 0.0122);
+  diffuseColor.rgb *= (1.0 - 0.42 * smoothstep(0.0050, 0.0150, abs(ex))) * mix(0.34, 1.0, smoothstep(0.0002, 0.0034, up)) * mix(0.80, 1.0, smoothstep(-0.52, -0.34, vEyeP.y)); }`;
 function eyeMaterial(low, u) {
   const m = pbrMat(low, { color: 0xffffff, roughness: 0.10, metalness: 0, envMapIntensity: 0.55 });
   m.onBeforeCompile = function (shader) {
     Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float aSide;\nuniform vec4 uLook;\nvarying vec3 vEyeQ, vEyeV, vEyeP, vEyeG;\nvec3 eyTurn(vec3 v, vec2 k) { float c = cos(k.y), s = sin(k.y); v = vec3(v.x, v.y * c + v.z * s, v.z * c - v.y * s); c = cos(k.x); s = sin(k.x); return vec3(v.x * c - v.z * s, v.y, v.x * s + v.z * c); }")
+      .replace("#include <common>", "#include <common>\nattribute float aSide;\nuniform vec4 uLook;\nvarying vec3 vEyeQ, vEyeV, vEyeP, vEyeG;\nvarying float vEyeS;\nvec3 eyTurn(vec3 v, vec2 k) { float c = cos(k.y), s = sin(k.y); v = vec3(v.x, v.y * c + v.z * s, v.z * c - v.y * s); c = cos(k.x); s = sin(k.x); return vec3(v.x * c - v.z * s, v.y, v.x * s + v.z * c); }")
       .replace("#include <begin_vertex>", `#include <begin_vertex>
+vEyeS = aSide;
 vec2 eyK = aSide > 0.0 ? uLook.xy : uLook.zw;
 vEyeP = normal; vEyeQ = eyTurn(normal, eyK);
 vEyeV = eyTurn((inverse(modelViewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz - position, eyK);
 vEyeG = normalMatrix * vec3(sin(eyK.x), -cos(eyK.x) * sin(eyK.y), cos(eyK.x) * cos(eyK.y));`);
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 vEyeQ, vEyeV, vEyeP, vEyeG;\nuniform vec3 uIris;\nuniform float uPupil;\n${_NOISE_GLSL}`)
+      .replace("#include <common>", `#include <common>\nvarying vec3 vEyeQ, vEyeV, vEyeP, vEyeG;\nvarying float vEyeS;\nuniform vec3 uIris;\nuniform float uPupil;\n${_NOISE_GLSL}`)
       .replace("#include <map_fragment>", EYE_SKIN)
       // the cornea stands proud of the globe, and that is where an eye catches the light
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
@@ -294,7 +328,7 @@ vEyeG = normalMatrix * vec3(sin(eyK.x), -cos(eyK.x) * sin(eyK.y), cos(eyK.x) * c
   reflectedLight.directSpecular += vec3(1.0, 0.97, 0.92) * smoothstep(0.9948, 0.9978, h) * min(lit, 1.2) * 0.85;
   reflectedLight.indirectSpecular *= mix(0.25, 1.0, smoothstep(0.44, 0.16, vEyeP.y)); }`);
   };
-  m.customProgramCacheKey = () => "eye1";
+  m.customProgramCacheKey = () => "eye2";
   return m;
 }
 
@@ -476,9 +510,10 @@ function buildHead(o) {
   const u = {
     uHair: { value: new THREE.Vector4(hairCol.r, hairCol.g, hairCol.b, 1) },
     // grey and fair hair still has darker brows
-    uBrow: { value: new THREE.Vector4(...hairCol.clone().lerp(skinCol, 0.06).multiplyScalar(0.80 - 0.42 * _sstep(0.10, 0.32, lum)).toArray(), build === "man" ? 0.92 : 0.84) },
+    uBrow: { value: new THREE.Vector4(...hairCol.clone().lerp(skinCol, 0.06).multiplyScalar(0.48 - 0.20 * _sstep(0.10, 0.32, lum)).toArray(), build === "man" ? 0.94 : 0.88) },
     uBeard: { value: new THREE.Vector2(fh === "beard" ? 0.9 : fh === "stubble" ? 0.80 : 0, fh === "beard" || fh === "moustache" ? 0.9 : fh === "stubble" ? 0.80 : 0) },
     uScalp: { value: style === "bald" ? 0 : style === "buzz" ? 0.72 : 1 }, uMouth: { value: 0.4 },
+    uBrowT: { value: FACES[build].browT }, uLash: { value: 0.45 + 0.45 * FACES[build].lash },
   };
   const faceM = pbrMat(low, {
     color: skinCol, roughness: 0.60, metalness: 0, sheen: 0.18, sheenRoughness: 0.85,
@@ -489,7 +524,7 @@ function buildHead(o) {
   // (No points at all until the head is here: a shape without the list itself stops the drawing of everything.)
   const skin = new THREE.SkinnedMesh(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([], 3)), faceM);
   skin.name = "face"; skin.castShadow = skin.receiveShadow = true; skin.frustumCulled = false;
-  const eyeU = { uLook: { value: new THREE.Vector4() }, uIris: { value: new THREE.Color(o.eyeColor).multiplyScalar(1.35) }, uPupil: { value: 1 } };
+  const eyeU = { uLook: { value: new THREE.Vector4() }, uIris: { value: new THREE.Color(o.eyeColor).multiplyScalar(1.12) }, uPupil: { value: 1 } };
   grp.userData.neckPart = skin;
   grp.userData.face = driver(skin, u, eyeU);
 
@@ -580,7 +615,7 @@ function driver(skin, u, eyeU) {
       want[AT.lidUp] = Math.min(1, k * (1 - this.wide * 0.09) - (1 - k) * this.wide * 0.22 + this.gazeY * 0.55 * (1 - k) + (rl * 0.05 + fond * 0.04) * (1 - k));
       want[AT.lidLow] = Math.min(1, k + (1 - k) * (rl * 0.5 + fond * 0.6 - this.wide * 0.35 - this.gazeY * 0.9));
       for (let i = 0; i < want.length; i++) inf[i] = want[i];
-      u.uMouth.value = 0.30 + 0.70 * unit(want[AT.jawOpen] * 2.2);
+      u.uMouth.value = 0.42 + 0.58 * unit(want[AT.jawOpen] * 2.2);
     },
     setBlink(k) { this.blink = k || 0; this._apply(); },
     // Which way the eyes turn, in the head's own space. `verge` brings them

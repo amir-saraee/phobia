@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No INTERNET permission, on purpose: the whole game is inside the app, so
+     it plays with no connection and Android itself keeps it off the network.
+     The package id and version come from app.json (scripts/android.cjs). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.lanternwalk">
+  <uses-permission android:name="android.permission.VIBRATE" />
+  <!-- The daily reminder, only once the player turns it on in Settings. -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+  <!-- allowBackup off: the practice record is health information, and stays
+       on the phone unless the player exports it. -->
+  <application
+      android:label="@string/app_name"
+      android:icon="@mipmap/icon"
+      android:theme="@style/App"
+      android:appCategory="game"
+      android:supportsRtl="true"
+      android:allowBackup="false"
+      android:dataExtractionRules="@xml/no_backup"
+      android:enableOnBackInvokedCallback="false">
+    <activity
+        android:name="app.lanternwalk.MainActivity"
+        android:exported="true"
+        android:launchMode="singleTask"
+        android:windowSoftInputMode="adjustResize"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+    <receiver android:name="app.lanternwalk.Reminder" android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+      </intent-filter>
+    </receiver>
+    <provider
+        android:name="app.lanternwalk.SharedFile"
+        android:authorities="${applicationId}.shared"
+        android:exported="false"
+        android:grantUriPermissions="true" />
+  </application>
+</manifest>

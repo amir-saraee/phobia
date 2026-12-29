@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **DRAFT for the clinician and an ethics board to check.** Do not use until both have approved it.
 
-**Study:** Trying out Lanternwalk, a game for practising fears
+**Study:** Trying out The Tenth Lantern, a game for practising fears
 **Participant code:** ____________ · **Information sheet version:** ____________
 
 Please write your initials beside each line you agree with. Leave a line empty if you don't agree.
