@@ -185,7 +185,7 @@ const PLACE_TEXT = {
     "story.dark.a0.next": "Next: curtains drawn. Only a night-light.",
     "story.dark.a2.next": "Next: the hallway outside your room, lights off.",
     "story.dark.a3.next": "The last trial: every light off. Only the sounds of the house.",
-    "story.dark.close.recap": "The bedroom's lantern is lit, and Nima's window is dark.",
+    "story.dark.close.recap": "The bedroom's lantern is lit, and Leo's window is dark.",
   },
   daycity: {
     "realm.heights.name": "The City, on a Clear Day",
@@ -223,7 +223,7 @@ const PLACE_TEXT = {
     "primer.sn.kicker": "One minute before the walk",
     "keep.sn.kicker": "Keep going for walks",
     "story.snakes.open.next": "Trial 1: a snake basking on a rock, a good way down the reserve's path.",
-    "story.snakes.close.recap": "The reserve's lantern is lit, and Bahman has a new story.",
+    "story.snakes.close.recap": "The reserve's lantern is lit, and Victor has a new story.",
   },
   kitchen: {
     "realm.spiders.name": "The Kitchen",
@@ -239,7 +239,7 @@ const PLACE_TEXT = {
     "primer.sp.kicker": "One minute before the kitchen",
     "keep.sp.kicker": "Keep the kitchen yours",
     "story.spiders.open.next": "Trial 1: a tiny dot on the far side of the kitchen.",
-    "story.spiders.close.recap": "Leyla's lantern is lit, and the samovar is back upstairs.",
+    "story.spiders.close.recap": "Lena's lantern is lit, and the samovar is back upstairs.",
   },
   park: {
     "realm.dogs.name": "The Park",
@@ -258,9 +258,9 @@ const PLACE_TEXT = {
     "primer.kicker": "One minute before the park",
     "keep.kicker": "Keep going to the park",
     "story.dogs.open.next": "Trial 1: a small dog, far across the lawn. Its owner will be there too.",
-    "story.dogs.a0.recap": "You walked into the park, and Aram heard all about it.",
+    "story.dogs.a0.recap": "You walked into the park, and Hugo heard all about it.",
     "story.dogs.a3.next": "The last trial: a big, loud, excited dog. Its owner is there the whole time.",
-    "story.dogs.close.recap": "The park's lantern is lit. Aram picked the pomegranates.",
+    "story.dogs.close.recap": "The park's lantern is lit. Hugo picked the pomegranates.",
   },
   dayclinic: {
     "realm.needles.name": "The Day Clinic",

@@ -187,13 +187,13 @@ async function opening(browser, base) {
   const go = (what) => click(page, `.op [data-op="${what}"]`);
   await page.goto(base + "/", { waitUntil: "load" });
   check("opening: a first visit starts in the hall, named, with no notice over it", await waitFor(page, () =>
-    document.querySelector(".op-name h1")?.textContent === "The Tenth Lantern" && document.querySelector(".op").dataset.step === "0" && !document.querySelector(".consent-overlay, .fear-tile"), 8000));
+    document.querySelector(".op-name h1")?.textContent === "Phobiarium" && document.querySelector(".op").dataset.step === "0" && !document.querySelector(".consent-overlay, .fear-tile"), 8000));
   await go("go"); await go("go");
   check("opening: each tap is a step closer", await at() === 2);
   await go("back");
   check("opening: and you can step back", await at() === 1);
   await click(page, '[data-action="toggle-lang"]');
-  check("opening: changing the language keeps your place", await waitFor(page, () => document.documentElement.dir === "rtl" && document.querySelector(".op")?.dataset.step === "1" && document.querySelector(".op h1").textContent === "فانوس دهم", 3000));
+  check("opening: changing the language keeps your place", await waitFor(page, () => document.documentElement.dir === "rtl" && document.querySelector(".op")?.dataset.step === "1" && document.querySelector(".op h1").textContent === "فوبیاریوم", 3000));
   await click(page, '[data-action="toggle-lang"]');
   await go("go"); await go("go");
   check("opening: the shape is a coat", await page.evaluate(() => /coat/.test(document.querySelector(".op-say").textContent)));
@@ -217,7 +217,7 @@ async function firstRunAndTrial(browser, base) {
   const { ctx, page } = await newPage(browser);
   await page.goto(base + "/", { waitUntil: "load" });
   check("landing: home asks which fear, nothing over it", await waitFor(page, () =>
-    /The Tenth Lantern/.test((document.querySelector(".home-mark") || {}).textContent || "") && !!document.querySelector(".valley-hero")
+    /Phobiarium/.test((document.querySelector(".home-mark") || {}).textContent || "") && !!document.querySelector(".valley-hero")
     && document.querySelectorAll(".fear-tile[data-action='quick-start']").length === 9 && !document.querySelector(".consent-overlay"), 8000));
   await click(page, ".fear-tile[data-phobia='dogs']");
   check("landing: the first tap asks for consent", await waitFor(page, () => !!document.querySelector(".consent-overlay"), 3000));
@@ -644,7 +644,7 @@ async function story(browser, base) {
   check("story: the book renders every chapter", book.chapters >= 8 && book.read === 3, JSON.stringify(book));
   await page.goto(base + "/?r=1#/", { waitUntil: "load" }); await sleep(1500);
   const home = await page.evaluate(() => ({ cont: !!document.querySelector('.home-next [data-action="story-continue"]'), note: !!document.querySelector(".mira-note"), kicker: (document.querySelector(".hn-kicker") || {}).textContent }));
-  check("story: returning traveler — continue + Mira's note", home.cont && home.note && /Sahar/.test(home.kicker || ""), JSON.stringify(home));
+  check("story: returning traveler — continue + Mira's note", home.cont && home.note && /Clara/.test(home.kicker || ""), JSON.stringify(home));
   await shot(page, "08-returning");
   await click(page, '[data-action="story-continue"]');
   check("story: continuing lands in the next trial (no slideshow first)", await waitFor(page, () => location.hash === "#/heights/exposure/2" && !!document.getElementById("trialIntro"), 4000)
@@ -1404,11 +1404,11 @@ async function valleyWalk(browser, base) {
       const by = async (x, z, ok) => { for (const [a, b] of [[0, 1.3], [1.3, 0], [-1.3, 0], [0, -1.3]]) { Q().goto(x + a, z + b, x, z); await Z(150); if (await until(() => Q().cur && ok(Q().cur), 1500)) return true; } return false; };
       const press = async () => { const b = document.querySelector(".vly-do"), r = b.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (!b.contains(hit)) return "covered"; for (const type of ["pointerdown", "pointerup"]) b.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0 })); await Z(150); return "ok"; };
       const out = {};
-      // Mahin's four letters, by the door each is for
+      // Rosa's four letters, by the door each is for
       Valley.scene.start("post", 5);
       for (let i = 0; i < 4 && Valley.scene.busy; i++) { const s0 = Q().errand().goal(), id = ["mira", "leyla", "red", "yellow", "white", "orange"].find((d) => Valley.text("post.to." + d) === s0), at = Q().errand().spots()[["mira", "leyla", "red", "yellow", "white", "orange"].indexOf(id)]; if (!(await by(at.x, at.z, (c) => c.label === at.label))) { out.stuck = id; break; } out.tap = await press(); await Z(150); }
       out.post = Valley.state().runs.post | 0; document.querySelector(".vly-sheet .vs-x")?.click();
-      // Davud, then what is behind the forge
+      // David, then what is behind the forge
       Valley.talk("davud"); await Z(100); document.querySelector(".vly-sheet .vs-opt").click(); await Z(100);
       const f = Q().find; out.near = !!f && await by(f.x, f.z, (c) => c.main); if (out.near) await press(); out.page = Story.isOpen;
       return out;
@@ -1436,7 +1436,7 @@ async function valleyWalk(browser, base) {
     await ctx.close();
   }
 }
-// Walk with someone: not offered until the dark path is done; then Nima asks in
+// Walk with someone: not offered until the dark path is done; then Leo asks in
 // the valley, his landing can be walked to the window (in Persian on a phone,
 // with the answers that don't help tried first), and it is remembered without
 // being a trial.
@@ -1452,7 +1452,7 @@ async function walkWith(browser, base) {
       const line = document.querySelector(".vly-sheet .vs-line").textContent; document.querySelector(".vly-sheet .vs-opt").click(); return { right: line === Walk.word("nima", "invite"), hash: location.hash };
     });
     const open = await waitFor(page, () => window.Walk.now === "start" && !!document.querySelector("#walk .vly-sheet"), 60000);
-    check(`walk with Nima (${lang}): he asks once the dark path is done, not before`, shut >= 2 && asked.right && asked.hash === "#/walk" && open, JSON.stringify({ shut, asked, open }));
+    check(`walk with Leo (${lang}): he asks once the dark path is done, not before`, shut >= 2 && asked.right && asked.hash === "#/walk" && open, JSON.stringify({ shut, asked, open }));
     if (lang === "en") { await ctx.close(); continue; }
     const got = await page.evaluate(async () => {
       const Z = (ms) => new Promise((r) => setTimeout(r, ms)), T = Date.now(), seen = [], bad = [], courage = activeCharSlice().courage || 0;
@@ -1472,16 +1472,16 @@ async function walkWith(browser, base) {
     });
     await shot(page, "23-walk-" + lang);
     const all = ["gownNo", "gownStill", "gownIs", "run", "back", "heard", "eyesYou", "lit", "dim", "towels", "last", "window", "write"].filter((p) => !(got.seen || []).includes(p));
-    check(`walk with Nima (${lang}): every answer leads on, to the window, and the words fit`, got.end && !got.bad.length && !all.length, JSON.stringify({ ...got, missing: all }));
+    check(`walk with Leo (${lang}): every answer leads on, to the window, and the words fit`, got.end && !got.bad.length && !all.length, JSON.stringify({ ...got, missing: all }));
     if (!got.end) { await ctx.close(); continue; }
     await page.evaluate(() => document.querySelector("#walk .vly-sheet [data-w=leave]").click());
     await waitFor(page, () => location.hash === "#/valley" && !!(window.Valley.scene && window.Valley.scene.qa.ctl()), 60000);
     const kept = await page.evaluate(() => { const raw = JSON.parse(localStorage.getItem("fobia.state.v1")), s = sanitizeState(raw).byCharacter["c-pl"]; Valley.talk("nima"); return { n: s.walks && s.walks.nima.n, note: s.walks && s.walks.nima.note, log: state.log.length, again: [...document.querySelectorAll(".vly-sheet .vs-opt")].length, since: document.querySelector(".vly-sheet .vs-line").textContent === Walk.since("nima") }; });
-    check(`walk with Nima (${lang}): remembered, spoken of, and not a trial`, kept.n === 1 && kept.note === 3 && kept.log === 0 && kept.again === 4 && kept.since && got.courage === 15, JSON.stringify({ ...kept, courage: got.courage }));
+    check(`walk with Leo (${lang}): remembered, spoken of, and not a trial`, kept.n === 1 && kept.note === 3 && kept.log === 0 && kept.again === 4 && kept.since && got.courage === 15, JSON.stringify({ ...kept, courage: got.courage }));
     await ctx.close();
   }
 }
-// ... and with Leyla, whose spider is on the worktop: closed until the spider
+// ... and with Lena, whose spider is on the worktop: closed until the spider
 // path is done, the answers that don't help first, your eyes on the spider, the
 // card, the door, and out into the flowers.
 async function walkLeyla(browser, base) {
@@ -1495,7 +1495,7 @@ async function walkLeyla(browser, base) {
   });
   const asked = await page.evaluate(() => { Valley.talk("leyla"); const line = document.querySelector(".vly-sheet .vs-line").textContent; document.querySelector(".vly-sheet .vs-opt").click(); return { right: line === Walk.word("leyla", "invite"), hash: location.hash }; });
   const open = await waitFor(page, () => window.Walk.now === "start" && !!document.querySelector("#walk .vly-sheet"), 60000);
-  check("walk with Leyla: she asks once the spider path is done, not before", shut && asked.right && asked.hash === "#/walk/leyla" && open, JSON.stringify({ shut, asked, open }));
+  check("walk with Lena: she asks once the spider path is done, not before", shut && asked.right && asked.hash === "#/walk/leyla" && open, JSON.stringify({ shut, asked, open }));
   if (!open) { await ctx.close(); return; }
   const got = await page.evaluate(async () => {
     const Z = (ms) => new Promise((r) => setTimeout(r, ms)), T = Date.now(), seen = [], bad = [], courage = activeCharSlice().courage || 0; let out = 0;
@@ -1519,12 +1519,12 @@ async function walkLeyla(browser, base) {
   });
   await shot(page, "23-walk-leyla");
   const all = ["forYou", "want", "chair", "promise", "honest", "doing", "saw", "moved", "back", "away", "glass", "both", "share", "under", "lifted", "step", "gone", "tell"].filter((p) => !(got.seen || []).includes(p));
-  check("walk with Leyla: every answer leads on, and the spider ends up in the garden", got.end && !got.bad.length && !all.length && got.out < -4.2, JSON.stringify({ ...got, missing: all }));
+  check("walk with Lena: every answer leads on, and the spider ends up in the garden", got.end && !got.bad.length && !all.length && got.out < -4.2, JSON.stringify({ ...got, missing: all }));
   if (got.end) {
     await page.evaluate(() => document.querySelector("#walk .vly-sheet [data-w=leave]").click());
     await waitFor(page, () => location.hash === "#/valley" && !!(window.Valley.scene && window.Valley.scene.qa.ctl()), 60000);
     const kept = await page.evaluate(() => { const s = sanitizeState(JSON.parse(localStorage.getItem("fobia.state.v1"))).byCharacter["c-pl"]; Valley.talk("leyla"); return { n: s.walks && s.walks.leyla && s.walks.leyla.n, note: s.walks && s.walks.leyla && s.walks.leyla.note, log: state.log.length, since: document.querySelector(".vly-sheet .vs-line").textContent === Walk.since("leyla") }; });
-    check("walk with Leyla: remembered, spoken of, and not a trial", kept.n === 1 && kept.note === 3 && kept.log === 0 && kept.since && got.courage === 15, JSON.stringify({ ...kept, courage: got.courage }));
+    check("walk with Lena: remembered, spoken of, and not a trial", kept.n === 1 && kept.note === 3 && kept.log === 0 && kept.since && got.courage === 15, JSON.stringify({ ...kept, courage: got.courage }));
   }
   await ctx.close();
 }

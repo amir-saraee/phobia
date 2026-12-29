@@ -126,7 +126,7 @@ window.Opening = (() => {
     return `<p class="op-say">${escapeHtml(L(...s.say))}</p>${s.more ? `<p class="op-more">${escapeHtml(L(...s.more))}</p>` : ""}${s.words ? `<ul class="op-words">${WORDS.map((w) => `<li>${escapeHtml(L(...w))}</li>`).join("")}</ul>` : ""}`;
   }
   function view() {
-    const fa = isRtl(), brand = t("brand.name", "The Tenth Lantern");
+    const fa = isRtl(), brand = t("brand.name", "Phobiarium");
     return `
     <section class="op" data-step="${i}" data-scene="${sceneOf(i)}" aria-label="${escapeHtml(L("How it starts", "شروعِ داستان"))}">
       <div class="op-stage"><div class="op-pic">${PICTURE[sceneOf(i)]()}</div></div>
@@ -134,7 +134,7 @@ window.Opening = (() => {
         <button type="button" class="home-chip" data-action="toggle-lang" lang="${fa ? "en" : "fa"}" aria-label="${fa ? "Switch to English" : "تغییر زبان به فارسی"}">${fa ? "English" : "فارسی"}</button>
         <button type="button" class="home-chip" data-op="skip">${L("Skip", "رد کردن")}</button>
       </div>
-      <header class="op-name">${brandLamp()}<h1>${escapeHtml(brand)}</h1><p>${escapeHtml(L("A game about getting closer to what scares you", "یک بازی دربارهٔ نزدیک شدن به چیزی که می‌ترساندت"))}</p></header>
+      <header class="op-name">${brandMark()}<h1>${escapeHtml(brand)}</h1><p>${escapeHtml(L("Nine fears. You set the distance.", "نُه ترس. فاصله‌اش با تو."))}</p></header>
       <div class="op-foot">
         <div class="op-text" aria-live="polite"><div class="op-in">${words(i)}</div></div>
         <button type="button" class="home-btn-primary op-go" data-op="go">${escapeHtml(L(...STEPS[i].go))}</button>

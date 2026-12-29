@@ -66,7 +66,7 @@ function attachHandlers(view, params) {
     const ch = window.Character && window.Character.loadCharacter();
     const cs = activeCharSlice();
     const payload = {
-      app: "The Tenth Lantern — exposure practice export",
+      app: "Phobiarium — exposure practice export",
       exportedAt: new Date().toISOString(),
       character: ch ? { name: ch.name || null, primaryPhobia: ch.primaryPhobia || null } : null,
       progress: state.progress,
@@ -84,7 +84,7 @@ function attachHandlers(view, params) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `lanternwalk-progress-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `phobiarium-progress-${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1180,7 +1180,7 @@ async function openFeedback(context = "", rating = 0) {
   overlay.innerHTML = `
     <div class="goal-modal fb-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(t("fb.title2", "How is it so far?"))}">
       <h3 style="margin:0 0 4px">${t("fb.title2", "How is it so far?")}</h3>
-      <p class="small">${t("fb.p2", "The Tenth Lantern is new, and what you tell us shapes it: a bug, a moment you got stuck, a moment it helped.")}</p>
+      <p class="small">${t("fb.p2", "Phobiarium is new, and what you tell us shapes it: a bug, a moment you got stuck, a moment it helped.")}</p>
       ${fbFacesHTML(picked)}
       <textarea id="fbText" rows="4" maxlength="4000" aria-label="${escapeHtml(t("fb.ph2", "What worked, and what didn't?"))}" placeholder="${escapeHtml(t("fb.ph2", "What worked, and what didn't?"))}"></textarea>
       <label class="fb-diag"><input type="checkbox" id="fbDiag" checked> <span>${t("fb.diag", "Include technical details (browser, device, recent errors — nothing personal)")}</span></label>
@@ -1219,7 +1219,7 @@ async function openFeedback(context = "", rating = 0) {
     const text = compose();
     const body = text.length > 1800 ? text.slice(0, 1800) + "\n…" : text;
     if (text.length > 1800) await copy(null);
-    const subject = `${t("brand.name", "The Tenth Lantern")} — ${t("fb.subject", "feedback")} (${APP_VERSION})`;
+    const subject = `${t("brand.name", "Phobiarium")} — ${t("fb.subject", "feedback")} (${APP_VERSION})`;
     location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   };
   const byHand = (failed) => {

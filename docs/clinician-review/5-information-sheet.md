@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **DRAFT for the clinician and an ethics board to check.** Fill in everything in [square brackets]. Do not give this to anyone until both have approved it.
 
-**Study:** Trying out The Tenth Lantern, a game for practising fears
+**Study:** Trying out Phobiarium, a game for practising fears
 **Run by:** [organisation] · **Clinician responsible for your safety:** [name, role, registration number]
 **Approved by:** [ethics board, reference number, date] · **Version:** [number and date]
 
@@ -11,7 +11,7 @@ We'd like to invite you to take part in a small study. Please read this first. T
 
 ## What is it about?
 
-The Tenth Lantern is a free browser game. You step closer to something you fear, such as a spider or a high place, and say how scared you feel. It is practice, not therapy.
+Phobiarium is a free browser game. You step closer to something you fear, such as a spider or a high place, and say how scared you feel. It is practice, not therapy.
 
 **We don't know if it helps.** This study won't tell us. It asks simpler questions: do people want to use it, do they keep going, does anything get worse, and can we measure this properly? About 24 people will take part.
 

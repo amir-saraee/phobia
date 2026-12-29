@@ -1,8 +1,8 @@
-# The Tenth Lantern: review pack for a clinician
+# Phobiarium: review pack for a clinician
 
 *Prepared 24 December 2026, updated 26 December 2026 to match the game.*
 
-Thank you for looking at this. The Tenth Lantern is a free browser game for practising everyday fears. No clinician took part in making it. Please tell us **what to keep, change or remove**, starting with anything that could hurt someone.
+Thank you for looking at this. Phobiarium is a free browser game for practising everyday fears. No clinician took part in making it. Please tell us **what to keep, change or remove**, starting with anything that could hurt someone.
 
 - **Short of time?** Answer the ten questions marked ★. We can go through them on a 30-minute call.
 - **A tick and three words** is enough for any question.

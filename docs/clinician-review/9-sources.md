@@ -1,6 +1,6 @@
 # Sources, and how much of each we read
 
-Read on 24 December 2026. **"Parts"** means the abstract and the passages we rely on, not the whole paper. We found no study of The Tenth Lantern itself.
+Read on 24 December 2026. **"Parts"** means the abstract and the passages we rely on, not the whole paper. We found no study of Phobiarium itself.
 
 ## Fear, exposure and needles
 

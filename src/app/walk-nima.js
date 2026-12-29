@@ -1,8 +1,8 @@
-// Nima, and the landing outside his room at night: what is said there. The page
+// Leo, and the landing outside his room at night: what is said there. The page
 // it is said on is walk.js; the landing itself is src/3d/realms/walk.js.
 
 Walk.add("nima", ({ L, scn, kept, stay: beside, ask, page, finish, did }) => {
-  // Each page: what Nima says, and what you can answer: [[en, fa], where it
+  // Each page: what Leo says, and what you can answer: [[en, fa], where it
   // goes, gold?]. `where` is another page's name, or a function. `on` happens
   // as the page opens. An answer already given that got you nowhere is not
   // offered twice (`once`).
@@ -80,21 +80,21 @@ Walk.add("nima", ({ L, scn, kept, stay: beside, ask, page, finish, did }) => {
     ["I ran it on Sunday. I had a cold. Mira says a bad night isn't the beginning again.", "یکشنبه دویدمش. سرما خورده بودم. میرا می‌گوید یک شبِ بد یعنی از اول شروع کردن نیست."],
     ["I showed my cousin the towel cupboard in the dark. She screamed. I said: what can you see?", "کمدِ حوله‌ها را در تاریکی به دخترعمویم نشان دادم. جیغ زد. گفتم: چه می‌بینی؟"],
   ];
-  const TITLE = ["Nima walked the landing", "نیما راهرو را راه رفت"];
+  const TITLE = ["Leo walked the landing", "لئو راهرو را راه رفت"];
   return {
     realm: "dark", scene: "walk", pages: PAGES, notes: NOTES, since: SINCE,
     sound: ["dark", 3, { lv: {}, hour: "night", weather: "clear", place: "bedroom" }],
     words: {
-      page: ["Walk with Nima", "همراهِ نیما"], goal: ["Nima wants to walk to the window", "نیما می‌خواهد تا پنجره راه برود"],
+      page: ["Walk with Leo", "همراهِ لئو"], goal: ["Leo wants to walk to the window", "لئو می‌خواهد تا پنجره راه برود"],
       stage: ["A landing at night. Walk with W A S D or the arrow keys, look with the mouse, E to do things.", "راهروی خانه در شب. با W A S D یا جهت‌نماها راه برو، با ماوس نگاه کن، با E کار انجام بده."],
       fail: ["The landing couldn't be drawn on this device just now.", "الان نشد راهرو را روی این دستگاه بکشیم."],
-      title: TITLE, kept: ["In Nima's notebook", "در دفترِ نیما"],
+      title: TITLE, kept: ["In Leo's notebook", "در دفترِ لئو"],
       invite: ["You've been all the way down the dark path. I heard. … Can I ask you something? I can't walk our landing at night. I only run it. Would you come with me?", "تو تا تهِ راهِ تاریکی رفته‌ای. شنیدم. … می‌شود چیزی بپرسم؟ من شب‌ها نمی‌توانم در راهروی خانه‌مان راه بروم. فقط می‌دوم. با من می‌آیی؟"],
-      asks: ["Nima wants to ask you something", "نیما می‌خواهد چیزی از تو بپرسد"], again: ["Walk the landing with him again", "دوباره همراهش در راهرو راه برو"], no: ["Not tonight", "امشب نه"],
+      asks: ["Leo wants to ask you something", "لئو می‌خواهد چیزی از تو بپرسد"], again: ["Walk the landing with him again", "دوباره همراهش در راهرو راه برو"], no: ["Not tonight", "امشب نه"],
     },
     how: (used, done) => done.stay && !used.gownNo ? ["You didn't tell him there was nothing there. You stayed, you asked what he saw, and he went and looked.", "به او نگفتی چیزی آن‌جا نیست. ماندی، پرسیدی چه می‌بیند، و خودش رفت و نگاه کرد."] : ["You went at his speed, and you let him be the one to look. That is most of helping.", "با سرعتِ او رفتی، و گذاشتی خودش نگاه کند. بیشترِ کمک کردن همین است."],
     // What the scene asks for by name.
     text: { btn: ["Go to him", "برو پیشش"], nod: ["Nod to him", "برایش سر تکان بده"], wait: ["Wait for me!", "صبر کن من هم بیایم!"], slow: ["Not so fast.", "این‌قدر تند نه."], stay: ["No, you stay there. I'm doing this bit.", "نه، تو همان‌جا بمان. این تکه با من است."],
-      walk: ["Stay close to Nima. He goes at your speed", "نزدیکِ نیما بمان. پابه‌پای تو می‌آید"], behind: ["Nima has stopped. Go back to him", "نیما ایستاده. برگرد پیشش"], alone: ["Stay where you are", "همان‌جا که هستی بمان"], there: ["Go to him, by the window", "برو پیشش، کنارِ پنجره"] },
+      walk: ["Stay close to Leo. He goes at your speed", "نزدیکِ لئو بمان. پابه‌پای تو می‌آید"], behind: ["Leo has stopped. Go back to him", "لئو ایستاده. برگرد پیشش"], alone: ["Stay where you are", "همان‌جا که هستی بمان"], there: ["Go to him, by the window", "برو پیشش، کنارِ پنجره"] },
   };
 });

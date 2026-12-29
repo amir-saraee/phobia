@@ -49,7 +49,7 @@ window.Valley = (() => {
       ask: ["Six tins, one ball. Hold to kick harder. My record's two kicks, but it was windy.", "شش قوطی، یک توپ. نگه دار تا محکم‌تر بزنی. رکوردِ من دو ضربه است، ولی باد می‌آمد."],
       thanks: ["That one went over the wall! Did you see it? Again?", "آن یکی از روی دیوار رد شد! دیدی؟ دوباره؟"] },
     tea:    { who: "leyla", icon: "cup", name: ["Make mint tea", "درست کردنِ چای نعناع"],
-      ask: ["Mint from Aram's garden, water from the fountain, three glasses. Stop pouring just under the rim.", "نعناع از باغچهٔ آرام، آب از فواره، سه تا استکان. کمی مانده به لبه دست نگه دار."],
+      ask: ["Mint from Hugo's garden, water from the fountain, three glasses. Stop pouring just under the rim.", "نعناع از باغچهٔ هوگو، آب از فواره، سه تا استکان. کمی مانده به لبه دست نگه دار."],
       thanks: ["Oh, that's good. That's the good kind. Sit down, it's hot.", "به‌به. این از آن خوب‌هاست. بنشین، داغ است."] },
     sheep:  { who: "bahman", icon: "path", name: ["Bring in the sheep", "آوردنِ گوسفندها"],
       ask: ["Four of them, and not a thought between them. Get behind and walk slowly; they go away from you. The gate's in the corner.", "چهار تا، و بینشان یک فکر هم پیدا نمی‌شود. برو پشتشان و آرام راه برو؛ ازت دور می‌شوند. دروازه آن گوشه است."],
@@ -70,23 +70,23 @@ window.Valley = (() => {
   // comes first; letters take longer.
   const STEPS = [
     { beat: "road.1", auto: true },
-    { beat: "road.2", who: "davud", find: "forge", need: 1, goal: ["Ask Davud about the moth on your lantern", "از داوود دربارهٔ شب‌پرهٔ روی فانوست بپرس"],
+    { beat: "road.2", who: "davud", find: "forge", need: 1, goal: ["Ask David about the moth on your lantern", "از دیوید دربارهٔ شب‌پرهٔ روی فانوست بپرس"],
       ask: ["A moth? Stamped? There was a tin of old punches behind the forge, by the wall. My father's, I always thought. Go and look, I daren't let the fire down.", "شب‌پره؟ مُهر شده؟ پشتِ کوره، کنارِ دیوار، یک قوطی سنبهٔ قدیمی هست. همیشه فکر می‌کردم مالِ پدرم است. برو ببین، من نمی‌توانم آتش را ول کنم."] },
-    { beat: "road.3", who: "aram", find: "quince", need: 1, goal: ["Ask Aram if Parvaneh left anything here", "از آرام بپرس پروانه چیزی این‌جا گذاشته یا نه"],
-      ask: ["Parvaneh… There's a tin in the roots of the old quince, over by the fence. I've dug round it for years. It didn't seem like mine to open.", "پروانه… لای ریشه‌های درختِ بِهِ پیر، آن طرف، یک قوطی هست. سال‌هاست دورش را بیل می‌زنم. فکر نکردم باز کردنش کارِ من باشد."] },
-    { beat: "road.4", who: "mahin", find: "gatebox", need: 2, goal: ["Mahin has a letter for you", "مهین نامه‌ای برایت دارد"],
+    { beat: "road.3", who: "aram", find: "quince", need: 1, goal: ["Ask Hugo if Vanessa left anything here", "از هوگو بپرس ونسا چیزی این‌جا گذاشته یا نه"],
+      ask: ["Vanessa… There's a tin in the roots of the old quince, over by the fence. I've dug round it for years. It didn't seem like mine to open.", "ونسا… لای ریشه‌های درختِ بِهِ پیر، آن طرف، یک قوطی هست. سال‌هاست دورش را بیل می‌زنم. فکر نکردم باز کردنش کارِ من باشد."] },
+    { beat: "road.4", who: "mahin", find: "gatebox", need: 2, goal: ["Rosa has a letter for you", "رزا نامه‌ای برایت دارد"],
       ask: ["It came. One sheet. And your grandmother's name reminded me: there's a box at the top of the road nobody's emptied in years. Bring me what's in it?", "آمد. یک ورق. و اسمِ مادربزرگت چیزی یادم انداخت: بالای جاده صندوقی هست که سال‌هاست کسی خالی‌اش نکرده. هرچه تویش هست برایم می‌آوری؟"] },
-    { beat: "road.5", who: "sahar", find: "bells", need: 1, goal: ["Ask Sahar about the tune Nana hums", "از سحر دربارهٔ آهنگی که مامان‌جون زمزمه می‌کند بپرس"],
+    { beat: "road.5", who: "sahar", find: "bells", need: 1, goal: ["Ask Clara about the tune Nana hums", "از کلارا دربارهٔ آهنگی که مامان‌جون زمزمه می‌کند بپرس"],
       ask: ["Hum it? … No, I don't know it. I might know where it's written. The ringers kept a box in the grass behind the bells.", "زمزمه‌اش کن. … نه، بلدش نیستم. شاید بدانم کجا نوشته‌اند. ناقوس‌زن‌ها یک جعبه داشتند، توی علف‌های پشتِ زنگ‌ها."] },
-    { beat: "road.6", who: "nima", find: "den", need: 1, goal: ["Nima says he has something from the jetty", "نیما می‌گوید چیزی از اسکله دارد"],
+    { beat: "road.6", who: "nima", find: "den", need: 1, goal: ["Leo says he has something from the jetty", "لئو می‌گوید چیزی از اسکله دارد"],
       ask: ["It's in my box. Behind the tree at the end. You can look, but you can't have the frog's jaw.", "توی جعبه‌ام است. پشتِ درختِ آن ته. می‌توانی نگاه کنی، ولی فکِ قورباغه را نمی‌دهم."] },
-    { beat: "road.7", who: "leyla", find: "photo", need: 1, goal: ["Ask Leyla about the old Long Nights", "از لیلا دربارهٔ شب‌یلداهای قدیم بپرس"],
+    { beat: "road.7", who: "leyla", find: "photo", need: 1, goal: ["Ask Lena about the old Long Nights", "از لنا دربارهٔ شب‌یلداهای قدیم بپرس"],
       ask: ["There's a photograph! I had it a minute ago. It's by my front door, I put it down to look for my keys.", "یک عکس هست! همین الان دستم بود. کنارِ درِ خانه‌ام است، گذاشتمش زمین که دنبالِ کلیدم بگردم."] },
-    { beat: "road.8", who: "bahman", find: "milestone", need: 1, goal: ["Ask Bahman who left by the road that night", "از بهمن بپرس آن شب کی از جاده رفت"],
+    { beat: "road.8", who: "bahman", find: "milestone", need: 1, goal: ["Ask Victor who left by the road that night", "از ویکتور بپرس آن شب کی از جاده رفت"],
       ask: ["Now that's a story. My father told it by the milestone, at the top of the road. He always put his hand behind it at the end. I never asked why. You go and ask it.", "این خودش یک قصه است. پدرم کنارِ سنگِ بالای جاده تعریفش می‌کرد. آخرش همیشه دستش را پشتِ سنگ می‌برد. نپرسیدم چرا. تو برو ازش بپرس."] },
-    { beat: "road.9", who: "shirin", find: "fountain", need: 1, goal: ["Show Shirin the scrap of tracing paper", "تکهٔ کاغذِ کالک را به شیرین نشان بده"],
+    { beat: "road.9", who: "shirin", find: "fountain", need: 1, goal: ["Show Sofia the scrap of tracing paper", "تکهٔ کاغذِ کالک را به سوفیا نشان بده"],
       ask: ["That's torn off a plan. Drafting paper, and a good hand. You'd keep a plan like that dry and close… There's a loose stone in the fountain's rim. I noticed it the first day.", "این از یک نقشه کنده شده. کاغذِ نقشه‌کشی، با دستی ماهر. چنین نقشه‌ای را جای خشک و نزدیک نگه می‌دارند… لبهٔ فواره یک سنگِ لق دارد. روزِ اول دیدمش."] },
-    { beat: "road.10", who: "mahin", need: 2, goal: ["A long letter has come. See Mahin", "نامهٔ بلندی آمده. برو پیشِ مهین"],
+    { beat: "road.10", who: "mahin", need: 2, goal: ["A long letter has come. See Rosa", "نامهٔ بلندی آمده. برو پیشِ رزا"],
       ask: ["This one's thick. She's pressed so hard the pen's gone through. Read it with Mira, would you? Don't read it by yourself.", "این یکی کلفت است. آن‌قدر فشار داده که قلم از کاغذ رد شده. با میرا بخوانش، باشد؟ تنهایی نخوان."] },
     { beat: "road.11", who: "mira", need: 1, goal: ["Mira has been writing something", "میرا داشته چیزی می‌نوشته"],
       ask: ["I've had four goes at this. Sit down and tell me if it's any good.", "چهار بار نوشته‌امش. بنشین و بگو خوب شده یا نه."] },
@@ -105,7 +105,7 @@ window.Valley = (() => {
     sahar: [["Stand just there a second. … No, I only wanted to see how the sound falls.", "یک لحظه همان‌جا بایست. … چیزی نیست، می‌خواستم ببینم صدا کجا می‌نشیند."], ["Each of these has a name. The small one's Impatience.", "هر کدام از این‌ها اسم دارد. اسمِ آن کوچیکه بی‌صبر است."], ["You can hear the whole village from here, if you don't talk. Which we're doing.", "اگر حرف نزنی، از این‌جا صدای کلِ دهکده را می‌شنوی. که داریم می‌زنیم."]],
     nima: [["I've counted everything in the square. Four hundred and six. That's only the stones that are square.", "همه‌چیزِ میدان را شمرده‌ام. چهارصد و شش. تازه فقط سنگ‌های چهارگوش."], ["Do you know what a frog's jaw looks like? I do.", "می‌دانی فکِ قورباغه چه شکلی است؟ من می‌دانم."], ["I lost a marble here somewhere. I lose three a day. It's a system.", "یک تیله همین‌جاها گم کردم. روزی سه تا گم می‌کنم. برنامه‌ام است."]],
     shirin: [["I've drawn that roof six times and it's still leaning. It might be the roof.", "شش بار آن سقف را کشیده‌ام و هنوز کج است. شاید سقف واقعاً کج است."], ["I came for a weekend. That was in the spring.", "برای آخرِ هفته آمده بودم. بهار بود."], ["Don't look at the picture. Look at that. That's the good one.", "نقاشی را نگاه نکن. آن‌جا را نگاه کن. اصلش آن است."]],
-    davud: [["Morning! Don't touch that. Or that. That's fine, touch that.", "صبح به‌خیر! به آن دست نزن. به آن هم. آن یکی عیب ندارد، دست بزن."], ["Golnar says I should wear gloves. I do wear gloves. I wear them home.", "گلنار می‌گوید دستکش بپوش. می‌پوشم. تا خانه می‌پوشم."], ["It's a hinge. People don't thank you for a hinge. They'd notice without one, though.", "لولاست. کسی برای لولا تشکر نمی‌کند. ولی نباشد می‌فهمند."]],
+    davud: [["Morning! Don't touch that. Or that. That's fine, touch that.", "صبح به‌خیر! به آن دست نزن. به آن هم. آن یکی عیب ندارد، دست بزن."], ["Nora says I should wear gloves. I do wear gloves. I wear them home.", "نورا می‌گوید دستکش بپوش. می‌پوشم. تا خانه می‌پوشم."], ["It's a hinge. People don't thank you for a hinge. They'd notice without one, though.", "لولاست. کسی برای لولا تشکر نمی‌کند. ولی نباشد می‌فهمند."]],
     mahin: [["Nothing for you today, but it's early, and I've dropped a sack.", "امروز چیزی برایت نیامده، ولی هنوز زود است، و یک کیسه از دستم افتاده."], ["I read the postcards. Everybody reads the postcards. That's what they're for.", "کارت‌پستال‌ها را می‌خوانم. همه می‌خوانند. اصلاً برای همین است."], ["My grandson's walking. Into things, mostly.", "نوه‌ام راه می‌رود. بیشتر به این‌ور و آن‌ور."]],
     nana: [["I've been up since five. There's a great deal here that wants straightening.", "از پنج بیدارم. این‌جا خیلی چیزها هست که باید مرتب شود."], ["That tree. I said. Who's been pruning it, a goat?", "آن درخت. گفته بودم. کی هَرَسش کرده، بز؟"], ["Mira's asked me to stay for supper every day this week. I've started to think she means it.", "میرا این هفته هر روز گفته برای شام بمانم. کم‌کم دارم فکر می‌کنم جدی می‌گوید."], ["Have you eaten? … That's not eating.", "چیزی خورده‌ای؟ … به این نمی‌گویند خوردن."]],
   };
@@ -118,14 +118,14 @@ window.Valley = (() => {
     "marble.btn": ["Pick up the marble", "برداشتنِ تیله"], "sign.btn": ["Read the signpost", "خواندنِ تابلوی راه‌ها"], "hooks.btn": ["Look at the lanterns", "دیدنِ فانوس‌ها"], "sit.btn": ["Sit for a bit", "کمی نشستن"],
     "water.fill": ["Fill the can at the fountain", "آب‌پاش را از فواره پر کن"], "water.bed": ["Water a dry bed", "به یک باغچهٔ تشنه آب بده"], "water.fillBtn": ["Hold to fill the can", "نگه دار تا پر شود"], "water.bedBtn": ["Hold to water", "نگه دار و آب بده"],
     "post.btn": ["Post it here", "بینداز همین‌جا"],
-    "post.to.mira": ["For Mira: under the nine lanterns, green door", "برای میرا: زیرِ نُه فانوس، درِ سبز"], "post.to.leyla": ["For Leyla: the blue door, by the tea table", "برای لیلا: درِ آبی، کنارِ میزِ چای"],
+    "post.to.mira": ["For Mira: under the nine lanterns, green door", "برای میرا: زیرِ نُه فانوس، درِ سبز"], "post.to.leyla": ["For Lena: the blue door, by the tea table", "برای لنا: درِ آبی، کنارِ میزِ چای"],
     "post.to.red": ["For the red door, past the forge", "برای درِ قرمز، آن‌طرفِ کوره"], "post.to.yellow": ["For the yellow door, up behind Mira's", "برای درِ زرد، بالاتر از خانهٔ میرا"],
-    "post.to.white": ["For the white door, beside the road you came down", "برای درِ سفید، کنارِ جاده‌ای که از آن آمدی"], "post.to.orange": ["For the orange door, behind Leyla's", "برای درِ نارنجی، پشتِ خانهٔ لیلا"],
+    "post.to.white": ["For the white door, beside the road you came down", "برای درِ سفید، کنارِ جاده‌ای که از آن آمدی"], "post.to.orange": ["For the orange door, behind Lena's", "برای درِ نارنجی، پشتِ خانهٔ لنا"],
     "post.wrong": ["Not this door. Look at the colour.", "این در نیست. به رنگش نگاه کن."],
     "lamps.goal": ["Light the lamps that are out", "چراغ‌های خاموش را روشن کن"], "lamps.btn": ["Hold to raise the flame", "نگه دار تا شعله بالا بیاید"], "lamps.low": ["Too low, it went out. A little longer.", "کم بود، خاموش شد. کمی بیشتر."], "lamps.high": ["Too high, it smoked. Let go sooner.", "زیاد بود، دود کرد. زودتر ول کن."],
     "bells.go": ["Stand in front of the bells", "جلوی زنگ‌ها بایست"], "bells.listen": ["Listen…", "گوش کن…"], "bells.play": ["Now you: play it back", "حالا تو: همان را بزن"], "bells.btn": ["I'm listening", "گوش می‌کنم"], "bells.miss": ["Nearly. Listen again.", "نزدیک بود. دوباره گوش کن."],
     "tins.goal": ["Kick the ball at the tins", "توپ را به قوطی‌ها بزن"], "tins.btn": ["Hold, aim, let go", "نگه دار، نشانه بگیر، ول کن"],
-    "tea.mint": ["Pick three sprigs of mint in Aram's garden", "سه شاخه نعناع از باغچهٔ آرام بچین"], "tea.fill": ["Fill the kettle at the fountain", "کتری را از فواره پر کن"], "tea.pour": ["Pour three glasses at Leyla's table", "سرِ میزِ لیلا سه استکان بریز"],
+    "tea.mint": ["Pick three sprigs of mint in Hugo's garden", "سه شاخه نعناع از باغچهٔ هوگو بچین"], "tea.fill": ["Fill the kettle at the fountain", "کتری را از فواره پر کن"], "tea.pour": ["Pour three glasses at Lena's table", "سرِ میزِ لنا سه استکان بریز"],
     "tea.mintBtn": ["Pick the mint", "چیدنِ نعناع"], "tea.fillBtn": ["Hold to fill the kettle", "نگه دار تا پر شود"], "tea.pourBtn": ["Hold to pour", "نگه دار و بریز"], "tea.short": ["A bit short. Again.", "کمی کم شد. دوباره."], "tea.over": ["Over the rim! Again.", "سر رفت! دوباره."],
     "sheep.goal": ["Walk behind the sheep, toward the gate in the corner", "از پشتِ گوسفندها به طرفِ دروازهٔ گوشه برو"],
     "photos.goal": ["Stand where this photo was taken", "جایی بایست که این عکس را گرفته‌اند"], "photos.btn": ["It was here", "همین‌جا بود"],
@@ -301,7 +301,7 @@ window.Valley = (() => {
       ${busy ? `<p class="vs-now">${esc(nm(busy))} <button type="button" class="btn-ghost" data-v="stop">${L("Leave it for now", "فعلاً ولش کن")}</button></p>` : ""}
       <h3>${L("Today", "امروز")}</h3><ul class="vs-rows">${T.map(row).join("")}</ul>
       <h3>${L("Any time", "هر وقت خواستی")}</h3><ul class="vs-rows">${IDS.filter((i) => !T.includes(i)).map(row).join("")}</ul>
-      <p class="vs-foot">${L(`Nima's marbles today: ${v.got.length} of 3. Things done for the valley: ${total(v)}.`, `تیله‌های امروزِ نیما: ${N(v.got.length)} از ${N(3)}. کارهایی که برای دره کرده‌ای: ${N(total(v))}.`)}</p>`, "list");
+      <p class="vs-foot">${L(`Leo's marbles today: ${v.got.length} of 3. Things done for the valley: ${total(v)}.`, `تیله‌های امروزِ لئو: ${N(v.got.length)} از ${N(3)}. کارهایی که برای دره کرده‌ای: ${N(total(v))}.`)}</p>`, "list");
   }
 
   // ---------- What happens ----------
@@ -339,7 +339,7 @@ window.Valley = (() => {
     daySeed: () => hash(today()), dress: () => Math.min(8, Math.floor(total() / 3)),
     tenthHung: () => choice("lantern") === "hang", tenthLit: () => read("finale.morning"),
     marblesToday(n) { const s = hash(today() + 77), out = [], got = state().got; for (let i = 0; out.length < 3; i++) { const k = hash(s + i * 6007) % n; if (!out.some((o) => o.i === k)) out.push({ i: k, got: got.includes(k) }); } return out; },
-    marble(i) { const v = state(); if (!v.got.includes(i)) { v.got.push(i); v.marbles++; saveState(); awardCourage(2); } say(v.got.length >= 3 ? L("That's all three for today. Nima will lose more tomorrow.", "هر سه تای امروز پیدا شد. فردا نیما باز هم گم می‌کند.") : L(`One of Nima's marbles. ${v.got.length} of 3 today.`, `یکی از تیله‌های نیما. امروز ${N(v.got.length)} از ${N(3)}.`)); },
+    marble(i) { const v = state(); if (!v.got.includes(i)) { v.got.push(i); v.marbles++; saveState(); awardCourage(2); } say(v.got.length >= 3 ? L("That's all three for today. Leo will lose more tomorrow.", "هر سه تای امروز پیدا شد. فردا لئو باز هم گم می‌کند.") : L(`One of Leo's marbles. ${v.got.length} of 3 today.`, `یکی از تیله‌های لئو. امروز ${N(v.got.length)} از ${N(3)}.`)); },
     sat() { say(L("Nothing needs doing. Walk when you want to get up.", "هیچ کاری واجب نیست. هر وقت خواستی بلند شوی راه برو.")); },
     found() { turn(); },
     speak() {}, blocked: () => !S || !!S.sheet || !!(window.Story && Story.isOpen),

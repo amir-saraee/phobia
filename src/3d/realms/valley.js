@@ -34,7 +34,7 @@ const FINDS = {
   bells: { x: -8.4, z: -26.6, y: 0.06, kind: "box" }, den: { x: 1.9, z: -28.6, y: 0.10, kind: "box" }, photo: { x: 11.9, z: -5.9, y: 0.95, kind: "paper" },
   milestone: { x: -2.7, z: 22.9, y: 0.10, kind: "paper" }, fountain: { x: 1.35, z: -3.45, y: 0.62, kind: "paper" }, road: { x: 0.2, z: 23.9, y: 0, kind: "nana" },
 };
-// What Shirin has old photographs of: from where, looking at what.
+// What Sofia has old photographs of: from where, looking at what.
 const VIEWS = [
   [-3.4, 4.6, 0.3, -2.2, 0.2], [-4.2, -8.6, -9.0, -15.4, 0.5], [4.4, -9.8, 9.2, -16.6, 0.2], [-9.4, 0.6, -14.6, -4.0, 0.4], [7.0, 2.2, 14.6, -3.8, 0.3],
   [-1.2, -19.6, -3.6, -24.8, 0.0], [18.6, 13.2, 27.2, 8.0, -0.3], [-13.2, 13.4, -19.6, 9.4, -0.6], [0.6, 14.4, 3.1, 7.6, 0.9], [-21.6, 7.4, -26.4, 4.2, 0.6],
@@ -144,7 +144,7 @@ function setupValley(scene, camera, level, levelIdx, ctx) {
       }
       foot.v.x *= Math.exp(-dt * 0.5); foot.v.z *= Math.exp(-dt * 0.5); foot.m.rotation.x += foot.v.z * dt * 8; foot.m.rotation.z -= foot.v.x * dt * 8;
       foot.t += dt; const b = LAYOUT.bounds; if (p.x < b.minX || p.x > b.maxX || p.z < b.minZ + 0.6 || p.z > b.maxZ) { p.x = Math.max(b.minX, Math.min(b.maxX, p.x)); p.z = Math.max(b.minZ + 0.6, Math.min(b.maxZ, p.z)); foot.v.multiplyScalar(-0.3); }
-      if (foot.t > 3.2) tee();                                     // (Nima runs and gets it)
+      if (foot.t > 3.2) tee();                                     // (Leo runs and gets it)
     }
     for (const c of cans) {
       if (!c.down) { // nothing under it any more
@@ -255,7 +255,7 @@ function setupValley(scene, camera, level, levelIdx, ctx) {
   const nearest = (list, you) => list.reduce((b, s) => { const d = Math.hypot(s.x - you.x, s.z - you.z); return !b || d < b.d ? { s, d } : b; }, null)?.s || null;
 
   const ERRANDS = {
-    // Aram's beds: fill the can, water what's dry.
+    // Hugo's beds: fill the can, water what's dry.
     water(r) {
       const dry = pickN(5, beds.length, r).map((i) => beds[i]); dry.forEach((b) => { b.want = 0.05; b.dry = true; }); let full = 0; take("can");
       return {
@@ -268,7 +268,7 @@ function setupValley(scene, camera, level, levelIdx, ctx) {
         end() { dry.forEach((b) => { b.dry = false; b.want = 1; }); },
       };
     },
-    // Mahin's round: four letters, seven doors.
+    // Rosa's round: four letters, seven doors.
     post(r) {
       const doors = ["mira", "leyla", "red", "yellow", "white", "orange"], left = pickN(4, doors.length, r).map((i) => doors[i]); let n = 0; take("letter");
       return {
@@ -276,7 +276,7 @@ function setupValley(scene, camera, level, levelIdx, ctx) {
         spots: () => doors.concat("mahin").map((id) => { const d = doorOf(id, 0.75); return { ...d, r: 1.9, label: T("post.btn"), act() { if (id !== left[0]) { api.say(T("post.wrong." + left[0])); return; } left.shift(); n++; sfx((a) => a.ui && a.ui("spark", 0.5)); if (!left.length) finish("post"); } }; }),
       };
     },
-    // Davud's lamps: turn the wick up, and let go while the flame is steady.
+    // David's lamps: turn the wick up, and let go while the flame is steady.
     lamps(r) {
       const out = pickN(5, lamps.length, r).map((i) => lamps[i]); out.forEach((l) => { l.lit = false; l.set(false); });
       return {
@@ -288,7 +288,7 @@ function setupValley(scene, camera, level, levelIdx, ctx) {
         end() { out.forEach((l) => { l.lit = true; l.set(true); }); },
       };
     },
-    // Sahar's bells: listen, then play it back.
+    // Clara's bells: listen, then play it back.
     bells(r) {
       let round = 0, tune = [], at = 0, mode = "idle", clock = 0, k = 0; const B = LAYOUT.bells, spot = { x: B.x, z: B.z + 1.3 };
       const say = () => { tune = Array.from({ length: 3 + round }, () => Math.floor(r() * 5)); for (let i = 1; i < tune.length; i++) if (tune[i] === tune[i - 1]) tune[i] = (tune[i] + 1) % 5; again(); };
@@ -311,7 +311,7 @@ function setupValley(scene, camera, level, levelIdx, ctx) {
       };
       return me;
     },
-    // Nima's tins: six of them on the wall, and one ball.
+    // Leo's tins: six of them on the wall, and one ball.
     tins() {
       stack(); tee(); let n = 0;
       return {
@@ -321,7 +321,7 @@ function setupValley(scene, camera, level, levelIdx, ctx) {
         end() { setTimeout(() => { if (mine.parent && !(E && E.id === "tins")) stack(); }, 6000); },
       };
     },
-    // Leyla's tea: mint, water, and a steady hand.
+    // Lena's tea: mint, water, and a steady hand.
     tea(r) {
       const sprigs = pickN(3, LAYOUT.mint.length, r).map((i) => { const [x, z] = LAYOUT.mint[i], L = new Leaves(false); for (let k = 0; k < 4; k++) L.crown(x + (k - 1.5) * 0.13, FLOOR + 0.16, z + (k % 2) * 0.12, 0.13, 0.17, { seed: 60 + i * 4 + k, n: 22, size: 0.13, boughs: 3, hue: 0xd6eec0 }); const m = L.mesh(new THREE.MeshLambertMaterial({ map: leafMap, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide })); m.userData.noCollide = m.userData.noPick = true; mine.add(m); return { x, z, m }; });
       let mint = 0, water = false, glass = 0; const TB = LAYOUT.table, cups = [];
@@ -338,12 +338,12 @@ function setupValley(scene, camera, level, levelIdx, ctx) {
         end() { sprigs.forEach((s) => { mine.remove(s.m); s.m.geometry.dispose(); }); setTimeout(() => cups.forEach((c) => mine.remove(c)), 60000); },
       };
     },
-    // Bahman's sheep: get behind them and walk.
+    // Victor's sheep: get behind them and walk.
     sheep(r) {
       sheep.forEach((s, i) => { s.inPen = false; s.x = 15.6 + r() * 8.5; s.z = 13.4 + r() * 8.4; s.yaw = r() * TAU; s.graze = i; });
       return { of: 4, n: () => sheep.filter((s) => s.inPen).length, goal: () => T("sheep.goal"), aim: (you) => nearest(sheep.filter((s) => !s.inPen), you), spots: () => [], penned() { sfx((a) => a.ui && a.ui("spark", 0.5)); if (sheep.every((s) => s.inPen)) finish("sheep"); }, end() { sheep.forEach((s, i) => { if (!s.inPen) { s.inPen = true; s.x = 25 + i; s.z = 8; } }); } };
     },
-    // Shirin's photographs: stand where somebody stood.
+    // Sofia's photographs: stand where somebody stood.
     photos(r) {
       const want = pickN(3, VIEWS.length, r).map((i) => VIEWS[i]); let n = 0, shown = -1;
       return {

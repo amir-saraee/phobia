@@ -1,8 +1,8 @@
-# The Tenth Lantern 🏮
+# Phobiarium
 
 *Every fear is a path you stopped walking. Light it again — one small step at a time.*
 
-(فانوس دهم · formerly “Lanternwalk”, and before that “Mira — The Courage Journey”; Mira is now the lantern-keeper who walks beside you.)
+(فوبیاریوم · *Nine fears. You set the distance.* · formerly “The Tenth Lantern” and “Lanternwalk”, and before that “Mira — The Courage Journey”; Mira is now the lantern-keeper who walks beside you.)
 
 **A tiny game about big fears.** Free, in your browser, English + فارسی.
 
@@ -12,7 +12,7 @@
 
 **The first minute.** There's a dark shape at the end of a hall. You step closer, and closer again, until you can see it's your grandmother's coat; that is the whole game in four taps. Behind the coat is a lantern she made and never lit, number ten. The other nine hang in the valley she left (`src/app/opening.js`).
 
-**A story you walk, one trial at a time — *The Lanterns of the Valley*.** Every path nobody walks goes dark; Mira, the valley's lantern-keeper, walks beside you while you relight them. Nine lanterns once lit the paths down to the lake for the Long Night, and they've been dark for eleven years. Each realm is a chapter with a resident who needs something on the far side of their fear, and whose fear began a *different* way — Aram was bitten at seven, Leyla learned it from her mother's face, Bahman from his grandmother's stories, Sahar from a body she misread, Nima from a lamp that never went off, Shirin from one stuck lift, Davud the blacksmith from a faint, Mahin from a plane she couldn't steer, and Mira herself from the lake — so the causes of phobias arrive as people. Every finished trial turns a page, and every page carries one idea about how fears unwind (the ladder, the wave, testing the prediction, lowering shields, naming it, spacing, sensations, lapses…): 56 lessons across the valley, none repeated, collected in the Story Book under *What you've learned*. The trial before a page shows its idea as **today's practice** — something you do in the scene, then read about. Between the realms there are evenings at Mira's hut, where you're asked a few things and she remembers what you said, and when all nine lanterns burn there is the Long Night itself. Returning travelers get a note from Mira about last time (in their own numbers) and why coming back today is part of the method.
+**A story you walk, one trial at a time — *The Lanterns of the Valley*.** Every path nobody walks goes dark; Mira, the valley's lantern-keeper, walks beside you while you relight them. Nine lanterns once lit the paths down to the lake for the Long Night, and they've been dark for eleven years. Each realm is a chapter with a resident who needs something on the far side of their fear, and whose fear began a *different* way — Hugo was bitten at seven, Lena learned it from her mother's face, Victor from his grandmother's stories, Clara from a body she misread, Leo from a lamp that never went off, Sofia from one stuck lift, David the blacksmith from a faint, Rosa from a plane she couldn't steer, and Mira herself from the lake — so the causes of phobias arrive as people. Every finished trial turns a page, and every page carries one idea about how fears unwind (the ladder, the wave, testing the prediction, lowering shields, naming it, spacing, sensations, lapses…): 56 lessons across the valley, none repeated, collected in the Story Book under *What you've learned*. The trial before a page shows its idea as **today's practice** — something you do in the scene, then read about. Between the realms there are evenings at Mira's hut, where you're asked a few things and she remembers what you said, and when all nine lanterns burn there is the Long Night itself. Returning travelers get a note from Mira about last time (in their own numbers) and why coming back today is part of the method.
 
 Nine realms, five 3D trials each. Three have animals that read how you move; the other six are places that never come after you — which is the point:
 
@@ -34,7 +34,7 @@ Your custom character walks every scene. In the place realms the coach reads you
 
 ## Built on real psychology
 
-The Tenth Lantern is a game shell around genuine CBT graded-exposure mechanics:
+Phobiarium is a game shell around genuine CBT graded-exposure mechanics:
 
 - **Your fear, in your own numbers** — twice in a trial a slim 0–10 scale comes up at the edge of the room. One tap answers it, nothing stops while it's there, and it goes by itself if you leave it. The game never guesses the number for you: the chart on the results page, the finish rule and the log use only what you tapped. A trial ends once your number has come down, or, if it stays high, after a longer stay — staying is the skill either way
 - **Name it → face it → see** — say what you fear will happen ("I won't be able to stay", "I won't be able to stand it"), then see how it went. The verdict uses only what you did and what you tapped, and it can say "that happened". A real-life step gets the same two questions, before and after, side by side
@@ -44,7 +44,7 @@ The Tenth Lantern is a game shell around genuine CBT graded-exposure mechanics:
 - **📄 Progress report** — a printable, clinician-readable record you can hand a therapist
 - **📖 The Story Book** — why fears start (one frightening moment, learning by watching, stories and a brain primed for some fears, a misread body, a normal childhood fear that never got tested, a panic that spread, temperament and genes) and how they unwind (graded exposure, staying until it falls, expectancy violation, safety behaviours, attention, affect labelling, cognitive restructuring, interoceptive exposure, spacing and sleep, acceptance, relapse prevention, when to get help) — earned page by page
 
-> **A practice game, not therapy.** Real exposure work for phobias belongs with a trained clinician. Use The Tenth Lantern for curiosity, education, or as a conversation starter — not treatment.
+> **A practice game, not therapy.** Real exposure work for phobias belongs with a trained clinician. Use Phobiarium for curiosity, education, or as a conversation starter — not treatment.
 
 ## Tech
 

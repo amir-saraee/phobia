@@ -13,7 +13,7 @@ import java.io.FileNotFoundException;
 
 /** Hands the progress picture, and nothing else, to the app the player shares it with. */
 public class SharedFile extends ContentProvider {
-  static final String NAME = "lanternwalk-progress.png";
+  static final String NAME = "phobiarium-progress.png";
 
   private File file(Uri u) { return NAME.equals(u.getLastPathSegment()) && getContext() != null ? new File(getContext().getCacheDir(), NAME) : null; }
 

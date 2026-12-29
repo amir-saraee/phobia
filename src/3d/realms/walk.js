@@ -1,6 +1,6 @@
-// The landing outside Nima's room, at night: he walks it, and you walk it with
+// The landing outside Leo's room, at night: he walks it, and you walk it with
 // him. What is said, and what the one button does, is src/app/walk.js
-// (window.Walk); this file is the landing, and Nima in it.
+// (window.Walk); this file is the landing, and Leo in it.
 //
 // Nothing here moves on its own or jumps out. There is a dressing gown on a
 // hook, a stair that creaks as the house cools, and a cupboard with two brass
@@ -70,7 +70,7 @@ function build(scene) {
     for (const [x, y, a, b] of [[-0.17, 1.42, 0.24, 0.78], [0.17, 1.42, 0.24, 0.78], [-0.17, 0.5, 0.24, 0.62], [0.17, 0.5, 0.24, 0.62]]) { p(D, a, 0.018, 0.010, x, y + b / 2, 0.018, 0xc9c1b0); p(D, a, 0.018, 0.010, x, y - b / 2, 0.018); p(D, 0.018, b, 0.010, x - a / 2, y, 0.018, 0xc9c1b0); p(D, 0.018, b, 0.010, x + a / 2, y, 0.018); }
     add("brass", ball(0.027, 12), C.brass, T(D, 0.31, 0.98, 0.062)); add("brass", cyl(0.009, 0.05, 8), C.brass, T(D, 0.31, 0.98, 0.012, Math.PI / 2));
   };
-  door(at(0, FLOOR, Z1 - 0.01, 0, Math.PI), -0.20, "near");                       // Nima's, not quite shut
+  door(at(0, FLOOR, Z1 - 0.01, 0, Math.PI), -0.20, "near");                       // Leo's, not quite shut
   door(at(-HX + 0.01, FLOOR, 1.15, 0, Math.PI / 2)); door(at(-HX + 0.01, FLOOR, -2.4, 0, Math.PI / 2)); door(at(HX - 0.01, FLOOR, -0.5, 0, -Math.PI / 2));
   { const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 1.94), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 0.92, 0.45) })); glow.position.set(0.305, FLOOR + 0.99, Z1 - 0.022); glow.rotation.y = Math.PI; glow.userData.noCollide = glow.userData.noPick = true; G.add(glow); }
 

@@ -9,7 +9,7 @@
 const fs = require("fs"), os = require("os"), path = require("path"), { execFileSync } = require("child_process");
 const puppeteer = require("puppeteer-core");
 const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const apk = path.resolve(process.argv[2] || path.join(__dirname, "../android/out/lanternwalk-test.apk"));
+const apk = path.resolve(process.argv[2] || path.join(__dirname, "../android/out/phobiarium-test.apk"));
 const HOST = "https://appassets.androidplatform.net", START = HOST + "/?source=twa";
 const MIME = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", json: "application/json", wasm: "application/wasm", svg: "image/svg+xml", webp: "image/webp", png: "image/png", jpg: "image/jpeg", m4a: "audio/mp4", mp3: "audio/mpeg", woff2: "font/woff2", glb: "model/gltf-binary" };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // The share cards (og:image / twitter:image), 1200×630, one per language:
-//   og-lanternwalk.jpg      English, for the game and /landing/
-//   og-lanternwalk-fa.jpg   Persian, for /landing/fa/
+//   og-phobiarium.jpg      English, for the game and /landing/
+//   og-phobiarium-fa.jpg   Persian, for /landing/fa/
 // JPEG because the picture has film grain: the same card is 900 KB as a PNG.
 // The picture is a real scene from the game: docs/store/card-photo.jpg, taken by
 //   node scripts/render-store.cjs scene <dir> yard-dog
-// The lantern glyph is lifted out of the app's own source (brandLamp in
+// The mark is lifted out of the app's own source (brandMark in
 // src/app/router.js).
 //
 // Usage:  node scripts/render-og.cjs [outDir]     (default: the project folder)
@@ -31,16 +31,16 @@ function lift(file, start) {
   if (b < 0) throw new Error(`render-og: "${start}" not found in ${file} — did it move?`);
   return src.slice(a, b + 2);
 }
-const { brandLamp } = vm.runInNewContext(`${lift("src/app/router.js", "function brandLamp()")} ({ brandLamp })`);
+const { brandMark } = vm.runInNewContext(`${lift("src/app/router.js", "function brandMark()")} ({ brandMark })`);
 const data = (f, type) => `data:${type};base64,${fs.readFileSync(f).toString("base64")}`;
 
 const CARDS = {
-  "og-lanternwalk.jpg": { lang: "en", dir: "ltr", name: "The Tenth Lantern",
-    line: "The places are frightening.<br>You decide how close you get.",
-    foot: "A free 3D game about nine fears. Plays in your browser." },
-  "og-lanternwalk-fa.jpg": { lang: "fa", dir: "rtl", name: "فانوس دهم",
-    line: "این‌جاها ترسناک‌اند.<br>چقدر نزدیک شوی، با خودت.",
-    foot: "بازیِ سه‌بعدیِ رایگان دربارهٔ نُه ترس، در مرورگر" },
+  "og-phobiarium.jpg": { lang: "en", dir: "ltr", name: "Phobiarium",
+    line: "Nine fears.<br>You set the distance.",
+    foot: "A free 3D game. Plays in your browser." },
+  "og-phobiarium-fa.jpg": { lang: "fa", dir: "rtl", name: "فوبیاریوم",
+    line: "نُه ترس.<br>فاصله‌اش با تو.",
+    foot: "بازیِ سه‌بعدیِ رایگان، در مرورگر" },
 };
 const SERIF = `"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif`;
 const SANS = `system-ui, -apple-system, "Segoe UI", Inter, sans-serif`;
@@ -62,7 +62,7 @@ const html = (c) => {
   .line { margin-top: 30px; color: #fff; font: ${fa ? `700 47px/1.5 Vazirmatn` : `650 46px/1.2 ${SANS}`}; }
   .foot { margin-top: 26px; color: #ffd79a; font: ${fa ? `500 29px/1.5 Vazirmatn` : `500 27px/1.3 ${SANS}`}; }
 </style></head><body><div class="photo"></div><div class="scrim"></div><div class="copy" dir="${c.dir}">
-  <div class="mark">${brandLamp()}<span>${c.name}</span></div>
+  <div class="mark">${brandMark()}<span>${c.name}</span></div>
   <p class="line">${c.line}</p><p class="foot">${c.foot}</p>
 </div></body></html>`;
 };

@@ -1,4 +1,4 @@
-// Leyla, and the spider on her worktop: what is said there. The page it is said
+// Lena, and the spider on her worktop: what is said there. The page it is said
 // on is walk.js; the kitchen, and what she does in it, is
 // src/3d/realms/kitchenwalk.js.
 //
@@ -82,18 +82,18 @@ Walk.add("leyla", ({ L, scn, kept, stay: beside, ask, page, finish, did }) => {
       ["There was one in the bath and I left it there all day and had my bath after it. We took turns.", "یکی توی وان بود. گذاشتم تمامِ روز بماند و بعد از او خودم حمام کردم. نوبتی."],
     ],
     words: {
-      page: ["Leyla's kitchen", "آشپزخانهٔ لیلا"], goal: ["Leyla wants to take the spider outside", "لیلا می‌خواهد عنکبوت را ببرد بیرون"],
+      page: ["Lena's kitchen", "آشپزخانهٔ لنا"], goal: ["Lena wants to take the spider outside", "لنا می‌خواهد عنکبوت را ببرد بیرون"],
       stage: ["A kitchen in the afternoon. Walk with W A S D or the arrow keys, look with the mouse, E to do things.", "آشپزخانه‌ای در بعدازظهر. با W A S D یا جهت‌نماها راه برو، با ماوس نگاه کن، با E کار انجام بده."],
       fail: ["The kitchen couldn't be drawn on this device just now.", "الان نشد آشپزخانه را روی این دستگاه بکشیم."],
-      title: ["Leyla took it to the garden", "لیلا بردش توی باغچه"], kept: ["On Leyla's fridge", "روی یخچالِ لیلا"],
+      title: ["Lena took it to the garden", "لنا بردش توی باغچه"], kept: ["On Lena's fridge", "روی یخچالِ لنا"],
       invite: ["You've been all the way down my cellar and come back up. … Listen. I've got one in the kitchen. On the worktop, as if it pays rent. And Tara comes at four. Would you come and stand next to me? That's all. Just stand there.", "تو تا تهِ زیرزمینِ من رفته‌ای و برگشته‌ای بالا. … ببین. یکی توی آشپزخانه دارم. نشسته روی پیشخوان، انگار اجاره می‌دهد. تارا هم ساعتِ چهار می‌آید. می‌آیی کنارم بایستی؟ همین. فقط بایست."],
-      asks: ["Leyla wants to ask you something", "لیلا می‌خواهد چیزی از تو بپرسد"], again: ["Help her with another spider", "با یک عنکبوتِ دیگر کمکش کن"], no: ["Not today", "امروز نه"],
+      asks: ["Lena wants to ask you something", "لنا می‌خواهد چیزی از تو بپرسد"], again: ["Help her with another spider", "با یک عنکبوتِ دیگر کمکش کن"], no: ["Not today", "امروز نه"],
     },
     how: (used) => (!used.promise && !used.quick
       ? ["You didn't promise it would keep still, and you didn't hurry her. You looked at it calmly, and she caught that instead.", "قول ندادی تکان نمی‌خورد، و هولش هم نکردی. آرام نگاهش کردی، و این بار همین را از تو گرفت."]
       : ["You looked at it calmly, and she caught that from you. The glass was hers the whole way.", "آرام نگاهش کردی، و او همین را از تو گرفت. لیوان تمامِ راه دستِ خودش بود."]),
-    text: { stay: ["Leyla has it. Stay beside her", "دستِ لیلاست. کنارش بمان"], wait: ["Hang on, wait for me!", "صبر کن، من هم بیایم!"], slow: ["Slowly! I'm holding my nerve.", "آرام! دارم خودم را نگه می‌دارم."], excuse: ["Mind out, spider coming through.", "راه بده، عنکبوت دارد رد می‌شود."],
-      walk: ["Stay close to Leyla", "نزدیکِ لیلا بمان"], behind: ["Leyla has stopped. Go back to her", "لیلا ایستاده. برگرد پیشش"], gaze: ["Look at the spider. Leyla is watching your face", "به عنکبوت نگاه کن. لیلا دارد صورتت را نگاه می‌کند"],
+    text: { stay: ["Lena has it. Stay beside her", "دستِ لناست. کنارش بمان"], wait: ["Hang on, wait for me!", "صبر کن، من هم بیایم!"], slow: ["Slowly! I'm holding my nerve.", "آرام! دارم خودم را نگه می‌دارم."], excuse: ["Mind out, spider coming through.", "راه بده، عنکبوت دارد رد می‌شود."],
+      walk: ["Stay close to Lena", "نزدیکِ لنا بمان"], behind: ["Lena has stopped. Go back to her", "لنا ایستاده. برگرد پیشش"], gaze: ["Look at the spider. Lena is watching your face", "به عنکبوت نگاه کن. لنا دارد صورتت را نگاه می‌کند"],
       come: ["Go to the worktop, beside her", "برو کنارِ پیشخوان، پیشش"], cardBtn: ["Hold to slide the card under", "نگه دار تا کارت برود زیرش"], toDoor: ["Walk with her to the garden door", "با او تا درِ باغچه برو"],
       door: ["Her hands are full. Open the door for her", "دستش بند است. در را برایش باز کن"], doorBtn: ["Open the door", "در را باز کن"], keep: ["Keep the door for her", "در را برایش نگه دار"] },
   };

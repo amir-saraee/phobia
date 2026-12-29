@@ -84,7 +84,7 @@ run(T("d8"), ["--release", "--lib", jar, "--min-api", String(app.minSdk), "--out
 run("zip", ["-q", "-j", path.join(B, "raw.apk"), path.join(B, "dex/classes.dex")]);
 run(T("zipalign"), ["-f", "-P", "16", "4", path.join(B, "raw.apk"), path.join(B, "aligned.apk")]);
 
-const apk = path.join(OUT, RELEASE ? `lanternwalk-${version}-${app.versionCode}.apk` : "lanternwalk-test.apk");
+const apk = path.join(OUT, RELEASE ? `phobiarium-${version}-${app.versionCode}.apk` : "phobiarium-test.apk");
 let key = ["--ks", store, "--ks-key-alias", process.env.ANDROID_KEY_ALIAS || "android"];
 if (!RELEASE) {
   // Good for nothing but trying the app on your own phone.

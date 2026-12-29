@@ -1,7 +1,7 @@
 {
-  "name": "lanternwalk",
+  "name": "phobiarium",
   "private": true,
-  "description": "The Tenth Lantern: the published copy (scripts/build.cjs) and the feedback function (api/). The game itself runs from the source files as they are.",
+  "description": "Phobiarium: the published copy (scripts/build.cjs) and the feedback function (api/). The game itself runs from the source files as they are.",
   "scripts": {
     "build": "node scripts/build.cjs",
     "android": "node scripts/android.cjs",

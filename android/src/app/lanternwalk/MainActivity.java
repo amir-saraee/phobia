@@ -186,7 +186,7 @@ public class MainActivity extends Activity {
     @JavascriptInterface public void print() {
       runOnUiThread(() -> {
         PrintManager p = (PrintManager) getSystemService(PRINT_SERVICE);
-        if (p != null && web != null) p.print("Lanternwalk", web.createPrintDocumentAdapter("Lanternwalk"), new PrintAttributes.Builder().build());
+        if (p != null && web != null) p.print("Phobiarium", web.createPrintDocumentAdapter("Phobiarium"), new PrintAttributes.Builder().build());
       });
     }
     @JavascriptInterface public void awake(boolean on) {

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <!-- The same on every phone: Bazaar wants the listing's name under the icon. -->
-  <string name="app_name">فانوس دهم</string>
+  <string name="app_name">فوبیاریوم</string>
   <string name="channel">یادآور روزانه · Daily reminder</string>
   <string name="saved">ذخیره شد · Saved</string>
   <string name="not_saved">ذخیره نشد · Could not save</string>

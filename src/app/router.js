@@ -242,6 +242,11 @@ window.addEventListener("popstate", (e) => {
 
 // The brand's lantern glyph — header, title screen, wordmarks. Inline SVG so
 // it follows the text colour and needs no request.
+// The game's own mark: a glass dome with something looking back.
+function brandMark() {
+  return `<svg class="lw-lamp" viewBox="0 0 24 32" aria-hidden="true" focusable="false"><circle cx="12" cy="3.4" r="1.7" fill="currentColor"/><path d="M4 26V14.5a8 8 0 0 1 16 0V26z" fill="rgba(255,200,110,.13)" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M2.2 28.6h19.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M6.6 16.6c1.4-.6 3.2.2 4 2-1.6 1.2-3.7.4-4-2zM17.4 16.6c-1.4-.6-3.2.2-4 2 1.6 1.2 3.7.4 4-2z" fill="#ffc86b"/></svg>`;
+}
+// The story's lantern: the trial's flame and the loading cue.
 function brandLamp() {
   return `<svg class="lw-lamp" viewBox="0 0 24 32" aria-hidden="true" focusable="false"><path d="M12 1.5v3.5M7 5h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M6.5 8h11l2 3v12l-2 3h-11l-2-3V11z" fill="rgba(255,200,110,.16)" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path class="lw-lamp-flame" d="M12 12.2c3 3.3 3 6.3 0 8.8c-3-2.5-3-5.5 0-8.8z" fill="#ffc86b"/></svg>`;
 }
@@ -269,7 +274,7 @@ function render(view, params) {
   _lastRenderedHash = location.hash;
   try { renderView(view, params); if (isRtl()) faDigitsIn(document.getElementById("app")); pageTitle(); }
   catch (err) {
-    try { console.warn("[The Tenth Lantern] render failed:", err); } catch {}
+    try { console.warn("[Phobiarium] render failed:", err); } catch {}
     try { pushErrLog({ ts: Date.now(), msg: ("render " + view + ": " + String((err && err.message) || err)).slice(0, 300), route: safeRoute() }); } catch {}
     showRenderRecovery(view);
   }
@@ -313,7 +318,7 @@ function showRenderRecovery(view) {
     const blob = new Blob([JSON.stringify(dump, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `lanternwalk-raw-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `phobiarium-raw-${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(a); a.click(); a.remove();
   };
   document.getElementById("recReset").onclick = () => {
@@ -382,7 +387,7 @@ function renderView(view, params) {
   const html = `
     <a class="skip-link" href="#view">${t("a11y.skip", "Skip to main content")}</a>
     <header class="brand topbar" role="banner">
-      <button type="button" class="tb-home" id="home" aria-label="${t("a11y.toHome", "The Tenth Lantern — home")}">${brandLamp()}<span class="lw-name">${t("brand.name", "The Tenth Lantern")}</span></button>
+      <button type="button" class="tb-home" id="home" aria-label="${t("a11y.toHome", "Phobiarium — home")}">${brandMark()}<span class="lw-name">${t("brand.name", "Phobiarium")}</span></button>
       <nav class="nav-actions" aria-label="${t("a11y.nav", "App navigation")}">
         <button class="tb-icon" id="menuBtn" title="${t("nav.menu", "Menu")}" aria-label="${t("a11y.openMenu", "Open menu")}">${menuGlyph()}</button>
       </nav>
@@ -513,7 +518,7 @@ function renderView(view, params) {
 // The tab (and a screen reader's page announcement) names the page: its own
 // heading, then the game. It used to say the same thing on every page.
 function pageTitle() {
-  const brand = t("brand.name", "The Tenth Lantern");
+  const brand = t("brand.name", "Phobiarium");
   const app = document.getElementById("app");
   const h = app && app.querySelector("h1, h2");
   // A <br> in the heading is a space in the title («خوش برگشتی، سارا», not
@@ -521,7 +526,7 @@ function pageTitle() {
   let txt = "";
   if (h) { const c = h.cloneNode(true); c.querySelectorAll("br").forEach((b) => b.replaceWith(" ")); txt = c.textContent.replace(/\s+/g, " ").trim(); }
   if (!pageTitle.base || pageTitle.lang !== isRtl()) { pageTitle.base = document.title; pageTitle.lang = isRtl(); }
-  // A heading that already names the game ("About The Tenth Lantern") isn't
+  // A heading that already names the game ("About Phobiarium") isn't
   // followed by the name again.
   document.title = !txt || txt === brand ? pageTitle.base
     : txt.includes(brand) ? txt.slice(0, 80) : `${txt.slice(0, 60)} — ${brand}`;

@@ -1,27 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Lanternwalk: one lit lantern over a night path. -->
+  <!-- Phobiarium: a glass dome at night, and something in it looking back. -->
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#070b1d"/>
       <stop offset="1" stop-color="#1d2452"/>
     </linearGradient>
-    <radialGradient id="glow" cx="256" cy="236" r="190" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ffd98f" stop-opacity=".75"/>
-      <stop offset=".45" stop-color="#ffaf4d" stop-opacity=".22"/>
+    <radialGradient id="glow" cx="256" cy="262" r="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffd98f" stop-opacity=".5"/>
+      <stop offset=".5" stop-color="#ffaf4d" stop-opacity=".16"/>
       <stop offset="1" stop-color="#ffaf4d" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="path" x1="0" y1="1" x2="0" y2="0">
-      <stop offset="0" stop-color="#f3e4c4" stop-opacity=".30"/>
-      <stop offset="1" stop-color="#f3e4c4" stop-opacity=".05"/>
+    <linearGradient id="dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2a52"/>
+      <stop offset="1" stop-color="#080b1e"/>
     </linearGradient>
   </defs>
   <rect width="512" height="512" rx="116" fill="url(#sky)"/>
-  <circle cx="256" cy="236" r="190" fill="url(#glow)"/>
-  <path d="M0 400 C120 362 210 384 300 366 S440 350 512 372 V512 H0z" fill="#0b1029"/>
-  <path d="M196 512 C230 450 214 420 250 384 L262 384 C286 424 300 456 316 512z" fill="url(#path)"/>
-  <!-- the lantern -->
-  <path d="M256 104 v34 M216 138 h80" stroke="#f3d9a4" stroke-width="14" stroke-linecap="round" fill="none"/>
-  <path d="M206 162 h100 l18 28 v108 l-18 28 h-100 l-18 -28 v-108z" fill="#ffd68c" fill-opacity=".22" stroke="#f3d9a4" stroke-width="13" stroke-linejoin="round"/>
-  <path d="M256 196 c30 33 30 63 0 90 c-30 -27 -30 -57 0 -90z" fill="#ffc86b"/>
-  <path d="M256 228 c12 14 12 28 0 40 c-12 -12 -12 -26 0 -40z" fill="#fff4d6"/>
+  <circle cx="256" cy="262" r="210" fill="url(#glow)"/>
+  <!-- the dome -->
+  <circle cx="256" cy="112" r="17" fill="#f3d9a4"/>
+  <path d="M152 372 V238 a104 104 0 0 1 208 0 V372z" fill="url(#dark)" stroke="#f3d9a4" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M182 296 V240 a74 74 0 0 1 34 -62" fill="none" stroke="#fff4d6" stroke-opacity=".34" stroke-width="10" stroke-linecap="round"/>
+  <path d="M126 390 h260" stroke="#f3d9a4" stroke-width="22" stroke-linecap="round"/>
+  <!-- the eyes -->
+  <path d="M190 262 c22 -8 46 4 54 29 c-23 13 -50 3 -54 -29z M322 262 c-22 -8 -46 4 -54 29 c23 13 50 3 54 -29z" fill="#ffc86b"/>
+  <ellipse cx="221" cy="278" rx="5" ry="11" fill="#0a0d22"/><ellipse cx="291" cy="278" rx="5" ry="11" fill="#0a0d22"/>
 </svg>

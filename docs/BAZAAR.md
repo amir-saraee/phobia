@@ -1,6 +1,6 @@
-# The Tenth Lantern on Cafe Bazaar
+# Phobiarium on Cafe Bazaar
 
-What it takes to publish The Tenth Lantern («فانوس دهم») on Cafe Bazaar. Rewritten on 2026-12-28, when the app stopped
+What it takes to publish Phobiarium («فوبیاریوم») on Cafe Bazaar. Rewritten on 2026-12-28, when the app stopped
 being a window onto a website (a TWA) and started carrying the whole game inside it. The rules quoted here come
 from the studio's release of Haft Eqlim (`~/Desktop/projects/Stragetic-game/docs/BAZAAR_LISTING.md`); Bazaar's own
 pages were not re-read on 2026-12-28, so check them in the panel as you go.
@@ -14,7 +14,7 @@ icon, the privacy policy and the reviewer's note.
 
 1. **Try the test build on real phones** (§3). The Android half has been compiled and its package verified, but it
    has never run on a phone.
-2. **The package id is settled:** `ir.go2game.tenthlantern` in `android/app.json`, to match the game's name. It can
+2. **The package id is settled:** `ir.go2game.phobiarium` in `android/app.json`, to match the game's name. It can
    **never change** after the first upload.
 3. **Make the signing key** (§4) and back it up twice. Without it the app can never be updated.
 4. `npm run android -- --release`, then upload and fill in the panel (§5).
@@ -46,14 +46,14 @@ npm run android
 npm run android:check
 ```
 
-The first writes `android/out/lanternwalk-test.apk`. It has its own package id (`….test`) and a throwaway key, so it
+The first writes `android/out/phobiarium-test.apk`. It has its own package id (`….test`) and a throwaway key, so it
 sits beside the real app and can't be uploaded by mistake. The second plays what is inside it in Chrome with the
 internet cut off. Neither needs Gradle or a download: they use the Android SDK and JDK 17 already on this Mac.
 
 Send the APK to a phone and open it, or, with USB debugging on:
 
 ```bash
-~/Library/Android/sdk/platform-tools/adb install -r android/out/lanternwalk-test.apk
+~/Library/Android/sdk/platform-tools/adb install -r android/out/phobiarium-test.apk
 ```
 
 On each phone (one cheap, one recent; Android 15 or newer if you can):
@@ -80,7 +80,7 @@ Copy the file and the password to two places that aren't this Mac. Then:
 npm run android -- --release
 ```
 
-It asks for the password and writes `android/out/lanternwalk-<version>-<code>.apk`. Try that one on a phone too:
+It asks for the password and writes `android/out/phobiarium-<version>-<code>.apk`. Try that one on a phone too:
 it is the one people get.
 
 ## 5. The panel, ready to paste
@@ -91,7 +91,7 @@ Copy the Persian exactly: the half-spaces (ZWNJ) matter. Upload the APK, not a b
 | --- | --- |
 | Type → category | بازی ← **شبیه‌سازی** (alternative: تفننی). Not the «پزشکی» app category: the game is not a medical service |
 | Price | رایگان; leave «برنامه نیاز به پرداخت درون‌برنامه‌ای دارد» unticked |
-| Name | فانوس دهم (the same as under the icon) |
+| Name | فوبیاریوم (the same as under the icon) |
 | Support email | info@go2game.ir. If it should be another, change `SUPPORT_EMAIL` in `src/app/boot-guards.js`, `privacy.html` and both landing pages together |
 | Support phone | empty, as you decided for Haft Eqlim |
 | Website | optional. Bazaar applies its rules to whatever is given here, so leave it empty until the landing page shows the everyday places and the valley |
@@ -112,7 +112,7 @@ partners.
 ### Full description (729 of 800 characters)
 
 ```
-«فانوس دهم» بازیِ سه‌بعدی‌ای است دربارهٔ گشتن در یک دره و روبه‌رو شدن با نُه ترس: سگ، عنکبوت، مار، ارتفاع، تاریکی، جای تنگ، سوزن، پرواز و آبِ عمیق.
+«فوبیاریوم» بازیِ سه‌بعدی‌ای است دربارهٔ گشتن در یک دره و روبه‌رو شدن با نُه ترس: سگ، عنکبوت، مار، ارتفاع، تاریکی، جای تنگ، سوزن، پرواز و آبِ عمیق.
 
 در دره قدم بزن، به آدم‌هایش کمک کن و بفهم مادربزرگت چرا از آن‌جا رفت. هر وقت خواستی سراغِ یک ترس برو: پنج آزمون، از آسان‌ترین قدم تا سخت‌ترین، در جاهایی آشنا مثل پارک، آشپزخانه و استخر. چقدر نزدیک شوی با خودت است و هر لحظه می‌توانی بیرون بیایی. اگر جای ترسناک‌تر می‌خواهی، «حالت ترسناک» را روشن کن.
 
@@ -127,16 +127,16 @@ partners.
 
 ### English (optional)
 
-Name `The Tenth Lantern`; short description (59 characters):
+Name `Phobiarium`; short description (56 characters):
 
 ```
-Face nine fears, one step at a time. Practice, not therapy.
+Nine fears. You set the distance. Practice, not therapy.
 ```
 
 Description (745 characters):
 
 ```
-The Tenth Lantern is a 3D game about exploring a valley and facing nine fears: dogs, spiders, snakes, heights, the dark, tight spaces, needles, flying and deep water.
+Phobiarium is a 3D game about exploring a valley and facing nine fears: dogs, spiders, snakes, heights, the dark, tight spaces, needles, flying and deep water.
 
 Walk the valley, help the people who live there, and find out why your grandmother left. When you want to, pick a fear: five trials, from the easiest step to the hardest, in everyday places like a park, a kitchen and a pool. You decide how close you get, and you can leave at any moment. Want it scarier? Switch on horror mode.
 
@@ -152,7 +152,7 @@ Good to know:
 ### What's new (first release)
 
 ```
-نخستین نسخهٔ فانوس دهم در بازار. اولین فانوس منتظر توست.
+نخستین نسخهٔ فوبیاریوم در بازار. اولین فانوس منتظر توست.
 ```
 
 ### Note for the reviewer («توضیحات بیشتر برای بررسی‌کننده»)

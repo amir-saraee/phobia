@@ -41,7 +41,7 @@ function showConsent(rereading, onOk) {
   overlay.className = "goal-modal-overlay consent-overlay";
   overlay.innerHTML = `
     <div class="goal-modal consent-modal" role="dialog" aria-modal="true" aria-label="${t("consent.title", "Before you begin")}">
-      <h3 class="consent-h">${brandLamp()} ${t("consent.title", "Before you begin")}</h3>
+      <h3 class="consent-h">${brandMark()} ${t("consent.title", "Before you begin")}</h3>
       <ul class="consent-list">
         <li>${pageIcon("lamp")}<span>${t("consent.game3", "A practice game about how fear works — not therapy, and no substitute for a professional.")}</span></li>
         <li>${pageIcon("lock")}<span>${t("consent.privacy4", "Your progress stays on this device.")} <a href="${PRIVACY_URL}" target="_blank" rel="noopener">${t("legal.privacy", "Privacy policy")}</a></span></li>

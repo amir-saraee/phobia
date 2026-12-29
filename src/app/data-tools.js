@@ -29,7 +29,7 @@ function applyTheme() {
 // keep the constructor for desktop browsers without one. PNG icon: Android
 // can't draw an SVG in the shade.
 function showLocalNotification(body) {
-  const title = t("brand.name", "The Tenth Lantern");
+  const title = t("brand.name", "Phobiarium");
   const opts = {
     body, icon: "assets/icons/icon-192.png", badge: "assets/icons/icon-192.png",
     tag: "lanternwalk-nudge", lang: isRtl() ? "fa" : "en", dir: isRtl() ? "rtl" : "ltr",
@@ -55,7 +55,7 @@ function scheduleReminders(hello) {
   if (window.LanternShell) {
     const on = prefGet("fobia.reminders") === "1", ch = on && window.Character && window.Character.loadCharacter();
     const body = !on ? "" : ch && ch.name ? tf("remind.bodyName", "A small step today, {name}? It doesn't have to be far.", { name: ch.name }) : t("remind.body", "A small step today? It doesn't have to be far.");
-    try { window.LanternShell.remind(on, on ? t("brand.name", "The Tenth Lantern") : "", body); } catch {}
+    try { window.LanternShell.remind(on, on ? t("brand.name", "Phobiarium") : "", body); } catch {}
     return;
   }
   // Storage can be blocked outright (cookies off, some in-app browsers):
@@ -147,7 +147,7 @@ function importData() {
       const text = await file.text();
       const data = JSON.parse(text);
       if (!data || typeof data !== "object" || data.version == null) {
-        alert(t("imp.bad", "This doesn't look like an export from The Tenth Lantern. Nothing was changed."));
+        alert(t("imp.bad", "This doesn't look like an export from Phobiarium. Nothing was changed."));
         return;
       }
       // Check every section's shape BEFORE writing anything: a file that is
@@ -163,7 +163,7 @@ function importData() {
           (data.state != null && !isObj(data.state)) ||
           (data.settings != null && !isObj(data.settings)) ||
           (data.customPhobias != null && !isObj(data.customPhobias))) {
-        alert(t("imp.bad", "This doesn't look like an export from The Tenth Lantern. Nothing was changed."));
+        alert(t("imp.bad", "This doesn't look like an export from Phobiarium. Nothing was changed."));
         return;
       }
       if (!confirm(t("imp.confirm", "Import this file? It will replace every traveler, session, note and setting on this device."))) return;
@@ -214,7 +214,7 @@ function importData() {
       alert(t("imp.done", "Imported. Reloading…"));
       location.reload();
     } catch (err) {
-      alert(t("imp.err", "Couldn't read that file. Make sure it's an export from The Tenth Lantern.") + "\n\n" + err.message);
+      alert(t("imp.err", "Couldn't read that file. Make sure it's an export from Phobiarium.") + "\n\n" + err.message);
     }
   };
   input.click();
@@ -399,10 +399,10 @@ function generateProgressCard() {
   // Brand
   ctx.fillStyle = "#7cd1c5";
   ctx.font = `600 30px ${FONT}`;
-  ctx.fillText(t("card.brand", "● THE TENTH LANTERN"), X(80), 90);
+  ctx.fillText(t("card.brand", "● PHOBIARIUM"), X(80), 90);
   ctx.fillStyle = "#94a3b8";
   ctx.font = `20px ${FONT}`;
-  ctx.fillText(t("card.tag", "The Tenth Lantern · small steps, brave paths"), X(80), 122);
+  ctx.fillText(t("card.tag", "Phobiarium · small steps, brave paths"), X(80), 122);
 
   // Character name + avatar (rendered through SVG → image)
   const ch = window.Character && window.Character.loadCharacter();
@@ -483,23 +483,23 @@ function generateProgressCard() {
   // Footer
   ctx.fillStyle = "#5a6478";
   ctx.font = `500 20px ${FONT}`;
-  ctx.fillText(t("card.footer", "The Tenth Lantern · a practice game, not therapy"), X(80), H - 44);
+  ctx.fillText(t("card.footer", "Phobiarium · a practice game, not therapy"), X(80), H - 44);
 
   // Output
   canvas.toBlob((blob) => {
     if (!blob) return;
-    const file = new File([blob], "lanternwalk-progress.png", { type: "image/png" });
+    const file = new File([blob], "phobiarium-progress.png", { type: "image/png" });
     if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
       navigator.share({
         files: [file],
-        title: t("card.shareTitle", "My progress in The Tenth Lantern"),
+        title: t("card.shareTitle", "My progress in Phobiarium"),
         text: tf("card.shareText", "{s} sessions, {r} trials faced.", { s: totalSessions, r: completedRungs }),
       }).catch(() => {/* user cancelled */});
     } else {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "lanternwalk-progress.png";
+      a.download = "phobiarium-progress.png";
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     }
@@ -526,7 +526,7 @@ function exportData({ care = false } = {}) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `lanternwalk-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `phobiarium-backup-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

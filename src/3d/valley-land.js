@@ -325,7 +325,7 @@ function build(scene, { renderer = null, visit = 0, calm = false, dress = 0 } = 
     // and the box at the top of the road, long unused
     const g = A.gatebox; K.add("wood", box(0.10, 1.15, 0.10, 0.008), 0x6a5038, at(g.x, FLOOR + 0.57, g.z), { wood: true }); K.add("iron", box(0.34, 0.42, 0.26, 0.03), 0x6d7a6c, at(g.x, FLOOR + 1.32, g.z)); K.add("iron", box(0.24, 0.03, 0.01, 0.004), 0x20241f, at(g.x, FLOOR + 1.42, g.z - 0.135));
   }
-  // Leyla's table, laid for whoever comes: samovar, glasses, two benches
+  // Lena's table, laid for whoever comes: samovar, glasses, two benches
   {
     const T = A.table, y = FLOOR + 0.76;
     K.add("cloth", box(1.0, 0.04, 2.1, 0.01), 0xb8453c, at(T.x, y, T.z)); for (const s of [-1, 1]) { K.add("cloth", box(0.012, 0.26, 2.1, 0.004), 0xb8453c, at(T.x + s * 0.5, y - 0.12, T.z)); for (const e of [-1, 1]) K.add("wood", box(0.07, 0.74, 0.07, 0.006), SLAT2, at(T.x + s * 0.4, FLOOR + 0.37, T.z + e * 0.9), { wood: true }); }

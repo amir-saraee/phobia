@@ -1,4 +1,4 @@
-// Leyla's kitchen, twenty-five to four: a spider on the worktop, and Leyla, who
+// Lena's kitchen, twenty-five to four: a spider on the worktop, and Lena, who
 // means to carry it out to the garden herself. What is said, and what the one
 // button does, is src/app/walk-leyla.js on the page walk.js; the room is the
 // everyday kitchen (kitchen.js) and the spider is the trials' own.
@@ -137,7 +137,7 @@ function setupKitchenWalk(scene, camera) {
       if (want > 0 || zoom > 0.002) { zoom += (want - zoom) * Math.min(1, dt * (want ? 1.6 : 3.5)); if (zoom < 0.003 && !want) zoom = 0; camera.fov = mix(fov, Math.min(fov, 9), smooth(clamp01(zoom))); camera.updateProjectionMatrix(); }
       view.tick(dt); if ((mode === "sent" || mode === "carry" || mode === "free") && !view.free && !view.turning && (watch -= dt) < 0) { watch = 0.25; view.at(false); }
 
-      // ---- Leyla ----
+      // ---- Lena ----
       if (mode === "with") {
         const S = STOPS[stop]; if (S.page === "moved") S.x = you.x < 0.3 ? 0.66 : -0.42; const close = clamp01((her.z - S.z) / 0.9); if (you.x > her.x + 0.15) side = -1; else if (you.x < her.x - 0.15) side = 1;
         if (wait > 0) { wait -= dt; still(dt); her.look = "you"; }
