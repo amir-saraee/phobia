@@ -8,6 +8,7 @@
 import * as THREE from "three";
 import { sceneQuality } from "./renderer.js";
 import { FLOOR, mix, isLow, nz, noise as kitNoise, rng, bakedOnce, canvas, tex, tiles, makeWood, makePaint, makeCloth, at, box, lathe, cyl, ball, rod, bar, sheet, Room, makeSoft, paneMask, gardenView } from "./room-kit.js";
+import { dress, Life } from "./kitchen-life.js";
 
 const ROOM = { x0: -2.6, x1: 2.6, z0: -3.6, z1: 5.2, ceilY: 1.55 };
 // The boxed-in bit of wall between the worktop and the back door: painted,
@@ -152,10 +153,10 @@ function build(opts) {
     opening(DOOR.x0, DOOR.x1, FLOOR, DOOR.y1, (a, y, d) => [a, y, Z0 - d], [0, 0, 1], 1, 1, false);
     add("paint", box(DOOR.x1 - DOOR.x0, 0.06, wall + 0.04, 0.006), 0xb9b1a3, at(mid(DOOR.x0, DOOR.x1), FLOOR - 0.012, Z0 - wall / 2 + 0.01));
     const x = mid(DOOR.x0, DOOR.x1), w = DOOR.x1 - DOOR.x0 - 0.12, z = Z0 - 0.13, y0 = FLOOR + 0.05, y1 = DOOR.y1 - 0.06, st = 0.095;
-    const P = (px, py, pw, ph, d = 0.044, dz = 0) => paint(pw, ph, d, at(px, py, z + dz), 0x6d8a86, 0.005);
+    const P = (px, py, pw, ph, d = 0.044, dz = 0) => add("doorP", box(pw, ph, d, 0.005), 0x6d8a86, at(px, py, z + dz));
     P(x - w / 2 + st / 2, mid(y0, y1), st, y1 - y0); P(x + w / 2 - st / 2, mid(y0, y1), st, y1 - y0); P(x, y1 - st / 2, w, st); P(x, y0 + 0.11, w, 0.22); P(x, DOOR.g0 - 0.06, w, 0.12);
     P(x, mid(y0 + 0.22, DOOR.g0 - 0.12), w - st * 2 + 0.01, DOOR.g0 - 0.12 - y0 - 0.21, 0.02); P(x, mid(DOOR.g0, y1 - st), 0.028, y1 - st - DOOR.g0, 0.032); P(x, mid(DOOR.g0, y1 - st), w - st * 2, 0.028, 0.032);
-    add("steel", box(0.028, 0.16, 0.008, 0.003), C.brass, at(x - w / 2 + 0.047, -0.03, z + 0.026)); add("steel", rod([[0, 0, 0], [0, 0, 0.045], [0.02, 0, 0.055], [0.10, 0, 0.055]], 0.008, 10), C.brass, at(x - w / 2 + 0.047, 0, z + 0.026));
+    add("doorS", box(0.028, 0.16, 0.008, 0.003), C.brass, at(x - w / 2 + 0.047, -0.03, z + 0.026)); add("doorS", rod([[0, 0, 0], [0, 0, 0.045], [0.02, 0, 0.055], [0.10, 0, 0.055]], 0.008, 10), C.brass, at(x - w / 2 + 0.047, 0, z + 0.026));
     add("cloth", box(0.66, 0.016, 0.42, 0.006), 0x8c7a5f, at(x, FLOOR + 0.009, Z0 + 0.30), { uv: 0.02 });   // the mat
   }
   // the door you came in by, and its frame
@@ -314,12 +315,15 @@ function build(opts) {
     const { x, z, w, l, y } = TABLE; for (let i = 0; i < 6; i++) stave(w / 6, 0.03, l, at(x - w / 2 + w / 12 + i * w / 6, y - 0.015, z), C.pine);
     for (const a of [-1, 1]) { oak(0.02, 0.08, l - 0.16, at(x + a * (w / 2 - 0.06), y - 0.07, z), C.white); oak(w - 0.14, 0.08, 0.02, at(x, y - 0.07, z + a * (l / 2 - 0.07)), C.white); for (const b of [-1, 1]) add("paint", lathe([[0, 0], [0.018, 0], [0.024, 0.02], [0.034, 0.52], [0.034, 0.71], [0, 0.71]], 12), C.white, at(x + a * (w / 2 - 0.065), FLOOR, z + b * (l / 2 - 0.075))); }
     K.solid(x - w / 2, x + w / 2, z - l / 2, z + l / 2, y, { shade: false }); K.shade(x - w / 2, x + w / 2, y - 0.10, y, z - l / 2, z + l / 2);
-    const Y = y + 0.001, bowl = lathe([[0, 0], [0.06, 0], [0.066, 0.008], [0.12, 0.05], [0.145, 0.085], [0.140, 0.087], [0.112, 0.055], [0.06, 0.016], [0, 0.014]], 30); add("china", bowl, 0x7e9db3, at(x - 0.08, Y, z + 0.02));
+    const Y = y + 0.001;
+    if (rung === 0 || rung === 2) {   // (the other days have their own things on it: kitchen-life.js)
+    const bowl = lathe([[0, 0], [0.06, 0], [0.066, 0.008], [0.12, 0.05], [0.145, 0.085], [0.140, 0.087], [0.112, 0.055], [0.06, 0.016], [0, 0.014]], 30); add("china", bowl, 0x7e9db3, at(x - 0.08, Y, z + 0.02));
     [[0, 0.05, 0.03, 0xd98a2b], [-0.065, 0.052, -0.02, 0xc2442f], [0.06, 0.052, -0.035, 0xd98a2b], [0.01, 0.052, -0.075, 0x9db04a], [-0.02, 0.105, -0.01, 0xc2442f], [0.055, 0.058, 0.06, 0x9db04a]].forEach(([a, b, c, k]) => { const g = ball(0.037, 16); g.scale(1, 0.92, 1); add("fruit", g, k, at(x - 0.08 + a, Y + b, z + 0.02 + c, r(), r() * 6)); });
     add("china", lathe([[0, 0], [0.07, 0], [0.12, 0.016], [0.123, 0.019], [0.072, 0.008], [0, 0.006]], 28), C.white, at(x + 0.16, Y, z + 0.44)); add("crumb", box(0.10, 0.014, 0.10, 0.005), 0xc98f4d, at(x + 0.15, Y + 0.014, z + 0.43, 0, 0.5, 0.02)); add("steel", box(0.016, 0.0025, 0.20, 0.001), C.steel, at(x + 0.31, Y + 0.002, z + 0.44, 0, 0.06));
     mug(at(x + 0.18, Y, z + 0.24, 0, 2.2), C.mustard); add("tea", new THREE.CircleGeometry(0.035, 18), 0x7a4420, at(x + 0.18, Y + 0.078, z + 0.24, -Math.PI / 2));
     { const b = at(x - 0.24, Y, z + 0.40, 0, 0.6); paint(0.19, 0.27, 0.06, T(b, 0, 0.135, 0), 0xe0a63c, 0.002); art("cereal", 0.186, 0.266, T(b, 0, 0.135, 0.0306)); art("cereal", 0.186, 0.266, T(b, 0, 0.135, -0.0306, 0, Math.PI)); }
     art("mag", 0.21, 0.28, at(x + 0.17, Y + 0.005, z - 0.36, -Math.PI / 2, 0, 1.2)); add("print2", box(0.21, 0.004, 0.28, 0.001), 0xe6e2d8, at(x + 0.17, Y + 0.0022, z - 0.36, 0, 1.2));
+    }
     // tulips
     const v = at(x - 0.14, Y, z - 0.40); add("glass", lathe([[0, 0], [0.036, 0], [0.042, 0.01], [0.034, 0.10], [0.042, 0.19], [0.040, 0.19], [0.031, 0.10], [0.036, 0.014], [0, 0.012]], 20), 0xeaf6f4, v); for (let i = 0; i < 7; i++) { const a = i * 0.9 + 0.3, o = 0.05 + (i % 3) * 0.028, h = 0.30 + (i % 4) * 0.03; add("leaf", rod([[0, 0.02, 0], [Math.cos(a) * o * 0.4, h * 0.6, Math.sin(a) * o * 0.4], [Math.cos(a) * o, h, Math.sin(a) * o]], 0.003, 8, 5), 0x76a052, v.clone()); const t = lathe([[0, 0], [0.014, 0.004], [0.021, 0.022], [0.017, 0.042], [0.009, 0.050], [0, 0.046]], 10); add("petal", t, [C.coral, 0xe9b04a, 0xe48a78][i % 3], T(v, Math.cos(a) * o, h - 0.002, Math.sin(a) * o, Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25)); if (i < 5) add("leaf", leafGeo(0.22, 0.03, 0.6), 0x76a052, T(v, 0, 0.06, 0, 0.35, -a, 0)); }
     // the lamp over it, off
@@ -333,6 +337,8 @@ function build(opts) {
     const s = 0.22; K.solid(x - s, x + s, z - s, z + s, FLOOR + 0.46, { shade: false }); K.shade(x - s, x + s, FLOOR + 0.42, FLOOR + 0.46, z - s, z + s);
   };
   chair(-1.26, 0.96, -Math.PI / 2 - 0.12, 0xe9e4d8); chair(-1.90, 2.34, Math.PI + 0.10, 0x93a58c); if (r() > 0.4) chair(-1.90, 0.18, 0.06, 0xe9e4d8);
+
+  dress(rung, { K, add, T, TABLE, TOP, X1, Z0, C, oak, paint, mug, jar, pot, herb, r, low });
 
   // ---- what the trial needs ----
   // Where its lantern stands: a low step by the spider's place, or a stool at
@@ -364,6 +370,8 @@ function build(opts) {
     // (The third-person camera can stand behind the hall door: then it isn't there.)
     near: { material: K.mat({ roughness: 0.42 }, { gloss: 0.38, extra: `if (cameraPosition.z > ${(Z1 - 0.1).toFixed(2)}) discard;` }) },
     satin: { material: K.mat({ roughness: 0.34 }, { gloss: 0.42 }), cast: true },
+    doorP: { material: K.mat({ roughness: 0.46 }, { gloss: 0.38, detail: 0.03 }) },
+    doorS: { material: K.mat({ roughness: 0.28, metalness: 0.92 }, { gloss: 1.0 }) },
     china: { material: K.mat({ roughness: 0.16, side: THREE.DoubleSide }, { gloss: 0.6 }), cast: true },
     gloss: { material: K.mat({ roughness: 0.20 }, { gloss: 0.6 }), cast: true },
     steel: { material: K.mat({ roughness: 0.28, metalness: 0.92 }, { gloss: 1.0 }), cast: !low },
@@ -414,14 +422,17 @@ function build(opts) {
   // The clock's second hand.
   const sec = new THREE.Mesh(box(0.003, 0.13, 0.002, 0.0006), new THREE.MeshStandardMaterial({ color: 0xc2442f, roughness: 0.5 })); sec.geometry.translate(0, 0.038, 0); sec.position.set(CK.x - 0.018, CK.y, CK.z); sec.rotation.order = "YXZ"; sec.rotation.y = -Math.PI / 2; sec.userData.noCollide = sec.userData.noPick = true; G.add(sec);
 
+  const life = new Life({ rung, mood, home, seed: opts.seed, group: G, camera: opts.camera, doorParts: [X.doorP, X.doorS], ROOM, PIER, SINK, SIDE, DOOR, TABLE, X0, X1, Z0 });
+  if (life.solidBox) K.solid(life.solidBox.x0, life.solidBox.x1, life.solidBox.z0, life.solidBox.z1, FLOOR + 0.3, { near: true, shade: false });
   const blockers = K.colliders(), lamp = new THREE.Group(), bulbMat = { emissiveIntensity: 0 };
   return {
-    group: G, room: ROOM, pier: PIER, solids: K.solids, standTop, sunny: true, lamp, bulbMat, spot, point, hemi, blob, blockers, onBrush: null,
-    tick(t) {
+    group: G, room: ROOM, pier: PIER, solids: K.solids, standTop, sunny: true, lamp, bulbMat, spot, point, hemi, blob, blockers, life, onBrush: null,
+    tick(t, d, P, calm, fp) {
+      life.tick(t, d, P, calm, fp);
       K.uDay.value = hemi.intensity / mood.fillI;
       const s = Math.floor(t), k = Math.min(1, (t - s) * 9); sec.rotation.z = -(s - 1 + k * (2 - k)) * Math.PI / 30;
     },
-    dispose() { K.dispose(); },
+    dispose() { life.dispose(); K.dispose(); },
   };
 }
 

@@ -379,7 +379,7 @@ const PhobiaNarrator = (() => {
     // The hand actually landed. This is the beat the whole scene exists for.
     contact: {
       dogs:    ["Your hand is on it. Feel the warmth. That's a real dog under your palm."],
-      spiders: ["You're touching it. Nothing happened. Stay one more breath."],
+      spiders: ["The glass is in your hand and the spider's under it. Stay one more breath."],
       heights: ["Your hands are on the rail. Solid. Let them rest there, not grip."],
       enclosed:["Solid, and exactly where it was. Nothing in here has moved."],
       needles: ["It's in your hand. Plastic, paper, almost no weight."],

@@ -663,7 +663,7 @@ const PhobiaAudio = (() => {
       storms: ["thunder_near", "thunder_far", "match"],
     };
     // An everyday place's own few things, on top of the realm's animal.
-    const placed = { kitchen: ["fridge", "wall_clock", "songbird"], park: ["bee"], dayclinic: ["chime"], pool: ["hand_water", "drip", "boat_slosh"] };
+    const placed = { kitchen: ["fridge", "wall_clock", "songbird", "switch", "cap_off", "ceramic", "wrapper", "curtain", "match", "hand_water", "door_open"], park: ["bee"], dayclinic: ["chime"], pool: ["hand_water", "drip", "boat_slosh"] };
     for (const kind of placed[place] || []) loadFoley(kind, true);
     for (const kind of ["lantern_lit", "coat"]) loadFoley(kind, true);   // the lantern and the sleeve are everywhere
     for (const surface of steps[realm] || []) loadFoley("step_" + surface, true);

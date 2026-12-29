@@ -45,7 +45,7 @@ const SHOTS = {
   "dark-bedroom": { rung: 0, at: [0.9, 0.7, 1.7], look: [-1.0, -0.5, -2.8], fov: 60, wait: 2500 },
   "enclosed-brightrooms": { rung: 1, at: [0.4, 0.6, 1.8], look: [0, 0.1, -2.6], fov: 60, wait: 2500 },
   "flying-dayflight": { rung: 0, at: [-4.6, 0.75, 2.6], look: [2.6, -0.1, -9], fov: 60, wait: 2500 },
-  "spiders-kitchen": { rung: 1, at: [0.95, 0.42, 2.35], look: [-0.62, -0.22, -2.4], fov: 56, wait: 2500 },
+  "spiders-kitchen": { rung: 0, at: [0.62, 0.52, 3.55], look: [-0.92, -0.30, -0.9], fov: 58, wait: 2500 },
 };
 // Try a framing without editing the table: --shot='{"at":[…]}' (one realm).
 const TRY = (process.argv.find((a) => a.startsWith("--shot=")) || "").slice(7);

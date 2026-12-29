@@ -215,9 +215,11 @@ const TrialHud = (() => {
   function want(kind, v, opts) {
     if (!S) return;
     const gold = kind === "verb" ? !!(opts && opts.gold) : S.want.gold;
-    if (S.want[kind] === (v || null) && S.want.gold === gold) return;
+    if (S.want[kind] === (v || null) && S.want.gold === gold && (kind !== "spot" || !!S.want.first === !!(v && opts && opts.first))) return;
     S.want.gold = gold;
     S.want[kind] = v || null;
+    // (What you are standing at and facing, over the star's button.)
+    if (kind === "spot") S.want.first = !!(v && opts && opts.first);
     pick();
   }
   function pick() {
@@ -227,7 +229,8 @@ const TrialHud = (() => {
     let el = null, kind = null;
     if (!(s.asking || s.calm || s.sheet || s.tray || s.held)) {
       if (s.press && s.press === s.up) return;
-      if (w.read && !(s.upKind === "verb" && now - s.upAt < VERB_FRESH_MS)) { el = w.read; kind = "read"; }
+      if (w.first && btn(w.spot)) { el = btn(w.spot); kind = "spot"; }
+      else if (w.read && !(s.upKind === "verb" && now - s.upAt < VERB_FRESH_MS)) { el = w.read; kind = "read"; }
       else if (w.pin && btn(w.pin)) { el = btn(w.pin); kind = w.pin === w.verb ? "verb" : "pin"; }
       else if (btn(w.verb)) { el = btn(w.verb); kind = "verb"; }
       else if (btn(w.spot)) { el = btn(w.spot); kind = "spot"; }

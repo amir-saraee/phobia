@@ -451,6 +451,7 @@ function viewLadder(phobiaKey) {
       ${foldHTML("f-real", t("fold.real", "Real steps, outside the game"),
         nextStep >= 0 ? escapeHtml(bridgeOf(phobiaKey)[nextStep].t) : `${fnum(realSteps)}/${fnum(rstat.totalSteps)}`,
         bridgeBlock)}
+      ${phobiaKey === "spiders" ? SpiderNotes.html() : ""}
       ${foldHTML("f-you", t("fold.you", "Your progress here"), "", `
         ${guardian}
         ${mirrorBlock}
@@ -815,7 +816,8 @@ function viewExposure(phobiaKey, levelIdx) {
     // slides beneath, and it can be let go outside.
     spiders: () =>
       act("closer", "up", t("cmd.sp.closer", "Step closer")) + act("back", "back", t("cmd.sp.back", "Step back"))
-      + act("focus", "look", t("cmd.sp.look2", "Hold to look closer"), "Z", PRESS) + act("jar", "jar", t("cmd.sp.jar2", "Lower the glass")),
+      + act("focus", "look", t("cmd.sp.look2", "Hold to look closer"), "Z", PRESS) + act("jar", "jar", t("cmd.sp.jar2", "Lower the glass"))
+      + act("do", "hand", t("sk.do", "Use this"), "E", " hidden"),
     snakes: () =>
       act("still", "still", t("cmd.sn.still2", "Hold still"), "", PRESS)
       + act("back-step", "back", t("cmd.sn.back", "Step back")) + act("leaf", "leaf", t("cmd.sn.leaf", "Drop a leaf")),

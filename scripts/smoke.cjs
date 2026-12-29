@@ -1314,6 +1314,44 @@ const placeTraveler = (log = [], places = {}, lang = "en") => {
 // The valley by day: a new visitor's first tap leads there, an errand and the
 // first piece of the traveler's own story can be done, it is remembered, and
 // none of it counts as a trial. Then the horror switch and the trial picker.
+// The Kitchen's day (kitchen-life.js): a whole job done with the one button,
+// a page for the notebook, and the spider carried out by the garden door.
+async function spiderKitchen(browser, base) {
+  await Promise.all([["en", 4], ["fa", 3]].map(async ([lang, rung]) => {
+    const { ctx, page } = await newPage(browser, { mobile: lang === "fa" });
+    await page.evaluateOnNewDocument((l) => { if (localStorage.getItem("fobia.consent.v1")) return; const c = { id: "c-k", name: "Kit", bodyType: "man", skinTone: "fair", hairColor: "brown", hairStyle: "short", topColor: "teal", topStyle: "tee", primaryPhobia: "spiders", additionalPhobias: [], createdAt: 1 }; for (const [k, v] of [["fobia.characters.v2", JSON.stringify([c])], ["fobia.activeCharacter.v1", c.id], ["fobia.consent.v1", "1"], ["fobia.tutorialSeen", "1"], ["fobia.quality", "low"], ["fobia.lang", l]]) localStorage.setItem(k, v); }, lang);
+    await page.goto(`${base}/#/spiders/exposure/${rung}`, { waitUntil: "load" });
+    await waitFor(page, () => !!document.querySelector("#trialIntro .ti-go") && document.getElementById("stage")?.dataset.sceneReady === "1", 60000);
+    await page.evaluate(() => document.querySelector("#trialIntro .ti-go").click());
+    const got = await page.evaluate(async () => {
+      const Z = (ms) => new Promise((r) => setTimeout(r, ms)), until = async (f, ms) => { const t = Date.now(); while (!f() && Date.now() - t < ms) await Z(50); return !!f(); };
+      await until(() => window.__active.sceneResult.qa, 5000);
+      const { life, spider } = window.__active.sceneResult.qa, c = window.__active.controls, doB = () => document.querySelector('.cmd-btn[data-cmd="do"]'), out = { steps: 0, covered: 0, latin: "" };
+      const stand = (x, z, near) => { const fx = Math.max(-1.0, Math.min(1.9, x + (x < 0 ? 0.6 : 0))); c.position.x = fx; c.position.z = Math.max(-2.55, z + near * 0.6); c._lookTo(Math.atan2(-(x - c.position.x), -(z - c.position.z)), -0.4); };
+      const press = async () => { if (!await until(() => { window.TrialHud.closeHeld(); return doB().classList.contains("live"); }, 9000)) return false; const b = doB(), r = b.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (!b.contains(h)) out.covered++; if (document.documentElement.lang === "fa" && /[a-z]{3}/i.test(b.querySelector(".cmd-label").textContent)) out.latin += b.textContent; b.click(); await Z(1100); return true; };
+      const n = life.job.length;
+      for (let i = 0; i < n; i++) { const s = life.stepNow; stand(s.at[0], s.at[2], s.near); await Z(200); if (await press()) out.steps++; else break; }
+      out.job = life.done && out.steps === n; out.hand = !life.hand;
+      stand(life.find.x, life.find.z, life.find.near); await Z(200); await press();
+      // the hold done, its stars in: now the glass can go outside
+      window.__rungHoldComplete = true; const K = window.__coach; Object.defineProperty(K, "dareState", { get: () => "done", configurable: true }); K.goalOpen = () => false;
+      stand(spider.position.x, spider.position.z, 1.3); const jar = document.querySelector('.cmd-btn[data-cmd="jar"]'), lb = () => jar.querySelector(".cmd-label").textContent, out1 = window.t("cmd.sp.jarOut", "Carry it out"), door = window.t("sk.toDoor", "To the garden door");
+      for (let k = 0; k < 4 && lb() !== out1; k++) { stand(spider.position.x, spider.position.z, 1.3); jar.click(); await until(() => lb() === out1, 4000); }
+      jar.click(); out.carry = await until(() => lb() === door, 6000); window.TrialHud.closeHeld();
+      stand(2.04, -3.3, 1.2); c.position.x = 1.9; await until(() => life.doorK > 0.85, 4000); out.door = life.doorK > 0.85; await press();
+      out.free = await until(() => spider.position.y < -10, 12000);
+      out.kept = JSON.stringify(activeCharSlice().spiders); return out;
+    });
+    await shot(page, `23-kitchen-${lang}`);
+    check(`kitchen (${lang}): the day's job can be done, one button at a time`, got.job && got.hand && !got.covered && !got.latin, JSON.stringify(got));
+    check(`kitchen (${lang}): the spider can be carried out to the garden`, got.carry && got.door && got.free, JSON.stringify(got));
+    await page.goto(base + "/?again=1#/spiders", { waitUntil: "load" });
+    await waitFor(page, () => !!document.querySelector(".f-notes"), 15000);
+    const book = await page.evaluate(() => { const f = document.querySelector(".f-notes"); f.open = true; return { on: f.querySelectorAll(".li:not(.off)").length, all: f.querySelectorAll(".li").length, wide: document.documentElement.scrollWidth > innerWidth + 1, kept: activeCharSlice().spiders }; });
+    check(`kitchen (${lang}): the notebook remembers it`, book.on >= 2 && book.all === 15 && !book.wide && book.kept.jobs.includes(rung), JSON.stringify(book));
+    await ctx.close();
+  }));
+}
 async function valleyWalk(browser, base) {
   for (const lang of ["en", "fa"]) {
     const { ctx, page } = await newPage(browser, { mobile: lang === "fa" });
@@ -1623,7 +1661,7 @@ function staticChecks() {
     // SMOKE_ONLY=creatures,story runs just those flows, so the suite can be
     // split across processes (each flow has its own browser context).
     const only = (process.env.SMOKE_ONLY || "").split(",").filter(Boolean);
-    const flows = [firstRunAndTrial, browserKeys, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, fearScale, stickAndHeadset, valleyWalk, story, rounds, safety, safetyTrials, heads, everyday, everydayRooms1, everydayRooms2, everydayRooms3, everydayTrials, everydayAnimals];
+    const flows = [firstRunAndTrial, browserKeys, hardestTrial, creatures, places, newPlaces, phone, phoneTouch, fearScale, stickAndHeadset, valleyWalk, spiderKitchen, story, rounds, safety, safetyTrials, heads, everyday, everydayRooms1, everydayRooms2, everydayRooms3, everydayTrials, everydayAnimals];
     const unknown = only.filter((n) => !flows.some((f) => f.name === n));
     if (unknown.length) check("SMOKE_ONLY names real flows", false, unknown.join(", "));
     for (const flow of only.length ? flows.filter((f) => only.includes(f.name)) : flows) {

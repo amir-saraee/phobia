@@ -1624,7 +1624,7 @@ function mount(phobiaKey, container, level, levelIdx, opts = {}) {
       (body && body._contactLanded) || 0,
       (hands && hands.contactK) || 0
     );
-    if (landed > 0.55) {
+    if (landed > 0.55 && !(active.sceneResult && active.sceneResult.contactOff && active.sceneResult.contactOff())) {
       _beat.contactT += d;
     } else {
       _beat.contactT = 0;

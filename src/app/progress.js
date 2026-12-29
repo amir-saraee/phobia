@@ -628,6 +628,11 @@ function _cleanSlice(s) {
     s.valley = { runs: r, day: int(v.day, 1e8), did: Array.isArray(v.did) ? v.did.filter((x) => typeof x === "string").slice(0, 8) : [], got: Array.isArray(v.got) ? v.got.filter((x) => typeof x === "number").slice(0, 3) : [],
       step: int(v.step, 12), at: int(v.at, 1e7), on: int(v.on, 1e8), ask: v.ask ? 1 : 0, marbles: int(v.marbles, 1e6) };
   }
+  // The spider notebook (spider-notes.js).
+  if (s.spiders != null) {
+    const v = _isObj(s.spiders) ? s.spiders : {}, uniq = (a) => [...new Set(a)];
+    s.spiders = { notes: Array.isArray(v.notes) ? uniq(v.notes.filter((x) => typeof x === "string" && /^[a-z]{2,8}$/.test(x))).slice(0, 10) : [], jobs: Array.isArray(v.jobs) ? uniq(v.jobs.filter((x) => Number.isInteger(x) && x >= 0 && x < 5)) : [] };
+  }
   if (s.care != null && !(s.care = _cleanCare(s.care))) delete s.care;
   if (s.places != null) { if (!_isObj(s.places)) delete s.places; else for (const k of Object.keys(s.places)) if (!_wordId(s.places[k])) delete s.places[k]; }
   return s;

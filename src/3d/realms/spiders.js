@@ -457,7 +457,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   // From the third trial on there is something for it to run under.
   const cover = rung === 2 || rung === 3
     ? { x: homeAnchor.x + 0.62, z: homeAnchor.z - 0.10 + V.range(-0.08, 0.08), ry: V.range(-0.35, 0.35) } : null;
-  const cellar = (R ? R.build : buildCellar)({ mood, rung, lamp: lampAt, home: onWall ? null : homeAnchor, stand, cover, beam: rung === 0 ? { x: homeAnchor.x + 0.42, z: homeAnchor.z + 0.42 } : null, seed: V.seed });
+  const cellar = (R ? R.build : buildCellar)({ mood, rung, camera, lamp: lampAt, home: onWall ? null : homeAnchor, stand, cover, beam: rung === 0 ? { x: homeAnchor.x + 0.42, z: homeAnchor.z + 0.42 } : null, seed: V.seed });
   scene.add(cellar.group);
   // Less of everything that scurries, dips or swings.
   const calmMotion = (() => { try { return localStorage.getItem("fobia.reducedMotion") === "1" || matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } })();
@@ -494,7 +494,9 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   // On the wall rung you stay on the spider's side of the pier: through the
   // side arch you could stand behind the masonry, never see it, and still
   // count as "with the spider".
-  const minZ = onWall ? PIER.z + 0.3 : SP_Z - 0.2;
+  // (The kitchen is all yours: there are things to do past the spider.)
+  const LIFE = cellar.life || null, DOOR_Z = ROOM.z0 + 0.30;
+  const minZ = onWall ? PIER.z + 0.3 : LIFE ? DOOR_Z : SP_Z - 0.2;
 
   // ---- Skitter state (the arachnophobic apex) ----
   // Instead of a timid 0.5 m crawl-and-retreat, the spider darts TOWARD you in
@@ -587,7 +589,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     // The readout used to keep describing a spider that had been carried out
     // ("Still. Spiders spend most of their lives…") for the rest of the rung.
     if (spiderReleased) return t("sp.gone", "Gone — carried outside. The room is just a room again.");
-    if (jarPhase === "held" || (jarPhase === "lifting" && jar && !jar.userData.staleMiss)) return t("sp.jarred", "Under the glass. Contained, and calm.");
+    if (jarPhase === "held" || jarPhase === "carrying" || (jarPhase === "lifting" && jar && !jar.userData.staleMiss)) return t("sp.jarred", "Under the glass. Contained, and calm.");
     if (pounceState === "coiling")   return t("sp.coiling", "It crouched — it's winding up. Hold still, or give it a step.");
     if (pounceState === "pouncing")  return t("sp.pouncing", "A hop — startle, not attack. It's already over.");
     if (pounceState === "recoiling") return t("sp.recoiling", "Retreating. It wants distance more than you do.");
@@ -625,7 +627,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   // the hints and the jar button — an invisible 0.6 m collider at the room's
   // origin and a fear trace still tracking "the spider" after it had gone.
   let spiderReleased = false;
-  let jarPhase = "idle"; // idle | falling | held | lifting
+  let jarPhase = "idle"; // idle | falling | held | lifting | carrying | freeing (the last two: the kitchen, out to the garden)
   let jarLifeT = 0;
   // Glass down over it: the spider is contained, and that is a shield, not
   // the exposure. The hold, the settle and "finished" all used to run on with
@@ -651,8 +653,11 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     jar.userData.release = canRelease();
     jarPhase = "lifting"; jarLifeT = 0;
     if (jar.userData.release) {
-      if (window.PhobiaVoice) window.PhobiaVoice.speak(window.t("sc.s.released", "Released outside. You did that calmly."));
-      spCoach.note("release");
+      if (LIFE) { if (window.PhobiaVoice) window.PhobiaVoice.speak(window.t("sk.carry", "You've got it. Walk it to the garden door.")); }
+      else {
+        if (window.PhobiaVoice) window.PhobiaVoice.speak(window.t("sc.s.released", "Released outside. You did that calmly."));
+        spCoach.note("release");
+      }
       if (window.PhobiaFear) window.PhobiaFear.pulseEvent(0.15);
     }
     return true;
@@ -660,7 +665,8 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   function syncJarLabel() {
     const lb = document.querySelector('.scene-cmd-bar[data-scene="spiders"] [data-cmd="jar"] .cmd-label');
     if (!lb) return;
-    const want = jarPhase === "held" && jar && !jar.userData.staleMiss
+    const want = jarPhase === "carrying" ? window.t("sk.toDoor", "To the garden door")
+      : jarPhase === "held" && jar && !jar.userData.staleMiss
       ? (canRelease() ? window.t("cmd.sp.jarOut", "Carry it out") : window.t("cmd.sp.jarLift", "Lift the glass"))
       : window.t("cmd.sp.jar2", "Lower the glass");
     if (lb.textContent !== want) lb.textContent = want;
@@ -770,11 +776,76 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
   function carryStep(k) {
     const c = spiderControls, up = clamp01((k - 0.24) / 0.76), e = up * up * (3 - 2 * up);
     jar.userData.card.position.x = -1.25 * (1 - Math.min(1, k / 0.24));
-    if (c) { const cy = Math.cos(c.yaw), sy = Math.sin(c.yaw); carry.to.set(c.position.x + cy * 0.34 + sy * 0.30, -0.42, c.position.z - sy * 0.34 + cy * 0.30); } else carry.to.copy(carry.jp).setY(0.2);
+    // In the kitchen you hold it out in front of you, low, and walk with it.
+    if (c && LIFE) { const cy = Math.cos(c.yaw), sy = Math.sin(c.yaw); carry.to.set(c.position.x + cy * 0.10 - sy * 0.60, c.position.y - 0.26 - JAR_H, c.position.z - sy * 0.10 - cy * 0.60); }
+    else if (c) { const cy = Math.cos(c.yaw), sy = Math.sin(c.yaw); carry.to.set(c.position.x + cy * 0.34 + sy * 0.30, -0.42, c.position.z - sy * 0.34 + cy * 0.30); } else carry.to.copy(carry.jp).setY(0.2);
     jar.position.lerpVectors(carry.jp, carry.to, e); jar.position.y += Math.sin(e * Math.PI) * 0.12;
     jar.quaternion.copy(carry.jq).slerp(_spWallQ.identity(), e);
     spider.position.copy(carry.rp).applyQuaternion(jar.quaternion).add(jar.position);
     spider.quaternion.copy(jar.quaternion).multiply(carry.rq);
+  }
+
+  // ----- The kitchen's own things to do (kitchen-life.js) -----
+  // One button for all of them: the day's job, what spiders leave about, and
+  // the garden door with a glass in your hands.
+  let doOffer = null, noteT = 0, hintAt = 9, hinted = false, freeT = 0;
+  const caption = (s) => { if (window.PhobiaVoice) window.PhobiaVoice.speak(s); };
+  const doorGap = (P) => Math.hypot(P.x - LIFE.atDoor.x, P.z - LIFE.atDoor.z);
+  function noteDown(id) { const N = window.SpiderNotes; if (N && N.add(id)) { caption(N.line(id)); if (window.PhobiaFX && window.PhobiaFX.haptic) try { window.PhobiaFX.haptic(12); } catch {} } }
+  function pressDo() {
+    const c = spiderControls; if (!LIFE || !c || !doOffer) return;
+    if (jarPhase === "carrying") {
+      if (doorGap(c.position) < 1.25) { LIFE.openDoor(); jarPhase = "freeing"; freeT = 0; carry.jp.copy(jar.position); }
+      else { const y = Math.atan2(-(LIFE.atDoor.x - c.position.x), -(LIFE.atDoor.z - c.position.z)); if (c._lookTo) c._lookTo(c.yaw + Math.atan2(Math.sin(y - c.yaw), Math.cos(y - c.yaw)), -0.1); }
+      setDo(null); return;
+    }
+    const r = LIFE.press(); setDo(null); if (!r) return;
+    if (r.note) { const N = window.SpiderNotes; if (N) { N.add(r.note); caption(N.line(r.note)); } }
+    if (r.job) { if (window.SpiderNotes) window.SpiderNotes.jobDone(rung); sayJob(); }
+  }
+  const JOB_DONE = [["sk.j0", "Breakfast's ready. You made it with a spider in the room."], ["sk.j1", "First batch in, and one for you. The spider had none."], ["sk.j2", "All hung up. You bent down right beside it, twice."], ["sk.j3", "They'll do well there. So will you."], ["sk.j4", "The room's ready. One guest came early."]];
+  function sayJob() { sceneTimers.push(setTimeout(() => caption(window.t(...JOB_DONE[rung])), 900)); }
+  function setDo(label) {
+    if (label === doOffer) return; doOffer = label;
+    const b = document.querySelector('.scene-cmd-bar[data-scene="spiders"] [data-cmd="do"]'); if (!b) return;
+    b.hidden = !label; if (label) b.querySelector(".cmd-label").textContent = label;
+    if (window.TrialHud) window.TrialHud.want("spot", label ? "do" : null, { first: true });
+  }
+  const doKey = (e) => { if (e.code !== "KeyE" || e.repeat || e.metaKey || e.ctrlKey || e.altKey || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return; if (doOffer && !(window.TrialHud && window.TrialHud.open)) { e.preventDefault(); pressDo(); } };
+  if (LIFE) window.addEventListener("keydown", doKey);
+  function lifeStep(d, controls) {
+    const P = controls.position;
+    LIFE.hide = spZoomHeld || jarPhase !== "idle";
+    if (jarPhase === "carrying") {
+      controls.opts.bounds.minZ = DOOR_Z; const g = doorGap(P); if (g < 2.4) LIFE.openDoor();
+      setDo(g < 1.25 && LIFE.doorK > 0.8 ? window.t("sk.letGo", "Let it go") : g < 1.25 ? null : window.t("sk.toDoor", "To the garden door"));
+    } else {
+      const busy = spZoomHeld || (jarPhase !== "idle" && jarPhase !== "held") || pounceState !== "idle" || (window.TrialHud && window.TrialHud.asked);
+      setDo(LIFE.offer(P, controls.yaw, busy));
+    }
+    // Looking closer at the spider itself fills its own page.
+    if (spZoomHeld && spOnScreen && !spiderReleased && Math.hypot(P.x - spider.position.x, P.z - spider.position.z) < 1.7) { noteT += d; if (noteT > 2.4 && noteT < 99) { noteT = 99; noteDown(window.SpiderNotes ? window.SpiderNotes.OF_RUNG[rung] : ""); } }
+    // Said once, and only if you haven't found it yourself.
+    if (!hinted && elapsed > hintAt && jarPhase === "idle" && pounceState === "idle" && !spZoomHeld) { hinted = true; if (!LIFE.step) caption(window.t("sk.hint" + rung, ["There's breakfast to make, if you like. Follow the small light.", "There's a tray to bake, if you like. Follow the small light.", "There's washing to hang, if you like. Follow the small light.", "The seedlings want water, if you like. Follow the small light.", "There's a birthday to get ready, if you like. Follow the small light."][rung])); }
+  }
+  // Down on the step, the glass away, and off it goes into the garden.
+  const _free = new THREE.Vector3();
+  function freeStep(d) {
+    freeT += d; const y0 = -0.99, k = clamp01(freeT / 1.2), e = k * k * (3 - 2 * k); _free.set(LIFE.atDoor.x - 0.06, y0, LIFE.atDoor.z - 0.62);
+    if (freeT < 1.5) {
+      jar.position.lerpVectors(carry.jp, _free, e); jar.quaternion.slerp(_spWallQ.identity(), Math.min(1, d * 6));
+      spider.position.copy(carry.rp).applyQuaternion(jar.quaternion).add(jar.position); spider.quaternion.copy(jar.quaternion).multiply(carry.rq); return;
+    }
+    if (spiderCtrl.ride) { spiderCtrl.ride = false; jar.userData.card.visible = false; spider.quaternion.identity(); spider.rotation.set(0, Math.PI - 0.5, 0); spider.position.y = spiderCtrl.baseY; try { spiderCtrl.settle(); } catch {} }
+    const u = clamp01((freeT - 1.5) / 0.7); jar.position.set(_free.x, y0 + u * u * 0.55, _free.z + u * u * 0.5);
+    if (u >= 1) jar.visible = false;
+    if (freeT > 2.4) { const s = Math.min(0.55, (freeT - 2.4) * 0.9) * (Math.sin(freeT * 3.1) > -0.5 ? 1 : 0); spider.position.x += Math.sin(spider.rotation.y) * s * d; spider.position.z += Math.cos(spider.rotation.y) * s * d; }
+    if (freeT > 6.2) {
+      scene.remove(jar); jar.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); jar = null; jarPhase = "idle";
+      spider.position.set(0, -50, 0); spiderReleased = true; spider.visible = false; spCoach.note("release");
+      caption(window.t("sk.freed", "Off it goes, into the flowers. You carried it there yourself."));
+      if (spCoach.dareOpen) spCoach.dareDone?.();
+    }
   }
 
   // ----- Click-on-spider / click-on-floor (mouse / touch) -----
@@ -905,10 +976,12 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
             if (window.PhobiaVoice) window.PhobiaVoice.speak(window.t("sc.s.look", "Look at it. Really look. The fear will rise. Then settle."));
             break;
           }
+          case "do": pressDo(); break;
           case "jar":
             // Glass down: this press lifts it (or, once the trial is held,
             // carries the spider outside).
             if (jarPhase === "held") { liftJar(); return; }
+            if (jarPhase === "carrying") { pressDo(); return; }
             // Arms the next click to lower the jar (or drops it on the spider directly)
             if (jarPhase !== "idle" || spiderReleased) return;
             jarMode = true;
@@ -1095,6 +1168,8 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
       },
     },
     collisionObjects: cellar.blockers,
+    contactOff: () => jarPhase === "idle",   // (a hand on a mug isn't a hand near the spider)
+    qa: { life: LIFE, spider },   // (for the checks: nothing in the game reads this)
     lantern: { x: stand.x, y: cellar.standTop, z: stand.z, mount: "ground", ry: 0.5, scale: 1, maxI: onWall ? 0.26 : SET ? SET.lanternMax : 0.55 },
     bloom: SET ? SET.bloom : { strength: 0.16, threshold: 0.97 },   // only the bulb and the window bloom
     fearGradePass: true,
@@ -1107,13 +1182,16 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
     surface: "hard",   // flagstones
     groundY: -1,       // feet + eye line anchored to the floor
     interact(controls, hands) {
-      if (jar && (jarPhase === "falling" || jarPhase === "lifting" || (jarPhase === "held" && jarLifeT < 0.45))) {
+      if (jar && (jarPhase === "falling" || jarPhase === "lifting" || jarPhase === "carrying" || (jarPhase === "freeing" && freeT < 2.1) || (jarPhase === "held" && jarLifeT < 0.45))) {
         // Round the side of the glass, half way up, where it hides nothing.
         jar.localToWorld(jarGrip.set(0, onWall ? 0.55 : 0.46, 0));
         if (Math.hypot(jarGrip.x - controls.position.x, jarGrip.z - controls.position.z) < JAR_ARM) {
           if (!onWall) jarBend = Math.min(0.52, Math.max(0, controls.position.y - jarGrip.y - 0.62));
           hands.setReachTarget(jarGrip, { grip: "wrap", radius: 0.436 * jarScale, axis: jarNormal.set(0, 1, 0).transformDirection(jar.matrixWorld), maxReach: 1.02 });
         } else { hands.clearReachTarget(); jarBend = 0; }
+      } else if (LIFE && LIFE.reach) {
+        const p = LIFE.reach.p; jarBend = Math.min(0.62, Math.max(0, controls.position.y - p.y - 0.62));
+        hands.setReachTarget(p, { grip: "ball", radius: 0.03, maxReach: 1.02 });
       } else { hands.clearReachTarget(); jarBend = 0; }
       // (in first person too, you get down to it)
       if (controls && controls.setEyeDrop && (jarBend > 0 || jarBent)) { controls.setEyeDrop(jarBend); jarBent = jarBend > 0; }
@@ -1202,7 +1280,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
         window.PhobiaFear.setInput("duration", Math.max(engageDur / 24, arousalFloor));
         const isAway = distS > (B.inZoneDist ?? 3.0) + 1.5;
         window.PhobiaFear.bumpAvoidance(d, isAway && engageDur > 2);
-        if (window.PhobiaNarrator) {
+        if (window.PhobiaNarrator && jarPhase !== "carrying" && jarPhase !== "freeing") {
           window.PhobiaNarrator.tick("spiders", {
             minGap: 30,
             threat: intensity === "apex" || pounceState === "coiling" || pounceState === "pouncing",
@@ -1244,9 +1322,12 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
         if (onWall) cellar.blob.position.set(spider.position.x + 0.012, spider.position.y - 0.012, PIER.z + 0.0035);
         else cellar.blob.position.set(spider.position.x, -0.998, spider.position.z);
         cellar.blob.scale.setScalar(spiderSpan * 0.72 + gap * 0.6 + 0.001);
-        cellar.blob.material.opacity = spider.position.y > -10 && !spiderCtrl.ride ? 0.62 * Math.max(0, 1 - gap / 0.35) : 0;
+        cellar.blob.material.opacity = spider.position.y > -10 && !spiderCtrl.ride && jarPhase !== "freeing" ? 0.62 * Math.max(0, 1 - gap / 0.35) : 0;
       }
-      cellar.tick(t, d, controls ? controls.position : null, calmMotion);
+      cellar.tick(t, d, controls ? controls.position : null, calmMotion, !controls || (controls.tpBlend || 0) < 0.2);
+
+      if (LIFE && controls && !document.querySelector("#stage.pre-start")) lifeStep(d, controls);
+      if (jarPhase === "carrying") carryStep(1); else if (jarPhase === "freeing") freeStep(d);
 
       // ---- Glass jar physics ----
       if (jar && jarPhase === "falling") {
@@ -1294,7 +1375,8 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
         const k = Math.min(1, jarLifeT / (release ? 1.7 : 0.6));
         if (release) { if (!spiderCtrl.ride) beginCarry(); carryStep(k); }
         else placeJar(jar.userData.rest, 1 - k);
-        if (k >= 1) {
+        if (k >= 1 && release && LIFE) { jarPhase = "carrying"; }
+        else if (k >= 1) {
           scene.remove(jar);
           jar.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
           const missed = jar.userData.staleMiss, auto = jar.userData.autoLift;
@@ -1932,7 +2014,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
 
         // ---- The body: everything above only said where it is ----
         spiderCtrl.suspend = spider.position.y < -10;
-        spiderCtrl.calm = jarPhase === "held" || (jarPhase === "lifting" && jar && !jar.userData.staleMiss);
+        spiderCtrl.calm = jarPhase === "held" || jarPhase === "carrying" || (jarPhase === "lifting" && jar && !jar.userData.staleMiss);
         spiderCtrl.air = loose && (pounceState === "pouncing" || (onWall && pounceState === "recoiling" && pounceFired && pounceT < 0.34));
         spiderCtrl.under = inCover() ? 1 : 0;
         spiderCtrl.still = elapsed < stillUntil || skitterState === "hidden";
@@ -1973,7 +2055,7 @@ function setupSpiders(scene, camera, level, levelIdx, ctx) {
       try { window.__lastTrialEvidence = Object.assign(spCoach.evidence(), { phobia: "spiders", level: levelIdx, ts: Date.now() }); } catch {}
       try { spCoach.dispose(); } catch {}
       try { if (window.PhobiaThreat === _threatPos) window.PhobiaThreat = null; } catch {}
-      try { window.removeEventListener("keydown", spZoomKey); window.removeEventListener("keyup", spZoomKey); } catch {}
+      try { window.removeEventListener("keydown", spZoomKey); window.removeEventListener("keyup", spZoomKey); window.removeEventListener("keydown", doKey); } catch {}
       try { if (spiderControls) { spiderControls.eyesOn = null; if (spiderControls.tpSubject === spSubj) spiderControls.tpSubject = null; } } catch {}
       try { if (spZoomFromTp && spiderControls && spiderControls.cameraMode === "fp") spiderControls.setCameraMode("tp", true); } catch {}
       try { if (window.PhobiaFear && window.PhobiaFear.setDirect) window.PhobiaFear.setDirect(null); } catch {}
